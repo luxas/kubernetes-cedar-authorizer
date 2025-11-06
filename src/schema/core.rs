@@ -282,6 +282,19 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
     },
 });
 
+pub static ENTITY_UNKNOWNSTRING: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+    name: CedarTypeName::new(META_NS.clone(), "UnknownString").unwrap(),
+    attrs: BTreeMap::from([
+        ("value".into(), TypeWrapper::String.optional()),
+    ]),
+    kind: TypeKind::EntityType {
+        members_of_types: Vec::new(),
+        apply_to_actions_as_principal: Vec::new(),
+        apply_to_actions_as_resource: Vec::new(),
+        tags: None,
+    },
+});
+
 pub(crate) fn build_base() -> Result<Fragment<RawName>> {
     let mut f = Fragment(BTreeMap::new());
 
@@ -318,6 +331,7 @@ pub(crate) fn build_base() -> Result<Fragment<RawName>> {
     RESOURCE_NONRESOURCEURL.apply(&mut f)?;
 
     ENTITY_OBJECTMETA.apply(&mut f)?;
+    ENTITY_UNKNOWNSTRING.apply(&mut f)?;
     namespace_of_fragment(&mut f, MAP_STRINGSTRING.0.cedar_namespace.clone())
         .entity_types
         .insert(

@@ -1,4 +1,4 @@
-use cedar_policy_core::ast::Name;
+use cedar_policy_core::ast::{Annotation, AnyId, Name};
 use cedar_policy_core::validator::json_schema::{
     CommonType, Fragment, RecordType, Type, TypeVariant,
 };
@@ -14,7 +14,7 @@ use super::util::namespace_of_fragment;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-pub(crate) fn group_to_cedar_ns(group: &str) -> Result<Option<Name>> {
+pub fn group_to_cedar_ns(group: &str) -> Result<Option<Name>> {
     let parts: Vec<String> = match group.len() {
         0 => vec!["core".into()],
         _ => group
@@ -34,9 +34,20 @@ pub fn with_kubernetes_groupversion(
     gv: &CedarGroupVersion,
     api_resource_list: &APIResourceList,
 ) -> Result<()> {
-    // TODO: Add annotation to the cedar_ns with the API group
-
-    //let cedar_ns = namespace_of_fragment(&mut fragment, gv.cedar_name.clone());
+    // Add annotation to the cedar_ns with the API group
+    let cedar_ns = namespace_of_fragment(fragment, gv.cedar_name.clone());
+    let api_group_annotation: AnyId = "apiGroup".parse().map_err(|e| {
+        super::err::SchemaProcessingError::Unknown(format!(
+            "Failed to parse apiGroup annotation key: {e}"
+        ))
+    })?;
+    cedar_ns.annotations.0.insert(
+        api_group_annotation,
+        Some(Annotation {
+            val: gv.group.clone().into(),
+            loc: None,
+        }),
+    );
 
     // let k8s_cedar_ns = namespace_of_fragment(&mut fragment, K8S_NS.clone());
     /*let all_resource_actions: Vec<ActionUID> = k8s_cedar_ns.actions.keys().filter_map(|a| {

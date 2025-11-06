@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::fmt::Display;
 
-use crate::k8s_authorizer::{NonResourceAttributes, RequestType, StarWildcardStringSelector};
+use crate::k8s_authorizer::{NonResourceAttributes, RequestType, StarWildcardStringSelector, SubjectAccessReview};
 
 use super::err::ParseError;
 use crate::cedar_authorizer::kube_invariants;
-use k8s_openapi::api::authorization::v1::SubjectAccessReview;
+// use k8s_openapi::api::authorization::v1::SubjectAccessReview;
 
 use super::attributes::{Attributes, ResourceAttributes, UserInfo, Verb};
 use super::err::AuthorizerError;

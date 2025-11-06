@@ -51,8 +51,49 @@ pub use schema::ActionCapability;
 pub use schema::Schema;
 
 use cedar_policy_core::ast;
-use k8s_openapi::api::authorization::v1::SubjectAccessReview;
+use crate::k8s_authorizer::{
+    SubjectAccessReview, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect
+};
 use serde::{Deserialize, Serialize};
+
+
+/// Condition type for Cedar policies
+pub const CEDAR_CONDITION_TYPE: &str = "cedarpolicy.com/authorization-cedar";
+
+/// Convert a policy set to a conditions chain without converting to CEL expressions.
+/// Returns serialized Cedar policies as conditions.
+pub fn residual_policy_set_to_conditions_chain(
+    policy_set: &super::kube_invariants::PolicySet,
+) -> Option<Vec<SubjectAccessReviewCondition>> {
+    if policy_set.is_empty() {
+        return None;
+    }
+    // Convert each policy to a SubjectAccessReviewCondition
+    let conditions: Vec<SubjectAccessReviewCondition> = policy_set
+        .as_ref()
+        .policies()
+        .map(|policy| {
+            // Serialize the entire policy as a Cedar policy string
+            let policy_string = policy.to_string();
+            
+            // Map Cedar effect to Kubernetes condition effect
+            let effect = match policy.effect() {
+                ast::Effect::Permit => SubjectAccessReviewConditionEffect::Allow,
+                ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyRequest,
+            };
+
+            SubjectAccessReviewCondition {
+                id: policy.id().to_string(),
+                effect,
+                r#type: CEDAR_CONDITION_TYPE.to_string(),
+                condition: policy_string,
+                description: None,
+            }
+        })
+        .collect();
+    Some(conditions)
+}
+
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]

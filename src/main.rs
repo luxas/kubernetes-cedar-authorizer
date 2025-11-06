@@ -6,13 +6,15 @@ use axum::{
 use itertools::Itertools;
 use kubernetes_cedar_authorizer::{
     cedar_authorizer::{self, symcc::LocalSolverFactory},
-    k8s_authorizer::{self, KubernetesAuthorizer},
+    k8s_authorizer::{
+        self, KubernetesAuthorizer, SubjectAccessReview, 
+        SubjectAccessReviewConditionSet, SubjectAccessReviewStatus
+    },
 };
 
 use axum_server::tls_rustls::RustlsConfig;
 use cedar_policy::PolicySet;
-use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewStatus};
-use std::collections::HashMap;
+// use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewStatus};
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -81,7 +83,7 @@ async fn main() {
 
 async fn run() -> Result<(), SetupError> {
     // Initialize rustls crypto provider
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     rustls::crypto::CryptoProvider::install_default(provider)
         .map_err(|_| SetupError::CryptoProviderFailed)?;
 
@@ -197,29 +199,13 @@ async fn authorize_handler(
 ) -> Result<Json<SubjectAccessReview>, k8s_authorizer::AuthorizerError> {
     let attrs = k8s_authorizer::Attributes::from_subject_access_review(&review)?;
     let is_authorized = authorizer.is_authorized(attrs).await?;
-    let status = Some(SubjectAccessReviewStatus {
-        allowed: is_authorized.decision == k8s_authorizer::Decision::Allow,
-        denied: match is_authorized.decision {
-            k8s_authorizer::Decision::Allow => None,
-            k8s_authorizer::Decision::Conditional(_, _) => None,
-            k8s_authorizer::Decision::Deny => Some(true),
-            k8s_authorizer::Decision::NoOpinion => None,
-        },
-        reason: Some(is_authorized.reason.to_string()),
-        evaluation_error: Some(
-            is_authorized
-                .errors
-                .iter()
-                .map(|e| e.to_string())
-                .join("\n"),
-        ),
-    });
-    let mut review = SubjectAccessReview { status, ..review };
-    // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
-    // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
-    if let k8s_authorizer::Decision::Conditional(policies, jsonpaths_to_uid) =
+
+    let mut conditions_chain = None;
+    // if we have a conditional decision, 
+    if let k8s_authorizer::Decision::Conditional(ref policies, _) =
         is_authorized.decision
     {
+        /* 
         let uid_to_celvar = jsonpaths_to_uid.into_iter().map(|(jsonpath, uid)| {
             (
                 uid,
@@ -245,7 +231,7 @@ async fn authorize_handler(
                 "request.name".to_string(),
             ),
             // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
-            // That is the difference between CEL's request.requestResource and request.resource
+            // That is the difference between CEL's request.reuestResource and request.resource
             (
                 "resource.apiGroup.value".to_string(),
                 "request.requestResource.group".to_string(),
@@ -265,6 +251,37 @@ async fn authorize_handler(
             )?;
         let cel_conditions = cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
         cel_conditions.apply_to_subject_access_review(&mut review)?;
+        */
+        // cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(&policies)
+        conditions_chain = Some(vec![SubjectAccessReviewConditionSet{
+            allowed: false,
+            denied: false,
+            failure_mode: None,
+            conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(policies),
+        }]);
     }
+
+    let status = Some(SubjectAccessReviewStatus {
+        allowed: is_authorized.decision == k8s_authorizer::Decision::Allow,
+        denied: match is_authorized.decision {
+            k8s_authorizer::Decision::Allow => None,
+            k8s_authorizer::Decision::Conditional(_, _) => None,
+            k8s_authorizer::Decision::Deny => Some(true),
+            k8s_authorizer::Decision::NoOpinion => None,
+        },
+        reason: Some(is_authorized.reason.to_string()),
+        evaluation_error: Some(
+            is_authorized
+                .errors
+                .iter()
+                .map(|e| e.to_string())
+                .join("\n"),
+        ),
+        conditions_chain: conditions_chain,
+    });
+    let review = SubjectAccessReview { status, ..review };
+    // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
+    // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
+    
     Ok(Json(review))
 }
