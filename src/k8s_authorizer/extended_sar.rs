@@ -3,8 +3,8 @@
 //! These are copies of the k8s-openapi types with additional fields added.
 //! This is simpler than composition when you need to modify the types directly.
 
-use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Extended SubjectAccessReviewStatus with additional fields
@@ -214,7 +214,8 @@ impl<'de> Deserialize<'de> for SubjectAccessReviewStatus {
                                 Some(serde::de::MapAccess::next_value(&mut map)?)
                         }
                         Field::Other => {
-                            let _: serde::de::IgnoredAny = serde::de::MapAccess::next_value(&mut map)?;
+                            let _: serde::de::IgnoredAny =
+                                serde::de::MapAccess::next_value(&mut map)?;
                         }
                     }
                 }
@@ -232,11 +233,11 @@ impl<'de> Deserialize<'de> for SubjectAccessReviewStatus {
         deserializer.deserialize_struct(
             "SubjectAccessReviewStatus",
             &[
-            "allowed",
-            "denied",
-            "evaluationError",
-            "reason",
-            "conditionsChain",
+                "allowed",
+                "denied",
+                "evaluationError",
+                "reason",
+                "conditionsChain",
             ],
             Visitor,
         )
@@ -377,7 +378,8 @@ impl<'de> Deserialize<'de> for SubjectAccessReview {
                             value_status = Some(serde::de::MapAccess::next_value(&mut map)?)
                         }
                         Field::Other => {
-                            let _: serde::de::IgnoredAny = serde::de::MapAccess::next_value(&mut map)?;
+                            let _: serde::de::IgnoredAny =
+                                serde::de::MapAccess::next_value(&mut map)?;
                         }
                     }
                 }
@@ -494,8 +496,7 @@ mod tests {
         assert_eq!(extended.reason, base.reason);
         assert_eq!(extended.conditions_chain, None);
 
-        let back: k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus =
-            extended.into();
+        let back: k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus = extended.into();
         assert_eq!(back.allowed, base.allowed);
         assert_eq!(back.denied, base.denied);
         assert_eq!(back.reason, base.reason);

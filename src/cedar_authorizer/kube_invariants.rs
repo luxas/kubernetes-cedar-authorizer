@@ -50,12 +50,11 @@ pub use residual::{DetailedDecision, PartialResponseNew};
 pub use schema::ActionCapability;
 pub use schema::Schema;
 
-use cedar_policy_core::ast;
 use crate::k8s_authorizer::{
-    SubjectAccessReview, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect
+    SubjectAccessReview, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect,
 };
+use cedar_policy_core::ast;
 use serde::{Deserialize, Serialize};
-
 
 /// Condition type for Cedar policies
 pub const CEDAR_CONDITION_TYPE: &str = "cedarpolicy.com/authorization-cedar";
@@ -75,7 +74,7 @@ pub fn residual_policy_set_to_conditions_chain(
         .map(|policy| {
             // Serialize the entire policy as a Cedar policy string
             let policy_string = policy.to_string();
-            
+
             // Map Cedar effect to Kubernetes condition effect
             let effect = match policy.effect() {
                 ast::Effect::Permit => SubjectAccessReviewConditionEffect::Allow,
@@ -93,7 +92,6 @@ pub fn residual_policy_set_to_conditions_chain(
         .collect();
     Some(conditions)
 }
-
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]

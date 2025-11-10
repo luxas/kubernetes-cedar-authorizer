@@ -7,8 +7,8 @@ use itertools::Itertools;
 use kubernetes_cedar_authorizer::{
     cedar_authorizer::{self, symcc::LocalSolverFactory},
     k8s_authorizer::{
-        self, KubernetesAuthorizer, SubjectAccessReview, 
-        SubjectAccessReviewConditionSet, SubjectAccessReviewStatus
+        self, KubernetesAuthorizer, SubjectAccessReview, SubjectAccessReviewConditionSet,
+        SubjectAccessReviewStatus,
     },
 };
 
@@ -201,11 +201,9 @@ async fn authorize_handler(
     let is_authorized = authorizer.is_authorized(attrs).await?;
 
     let mut conditions_chain = None;
-    // if we have a conditional decision, 
-    if let k8s_authorizer::Decision::Conditional(ref policies, _) =
-        is_authorized.decision
-    {
-        /* 
+    // if we have a conditional decision,
+    if let k8s_authorizer::Decision::Conditional(ref policies, _) = is_authorized.decision {
+        /*
         let uid_to_celvar = jsonpaths_to_uid.into_iter().map(|(jsonpath, uid)| {
             (
                 uid,
@@ -253,11 +251,13 @@ async fn authorize_handler(
         cel_conditions.apply_to_subject_access_review(&mut review)?;
         */
         // cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(&policies)
-        conditions_chain = Some(vec![SubjectAccessReviewConditionSet{
+        conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
             allowed: false,
             denied: false,
             failure_mode: None,
-            conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(policies),
+            conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
+                policies,
+            ),
         }]);
     }
 
@@ -282,6 +282,6 @@ async fn authorize_handler(
     let review = SubjectAccessReview { status, ..review };
     // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
     // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
-    
+
     Ok(Json(review))
 }

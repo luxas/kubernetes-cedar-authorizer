@@ -284,9 +284,7 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
 
 pub static ENTITY_UNKNOWNSTRING: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(META_NS.clone(), "UnknownString").unwrap(),
-    attrs: BTreeMap::from([
-        ("value".into(), TypeWrapper::String.optional()),
-    ]),
+    attrs: BTreeMap::from([("value".into(), TypeWrapper::String.optional())]),
     kind: TypeKind::EntityType {
         members_of_types: Vec::new(),
         apply_to_actions_as_principal: Vec::new(),

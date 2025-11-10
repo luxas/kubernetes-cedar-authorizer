@@ -158,7 +158,6 @@ pub struct AuthorizationConditionsRequest {
     pub condition_set: SubjectAccessReviewConditionSet,
 }
 
-
 /// AuthorizationConditionsResponse describes an authorization conditions response.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -262,4 +261,3 @@ mod tests {
         assert_eq!(review, deserialized);
     }
 }
-

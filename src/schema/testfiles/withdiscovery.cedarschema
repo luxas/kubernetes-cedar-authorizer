@@ -32,6 +32,7 @@ namespace autoscaling {
   };
 }
 
+@apiGroup("")
 namespace core {
   type VersionedBinding = {
     "apiVersion": __cedar::String,
@@ -743,7 +744,19 @@ namespace k8s {
 }
 
 namespace meta {
-  type V1ObjectMeta = {
+  entity StringToStringMap = {
+    "keys": Set<__cedar::String>
+  } tags __cedar::String;
+
+  entity StringToStringSetMap = {
+    "keys": Set<__cedar::String>
+  } tags Set<__cedar::String>;
+
+  entity UnknownString = {
+    "value"?: __cedar::String
+  };
+
+  entity V1ObjectMeta = {
     "annotations": meta::StringToStringMap,
     "creationTimestamp": __cedar::String,
     "deletionTimestamp"?: __cedar::String,
@@ -753,14 +766,6 @@ namespace meta {
     "resourceVersion": __cedar::String,
     "uid"?: __cedar::String
   };
-
-  entity StringToStringMap = {
-    "keys": Set<__cedar::String>
-  } tags __cedar::String;
-
-  entity StringToStringSetMap = {
-    "keys": Set<__cedar::String>
-  } tags Set<__cedar::String>;
 }
 
 namespace k8s::nonresource {

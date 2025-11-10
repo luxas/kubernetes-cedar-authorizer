@@ -42,7 +42,33 @@ kind: image-build registry
 	cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
 
 
+.PHONY: certs
+certs:
+	@echo "Generating self-signed certificate and key..."
+	@mkdir -p localdev/mount/certs
+	openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/kubernetes-cedar-authorizer.key \
+		-out localdev/mount/certs/kubernetes-cedar-authorizer.crt -days 365 -nodes \
+		-subj "/CN=kubernetes-cedar-authorizer/O=kubernetes-cedar-authorizer" \
+		-addext "subjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1"
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt
 	cargo test
+
+.PHONY: local-docker
+local-docker:
+	docker run -p 8443:8443 \
+		-it \
+		--name kubernetes-cedar-authorizer-local \
+		--rm \
+		 -v ./localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
+		 -v ./localdev/mount/e2e.cedarschema:/kubernetes-cedar-authorizer/e2e.cedarschema \
+		 -v ./localdev/mount/e2e.cedar:/kubernetes-cedar-authorizer/e2e.cedar \
+		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.crt \
+		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.key \
+		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/e2e.cedarschema \
+		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/e2e.cedar \
+		 -e RUST_BACKTRACE=1 \
+		 -e TRACE_STDOUT=true \
+		 localhost:5002/kubernetes-cedar-authorizer:latest
