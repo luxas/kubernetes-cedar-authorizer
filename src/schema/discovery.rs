@@ -137,6 +137,23 @@ pub fn with_kubernetes_groupversion(
         // TODO: Update-only if not exists
         et.apply(fragment)?;
 
+        // Add the "kind" annotation to the entity type so it can be retrieved later
+        let resource_type_ns = namespace_of_fragment(fragment, et.name.cedar_namespace.clone());
+        if let Some(entity_type) = resource_type_ns.entity_types.get_mut(&et.name.type_name) {
+            let kind_annotation_key: AnyId = "kind".parse().map_err(|e| {
+                super::err::SchemaProcessingError::Unknown(format!(
+                    "Failed to parse kind annotation key: {e}"
+                ))
+            })?;
+            entity_type.annotations.0.insert(
+                kind_annotation_key,
+                Some(Annotation {
+                    val: kind.to_string().into(),
+                    loc: None,
+                }),
+            );
+        }
+
         // The GVR (e.g. core, v1, serviceaccounts/token) might be "backed by" a different payload GVK,
         // e.g. (authentication.k8s.io, v1, TokenRequest).
         // Fully-qualify the Cedar entity reference with a group if it is different (that is, non-empty in the APIResource)
