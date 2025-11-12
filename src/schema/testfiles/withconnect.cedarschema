@@ -297,6 +297,7 @@ namespace core {
     "v1"?: core::V1ServiceStatus
   };
 
+  @kind("Binding")
   entity bindings = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -306,6 +307,7 @@ namespace core {
     "stored"?: core::VersionedBinding
   };
 
+  @kind("ComponentStatus")
   entity componentstatuses = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -314,6 +316,7 @@ namespace core {
     "stored"?: core::VersionedComponentStatus
   };
 
+  @kind("ConfigMap")
   entity configmaps = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -323,6 +326,7 @@ namespace core {
     "stored"?: core::VersionedConfigMap
   };
 
+  @kind("Endpoints")
   entity endpoints = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -332,6 +336,7 @@ namespace core {
     "stored"?: core::VersionedEndpoints
   };
 
+  @kind("Event")
   entity events = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -341,6 +346,7 @@ namespace core {
     "stored"?: core::VersionedEvent
   };
 
+  @kind("LimitRange")
   entity limitranges = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -350,6 +356,7 @@ namespace core {
     "stored"?: core::VersionedLimitRange
   };
 
+  @kind("Namespace")
   entity namespaces = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -358,6 +365,7 @@ namespace core {
     "stored"?: core::VersionedNamespace
   };
 
+  @kind("Namespace")
   entity namespaces_finalize = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -366,6 +374,7 @@ namespace core {
     "stored"?: core::VersionedNamespace
   };
 
+  @kind("Namespace")
   entity namespaces_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -374,6 +383,7 @@ namespace core {
     "stored"?: core::VersionedNamespaceStatus
   };
 
+  @kind("Node")
   entity nodes = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -382,6 +392,7 @@ namespace core {
     "stored"?: core::VersionedNode
   };
 
+  @kind("NodeProxyOptions")
   entity nodes_proxy = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -390,6 +401,7 @@ namespace core {
     "stored"?: core::VersionedNodeProxyOptions
   };
 
+  @kind("Node")
   entity nodes_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -398,6 +410,7 @@ namespace core {
     "stored"?: core::VersionedNodeStatus
   };
 
+  @kind("PersistentVolumeClaim")
   entity persistentvolumeclaims = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -407,6 +420,7 @@ namespace core {
     "stored"?: core::VersionedPersistentVolumeClaim
   };
 
+  @kind("PersistentVolumeClaim")
   entity persistentvolumeclaims_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -416,6 +430,7 @@ namespace core {
     "stored"?: core::VersionedPersistentVolumeClaimStatus
   };
 
+  @kind("PersistentVolume")
   entity persistentvolumes = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -424,6 +439,7 @@ namespace core {
     "stored"?: core::VersionedPersistentVolume
   };
 
+  @kind("PersistentVolume")
   entity persistentvolumes_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -432,6 +448,7 @@ namespace core {
     "stored"?: core::VersionedPersistentVolumeStatus
   };
 
+  @kind("Pod")
   entity pods = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -441,6 +458,7 @@ namespace core {
     "stored"?: core::VersionedPod
   };
 
+  @kind("PodAttachOptions")
   entity pods_attach = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -450,6 +468,7 @@ namespace core {
     "stored"?: core::VersionedPodAttachOptions
   };
 
+  @kind("Binding")
   entity pods_binding = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -459,6 +478,7 @@ namespace core {
     "stored"?: core::VersionedBinding
   };
 
+  @kind("Pod")
   entity pods_ephemeralcontainers = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -468,6 +488,7 @@ namespace core {
     "stored"?: core::VersionedPod
   };
 
+  @kind("Eviction")
   entity pods_eviction = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -477,6 +498,7 @@ namespace core {
     "stored"?: policy::VersionedEviction
   };
 
+  @kind("PodExecOptions")
   entity pods_exec = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -486,6 +508,7 @@ namespace core {
     "stored"?: core::VersionedPodExecOptions
   };
 
+  @kind("PodLogOptions")
   entity pods_log = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -495,6 +518,7 @@ namespace core {
     "stored"?: core::VersionedPodLogOptions
   };
 
+  @kind("PodPortForwardOptions")
   entity pods_portforward = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -504,6 +528,7 @@ namespace core {
     "stored"?: core::VersionedPodPortForwardOptions
   };
 
+  @kind("PodProxyOptions")
   entity pods_proxy = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -513,6 +538,7 @@ namespace core {
     "stored"?: core::VersionedPodProxyOptions
   };
 
+  @kind("Pod")
   entity pods_resize = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -522,6 +548,7 @@ namespace core {
     "stored"?: core::VersionedPod
   };
 
+  @kind("Pod")
   entity pods_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -531,6 +558,7 @@ namespace core {
     "stored"?: core::VersionedPodStatus
   };
 
+  @kind("PodTemplate")
   entity podtemplates = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -540,6 +568,7 @@ namespace core {
     "stored"?: core::VersionedPodTemplate
   };
 
+  @kind("ReplicationController")
   entity replicationcontrollers = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -549,6 +578,7 @@ namespace core {
     "stored"?: core::VersionedReplicationController
   };
 
+  @kind("Scale")
   entity replicationcontrollers_scale = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -558,6 +588,7 @@ namespace core {
     "stored"?: autoscaling::VersionedScale
   };
 
+  @kind("ReplicationController")
   entity replicationcontrollers_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -567,6 +598,7 @@ namespace core {
     "stored"?: core::VersionedReplicationControllerStatus
   };
 
+  @kind("ResourceQuota")
   entity resourcequotas = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -576,6 +608,7 @@ namespace core {
     "stored"?: core::VersionedResourceQuota
   };
 
+  @kind("ResourceQuota")
   entity resourcequotas_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -585,6 +618,7 @@ namespace core {
     "stored"?: core::VersionedResourceQuotaStatus
   };
 
+  @kind("Secret")
   entity secrets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -594,6 +628,7 @@ namespace core {
     "stored"?: core::VersionedSecret
   };
 
+  @kind("ServiceAccount")
   entity serviceaccounts = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -603,6 +638,7 @@ namespace core {
     "stored"?: core::VersionedServiceAccount
   };
 
+  @kind("TokenRequest")
   entity serviceaccounts_token = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -612,6 +648,7 @@ namespace core {
     "stored"?: io::k8s::authentication::VersionedTokenRequest
   };
 
+  @kind("Service")
   entity services = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -621,6 +658,7 @@ namespace core {
     "stored"?: core::VersionedService
   };
 
+  @kind("ServiceProxyOptions")
   entity services_proxy = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
@@ -630,6 +668,7 @@ namespace core {
     "stored"?: core::VersionedServiceProxyOptions
   };
 
+  @kind("Service")
   entity services_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
