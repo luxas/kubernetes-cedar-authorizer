@@ -97,9 +97,16 @@ pub fn with_kubernetes_groupversion(
         )?;
 
         // Phase 1: Initialize top-level GVR type, if not exist
+        let resource_type_name = gv.resource_type_name(&resource.name)?;
+        // Use unqualified name for same-namespace references to avoid Cedar conversion bugs
+        let versioned_type_ref = if payload_versionlist_type_name.cedar_namespace == resource_type_name.cedar_namespace {
+            RawName::new_from_unreserved(payload_versionlist_type_name.type_name.clone(), None)
+        } else {
+            payload_versionlist_type_name.full_name()
+        };
         let mut et = EntityWrapper {
             // resource.name is either something like "pods" or "pods/exec" => "pods" or "pods_exec"
-            name: gv.resource_type_name(&resource.name)?,
+            name: resource_type_name,
             attrs: BTreeMap::from([
                 ("apiGroup".into(), TypeWrapper::String.required()),
                 //("apiVersion".into(), TypeWrapper::String.required()), TODO: Add later if needed
@@ -108,11 +115,11 @@ pub fn with_kubernetes_groupversion(
                 ("name".into(), TypeWrapper::String.required()),
                 (
                     "stored".into(),
-                    TypeWrapper::CommonRef(payload_versionlist_type_name.full_name()).optional(),
+                    TypeWrapper::CommonRef(versioned_type_ref.clone()).optional(),
                 ),
                 (
                     "request".into(),
-                    TypeWrapper::CommonRef(payload_versionlist_type_name.full_name()).optional(),
+                    TypeWrapper::CommonRef(versioned_type_ref).optional(),
                 ),
             ]),
             kind: TypeKind::EntityType {
@@ -214,9 +221,15 @@ pub fn with_kubernetes_groupversion(
             ..
         } = &mut payload_versionlist_type.ty
         {
+            // Use unqualified name if referencing a type in the same namespace
+            let versioned_payload_type_ref = if versioned_payload_openapi_type.cedar_type_name.cedar_namespace == payload_versionlist_type_name.cedar_namespace {
+                versioned_payload_openapi_type.cedar_type_name.unqualified_raw_name()
+            } else {
+                versioned_payload_openapi_type.cedar_type_name.full_name()
+            };
             record.attributes.insert(
                 payload_gv.version.as_str().into(),
-                TypeWrapper::CommonRef(versioned_payload_openapi_type.cedar_type_name.full_name())
+                TypeWrapper::CommonRef(versioned_payload_type_ref)
                     .optional(),
             );
         }

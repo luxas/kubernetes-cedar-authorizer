@@ -241,10 +241,8 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                     ) {
                                         (true, true) => {
                                             let kind = get_kind_from_record(resource_type)?;
-                                            let versioned_type_name = format!("Versioned{kind}");
-                                            let versioned_record = resource_type_namespace.common_types.get(&CommonTypeId::new(versioned_type_name.parse::<UnreservedId>().unwrap()).unwrap())
-                                                .ok_or_else(|| AuthorizerError::UnexpectedSchemaShape(format!("schema should have common type 'Versioned{kind}' registered at GVR resource entity")))?;
-
+                                            let versioned_record = resource_type_namespace.common_types.get(&CommonTypeId::new(format!("Versioned{kind}").parse::<UnreservedId>().unwrap()).unwrap())
+                                            .ok_or_else(|| AuthorizerError::UnexpectedSchemaShape("schema should have common type registered at GVR resource entity".to_string()))?;
                                             let versioned_record =
                                                 type_to_record(&versioned_record.ty)?;
                                             let specific_version_attr = versioned_record
@@ -253,10 +251,10 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
                                             resource_builder.add_attr(
                                                 "request",
-                                                RecordBuilderImpl::new()
+                                                    RecordBuilderImpl::new()
                                                     // TODO: Use partialvalue here and unknown/unset instead of this Option<Unknown> style
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| RecordBuilderImpl::new()))
+                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(resource_type_namespace_name.as_ref()))))
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     // TODO: Enforce all these invariants early on, instead of here (late).
                                                     // In that case, we can guard against ever starting to consider a faulty schema and
@@ -293,7 +291,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                                 "stored",
                                                 RecordBuilderImpl::new()
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| RecordBuilderImpl::new()))
+                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(resource_type_namespace_name.as_ref()))))
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     .with_attr("kind", Some(kind))
                                                     // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.

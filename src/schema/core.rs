@@ -241,12 +241,12 @@ pub(super) static META_NS: LazyLock<Option<Name>> =
 
 // TODO: Evaluate the EntityWrapper again
 pub(crate) static MAP_STRINGSTRING: LazyLock<(CedarTypeName, EntityType<RawName>)> =
-    LazyLock::new(|| make_stringmap_type((&TypeWrapper::String).into()).unwrap());
+    LazyLock::new(|| make_stringmap_type((&TypeWrapper::String).into(), None).unwrap());
 
 pub(crate) static MAP_STRINGSTRINGSET: LazyLock<(CedarTypeName, EntityType<RawName>)> =
     LazyLock::new(|| {
         // TODO: Add an optional "first" property for the values.
-        make_stringmap_type((&TypeWrapper::Set(Box::new(TypeWrapper::String))).into()).unwrap()
+        make_stringmap_type((&TypeWrapper::Set(Box::new(TypeWrapper::String))).into(), None).unwrap()
     });
 
 pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
@@ -260,11 +260,11 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
         // Required sets
         (
             "labels".into(),
-            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.full_name()).required(),
+            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.unqualified_raw_name()).required(),
         ),
         (
             "annotations".into(),
-            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.full_name()).required(),
+            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.unqualified_raw_name()).required(),
         ),
         (
             "finalizers".into(),

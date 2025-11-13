@@ -1,3 +1,4 @@
+use cedar_policy_core::ast::Name;
 use cedar_policy_core::validator::json_schema::*;
 use cedar_policy_core::validator::RawName;
 
@@ -211,7 +212,13 @@ fn process(
 
     let mut extra_types = Vec::new();
 
-    match process_openapi_value(component_name, &[], component_schema_val, &mut extra_types) {
+    match process_openapi_value(
+        component_name,
+        &[],
+        component_schema_val,
+        &mut extra_types,
+        openapi_type.cedar_type_name.cedar_namespace.clone(),
+    ) {
         Some(ty) => {
             eprintln!(
                 "Adding common type: {}",
@@ -252,6 +259,7 @@ fn process_openapi_value(
     segments: &[&str],
     val: &Value,
     types_to_create: &mut Vec<(CedarTypeName, EntityType<RawName>)>,
+    current_namespace: Option<Name>,
 ) -> Option<Type<RawName>> {
     let segments_str = segments.join(".");
     let attr_name = format!("{component_name}(.{segments_str})");
@@ -309,10 +317,18 @@ fn process_openapi_value(
         return match type_ref.strip_prefix("#/components/schemas/") {
             Some(ref_component_name) => {
                 match GroupVersionedOpenAPIType::from_component_name(ref_component_name) {
-                    Ok(t) => Some(Type::CommonTypeRef {
-                        type_name: t.cedar_type_name.full_name(),
-                        loc: None,
-                    }),
+                    Ok(t) => {
+                        // Use unqualified name if referencing a type in the same namespace
+                        let type_name = if t.cedar_type_name.cedar_namespace == current_namespace {
+                            RawName::new_from_unreserved(t.cedar_type_name.type_name.clone(), None)
+                        } else {
+                            t.cedar_type_name.full_name()
+                        };
+                        Some(Type::CommonTypeRef {
+                            type_name,
+                            loc: None,
+                        })
+                    }
                     Err(e) => {
                         eprintln!("Error: couldn't qualify ref {type_ref}: {e:?}");
                         return None;
@@ -349,6 +365,7 @@ fn process_openapi_value(
                     &Vec::from([segments, &["items"]]).concat(),
                     items,
                     types_to_create,
+                    current_namespace.clone(),
                 ) {
                     // TODO: Figure out if this array is actually a k8s-style map, and
                     // use the tags approach.
@@ -413,6 +430,7 @@ fn process_openapi_value(
                                         &Vec::from([segments, &[attr_name2]]).concat(),
                                         attr_value,
                                         types_to_create,
+                                        current_namespace.clone(),
                                     ) {
                                         Some(ty) => ty,
                                         None => {
@@ -436,11 +454,17 @@ fn process_openapi_value(
                         &Vec::from([segments, &["additionalProperties"]]).concat(),
                         elem_val,
                         types_to_create,
+                        current_namespace.clone(),
                     ) {
-                        Some(elem_value_type) => match make_stringmap_type(elem_value_type.clone())
+                        Some(elem_value_type) => match make_stringmap_type(elem_value_type.clone(), current_namespace.clone())
                         {
                             Some(map_entity) => {
-                                let map_entity_name = map_entity.0.full_name();
+                                // Use unqualified name if the map entity is in the same namespace
+                                let map_entity_name = if map_entity.0.cedar_namespace == current_namespace {
+                                    map_entity.0.unqualified_raw_name()
+                                } else {
+                                    map_entity.0.full_name()
+                                };
                                 types_to_create.push(map_entity);
                                 Some(Type::Type {
                                     ty: TypeVariant::Entity {
@@ -483,6 +507,7 @@ fn process_openapi_value(
                     &Vec::from([segments, &["allOf"]]).concat(),
                     &all_of[0],
                     types_to_create,
+                    current_namespace.clone(),
                 )
             } else {
                 eprintln!(
