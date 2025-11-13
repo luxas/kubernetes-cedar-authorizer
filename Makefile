@@ -15,7 +15,7 @@ registry:
 	fi
 
 .PHONY: image-build
-image-build:
+image-build: registry
 	$(DOCKER) build -t ${IMG} .
 	[[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]] && $(DOCKER) push $(IMG)
 
@@ -56,6 +56,13 @@ reviewable:
 	cargo fmt
 	cargo test
 
+
+#SCHEMA_FILE=./localdev/mount/e2e.cedarschema
+#POLICY_FILE=./localdev/mount/e2e.cedar
+SCHEMA_FILE?=./k8s.demo.cedarschema
+SCHEMA_FILENAME=$(shell basename $(SCHEMA_FILE) )
+POLICY_FILE?=./policies/demo.1.cedar
+
 .PHONY: local-docker
 local-docker:
 	docker run -p 8443:8443 \
@@ -63,12 +70,13 @@ local-docker:
 		--name kubernetes-cedar-authorizer-local \
 		--rm \
 		 -v ./localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
-		 -v ./localdev/mount/e2e.cedarschema:/kubernetes-cedar-authorizer/e2e.cedarschema \
-		 -v ./localdev/mount/e2e.cedar:/kubernetes-cedar-authorizer/e2e.cedar \
+		 -v ${SCHEMA_FILE}:/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
+		 -v ${POLICY_FILE}:/kubernetes-cedar-authorizer/local.cedar \
 		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.crt \
 		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.key \
-		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/e2e.cedarschema \
-		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/e2e.cedar \
+		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
+		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/local.cedar \
+		 -e AUTHORIZATION_RESPONSE_TYPE=cel \
 		 -e RUST_BACKTRACE=1 \
 		 -e TRACE_STDOUT=true \
 		 localhost:5002/kubernetes-cedar-authorizer:latest
