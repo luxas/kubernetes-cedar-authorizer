@@ -18,7 +18,9 @@ use cedar_policy::PolicySet;
 use std::sync::Arc;
 
 use axum::extract::State;
+use cedar_policy::SchemaWarning;
 use cedar_policy_core::{extensions::Extensions, validator::json_schema::Fragment};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use tracing::{error, instrument};
 
@@ -105,10 +107,19 @@ async fn run() -> Result<(), SetupError> {
     // Load schema for validation; TODO: make dynamic
     let schema_path =
         std::env::var("CEDAR_SCHEMA_FILE").unwrap_or_else(|_| "k8s.cedarschema".to_string());
+    let is_cedarschema = schema_path.ends_with(".cedarschema");
     let schema_file = std::fs::read_to_string(schema_path).map_err(SetupError::todo)?;
-    let (schema, _warnings) =
-        Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
+    
+    // IF filename ends in .cedarschema, use from_cedarschema_str, otherwise use from_json_str
+    let (schema, _warnings) = if is_cedarschema {
+        let (schema, warnings) = Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
             .map_err(SetupError::todo)?;
+        (schema, Box::new(warnings) as Box<dyn Iterator<Item = SchemaWarning> + '_>)
+    } else {
+        (Fragment::from_json_str(&schema_file)
+            .map_err(SetupError::todo)?, Box::new(std::iter::empty::<SchemaWarning>()) as Box<dyn Iterator<Item = SchemaWarning>>)
+    };
+
 
     // TODO: Source policies from many different stores that update over time
     let policy_file =
@@ -195,70 +206,79 @@ async fn readyz_handler() -> &'static str {
 #[instrument(skip(authorizer), ret, err)]
 async fn authorize_handler(
     State(authorizer): State<Arc<CedarKubeAuthorizer>>,
-    Json(review): Json<SubjectAccessReview>,
+    Json(mut review): Json<SubjectAccessReview>,
 ) -> Result<Json<SubjectAccessReview>, k8s_authorizer::AuthorizerError> {
     let attrs = k8s_authorizer::Attributes::from_subject_access_review(&review)?;
     let is_authorized = authorizer.is_authorized(attrs).await?;
 
     let mut conditions_chain = None;
     // if we have a conditional decision,
-    if let k8s_authorizer::Decision::Conditional(ref policies, _) = is_authorized.decision {
-        /*
-        let uid_to_celvar = jsonpaths_to_uid.into_iter().map(|(jsonpath, uid)| {
-            (
-                uid,
-                match jsonpath.as_str() {
-                    "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
-                    "resource.namespace" => "namespaceObject".to_string(),
-                    "resource.request.metadata" => "object.metadata".to_string(),
-                    "resource.stored.metadata" => "oldObject.metadata".to_string(),
-                    _ => match (
-                        jsonpath.strip_prefix("resource.request.v"),
-                        jsonpath.strip_prefix("resource.stored.v"),
-                    ) {
-                        (Some(_), None) => "object".to_string(),
-                        (None, Some(_)) => "oldObject".to_string(),
-                        _ => jsonpath,
+    if let k8s_authorizer::Decision::Conditional(ref policies, ref jsonpaths_to_uid) =
+        is_authorized.decision
+    {
+        // Determine response type from environment variable (defaults to "cedar")
+        let response_type = std::env::var("AUTHORIZATION_RESPONSE_TYPE")
+            .unwrap_or_else(|_| "cedar".to_string())
+            .to_lowercase();
+
+        if response_type == "cel" {
+            let uid_to_celvar = jsonpaths_to_uid.iter().map(|(jsonpath, uid)| {
+                (
+                    uid.clone(),
+                    match jsonpath.as_str() {
+                        "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
+                        "resource.namespace" => "namespaceObject".to_string(),
+                        "resource.request.metadata" => "object.metadata".to_string(),
+                        "resource.stored.metadata" => "oldObject.metadata".to_string(),
+                        _ => match (
+                            jsonpath.strip_prefix("resource.request.v"),
+                            jsonpath.strip_prefix("resource.stored.v"),
+                        ) {
+                            (Some(_), None) => "object".to_string(),
+                            (None, Some(_)) => "oldObject".to_string(),
+                            _ => jsonpath.clone(),
+                        },
                     },
-                },
-            )
-        });
-        let fixup_mappings = HashMap::from([
-            (
-                "resource.name.value".to_string(),
-                "request.name".to_string(),
-            ),
-            // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
-            // That is the difference between CEL's request.reuestResource and request.resource
-            (
-                "resource.apiGroup.value".to_string(),
-                "request.requestResource.group".to_string(),
-            ),
-            // TODO: Split resourceCombined into resource and subresource
-            (
-                "namespaceObject.name".to_string(),
-                "namespaceObject.metadata.name".to_string(),
-            ),
-        ]);
-        let mut entity_uid_mapper =
-            cedar_authorizer::cel::DefaultEntityToCelVariableMapper::new(uid_to_celvar);
-        let cel_conditions =
-            cedar_authorizer::kube_invariants::AuthorizationConditions::from_policy_set(
-                &policies,
-                &mut entity_uid_mapper,
-            )?;
-        let cel_conditions = cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
-        cel_conditions.apply_to_subject_access_review(&mut review)?;
-        */
-        // cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(&policies)
-        conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
-            allowed: false,
-            denied: false,
-            failure_mode: None,
-            conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
-                policies,
-            ),
-        }]);
+                )
+            });
+            let fixup_mappings = HashMap::from([
+                (
+                    "resource.name.value".to_string(),
+                    "request.name".to_string(),
+                ),
+                // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
+                // That is the difference between CEL's request.reuestResource and request.resource
+                (
+                    "resource.apiGroup.value".to_string(),
+                    "request.requestResource.group".to_string(),
+                ),
+                // TODO: Split resourceCombined into resource and subresource
+                (
+                    "namespaceObject.name".to_string(),
+                    "namespaceObject.metadata.name".to_string(),
+                ),
+            ]);
+            let mut entity_uid_mapper =
+                cedar_authorizer::cel::DefaultEntityToCelVariableMapper::new(uid_to_celvar);
+            let cel_conditions =
+                cedar_authorizer::kube_invariants::AuthorizationConditions::from_policy_set(
+                    policies,
+                    &mut entity_uid_mapper,
+                )?;
+            let cel_conditions =
+                cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
+            cel_conditions.apply_to_subject_access_review(&mut review)?;
+        } else {
+            // Default to Cedar response type
+            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
+                allowed: false,
+                denied: false,
+                failure_mode: None,
+                conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
+                    policies,
+                ),
+            }]);
+        }
     }
 
     let status = Some(SubjectAccessReviewStatus {

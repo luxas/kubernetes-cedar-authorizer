@@ -201,14 +201,12 @@ fn process(
 
     // Don't re-create. TODO: might need to do some checksum calculations instead to detect drift between e.g. two clusters' API types.
     if namespace
-        .common_types
-        .contains_key(&openapi_type.cedar_type_name.common_type_id()?)
+        .entity_types
+        .contains_key(&openapi_type.cedar_type_name.type_name)
     {
         eprintln!("Type already exists: {component_name}");
         return Ok(());
     }
-
-    let common_type_id = CommonTypeId::new(openapi_type.cedar_type_name.type_name.clone())?;
 
     let mut extra_types = Vec::new();
 
@@ -221,13 +219,17 @@ fn process(
     ) {
         Some(ty) => {
             eprintln!(
-                "Adding common type: {}",
+                "Adding entity type: {}",
                 openapi_type.cedar_type_name.full_name()
             );
-            namespace.common_types.insert(
-                common_type_id,
-                CommonType {
-                    ty,
+            namespace.entity_types.insert(
+                openapi_type.cedar_type_name.type_name.clone(),
+                EntityType {
+                    kind: EntityTypeKind::Standard(StandardEntityType {
+                        member_of_types: Vec::new(),
+                        shape: AttributesOrContext(ty),
+                        tags: None,
+                    }),
                     annotations: Default::default(),
                     loc: None,
                 },
