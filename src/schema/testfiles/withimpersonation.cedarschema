@@ -136,12 +136,12 @@ namespace meta {
   };
 
   entity V1ObjectMeta = {
-    "annotations": meta::StringToStringMap,
+    "annotations": StringToStringMap,
     "creationTimestamp": __cedar::String,
     "deletionTimestamp"?: __cedar::String,
     "finalizers": Set<__cedar::String>,
     "generateName"?: __cedar::String,
-    "labels": meta::StringToStringMap,
+    "labels": StringToStringMap,
     "resourceVersion": __cedar::String,
     "uid"?: __cedar::String
   };

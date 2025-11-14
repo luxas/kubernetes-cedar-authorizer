@@ -99,7 +99,9 @@ pub fn with_kubernetes_groupversion(
         // Phase 1: Initialize top-level GVR type, if not exist
         let resource_type_name = gv.resource_type_name(&resource.name)?;
         // Use unqualified name for same-namespace references to avoid Cedar conversion bugs
-        let versioned_type_ref = if payload_versionlist_type_name.cedar_namespace == resource_type_name.cedar_namespace {
+        let versioned_type_ref = if payload_versionlist_type_name.cedar_namespace
+            == resource_type_name.cedar_namespace
+        {
             RawName::new_from_unreserved(payload_versionlist_type_name.type_name.clone(), None)
         } else {
             payload_versionlist_type_name.full_name()
@@ -222,15 +224,20 @@ pub fn with_kubernetes_groupversion(
         } = &mut payload_versionlist_type.ty
         {
             // Use unqualified name if referencing a type in the same namespace
-            let versioned_payload_type_ref = if versioned_payload_openapi_type.cedar_type_name.cedar_namespace == payload_versionlist_type_name.cedar_namespace {
-                versioned_payload_openapi_type.cedar_type_name.unqualified_raw_name()
+            let versioned_payload_type_ref = if versioned_payload_openapi_type
+                .cedar_type_name
+                .cedar_namespace
+                == payload_versionlist_type_name.cedar_namespace
+            {
+                versioned_payload_openapi_type
+                    .cedar_type_name
+                    .unqualified_raw_name()
             } else {
                 versioned_payload_openapi_type.cedar_type_name.full_name()
             };
             record.attributes.insert(
                 payload_gv.version.as_str().into(),
-                TypeWrapper::CommonRef(versioned_payload_type_ref)
-                    .optional(),
+                TypeWrapper::CommonRef(versioned_payload_type_ref).optional(),
             );
         }
 

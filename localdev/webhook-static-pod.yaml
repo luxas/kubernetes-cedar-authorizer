@@ -19,6 +19,10 @@ spec:
       value: "/kubernetes-cedar-authorizer/e2e.cedarschema"
     - name: CEDAR_POLICY_FILE
       value: "/kubernetes-cedar-authorizer/e2e.cedar"
+    - name: AUTHORIZATION_RESPONSE_TYPE
+      value: "cel"
+    - name: RUST_BACKTRACE
+      value: "full"
     livenessProbe:
       failureThreshold: 8
       httpGet:

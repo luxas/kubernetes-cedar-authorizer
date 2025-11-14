@@ -218,22 +218,43 @@ fn process(
         openapi_type.cedar_type_name.cedar_namespace.clone(),
     ) {
         Some(ty) => {
-            eprintln!(
-                "Adding entity type: {}",
-                openapi_type.cedar_type_name.full_name()
-            );
-            namespace.entity_types.insert(
-                openapi_type.cedar_type_name.type_name.clone(),
-                EntityType {
-                    kind: EntityTypeKind::Standard(StandardEntityType {
-                        member_of_types: Vec::new(),
-                        shape: AttributesOrContext(ty),
-                        tags: None,
-                    }),
-                    annotations: Default::default(),
-                    loc: None,
-                },
-            );
+            match ty {
+                Type::Type {
+                    ty: TypeVariant::String,
+                    ..
+                } => {
+                    eprintln!(
+                        "Adding common type: {}",
+                        openapi_type.cedar_type_name.full_name()
+                    );
+                    namespace.common_types.insert(
+                        openapi_type.cedar_type_name.clone().try_into()?,
+                        CommonType {
+                            ty,
+                            annotations: Default::default(),
+                            loc: Default::default(),
+                        },
+                    );
+                }
+                _ => {
+                    eprintln!(
+                        "Adding entity type: {}",
+                        openapi_type.cedar_type_name.full_name()
+                    );
+                    namespace.entity_types.insert(
+                        openapi_type.cedar_type_name.type_name.clone(),
+                        EntityType {
+                            kind: EntityTypeKind::Standard(StandardEntityType {
+                                member_of_types: Vec::new(),
+                                shape: AttributesOrContext(ty),
+                                tags: None,
+                            }),
+                            annotations: Default::default(),
+                            loc: None,
+                        },
+                    );
+                }
+            }
 
             for (extra_type_name, extra_type_def) in extra_types {
                 let extra_ns =
@@ -458,15 +479,18 @@ fn process_openapi_value(
                         types_to_create,
                         current_namespace.clone(),
                     ) {
-                        Some(elem_value_type) => match make_stringmap_type(elem_value_type.clone(), current_namespace.clone())
-                        {
+                        Some(elem_value_type) => match make_stringmap_type(
+                            elem_value_type.clone(),
+                            current_namespace.clone(),
+                        ) {
                             Some(map_entity) => {
                                 // Use unqualified name if the map entity is in the same namespace
-                                let map_entity_name = if map_entity.0.cedar_namespace == current_namespace {
-                                    map_entity.0.unqualified_raw_name()
-                                } else {
-                                    map_entity.0.full_name()
-                                };
+                                let map_entity_name =
+                                    if map_entity.0.cedar_namespace == current_namespace {
+                                        map_entity.0.unqualified_raw_name()
+                                    } else {
+                                        map_entity.0.full_name()
+                                    };
                                 types_to_create.push(map_entity);
                                 Some(Type::Type {
                                     ty: TypeVariant::Entity {

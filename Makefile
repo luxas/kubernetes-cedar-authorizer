@@ -18,9 +18,21 @@ registry:
 image-build: registry
 	$(DOCKER) build -t ${IMG} .
 	[[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]] && $(DOCKER) push $(IMG)
+ 
+
+localdev/mount/certs/server.crt:
+	@echo "Generating self-signed certificate and key..."
+	@mkdir -p localdev/mount/certs
+	openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/server.key \
+		-out localdev/mount/certs/server.crt -days 365 -nodes \
+		-subj "/CN=kubernetes-cedar-authorizer/O=kubernetes-cedar-authorizer" \
+		-addext "subjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1"
+
+.PHONY: certs
+certs: localdev/mount/certs/server.crt
 
 .PHONY: kind
-kind: image-build registry
+kind: image-build registry certs
 	@echo "Deleting previous kind cluster"
 	kind delete cluster --name kubernetes-cedar-authorizer
 	# TODO: Populate localdev/mount/certs with certs for the webhook
@@ -36,20 +48,17 @@ kind: image-build registry
 	kubectl apply -f localdev/webhook-rbac.yaml
 
 	./localdev/kind-with-registry.sh
-	@echo "Waiting for webhook to start up and generate certificates"
-	while [[ ! -f localdev/mount/certs/server.crt ]]; do sleep 1; done
-	@echo "Webhook have started, configure Kubernetes to authorize using it"
 	cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
 
-
-.PHONY: certs
-certs:
-	@echo "Generating self-signed certificate and key..."
-	@mkdir -p localdev/mount/certs
-	openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/kubernetes-cedar-authorizer.key \
-		-out localdev/mount/certs/kubernetes-cedar-authorizer.crt -days 365 -nodes \
-		-subj "/CN=kubernetes-cedar-authorizer/O=kubernetes-cedar-authorizer" \
-		-addext "subjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1"
+mount/sample-user-kubeconfig.yaml:
+	# Create a sample user kubeconfig so devs have an alternate identity to test things with
+	$(DOCKER) exec -it kubernetes-cedar-authorizer-control-plane \
+        /bin/sh -c '/usr/bin/kubeadm kubeconfig user \
+        --org label-owners \
+        --client-name micahhausler \
+        --validity-period 744h > /kubernetes-cedar-authorizer/sample-user-kubeconfig.yaml'
+	# Set the sample user kubeconfig's server URL to something useable from the developer's desktop
+	kubectl --kubeconfig ./mount/sample-user-kubeconfig.yaml config set clusters.kubernetes.server $(shell kubectl config view --minify -o jsonpath="{.clusters[0].cluster.server}") 
 
 .PHONY: reviewable
 reviewable:
@@ -57,14 +66,13 @@ reviewable:
 	cargo test
 
 
-#SCHEMA_FILE=./localdev/mount/e2e.cedarschema
-#POLICY_FILE=./localdev/mount/e2e.cedar
-SCHEMA_FILE?=./k8s.demo.cedarschema
+SCHEMA_FILE=./localdev/mount/e2e.cedarschema
+POLICY_FILE=./localdev/mount/e2e.cedar
 SCHEMA_FILENAME=$(shell basename $(SCHEMA_FILE) )
-POLICY_FILE?=./policies/demo.1.cedar
 
+## Run a local docker container
 .PHONY: local-docker
-local-docker:
+local-docker: certs
 	docker run -p 8443:8443 \
 		-it \
 		--name kubernetes-cedar-authorizer-local \
@@ -72,11 +80,11 @@ local-docker:
 		 -v ./localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
 		 -v ${SCHEMA_FILE}:/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
 		 -v ${POLICY_FILE}:/kubernetes-cedar-authorizer/local.cedar \
-		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.crt \
-		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/kubernetes-cedar-authorizer.key \
+		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/server.crt \
+		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/server.key \
 		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
 		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/local.cedar \
 		 -e AUTHORIZATION_RESPONSE_TYPE=cel \
-		 -e RUST_BACKTRACE=1 \
+		 -e RUST_BACKTRACE=full \
 		 -e TRACE_STDOUT=true \
 		 localhost:5002/kubernetes-cedar-authorizer:latest

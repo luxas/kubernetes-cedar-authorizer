@@ -161,25 +161,22 @@ Client Version: v1.33.4
 You'll also need `make` and `docker` (or a CLI-compatible alternative, activate
 with e.g. `DOCKER=podman make ...`).
 
-Clone Lucas' Kubernetes fork, and checkout the `conditional_authz_2` branch:
+Clone Lucas' Kubernetes fork, and checkout the `conditional_authz_4` branch:
 
 ```bash
 cd .. # Go to the parent directory of this repository
 git clone https://github.com/luxas/kubernetes.git
 cd kubernetes
-git checkout conditional_authz_2
+git checkout conditional_authz_4
 cd ../kubernetes-cedar-authorizer
 ```
 
 Compile Kubernetes from source:
 
 ```bash
-kind build node-image /path/to/kubernetes/source --image kindest/node:luxas_conditional_authz_2_latest
+kind build node-image /path/to/kubernetes/source --image kindest/node:luxas_conditional_authz_4_latest
 ```
 
-Next, generate a self-signed certificate for the webhook server, and name the
-cert `server.crt` and the key `server.key`, and put them in the `localdev/mount/certs`
-directory. The certificate must be valid for the hostname `localhost`.
 
 Note: There is a thousand things that can fail when compiling Kubernetes from
 source. For example, if you're on a Mac, you most likely need to install gnu tar
@@ -191,6 +188,34 @@ Finally, we are ready to build the webhook image and start kind:
 
 ```bash
 make kind
+```
+
+For a quick demo using the provided schema and policy, you can run a few kubectl commands
+```bash
+# Create a SelfSubjectAccessReview checking if alice can create a secret
+kubectl create --as alice -f - -o yaml << EOF
+apiVersion: authorization.k8s.io/v1
+kind: SelfSubjectAccessReview
+spec:
+  resourceAttributes:
+    version: "v1"
+    group: ""
+    resource: secrets
+    verb: create
+    namespace: default
+EOF
+
+# Fail to create a generic secret, as no policy allows this
+kubectl create secret --as alice generic basic-secret --type=Opaque --from-literal=username=alice --from-literal=password=supersecret
+
+# Succeed in creating a basic-auth secret, as there is a conditional policy allowing this
+kubectl create secret --as alice generic basic-secret --type=kubernetes.io/basic-auth --from-literal=username=alice --from-literal=password=supersecret -o yaml
+
+# Fail to get secrets unconstrained, as no policy allows this
+kubectl get secrets --as alice
+
+# Succeed in listing secrets with a field selector, as there is a conditional policy allowing this
+kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
 ```
 
 Then, follow the [getting started guide].

@@ -246,7 +246,11 @@ pub(crate) static MAP_STRINGSTRING: LazyLock<(CedarTypeName, EntityType<RawName>
 pub(crate) static MAP_STRINGSTRINGSET: LazyLock<(CedarTypeName, EntityType<RawName>)> =
     LazyLock::new(|| {
         // TODO: Add an optional "first" property for the values.
-        make_stringmap_type((&TypeWrapper::Set(Box::new(TypeWrapper::String))).into(), None).unwrap()
+        make_stringmap_type(
+            (&TypeWrapper::Set(Box::new(TypeWrapper::String))).into(),
+            None,
+        )
+        .unwrap()
     });
 
 pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {

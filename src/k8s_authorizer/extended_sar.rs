@@ -86,7 +86,7 @@ pub struct SubjectAccessReviewCondition {
 
 /// SubjectAccessReviewConditionEffect specifies the effect of a condition.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "PascalCase")]
 pub enum SubjectAccessReviewConditionEffect {
     /// Allow means the condition allows the request.
     Allow,

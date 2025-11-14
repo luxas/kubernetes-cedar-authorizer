@@ -46,7 +46,10 @@ pub(crate) fn applyspec_for_action<'a>(
     }))
 }
 
-pub fn make_stringmap_type(val_ty: Type<RawName>, current_namespace: Option<Name>) -> Option<(CedarTypeName, EntityType<RawName>)> {
+pub fn make_stringmap_type(
+    val_ty: Type<RawName>,
+    current_namespace: Option<Name>,
+) -> Option<(CedarTypeName, EntityType<RawName>)> {
     get_type_name(&val_ty, false, current_namespace).map(|(ns, val_ty_name)| {
         (
             CedarTypeName::new(ns, &format!("StringTo{val_ty_name}Map")).unwrap(),
@@ -75,7 +78,11 @@ pub fn make_stringmap_type(val_ty: Type<RawName>, current_namespace: Option<Name
 // builds the name of the map entity type, for a given value type. If the value type
 // is a simple type, the entity lives in the meta namespace, otherwise, it lives in
 // the same namespace as the type being referred to.
-fn get_type_name(val_ty: &Type<RawName>, is_set_elem: bool, current_namespace: Option<Name>) -> Option<(Option<Name>, String)> {
+fn get_type_name(
+    val_ty: &Type<RawName>,
+    is_set_elem: bool,
+    current_namespace: Option<Name>,
+) -> Option<(Option<Name>, String)> {
     match val_ty {
         Type::Type { ty, .. } => match ty {
             TypeVariant::String => Some((META_NS.clone(), "String".to_string())),
@@ -96,7 +103,7 @@ fn get_type_name(val_ty: &Type<RawName>, is_set_elem: bool, current_namespace: O
             let (ns, name) = split_rawname(type_name);
             // If namespace is None (unqualified name), use current_namespace
             Some((ns.or(current_namespace), name))
-        },
+        }
     }
 }
 

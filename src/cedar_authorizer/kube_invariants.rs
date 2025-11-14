@@ -50,9 +50,7 @@ pub use residual::{DetailedDecision, PartialResponseNew};
 pub use schema::ActionCapability;
 pub use schema::Schema;
 
-use crate::k8s_authorizer::{
-    SubjectAccessReview, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect,
-};
+use crate::k8s_authorizer::{SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect};
 use cedar_policy_core::ast;
 use serde::{Deserialize, Serialize};
 
@@ -112,16 +110,27 @@ impl AuthorizationConditions {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self(cel_conditions))
     }
-    pub fn apply_to_subject_access_review(
-        &self,
-        sar: &mut SubjectAccessReview,
-    ) -> Result<(), serde_json::Error> {
-        sar.metadata.annotations.get_or_insert_default().insert(
-            CONDITIONAL_AUTHORIZATION_CONDITIONS_ANNOTATION.to_string(),
-            serde_json::to_string(self)?,
-        );
-        Ok(())
+
+    pub fn to_conditions_chain(&self) -> Vec<SubjectAccessReviewCondition> {
+        self.0
+            .iter()
+            .map(|c| SubjectAccessReviewCondition {
+                id: c.id.to_string(),
+                effect: match c.effect {
+                    AuthorizationCELConditionEffect::Allow => {
+                        SubjectAccessReviewConditionEffect::Allow
+                    }
+                    AuthorizationCELConditionEffect::Deny => {
+                        SubjectAccessReviewConditionEffect::DenyRequest
+                    }
+                },
+                r#type: "k8s.io/authorization-cel".to_string(),
+                condition: c.condition.to_string(),
+                description: None,
+            })
+            .collect()
     }
+
     pub fn map_cel_exprs<F: Fn(&super::cel::CELExpression) -> super::cel::CELExpression>(
         &self,
         f: F,

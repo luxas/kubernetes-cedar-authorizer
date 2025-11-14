@@ -109,17 +109,23 @@ async fn run() -> Result<(), SetupError> {
         std::env::var("CEDAR_SCHEMA_FILE").unwrap_or_else(|_| "k8s.cedarschema".to_string());
     let is_cedarschema = schema_path.ends_with(".cedarschema");
     let schema_file = std::fs::read_to_string(schema_path).map_err(SetupError::todo)?;
-    
+
     // IF filename ends in .cedarschema, use from_cedarschema_str, otherwise use from_json_str
     let (schema, _warnings) = if is_cedarschema {
-        let (schema, warnings) = Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
-            .map_err(SetupError::todo)?;
-        (schema, Box::new(warnings) as Box<dyn Iterator<Item = SchemaWarning> + '_>)
+        let (schema, warnings) =
+            Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
+                .map_err(SetupError::todo)?;
+        (
+            schema,
+            Box::new(warnings) as Box<dyn Iterator<Item = SchemaWarning> + '_>,
+        )
     } else {
-        (Fragment::from_json_str(&schema_file)
-            .map_err(SetupError::todo)?, Box::new(std::iter::empty::<SchemaWarning>()) as Box<dyn Iterator<Item = SchemaWarning>>)
+        (
+            Fragment::from_json_str(&schema_file).map_err(SetupError::todo)?,
+            Box::new(std::iter::empty::<SchemaWarning>())
+                as Box<dyn Iterator<Item = SchemaWarning>>,
+        )
     };
-
 
     // TODO: Source policies from many different stores that update over time
     let policy_file =
@@ -206,7 +212,7 @@ async fn readyz_handler() -> &'static str {
 #[instrument(skip(authorizer), ret, err)]
 async fn authorize_handler(
     State(authorizer): State<Arc<CedarKubeAuthorizer>>,
-    Json(mut review): Json<SubjectAccessReview>,
+    Json(review): Json<SubjectAccessReview>,
 ) -> Result<Json<SubjectAccessReview>, k8s_authorizer::AuthorizerError> {
     let attrs = k8s_authorizer::Attributes::from_subject_access_review(&review)?;
     let is_authorized = authorizer.is_authorized(attrs).await?;
@@ -267,16 +273,22 @@ async fn authorize_handler(
                 )?;
             let cel_conditions =
                 cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
-            cel_conditions.apply_to_subject_access_review(&mut review)?;
+            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
+                allowed: false,
+                denied: false,
+                failure_mode: None,
+                conditions: Some(cel_conditions.to_conditions_chain()),
+            }]);
         } else {
             // Default to Cedar response type
             conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
                 allowed: false,
                 denied: false,
                 failure_mode: None,
-                conditions: cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
-                    policies,
-                ),
+                conditions:
+                    cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
+                        policies,
+                    ),
             }]);
         }
     }
