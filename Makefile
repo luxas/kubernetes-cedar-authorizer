@@ -18,7 +18,6 @@ registry:
 image-build: registry
 	$(DOCKER) build -t ${IMG} .
 	[[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]] && $(DOCKER) push $(IMG)
- 
 
 localdev/mount/certs/server.crt:
 	@echo "Generating self-signed certificate and key..."
@@ -50,21 +49,10 @@ kind: image-build registry certs
 	./localdev/kind-with-registry.sh
 	cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
 
-mount/sample-user-kubeconfig.yaml:
-	# Create a sample user kubeconfig so devs have an alternate identity to test things with
-	$(DOCKER) exec -it kubernetes-cedar-authorizer-control-plane \
-        /bin/sh -c '/usr/bin/kubeadm kubeconfig user \
-        --org label-owners \
-        --client-name micahhausler \
-        --validity-period 744h > /kubernetes-cedar-authorizer/sample-user-kubeconfig.yaml'
-	# Set the sample user kubeconfig's server URL to something useable from the developer's desktop
-	kubectl --kubeconfig ./mount/sample-user-kubeconfig.yaml config set clusters.kubernetes.server $(shell kubectl config view --minify -o jsonpath="{.clusters[0].cluster.server}") 
-
 .PHONY: reviewable
 reviewable:
 	cargo fmt
 	cargo test
-
 
 SCHEMA_FILE=./localdev/mount/e2e.cedarschema
 POLICY_FILE=./localdev/mount/e2e.cedar
