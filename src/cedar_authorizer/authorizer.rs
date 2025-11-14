@@ -577,11 +577,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
             DetailedDecision::Deny(forbidden_policy_ids) => {
                 DetailedDecision::Deny(forbidden_policy_ids)
             }
-            DetailedDecision::NoOpinion => {
-                println!("NoOpinion found");
-
-                DetailedDecision::NoOpinion
-            }
+            DetailedDecision::NoOpinion => DetailedDecision::NoOpinion,
         })
     }
 }
