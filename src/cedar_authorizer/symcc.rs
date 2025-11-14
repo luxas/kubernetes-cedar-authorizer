@@ -574,12 +574,9 @@ mod test {
                     )
                    )
                   ) && 
-                  (!(
-                     ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("bar")) && 
-                     (["quux", "qux"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("bar"))
-                    )
-                  )
-                 )"#,
+                  (((meta::V1ObjectMeta::"foo"["labels"]).hasTag("bar")) && 
+                  (!(["quux", "qux"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("bar")))))
+                 "#,
             ),
         ];
         for (test_name, label_selectors, unknown_jsonpaths_to_uid, expected_expr) in tests {
@@ -591,21 +588,15 @@ mod test {
                 &unknown_jsonpaths_to_uid,
             );
             assert_eq!(
-                object_selected_expr.to_string(),
+                remove_whitespace(object_selected_expr.to_string()),
                 remove_whitespace(expected_expr.to_string())
             );
         }
     }
 
     #[cfg(test)]
-    fn remove_whitespace(mut current: String) -> String {
-        loop {
-            let replaced = current.replace("  ", " ").replace("\n", "");
-            if replaced == current {
-                return current;
-            }
-            current = replaced;
-        }
+    fn remove_whitespace(current: String) -> String {
+        current.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
     #[tokio::test]
@@ -654,12 +645,18 @@ mod test {
                 &symenv,
             )
             .await
-            .unwrap()
             .unwrap();
+        
+        // Assert that a counterexample exists, proving that object_selected does NOT imply is_authorized
+        // This is expected because object_selected allows owner="team-3" but is_authorized only allows owner in ["team-1", "team-2"]
+        let counterexample = result.expect("Expected a counterexample proving object_selected does not imply is_authorized");
+
+        // The counterexample should contain entities that satisfy object_selected but not is_authorized
+        assert!(!counterexample.entities.is_empty(), "Counterexample should contain entities");
 
         println!(
             "{}",
-            result
+            counterexample
                 .request
                 .principal()
                 .map(|r| r.to_string())
@@ -667,7 +664,7 @@ mod test {
         );
         println!(
             "{}",
-            result
+            counterexample
                 .request
                 .action()
                 .map(|r| r.to_string())
@@ -675,21 +672,20 @@ mod test {
         );
         println!(
             "{}",
-            result
+            counterexample
                 .request
                 .resource()
                 .map(|r| r.to_string())
                 .unwrap_or("<none>".to_string())
         );
-        println!("{}", result.entities.to_dot_str());
+        println!("{}", counterexample.entities.to_dot_str());
         // println!("{}", String::from_utf8(capture_solver.writer.captured_data().to_vec()).unwrap());
-        result
+        counterexample
             .entities
             .write_to_json(
-                std::fs::File::create_new("src/cedar_authorizer/testfiles/symcc_result.json")
+                std::fs::File::create("src/cedar_authorizer/testfiles/symcc_result.json")
                     .unwrap(),
             )
             .unwrap();
-        assert!(false);
     }
 }

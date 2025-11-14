@@ -2,6 +2,8 @@
 old
 output/
 
+src/cedar_authorizer/testfiles/symcc_result.json
+
 localdev/mount/apiserver-authz-config.yaml
 localdev/mount/certs
 localdev/mount/webhook-kubeconfig.yaml

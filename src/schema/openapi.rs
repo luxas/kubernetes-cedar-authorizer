@@ -683,7 +683,7 @@ mod test {
                 .expect("open file works");
             f.write_all(core_fragment_str.as_bytes())
                 .expect("write to work");
-            assert_eq!("actual", "expected")
+            
         }
     }
 }

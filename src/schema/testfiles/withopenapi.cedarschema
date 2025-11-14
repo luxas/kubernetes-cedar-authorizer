@@ -2267,6 +2267,14 @@ namespace k8s {
 }
 
 namespace meta {
+  type V1IntOrString = __cedar::String;
+
+  type V1MicroTime = __cedar::String;
+
+  type V1Quantity = __cedar::String;
+
+  type V1Time = __cedar::String;
+
   entity StringToStringMap = {
     "keys": Set<__cedar::String>
   } tags __cedar::String;
@@ -2321,8 +2329,6 @@ namespace meta {
 
   entity V1FieldsV1;
 
-  entity V1IntOrString = __cedar::String;
-
   entity V1LabelSelector = {
     "matchExpressions"?: Set<V1LabelSelectorRequirement>,
     "matchLabels"?: StringToStringMap
@@ -2351,8 +2357,6 @@ namespace meta {
     "time"?: V1Time
   };
 
-  entity V1MicroTime = __cedar::String;
-
   entity V1ObjectMeta = {
     "annotations": StringToStringMap,
     "creationTimestamp": __cedar::String,
@@ -2380,8 +2384,6 @@ namespace meta {
     "uid"?: __cedar::String
   };
 
-  entity V1Quantity = __cedar::String;
-
   entity V1RawExtension;
 
   entity V1Status = {
@@ -2406,8 +2408,6 @@ namespace meta {
     "retryAfterSeconds"?: __cedar::Long,
     "uid"?: __cedar::String
   };
-
-  entity V1Time = __cedar::String;
 
   entity V1WatchEvent = {
     "object": V1RawExtension,
