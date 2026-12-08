@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Kind end-to-end harness for the Cedar authorizer. Cases are data (see e2e/README.md).
+
+  run.py selftest                      bring up the cluster with the stand-in webhook, run cases/selftest
+  run.py cedar --webhook-image IMG     bring up the cluster with the real webhook image, run cases/cedar
+  run.py cedar                         no image: list the cases and report them as pending-on-webhook
+"""
+
+import argparse
+import copy
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+E2E = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+from api import Api, deep_merge, resource_path  # noqa: E402
+from cluster import Cluster, sh  # noqa: E402
+
+NAMESPACE = "e2e-ns"
+CONDITION_TYPE = "standin.example.com/v1"
+ALL_TYPES = ["Allow", "Deny", "NoOpinion", "ConditionsMap", "Union"]
+
+
+class Fail(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- case loading
+
+def load_cases(directory):
+    cases = []
+    for path in sorted(glob.glob(os.path.join(directory, "*.json"))):
+        for c in json.load(open(path))["cases"]:
+            c["_file"] = os.path.basename(path)
+            c.setdefault("status", "run")
+            c.setdefault("user", "e2e-" + c["id"])
+            c.setdefault("groups", [])
+            cases.append(c)
+    ids = [c["id"] for c in cases]
+    dup = {i for i in ids if ids.count(i) > 1}
+    if dup:
+        raise SystemExit(f"duplicate case ids: {sorted(dup)}")
+    for c in cases:
+        if not c["user"].startswith("e2e-"):
+            raise SystemExit(f"case {c['id']}: user must start with e2e- (the webhook matchCondition)")
+        if c["status"] == "skipped" and not c.get("reason"):
+            raise SystemExit(f"case {c['id']}: a skipped case needs a reason")
+    return cases
+
+
+def expand_decision(d):
+    """Shorthand for the stand-in rules into the v1 wire format of ConditionsAwareDecision."""
+    typ = d["type"]
+    if typ in ("Allow", "Deny", "NoOpinion"):
+        return {"type": typ, typ[0].lower() + typ[1:]: {"reason": d.get("reason", "stand-in rule")}}
+    assert typ == "ConditionsMap", typ
+    cm, n = {}, 0
+    for effect in ("deny", "noOpinion", "allow"):
+        conds = []
+        for expr in d.get(effect, []):
+            n += 1
+            conds.append({"id": f"example.com/c{n}", "condition": expr, "type": CONDITION_TYPE})
+        if conds:
+            cm[effect + "Conditions"] = conds
+    return {"type": "ConditionsMap", "conditionsMap": cm}
+
+
+def standin_rules(cases):
+    rules = []
+    for c in cases:
+        for r in c.get("standin", []):
+            rule = {"user": c["user"]}
+            for k in ("verbs", "behavior", "acrBehavior"):
+                if k in r:
+                    rule[k] = r[k]
+            if "decision" in r:
+                rule["decision"] = expand_decision(r["decision"])
+            rules.append(rule)
+    return {"rules": rules}
+
+
+# ---------------------------------------------------------------- running
+
+class Runner:
+    def __init__(self, cluster, api, profile, counters_available):
+        self.cluster, self.api, self.profile = cluster, api, profile
+        self.counters_available = counters_available
+        self.assertions = 0
+        self.steps = 0
+
+    def check(self, cond, msg):
+        self.assertions += 1
+        if not cond:
+            raise Fail(msg)
+
+    def run_case(self, case):
+        user, groups = case["user"], case["groups"]
+        ns = case.get("namespace", NAMESPACE)
+        try:
+            for s in case.get("setup", []):
+                self.step(case, dict(s, **{"as": "admin"}), ns, user, groups, setup=True)
+            for i, s in enumerate(case["steps"]):
+                try:
+                    self.step(case, s, ns, user, groups)
+                except Fail as e:
+                    raise Fail(f"step {i + 1} ({s.get('title', s.get('verb', s.get('type')))}): {e}")
+        finally:
+            for s in case.get("cleanup", []):
+                try:
+                    self.step(case, dict(s, **{"as": "admin"}), ns, user, groups, setup=True)
+                except Exception:
+                    pass
+
+    def expectation(self, s):
+        if self.profile != "active" and "expect_inactive" in s:
+            return s["expect_inactive"]
+        return s.get("expect", {})
+
+    def step(self, case, s, ns, user, groups, setup=False):
+        self.steps += 1
+        typ = s.get("type", "request")
+        if typ == "sar":
+            return self.sar_step(s, user, groups, ns)
+        if typ == "wait":
+            return self.wait_step(s, ns)
+        return self.request_step(case, s, ns, user, groups, setup)
+
+    # --- requests
+    def do(self, s, ns, user, groups):
+        verb = s["verb"]
+        group, version, resource = s.get("group", ""), s.get("version", "v1"), s["resource"]
+        namespace = None if s.get("cluster_scoped") else s.get("namespace", ns)
+        name = s.get("name")
+        who = None if s.get("as") == "admin" else user
+        grp = [] if who is None else groups
+        api = self.api
+        if verb == "create":
+            body = copy.deepcopy(s["body"])
+            return api.request("POST", resource_path(group, version, resource, namespace), body, who, grp)
+        if verb == "update":
+            cur = api.request("GET", resource_path(group, version, resource, namespace, name))
+            if cur.status != 200:
+                raise Fail(f"cannot read {name} for update: {cur.status} {cur.message}")
+            body = deep_merge(cur.body, copy.deepcopy(s.get("merge", {})))
+            return api.request("PUT", resource_path(group, version, resource, namespace, name), body, who, grp)
+        if verb == "patch":
+            ct = {"merge": "application/merge-patch+json", "json": "application/json-patch+json"}[s.get("patch_type", "merge")]
+            return api.request("PATCH", resource_path(group, version, resource, namespace, name), copy.deepcopy(s["patch"]), who, grp, ct)
+        if verb == "delete":
+            return api.request("DELETE", resource_path(group, version, resource, namespace, name), s.get("options"), who, grp)
+        if verb == "deletecollection":
+            q = "?labelSelector=" + s["label_selector"]
+            return api.request("DELETE", resource_path(group, version, resource, namespace) + q, s.get("options"), who, grp)
+        if verb == "get":
+            return api.request("GET", resource_path(group, version, resource, namespace, name), None, who, grp)
+        raise Fail(f"unknown verb {verb}")
+
+    def request_step(self, case, s, ns, user, groups, setup):
+        before = self.reviews(user) if "acr_reviews" in s and not setup else None
+        r = self.do(s, ns, user, groups)
+        if setup:
+            if not (200 <= r.status < 300 or (r.status == 409 and s.get("ignore_conflict"))):
+                raise Fail(f"setup step failed: {r.status} {r.message}")
+            return
+        exp = self.expectation(s)
+        self.check(r.outcome == exp["outcome"],
+                   f"{s['verb']} {s.get('resource')}: expected {exp['outcome']}, got {r.outcome} ({r.status}): {r.message}")
+        for sub in exp.get("message_contains", []):
+            self.check(sub in r.message, f"message {r.message!r} does not contain {sub!r}")
+        for sub in exp.get("message_not_contains", []):
+            self.check(sub not in r.message, f"message {r.message!r} contains {sub!r}")
+        if "acr_reviews" in s and self.counters_available and self.profile == "active":
+            got = self.reviews(user) - before
+            self.check(got == s["acr_reviews"], f"expected {s['acr_reviews']} AuthorizationConditionsReviews, got {got}")
+        for a in s.get("after", []):
+            g = self.api.request("GET", resource_path(a.get("group", ""), a.get("version", "v1"), a["resource"], a.get("namespace", ns), a["name"]))
+            want = a["exists"]
+            if self.profile != "active" and "exists_inactive" in a:
+                want = a["exists_inactive"]
+            self.check((g.status == 200) == want, f"after: {a['name']} exists={g.status == 200}, expected {want}")
+
+    def reviews(self, user):
+        c = self.cluster.counters()
+        return (c or {}).get("conditionsReviewsByUser", {}).get(user, 0)
+
+    # --- SubjectAccessReview as admin: pins the authorization-time decision
+    def sar_step(self, s, user, groups, ns):
+        attrs = dict(s["attrs"])
+        attrs.setdefault("namespace", ns)
+        spec = {"user": user, "groups": groups, "resourceAttributes": attrs}
+        if s.get("handled", "conditional") == "conditional":
+            spec["authorizationOptions"] = {"handledDecisionTypes": ALL_TYPES}
+        r = self.api.request("POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews",
+                             {"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": spec})
+        self.check(r.status in (200, 201), f"SubjectAccessReview failed: {r.status} {r.message}")
+        st = r.body.get("status", {})
+        if st.get("conditionalDecision"):
+            got = "Conditional"
+        elif st.get("allowed"):
+            got = "Allow"
+        elif st.get("denied"):
+            got = "Deny"
+        else:
+            got = "NoOpinion"
+        exp = self.expectation(s)
+        self.check(got == exp["decision"], f"SubjectAccessReview decision: expected {exp['decision']}, got {got}: {json.dumps(st)}")
+        union = {m["authorizerName"]: m["decision"]["type"] for m in (st.get("conditionalDecision") or {}).get("union", [])}
+        for name, typ in exp.get("members", {}).items():
+            self.check(union.get(name) == typ, f"union member {name}: expected {typ}, got {union.get(name)} in {union}")
+        for sub in exp.get("reason_contains", []):
+            self.check(sub in st.get("reason", ""), f"reason {st.get('reason')!r} does not contain {sub!r}")
+
+    # --- retry an admin request until it has the expected outcome (for eventually consistent setup)
+    def wait_step(self, s, ns):
+        end = time.time() + s.get("timeout", 60)
+        last = None
+        while time.time() < end:
+            r = self.do(dict(s, **{"as": "admin"}), ns, None, [])
+            last = r
+            if r.outcome == s["until"]["outcome"] and all(x in r.message for x in s["until"].get("message_contains", [])):
+                return
+            time.sleep(1)
+        raise Fail(f"wait timed out, last: {last.status if last else None} {last.message if last else ''}")
+
+
+def global_setup(api):
+    ns = {"apiVersion": "v1", "kind": "Namespace",
+          "metadata": {"name": NAMESPACE, "labels": {"env": "production", "team": "platform"}}}
+    r = api.request("POST", "/api/v1/namespaces", ns)
+    if r.status not in (201, 409):
+        raise SystemExit(f"cannot create namespace: {r.status} {r.message}")
+    # Wait for the default service account (namespace controller), so that nothing races it.
+    for _ in range(60):
+        if api.request("GET", f"/api/v1/namespaces/{NAMESPACE}/serviceaccounts/default").status == 200:
+            return
+        time.sleep(1)
+
+
+def build_standin(workdir):
+    out = os.path.join(workdir, "standin-build")
+    os.makedirs(out, exist_ok=True)
+    src = os.path.join(E2E, "standin")
+    env = dict(os.environ, CGO_ENABLED="0", GOOS="linux")
+    subprocess.run(["go", "build", "-o", os.path.join(out, "standin"), "."], cwd=src, env=env, check=True)
+    shutil.copy(os.path.join(src, "Dockerfile"), out)
+    image = "kca-e2e-standin:selftest"
+    sh("docker", "build", "-q", "-t", image, out)
+    return image
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", choices=["selftest", "cedar"])
+    ap.add_argument("--webhook-image", help="image of the webhook to test (cedar mode); must exist in the local docker")
+    ap.add_argument("--webhook-arg", action="append", default=[], help="argument passed to the webhook container (repeatable)")
+    ap.add_argument("--webhook-env", action="append", default=[], help="KEY=VALUE for the webhook container (repeatable)")
+    ap.add_argument("--webhook-counters", action="store_true", help="the webhook serves GET /debug/counters (enables acr_reviews checks)")
+    ap.add_argument("--profile", choices=["active", "gate-off", "enforcer-off"], default="active")
+    ap.add_argument("--cases", help="case directory (default cases/<mode>)")
+    ap.add_argument("--only", action="append", default=[], help="run only these case ids")
+    ap.add_argument("--workdir", default=os.path.join(os.environ.get("KIROCREW_SCRATCH") or tempfile.gettempdir(), "kca-e2e"))
+    ap.add_argument("--keep-cluster", action="store_true")
+    ap.add_argument("--report", help="write a JSON report here")
+    args = ap.parse_args()
+
+    cases = load_cases(args.cases or os.path.join(E2E, "cases", args.mode))
+    if args.only:
+        cases = [c for c in cases if c["id"] in args.only]
+    skipped = [c for c in cases if c["status"] == "skipped"]
+    pending = [c for c in cases if c["status"] == "pending-on-webhook"]
+    todo = [c for c in cases if c["status"] in ("run", "pending-on-webhook")]
+    if args.mode == "cedar" and not args.webhook_image:
+        print(f"no --webhook-image: nothing can run. cases={len(cases)} pending-on-webhook={len(pending)} skipped={len(skipped)}")
+        for c in pending:
+            print(f"  PENDING {c['id']}: {c['title']}")
+        return 3
+    if args.mode == "cedar":
+        todo = [c for c in todo]  # the real webhook is present: pending cases run too
+    else:
+        todo = [c for c in todo if c["status"] == "run"]
+
+    os.makedirs(args.workdir, exist_ok=True)
+    cluster_dir = os.path.join(args.workdir, "cluster")
+    extra_env = dict(kv.split("=", 1) for kv in args.webhook_env)
+    if args.mode == "selftest":
+        image = build_standin(args.workdir)
+        cl = Cluster(cluster_dir, args.profile, image, [], extra_env)
+        cl.up(standin_rules=standin_rules(todo))
+        counters = True
+    else:
+        policies = os.path.join(args.workdir, "policies")
+        shutil.rmtree(policies, ignore_errors=True)
+        os.makedirs(policies)
+        for c in todo:
+            for p in c.get("policies", []):
+                shutil.copy(os.path.join(E2E, "cases", "cedar", "policies", p), policies)
+        cl = Cluster(cluster_dir, args.profile, args.webhook_image, args.webhook_arg, extra_env)
+        cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"))
+        counters = args.webhook_counters
+    results = []
+    try:
+        api = Api(cl.kubeconfig, args.workdir)
+        global_setup(api)
+        runner = Runner(cl, api, args.profile, counters)
+        for c in todo:
+            t0 = time.time()
+            try:
+                runner.run_case(c)
+                results.append({"id": c["id"], "result": "PASS"})
+                print(f"PASS {c['id']} ({time.time() - t0:.1f}s)")
+            except Fail as e:
+                results.append({"id": c["id"], "result": "FAIL", "error": str(e)})
+                print(f"FAIL {c['id']}: {e}")
+    finally:
+        if not args.keep_cluster:
+            cl.down()
+    passed = sum(r["result"] == "PASS" for r in results)
+    failed = len(results) - passed
+    summary = {"mode": args.mode, "profile": args.profile, "cases_listed": len(cases), "cases_run": len(results),
+               "passed": passed, "failed": failed, "skipped": len(skipped), "pending_on_webhook_not_run": 0,
+               "steps_run": runner.steps, "assertions": runner.assertions}
+    print("SUMMARY " + json.dumps(summary))
+    if args.report:
+        json.dump({"summary": summary, "results": results, "skipped": [{"id": c["id"], "reason": c["reason"]} for c in skipped]},
+                  open(args.report, "w"), indent=1)
+    if not results:
+        print("nothing ran: failing, a run of zero cases proves nothing")
+        return 2
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
