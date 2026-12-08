@@ -1,6 +1,6 @@
 # Update plan (living document)
 
-Plan only. Nothing in the repository has been changed. Feedback entries are in `REVIEW_FEEDBACK.md` (F-n), unresolved proof risks and Go findings in `FOLLOWUPS.md`, work left for later in `WORK_LOG.md`.
+Implemented on `2-lean-interface`; `WORK_LOG.md` lists the commits per stage. Feedback entries are in `REVIEW_FEEDBACK.md` (F-n), Go findings and open design points in `FOLLOWUPS.md`, work left for later in `WORK_LOG.md`. Section 2 describes the design as planned; where the implemented names differ, the Lean sources and `docs/properties.md` are authoritative.
 
 Revision 13, 2026-12-08. Revision 12 was the consolidated rewrite after F-15; revision 13 fixes the implementation order after the user's go-ahead (F-16: "Implement the order that you see fit") and four details found while preparing it (section 2.11). Earlier revisions accumulated three alternative designs for the union; this revision is written for one of them (section 2.5, "refinements as a parameter"). The user has not said "use C" in so many words; F-14 and F-15 build on it, so it is treated as the working decision (open point O-7).
 

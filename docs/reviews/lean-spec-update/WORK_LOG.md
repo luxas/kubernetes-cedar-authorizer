@@ -2,6 +2,21 @@
 
 Dated notes on what was decided and what is knowingly still to do. Newest first.
 
+## 2026-12-08, implementation
+
+Implemented on `2-lean-interface` in the order of `UPDATE_PLAN.md` revision 13, section 3:
+
+| Stage | Commits | Content |
+|---|---|---|
+| 0 | `670bbe9`, `aede855` | plan and records in the repository; old spec moved to `Legacy/` |
+| 1 | `0da7af3`, `da03497` | `Spec/Decision`, `ConditionsMap`, `ConditionsAwareDecision`, `Evaluate` with proofs; layout checks in `scripts/check.sh` |
+| 2 | `ab2df1a` | `Spec/Authorizer`: the contract with refinements as a parameter, guard theorems, recipe for plain authorizers |
+| 3 | `9a3e120` | `Spec/Union`, `Enforcement`, `Hypotheses`: flat n-member union, `union_sound`, `union_lawful`, `union_partialEvaluationSafe` |
+| 4 | `81366a2` | `Examples/NonVacuity`, `Examples/Counterexamples` |
+| 5 | `c370c2f` | bridge to the mirror re-targeted as equalities of results; `Legacy/` deleted; axiom audit updated |
+
+Deviations from the plan as written before implementation are listed in `UPDATE_PLAN.md` section 2.11.
+
 ## 2026-12-08
 
 Decided (details in `REVIEW_FEEDBACK.md` F-4 to F-7, plan in `UPDATE_PLAN.md` revision 4):
@@ -25,4 +40,4 @@ Still to do, not part of the planned commit series:
 - [ ] Replace or complement the hand-written mirror with golean output and re-prove the bridge against the reference semantics.
 - [ ] Walkthrough of the Lean spec: pieces 3 to 11 not presented yet (order in `REVIEW_FEEDBACK.md`, walkthrough log).
 
-Not started: implementation. This review session is planning-only and has changed nothing in the repository.
+
