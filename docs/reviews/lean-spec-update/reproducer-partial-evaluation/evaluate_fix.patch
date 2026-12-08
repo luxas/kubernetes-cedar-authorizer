@@ -1,0 +1,94 @@
+--- a/staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go
++++ b/staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go
+@@ -132,7 +132,7 @@
+ 	// General logic: Deny > NoOpinion > Allow. Within a set of same-effect conditions true > error > unevaluatable > false.
+ 
+ 	if len(c.denyConditions) != 0 {
+-		appliedReason, errored, unevaluated := conditionsToAppliedErroredUnevaluated(
++		appliedReason, errored, unevaluated, _ := conditionsToAppliedErroredUnevaluated(
+ 			c.DenyConditions(), evalCond, "Deny", "denied the request")
+ 
+ 		if len(appliedReason) != 0 {
+@@ -152,7 +152,7 @@
+ 	// If we got here, all Deny conditions could be evaluated, and evaluated to false, nil
+ 
+ 	if len(c.noOpinionConditions) != 0 {
+-		appliedReason, errored, unevaluated := conditionsToAppliedErroredUnevaluated(
++		appliedReason, errored, unevaluated, _ := conditionsToAppliedErroredUnevaluated(
+ 			c.NoOpinionConditions(), evalCond, "NoOpinion", "evaluated to NoOpinion")
+ 
+ 		if len(appliedReason) != 0 {
+@@ -171,7 +171,7 @@
+ 	// If we got here, all Deny and NoOpinion conditions could be evaluated, and evaluated to false, nil
+ 
+ 	if len(c.allowConditions) != 0 {
+-		appliedReason, errored, unevaluated := conditionsToAppliedErroredUnevaluated(
++		appliedReason, errored, unevaluated, unevaluatedOrErrored := conditionsToAppliedErroredUnevaluated(
+ 			c.AllowConditions(), evalCond, "Allow", "allowed the request")
+ 
+ 		if len(appliedReason) != 0 {
+@@ -179,12 +179,20 @@
+ 			// the short-circuit true case, as the error list might be incomplete.
+ 			return ConditionsAwareDecisionAllow(appliedReason, nil)
+ 		}
++		// For Allow conditions, unevaluatable must take precedence over error: an unevaluated
++		// condition can still evaluate to true later, and true > error. Deciding NoOpinion here
++		// would turn a later Allow into a NoOpinion. (For Deny and NoOpinion conditions an error
++		// already yields the same decision as a later true, so those phases can decide early.)
++		//
++		// The errored conditions stay in the returned ConditionsMap as if they were unevaluated.
++		// They are evaluated again later, so that their errors are still reported if no
++		// remaining condition evaluates to true.
++		if len(unevaluated) != 0 {
++			return ConditionsAwareDecisionConditionsMap(nil, nil, unevaluatedOrErrored)
++		}
+ 		if len(errored) != 0 {
+ 			return ConditionsAwareDecisionNoOpinion("one or more conditional evaluation errors occurred", utilerrors.NewAggregate(errored))
+ 		}
+-		if len(unevaluated) != 0 {
+-			return ConditionsAwareDecisionConditionsMap(nil, nil, unevaluated)
+-		}
+ 	}
+ 
+ 	// All conditions evaluated to false. This means a simple default NoOpinion.
+@@ -194,9 +202,12 @@
+ // Note: the signature is string, error, []Condition, as that is the order in which the return values should be processed
+ // The first true short-circuits the evaluation with a nil error, even though some potentially happened before the first
+ // true evaluation, as the errors list in that case wouldn't necessarily be comprehensive.
+-func conditionsToAppliedErroredUnevaluated(conditions iter.Seq[Condition], evalCond func(cond Condition) ConditionEvaluationResult, effect, appliedDescription string) (string, []error, []Condition) {
++//
++// The last return value lists, in their original order, the conditions that were unevaluatable or errored.
++func conditionsToAppliedErroredUnevaluated(conditions iter.Seq[Condition], evalCond func(cond Condition) ConditionEvaluationResult, effect, appliedDescription string) (string, []error, []Condition, []Condition) {
+ 	var errs []error
+ 	var unevaluatedConditions []Condition
++	var unevaluatedOrErroredConditions []Condition
+ 	for cond := range conditions {
+ 		id := cond.GetID()
+ 		evalResult := evalCond(cond)
+@@ -207,21 +218,24 @@
+ 				reason += fmt.Sprintf(" with description %q", desc)
+ 			}
+ 			// Note: nil is returned for errors here as the list is not comprehensive in the short-circuit case.
+-			return reason, nil, nil
++			return reason, nil, nil, nil
+ 		case evalResult.IsFalse():
+ 			continue
+ 		case evalResult.IsUnevaluatable():
+ 			unevaluatedConditions = append(unevaluatedConditions, cond)
++			unevaluatedOrErroredConditions = append(unevaluatedOrErroredConditions, cond)
+ 			continue
+ 		case evalResult.IsError():
+ 			errs = append(errs, fmt.Errorf("condition %q with effect=%s evaluated to an error: %w", id, effect, evalResult.Error()))
++			unevaluatedOrErroredConditions = append(unevaluatedOrErroredConditions, cond)
+ 			continue
+ 		default:
+ 			errs = append(errs, fmt.Errorf("condition %q with effect=%s evaluated to an error: unknown evaluation result %v", id, effect, evalResult))
++			unevaluatedOrErroredConditions = append(unevaluatedOrErroredConditions, cond)
+ 			continue
+ 		}
+ 	}
+-	return "", errs, unevaluatedConditions
++	return "", errs, unevaluatedConditions, unevaluatedOrErroredConditions
+ }
+ 
+ // PartiallyEvaluateConditionsAwareDecision evaluates the ConditionsAwareDecision primarily using any conditions' own Evaluate() function,
