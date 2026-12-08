@@ -93,6 +93,16 @@
    "steps": []
   },
   {
+   "id": "skip-legacy-admin-get",
+   "title": "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'admin can't do anything on the get verb ...'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); the write part of the same policies is cedar-legacy-admin-writes",
+   "steps": []
+  },
+  {
    "id": "skip-legacy-namespace-label-create",
    "title": "serviceaccount can create pods in its own namespace, if the namespace has the label",
    "source": [

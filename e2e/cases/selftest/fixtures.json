@@ -952,6 +952,39 @@
    ],
    "steps": [
     {
+     "title": "dryRun=All",
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-1",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true,
+      "dryRun": [
+       "All"
+      ]
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden",
+      "message_not_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"
+      ]
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-unsafe-1",
+       "exists": true
+      }
+     ]
+    },
+    {
      "verb": "delete",
      "resource": "configmaps",
      "name": "st-unsafe-1",
@@ -1015,6 +1048,30 @@
     }
    ],
    "steps": [
+    {
+     "title": "dryRun=All",
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-2",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true,
+      "dryRun": [
+       "All"
+      ]
+     },
+     "expect": {
+      "outcome": "status-409"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-unsafe-2",
+       "exists": true
+      }
+     ]
+    },
     {
      "verb": "delete",
      "resource": "configmaps",

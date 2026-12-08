@@ -9,6 +9,7 @@
 import argparse
 import base64
 import copy
+import hashlib
 import glob
 import json
 import os
@@ -305,7 +306,9 @@ def build_standin(workdir):
     env = dict(os.environ, CGO_ENABLED="0", GOOS="linux")
     subprocess.run(["go", "build", "-o", os.path.join(out, "standin"), "."], cwd=src, env=env, check=True)
     shutil.copy(os.path.join(src, "Dockerfile"), out)
-    image = "kca-e2e-standin:selftest"
+    # The tag is the hash of the source, so that different stand-in builds never share an image.
+    digest = hashlib.sha256(open(os.path.join(src, "main.go"), "rb").read()).hexdigest()[:12]
+    image = "kca-e2e-standin:" + digest
     sh("docker", "build", "-q", "-t", image, out)
     return image
 
@@ -336,10 +339,9 @@ def main():
         for c in pending:
             print(f"  PENDING {c['id']}: {c['title']}")
         return 3
-    if args.mode == "cedar":
-        todo = [c for c in todo]  # the real webhook is present: pending cases run too
-    else:
+    if args.mode == "selftest":
         todo = [c for c in todo if c["status"] == "run"]
+    # In cedar mode with --webhook-image the pending-on-webhook cases run.
 
     os.makedirs(args.workdir, exist_ok=True)
     cluster_dir = os.path.join(args.workdir, "cluster")
@@ -385,16 +387,19 @@ def main():
         ok = total_reviews > 0 if args.profile == "active" else total_reviews == 0
         print(f"{'PASS' if ok else 'FAIL'} run-total-conditions-reviews: {total_reviews} in profile {args.profile}")
         results.append({"id": "run-total-conditions-reviews", "result": "PASS" if ok else "FAIL"})
-    passed = sum(r["result"] == "PASS" for r in results)
-    failed = len(results) - passed
-    summary = {"mode": args.mode, "profile": args.profile, "cases_listed": len(cases), "cases_run": len(results),
-               "passed": passed, "failed": failed, "skipped": len(skipped), "pending_on_webhook_not_run": 0,
+    case_results = [r for r in results if r["id"] != "run-total-conditions-reviews"]
+    passed = sum(r["result"] == "PASS" for r in case_results)
+    failed = sum(r["result"] != "PASS" for r in results)
+    summary = {"mode": args.mode, "profile": args.profile, "cases_listed": len(cases), "cases_run": len(case_results),
+               "cases_passed": passed, "cases_failed": len(case_results) - passed,
+               "run_checks": len(results) - len(case_results), "run_checks_failed": failed - (len(case_results) - passed),
+               "skipped_listed": len(skipped), "pending_on_webhook_listed": len(pending),
                "steps_run": runner.steps if runner else 0, "assertions": runner.assertions if runner else 0}
     print("SUMMARY " + json.dumps(summary))
     if args.report:
         json.dump({"summary": summary, "results": results, "skipped": [{"id": c["id"], "reason": c["reason"]} for c in skipped]},
                   open(args.report, "w"), indent=1)
-    if not results:
+    if not case_results:
         print("nothing ran: failing, a run of zero cases proves nothing")
         return 2
     return 1 if failed else 0

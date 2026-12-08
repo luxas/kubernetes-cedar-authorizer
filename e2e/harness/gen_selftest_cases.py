@@ -131,7 +131,7 @@ conditional.append(case(
     [create("st-noop-err", "forbidden", acr=1, msg=["noOpinion condition applied or errored"], inactive="forbidden")]))
 conditional.append(case(
     "st-vap-runs-before-conditions-enforcer", "a ValidatingAdmissionPolicy rejects before the conditions are sent for evaluation",
-    [K8S + "vap_ordering_test.go:44 'policy rejects before conditions are evaluated'", K8S + "vap_ordering_test.go:127 'conditions are evaluated after the policy admits'"],
+    [K8S + "vap_ordering_test.go:123 'policy rejects before conditions are evaluated'", K8S + "vap_ordering_test.go:137 'conditions are evaluated after the policy admits'"],
     [{"decision": cmap(allow=["true"])}],
     [create("vap-denied-st-1", "status-422", acr=0, msg=["rejected by the st-vap policy"], inactive="forbidden"),
      create("vap-allowed-st-1", "allowed", acr=1, inactive="forbidden")],
@@ -428,7 +428,11 @@ fixtures.append(case(
     [CT + "1015 'unsafe delete requires an unconditional decision'", CT + "1531 testUnsafeDeleteRequiresUnconditionalDecision (readable objects)"],
     [{"verbs": ["unsafe-delete-ignore-read-errors"], "decision": {"type": "Allow", "reason": "may unsafe-delete"}},
      {"verbs": ["delete"], "decision": cmap(allow=["true"])}],
-    [{"verb": "delete", **CM, "name": "st-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
+    [{"title": "dryRun=All", "verb": "delete", **CM, "name": "st-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True, "dryRun": ["All"]},
+      "expect": {"outcome": "forbidden", "message_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"]},
+      "expect_inactive": {"outcome": "forbidden", "message_not_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"]},
+      "after": [{"resource": "configmaps", "name": "st-unsafe-1", "exists": True}]},
+     {"verb": "delete", **CM, "name": "st-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
       "expect": {"outcome": "forbidden", "message_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"]},
       "expect_inactive": {"outcome": "forbidden", "message_not_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"]},
       "after": [{"resource": "configmaps", "name": "st-unsafe-1", "exists": True}]}],
@@ -437,7 +441,9 @@ fixtures.append(case(
     "st-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter", "the same delete with unconditional Allow passes the guard and is refused by the corrupt-object deleter (409), the object is readable",
     [CT + "1600 'readable' x unconditional user"],
     [{"verbs": ["unsafe-delete-ignore-read-errors", "delete"], "decision": {"type": "Allow", "reason": "ok"}}],
-    [{"verb": "delete", **CM, "name": "st-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
+    [{"title": "dryRun=All", "verb": "delete", **CM, "name": "st-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True, "dryRun": ["All"]},
+      "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "st-unsafe-2", "exists": True}]},
+     {"verb": "delete", **CM, "name": "st-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
       "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "st-unsafe-2", "exists": True}]}],
     setup=[admin_create("st-unsafe-2")]))
 
