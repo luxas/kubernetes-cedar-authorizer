@@ -119,12 +119,9 @@ namespace coordination {
 }
 
 namespace autoscaling {
-  type MetricTarget = { "type"?: String, "averageUtilization"?: Long };
-  type Metric = { "type"?: String, "resource"?: { "name"?: String, "target"?: MetricTarget } };
   type HorizontalPodAutoscalerV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "targetCPUUtilizationPercentage"?: Long } };
-  // Cedar has no loops over lists (spike R-9), so the v2 cases constrain the first metric only;
-  // the generator decides how lists are exposed (D-14).
-  type HorizontalPodAutoscalerV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "firstMetric"?: Metric } };
+  // spec.metrics is a list; how lists are exposed is the generator's decision (D-14), so v2 has only the scalars here.
+  type HorizontalPodAutoscalerV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "minReplicas"?: Long } };
   type VersionedHorizontalPodAutoscaler = { "v1"?: HorizontalPodAutoscalerV1, "v2"?: HorizontalPodAutoscalerV2 };
   entity HorizontalPodAutoscaler = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,

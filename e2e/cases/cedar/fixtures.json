@@ -2,7 +2,7 @@
  "cases": [
   {
    "id": "cedar-hpa-version-specific-policies",
-   "title": "HPA v1 and v2: the policy reads the request object in the request's version; create and update (old and new) are bounded at 80%",
+   "title": "HPA v1 and v2: the policy reads the object in the request's version (v1: CPU target <= 80%, v2: maxReplicas <= 10), on create and update (old and new)",
    "source": [
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:39",
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:62",
@@ -75,6 +75,39 @@
         "name": "d"
        },
        "maxReplicas": 10,
+       "metrics": [
+        {
+         "type": "Resource",
+         "resource": {
+          "name": "cpu",
+          "target": {
+           "type": "Utilization",
+           "averageUtilization": 70
+          }
+         }
+        }
+       ]
+      }
+     },
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpau-badold2"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 20,
        "metrics": [
         {
          "type": "Resource",
@@ -172,7 +205,7 @@
           "name": "cpu",
           "target": {
            "type": "Utilization",
-           "averageUtilization": 80
+           "averageUtilization": 90
           }
          }
         }
@@ -186,6 +219,7 @@
       "outcome": "forbidden"
      },
      "acr_reviews": 1,
+     "title": "v2: the v1 CPU rule does not apply (90%), maxReplicas 10 is fine",
      "resource": "horizontalpodautoscalers",
      "group": "autoscaling"
     },
@@ -204,7 +238,7 @@
         "kind": "Deployment",
         "name": "d"
        },
-       "maxReplicas": 10,
+       "maxReplicas": 20,
        "metrics": [
         {
          "type": "Resource",
@@ -212,7 +246,7 @@
           "name": "cpu",
           "target": {
            "type": "Utilization",
-           "averageUtilization": 90
+           "averageUtilization": 50
           }
          }
         }
@@ -283,7 +317,7 @@
      "name": "cedar-hpau-ok2",
      "merge": {
       "spec": {
-       "maxReplicas": 11
+       "maxReplicas": 9
       }
      },
      "expect": {
@@ -295,9 +329,42 @@
      "acr_reviews": 1,
      "resource": "horizontalpodautoscalers",
      "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-hpau-ok2",
+     "merge": {
+      "spec": {
+       "maxReplicas": 11
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-hpau-badold2",
+     "merge": {
+      "spec": {
+       "maxReplicas": 5
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "v2 stored object over the bound",
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
     }
    ],
-   "note": "the v2 policy reads `firstMetric`, a schema stand-in for spec.metrics[0] (Cedar has no loops over lists; D-14)",
+   "note": "the v2 rule bounds spec.maxReplicas, not the CPU target inside spec.metrics: Cedar has no loops over lists (spike R-9, D-14); see skip-k8s-hpa-v2-metrics-list",
    "policies": [
     "cedar-hpa-version-specific-policies.cedar"
    ]

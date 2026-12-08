@@ -103,30 +103,30 @@ conditional.append(case(
     setup=rbac("st-conditional-allow-no-match-falls-through-to-rbac", user("st-conditional-allow-no-match-falls-through-to-rbac"), ["create"], ["configmaps"])))
 conditional.append(case(
     "st-deny-condition-error-fails-closed-to-deny", "a Deny condition that errors is a Deny at admission, even when RBAC would allow",
-    ["task brief: a forbid or Deny condition that errors fails closed to Deny in both phases", "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go:140 (errored Deny condition gives Deny)"],
+    ["task brief: a forbid or Deny condition that errors fails closed to Deny in both phases", "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go:145 (errored Deny condition gives Deny)"],
     [{"decision": cmap(allow=["true"], deny=["error"])}],
     [sar("create", "Conditional", inactive="Deny", members=MEMBER),
      create("st-deny-err", "forbidden", acr=1)],
     setup=rbac("st-deny-condition-error-fails-closed-to-deny", user("st-deny-condition-error-fails-closed-to-deny"), ["create"], ["configmaps"])))
 conditional.append(case(
     "st-allow-condition-error-never-allows", "an Allow condition that errors never allows (NoOpinion, RBAC absent: forbidden)",
-    ["task brief: an erroring permit never allows", "k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"],
+    ["task brief: an erroring permit never allows", "k8s evaluate.go:183 (errored Allow condition gives NoOpinion)"],
     [{"decision": cmap(allow=["error"])}],
     [create("st-allow-err", "forbidden", acr=1)]))
 conditional.append(case(
     "st-allow-condition-error-falls-through-to-rbac", "an erroring Allow condition can at worst be NoOpinion, so RBAC allows (without evaluation)",
-    ["k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"],
+    ["k8s evaluate.go:183 (errored Allow condition gives NoOpinion)"],
     [{"decision": cmap(allow=["error"])}],
     [create("st-allow-err-rbac", "allowed", acr=0, inactive="allowed")],
     setup=rbac("st-allow-condition-error-falls-through-to-rbac", user("st-allow-condition-error-falls-through-to-rbac"), ["create"], ["configmaps"])))
 conditional.append(case(
     "st-true-allow-condition-beats-error-condition", "a true Allow condition decides even when another Allow condition errors",
-    ["k8s evaluate.go:196 (the first true condition short-circuits)"],
+    ["k8s evaluate.go:210 (the first true condition short-circuits)"],
     [{"decision": cmap(allow=["error", "true"])}],
     [create("st-true-beats-err", "allowed", inactive="forbidden", acr=1)]))
 conditional.append(case(
     "st-noopinion-condition-error-is-noopinion", "a NoOpinion condition that errors gives NoOpinion (not Allow, although an Allow condition is true)",
-    ["k8s evaluate.go:173 (errored NoOpinion condition gives NoOpinion)"],
+    ["k8s evaluate.go:163 (errored NoOpinion condition gives NoOpinion)"],
     [{"decision": cmap(allow=["true"], noop=["error"])}],
     [create("st-noop-err", "forbidden", acr=1, msg=["noOpinion condition applied or errored"], inactive="forbidden")]))
 conditional.append(case(

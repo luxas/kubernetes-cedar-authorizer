@@ -82,7 +82,7 @@ K8S = [
     for line, name in ((190, "crd v1 replicas - create allowed"), (221, "crd v1 replicas - create denied"), (251, "crd v2 replicas.max - create allowed"), (284, "crd v2 replicas.max - create denied"),
                        (316, "crd v1 replicas - update allowed"), (354, "crd v1 replicas - update denied"), (391, "crd v2 replicas.max - update allowed"), (435, "crd v2 replicas.max - update denied"))
 ] + [
-    (f"{HPA}:{line}", name, "policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80)", ["cedar-hpa-version-specific-policies", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"],
+    (f"{HPA}:{line}", name, "policy per request version (v1 targetCPUUtilizationPercentage <= 80; v2 maxReplicas <= 10, the metrics list is not expressible)", ["cedar-hpa-version-specific-policies", "skip-k8s-hpa-v2-metrics-list", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"],
      ["st-hpa-version-specific-conditions"] if "update" not in name else ["st-hpa-update-checks-old-and-new-object"])
     for line, name in ((39, "hpa v1 cpu utilization - allow"), (62, "hpa v1 cpu utilization - deny"), (84, "hpa v2 cpu utilization - allow"), (118, "hpa v2 cpu utilization - deny"),
                        (151, "hpa v1 cpu utilization - update allowed"), (181, "hpa v1 cpu utilization - update denied"), (210, "hpa v2 cpu utilization - update allowed"), (251, "hpa v2 cpu utilization - update denied"))

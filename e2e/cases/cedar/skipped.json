@@ -23,6 +23,17 @@
    "steps": []
   },
   {
+   "id": "skip-k8s-hpa-v2-metrics-list",
+   "title": "hpa v2 cpu utilization: the condition iterates spec.metrics (metrics.exists(...))",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:84",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:299-325 hpaCPUUtilizationDecision"
+   ],
+   "status": "skipped",
+   "reason": "Cedar has no loops over lists (spike R-9; list typing is D-14, open); the version-selection part is adapted in cedar-hpa-version-specific-policies with a scalar v2 field",
+   "steps": []
+  },
+  {
    "id": "skip-k8s-cel-compound-authorization-allow",
    "title": "cel authorizer compound authorization - allow",
    "source": [

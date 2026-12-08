@@ -600,7 +600,7 @@
    "title": "a Deny condition that errors is a Deny at admission, even when RBAC would allow",
    "source": [
     "task brief: a forbid or Deny condition that errors fails closed to Deny in both phases",
-    "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go:140 (errored Deny condition gives Deny)"
+    "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go:145 (errored Deny condition gives Deny)"
    ],
    "status": "run",
    "standin": [
@@ -711,7 +711,7 @@
    "title": "an Allow condition that errors never allows (NoOpinion, RBAC absent: forbidden)",
    "source": [
     "task brief: an erroring permit never allows",
-    "k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"
+    "k8s evaluate.go:183 (errored Allow condition gives NoOpinion)"
    ],
    "status": "run",
    "standin": [
@@ -746,7 +746,7 @@
    "id": "st-allow-condition-error-falls-through-to-rbac",
    "title": "an erroring Allow condition can at worst be NoOpinion, so RBAC allows (without evaluation)",
    "source": [
-    "k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"
+    "k8s evaluate.go:183 (errored Allow condition gives NoOpinion)"
    ],
    "status": "run",
    "standin": [
@@ -837,7 +837,7 @@
    "id": "st-true-allow-condition-beats-error-condition",
    "title": "a true Allow condition decides even when another Allow condition errors",
    "source": [
-    "k8s evaluate.go:196 (the first true condition short-circuits)"
+    "k8s evaluate.go:210 (the first true condition short-circuits)"
    ],
    "status": "run",
    "standin": [
@@ -876,7 +876,7 @@
    "id": "st-noopinion-condition-error-is-noopinion",
    "title": "a NoOpinion condition that errors gives NoOpinion (not Allow, although an Allow condition is true)",
    "source": [
-    "k8s evaluate.go:173 (errored NoOpinion condition gives NoOpinion)"
+    "k8s evaluate.go:163 (errored NoOpinion condition gives NoOpinion)"
    ],
    "status": "run",
    "standin": [
