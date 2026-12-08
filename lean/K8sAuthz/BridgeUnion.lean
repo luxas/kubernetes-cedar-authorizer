@@ -238,7 +238,7 @@ theorem evaluateAndClamp_toDecision (handler : _root_.union.unionAuthzHandler)
       toDecisionSet_has]
     split <;> simp [failureDecision_toConditionsAwareDecision]
 
-theorem evalChild_toDecision (handler : _root_.union.unionAuthzHandler)
+theorem evaluateChild_toDecision (handler : _root_.union.unionAuthzHandler)
     {specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)}
     (hr : Routes handler.nameToAuthorizer specification) (name : String)
     (sub : authorizer.ConditionsAwareDecision) (data : authorizer.ConditionsData) :
@@ -269,7 +269,7 @@ theorem evaluateLoop_toDecision (handler : _root_.union.unionAuthzHandler)
         unionEvaluateConditions specification data (toConditionsAwareDecisionChildren children)
   | [], _, _ => rfl
   | (name, sub) :: rest, errlist, reasonlist => by
-    have h := evalChild_toDecision handler hr name sub data
+    have h := evaluateChild_toDecision handler hr name sub data
     rcases hz : handler.evalChild name sub data with ⟨decision, reason, err⟩
     rw [hz] at h
     unfold _root_.union.evaluateLoop
@@ -405,7 +405,7 @@ def conditionsAwareAuthorizeBuilder (a : _root_.union.Attributes) :
       conditionsAwareAuthorizeBuilder a rest
         (builder.Add z.AuthorizerName (z.Authorizer.ConditionsAwareAuthorize a))
 
-theorem caaLoop_eq_toDecision (a : _root_.union.Attributes) :
+theorem conditionsAwareAuthorizeLoop_eq_toDecision (a : _root_.union.Attributes) :
     ∀ (chain : List _root_.union.NamedAuthorizer) (builder : authorizer.ConditionsAwareDecisionUnion),
       _root_.union.caaLoop a chain builder = (conditionsAwareAuthorizeBuilder a chain builder).ToDecision
   | [], _ => rfl
@@ -413,7 +413,7 @@ theorem caaLoop_eq_toDecision (a : _root_.union.Attributes) :
     simp only [_root_.union.caaLoop, conditionsAwareAuthorizeBuilder]
     split
     · rfl
-    · exact caaLoop_eq_toDecision a rest _
+    · exact conditionsAwareAuthorizeLoop_eq_toDecision a rest _
 
 theorem builder_reachable (a : _root_.union.Attributes) :
     ∀ (chain : List _root_.union.NamedAuthorizer) (builder : authorizer.ConditionsAwareDecisionUnion),
@@ -571,7 +571,7 @@ theorem conditionsAwareAuthorize_toConditionsAwareDecision (handler : _root_.uni
     toConditionsAwareDecision (handler.ConditionsAwareAuthorize a) =
       (K8sAuthz.union specification).conditionsAwareAuthorize a := by
   unfold _root_.union.unionAuthzHandler.ConditionsAwareAuthorize
-  rw [caaLoop_eq_toDecision]
+  rw [conditionsAwareAuthorizeLoop_eq_toDecision]
   have hreachable := builder_reachable a handler.chain {} .empty
   obtain ⟨added, hinner, hadded⟩ := builder_inner a h {} rfl
   have hinner' : (conditionsAwareAuthorizeBuilder a handler.chain {}).inner = added := by
