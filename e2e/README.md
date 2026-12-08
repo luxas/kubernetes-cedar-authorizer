@@ -348,10 +348,14 @@ Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 60 pending-on-webho
   deciding at authorization time (phase 1) cannot be expressed there. The self-test pins erroring
   Deny, NoOpinion and Allow conditions at admission (phase 2) only; phase 1 is pinned by the
   pending Cedar cases `cedar-forbid-error-at-authorization-is-deny` and `cedar-permit-error-never-allows`. The only phase-1 failure the self-test exercises is a failing SubjectAccessReview (`st-webhook-error-fails-closed`).
-- Mutation checks, `e2e/mutate.sh` (each on a copy of `e2e/`, prints KILLED or SURVIVED per mutation): flipping one
-  expected outcome fails exactly that case; making the stand-in ignore true Deny conditions fails
-  2 cases; making it never return a conditional decision fails 30 cases and the run-total review
-  check; a misspelt attribute in a policy fails `validate.sh`; running the Cedar table against the
-  stand-in (which then answers NoOpinion to everything) fails 52 of the 59 Cedar cases. The 7 that
-  pass expect NoOpinion from the Cedar webhook (no policy, an erroring permit, a permit that needs
-  a request object on delete, a missing extra, 129 conditions) or test the API server alone (webhook down).
+- Mutation checks, `e2e/mutate.sh` (each on a copy of `e2e/`, prints KILLED or SURVIVED per
+  mutation; all 7 KILLED on the final tables): flipping one expected outcome fails exactly that
+  case; the stand-in ignoring true Deny conditions fails 2 cases; never returning a conditional
+  decision fails 33 cases and the run-total review check; treating an unevaluable condition as
+  true fails `st-allow-condition-error-never-allows`; reporting a name for every request fails the
+  4 name cases; a misspelt attribute in a policy fails `validate.sh`; running the Cedar table
+  against the stand-in (which then answers NoOpinion to everything) fails 52 of the 60 Cedar cases.
+  The 8 that pass expect NoOpinion from the Cedar webhook (no policy, an erroring permit, a permit
+  that needs a request object on delete, a missing extra, 129 conditions), get Allow from RBAC
+  whatever the webhook says (SubjectAccessReview create with an Allow-only map), or test the API
+  server alone (webhook down).
