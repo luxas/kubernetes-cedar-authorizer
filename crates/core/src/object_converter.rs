@@ -107,13 +107,15 @@ impl SchemaTypes {
         self.resolve(shape, namespace)
     }
 
-    /// The type of one attribute of an entity type; `None` if the entity type does not declare it.
-    pub fn attribute_type(&self, entity_type: &str, attribute: &str) -> Option<SchemaType> {
-        match self.entity_shape(entity_type).ok()? {
+    /// The type of one attribute of an entity type; `Ok(None)` if the entity type does not declare it.
+    /// An error if the shape of the entity type cannot be resolved: that is not "undeclared", and a
+    /// caller that took it so would hide the object from every policy.
+    pub fn attribute_type(&self, entity_type: &str, attribute: &str) -> Result<Option<SchemaType>, ObjectConversionError> {
+        match self.entity_shape(entity_type)? {
             SchemaType::Record { attributes, .. } => {
-                attributes.into_iter().find(|(name, _, _)| name == attribute).map(|(_, schema_type, _)| schema_type)
+                Ok(attributes.into_iter().find(|(name, _, _)| name == attribute).map(|(_, schema_type, _)| schema_type))
             }
-            _ => None,
+            _ => Err(ObjectConversionError(format!("the shape of {entity_type} is not a record"))),
         }
     }
 }
@@ -261,12 +263,29 @@ mod tests {
                 "labels": {"type": "EntityOrCommon", "name": "meta::Labels", "required": false}}}}}}
         });
         let schema_types = SchemaTypes::from_schema_json(&schema_json);
-        assert_eq!(schema_types.attribute_type("core::ConfigMap", "name"), Some(SchemaType::String));
+        assert_eq!(schema_types.attribute_type("core::ConfigMap", "name"), Ok(Some(SchemaType::String)));
         assert_eq!(
             schema_types.attribute_type("core::ConfigMap", "labels"),
-            Some(record(vec![("owner", SchemaType::String, false)]))
+            Ok(Some(record(vec![("owner", SchemaType::String, false)])))
         );
-        assert_eq!(schema_types.attribute_type("core::ConfigMap", "missing"), None);
+        assert_eq!(schema_types.attribute_type("core::ConfigMap", "missing"), Ok(None));
         assert!(schema_types.entity_shape("core::Secret").is_err());
+        assert!(schema_types.attribute_type("core::Secret", "name").is_err());
+    }
+
+    #[test]
+    fn a_shape_with_a_type_the_converter_cannot_resolve_is_an_error_not_undeclared() {
+        // an entity-typed attribute and an extension type: neither can be converted from object JSON
+        for unresolvable in [json!({"type": "EntityOrCommon", "name": "User"}), json!({"type": "Extension", "name": "ipaddr"})] {
+            let schema_json = json!({
+                "core": {"entityTypes": {"ConfigMap": {"shape": {"type": "Record", "attributes": {
+                    "odd": unresolvable,
+                    "request": {"type": "Record", "attributes": {}, "required": false}}}}}}
+            });
+            let schema_types = SchemaTypes::from_schema_json(&schema_json);
+            assert!(schema_types.entity_shape("core::ConfigMap").is_err());
+            // `request` is declared: the answer must not be "undeclared"
+            assert!(schema_types.attribute_type("core::ConfigMap", "request").is_err());
+        }
     }
 }

@@ -54,6 +54,14 @@ fn expression(generator: &mut Generator, depth: u32) -> String {
                 "0 < resource.size - 9223372036854775807 - 1",
                 // overflows whatever the data is
                 "0 < 4611686018427387904 * 4",
+                // more kinds of literals and operators for the text of a residual policy
+                r#"resource.namespace like "kube-*""#,
+                "[0, 2].contains(resource.size)",
+                r#"{"a": resource.size, "b": "x"}.a == 1"#,
+                r#"principal == User::"alice""#,
+                "resource is Secret",
+                r#"(if resource.public then ip("10.0.0.1") else ip("10.0.0.2")).isInRange(ip("10.0.0.1/32"))"#,
+                r#"(if resource.public then "a\"b" else "\u{1F512}") == "a\"b""#,
             ])
             .to_string();
     }

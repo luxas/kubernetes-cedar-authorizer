@@ -131,12 +131,18 @@ fn partial_marker(state: &str) -> Value {
 impl KubernetesEntityBuilder {
     /// `cedarschema_text` is the schema in Cedar schema syntax; `resource_types` says which resources
     /// it describes.
+    ///
+    /// An error if the shape of the entity type of a resource cannot be resolved (an entity-typed or
+    /// extension-typed attribute, PLAN.md D-12): the converter could not show the object to policies,
+    /// and a `forbid` about the object would silently never apply.
     pub fn new(cedarschema_text: &str, resource_types: Vec<ResourceType>) -> Result<KubernetesEntityBuilder, AdapterError> {
-        Ok(KubernetesEntityBuilder {
-            schema: Schema::parse(cedarschema_text)?,
-            schema_types: SchemaTypes::from_schema_json(&Schema::to_json(cedarschema_text)?),
-            resource_types,
-        })
+        let schema_types = SchemaTypes::from_schema_json(&Schema::to_json(cedarschema_text)?);
+        for resource_type in &resource_types {
+            schema_types
+                .entity_shape(&resource_type.entity_type)
+                .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?;
+        }
+        Ok(KubernetesEntityBuilder { schema: Schema::parse(cedarschema_text)?, schema_types, resource_types })
     }
 
     fn entity_type_of(&self, api_group: &str, resource: &str, subresource: &str) -> Option<&str> {
@@ -146,8 +152,11 @@ impl KubernetesEntityBuilder {
             .map(|t| t.entity_type.as_str())
     }
 
-    fn declares(&self, entity_type: &str, attribute: &str) -> bool {
-        self.schema_types.attribute_type(entity_type, attribute).is_some()
+    fn declares(&self, entity_type: &str, attribute: &str) -> Result<bool, AdapterError> {
+        match self.schema_types.attribute_type(entity_type, attribute) {
+            Ok(schema_type) => Ok(schema_type.is_some()),
+            Err(error) => Err(AdapterError(error.0)),
+        }
     }
 
     fn build_partial(&self, attributes: &Attributes, entity_type: &str) -> Result<PartialInput, AdapterError> {
@@ -169,10 +178,10 @@ impl KubernetesEntityBuilder {
             fields.insert("namespace".into(), json!(attributes.namespace));
         }
         fields.insert("name".into(), if name_known { json!(attributes.name) } else { partial_marker("unknown") });
-        if self.declares(entity_type, "request") {
+        if self.declares(entity_type, "request")? {
             fields.insert("request".into(), partial_marker(if writes_object { "present" } else { "absent" }));
         }
-        if self.declares(entity_type, "stored") {
+        if self.declares(entity_type, "stored")? {
             fields.insert("stored".into(), partial_marker(if verb == "create" { "absent" } else { "unknown" }));
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
@@ -216,7 +225,11 @@ impl KubernetesEntityBuilder {
                 return Err(AdapterError(format!("{attribute}: apiVersion is not {api_version}")));
             }
             // an entity type that does not declare the attribute cannot show the object to policies
-            let Some(schema_type) = self.schema_types.attribute_type(entity_type, attribute) else { continue };
+            let Some(schema_type) =
+                self.schema_types.attribute_type(entity_type, attribute).map_err(|error| AdapterError(error.0))?
+            else {
+                continue;
+            };
             let mut dropped = Vec::new();
             let converted =
                 convert_object(&schema_type, object, attribute, &mut dropped).map_err(|error| AdapterError(error.0))?;

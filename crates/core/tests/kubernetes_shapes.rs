@@ -252,3 +252,28 @@ fn the_name_of_a_create_is_unknown_and_comes_from_the_object() {
     other_name.object["metadata"]["name"] = "unsafe".into();
     assert_ne!(configuration.evaluate_conditions(&issued, &other_name), Decision::Allow);
 }
+
+/// A schema whose resource shape has a type the object converter cannot resolve is rejected when the
+/// builder is made. Taken as "the entity type declares no `request`", it would hide the object from
+/// every policy in both phases, and the `finalizer` forbid below would never apply.
+#[test]
+fn a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object() {
+    let marker = "entity ConfigMap = {\n";
+    assert!(SCHEMA.contains(marker));
+    for extra in ["owner?: k8s::User,", "address?: ipaddr,"] {
+        let schema = SCHEMA.replace(marker, &format!("{marker}    {extra}\n"));
+        assert!(Schema::parse(&schema).is_ok(), "{extra}: the schema itself is valid");
+        assert!(KubernetesEntityBuilder::new(&schema, resource_types()).is_err(), "{extra}");
+    }
+    // the unchanged schema: the forbid about the object denies
+    let configuration = configuration(128);
+    let shape = shapes().into_iter().find(|shape| shape["id"] == "update-cm-finalizer").expect("the shape");
+    let attributes = attributes_of(&shape["sar"]);
+    let conditions_data = conditions_data_of(&shape["admissionRequests"][0]);
+    let issued = configuration.conditions_aware_authorize(&attributes);
+    assert_eq!(effective(&configuration, &issued, &conditions_data), Decision::Deny);
+    // a resource type that is not in the schema at all is rejected too
+    let mut unknown = resource_types();
+    unknown.push(ResourceType { api_group: "".into(), resource: "secrets".into(), subresource: "".into(), entity_type: "core::Secret".into() });
+    assert!(KubernetesEntityBuilder::new(SCHEMA, unknown).is_err());
+}
