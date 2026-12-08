@@ -5,6 +5,7 @@ import authorizer.evaluate_properties
 import authorizer.conditions_properties
 import Cedar.Thm.TPE
 import K8sAuthz
+import CedarK8s
 
 /-! Axiom audit, run by `scripts/check.sh` via `lake env lean scripts/Axioms.lean`.
 Expected: only `propext`, `Classical.choice`, `Quot.sound` for Cedar; the mirror theorems
@@ -322,3 +323,97 @@ elab "#audit_own_declarations" : command => do
     logError m!"environment audit violation: {violation}"
 
 #audit_own_declarations
+
+
+/-! CedarK8s: every proof named in `CedarK8s/Proofs/Audit.lean`, and every theorem under `CedarK8s/Examples/`
+(`scripts/check.sh` checks that none is missing). Statements are in `lean/CedarK8s/Spec`. -/
+#print axioms CedarK8s.Adapter.residualPolicies_equivalent
+#print axioms CedarK8s.fullDecision_le_isAuthorized
+#print axioms CedarK8s.fullDecision_eq_isAuthorized_of_no_erroring_forbid
+#print axioms CedarK8s.cedarAuthorizer_sound
+#print axioms CedarK8s.cedarAuthorizer_lawful
+#print axioms CedarK8s.cedarAuthorizer_guarded
+#print axioms CedarK8s.staticConditionResult_agrees
+#print axioms CedarK8s.cedarPartialEvaluationSafe
+#print axioms CedarK8s.cedar_partialEvaluation_exact
+#print axioms CedarK8s.cedar_partialEvaluation_allowSound
+#print axioms CedarK8s.erroring_forbid_is_deny_at_authorization
+#print axioms CedarK8s.erroring_deny_condition_is_deny_at_evaluation
+#print axioms CedarK8s.partial_evaluation_failure_is_deny
+#print axioms CedarK8s.cedar_union_sound
+#print axioms CedarK8s.cedar_union_lawful
+-- examples (non-vacuity)
+#print axioms CedarK8s.Examples.toyConfiguration_conditionLimit
+#print axioms CedarK8s.Examples.table_encodable
+#print axioms CedarK8s.Examples.static_of_table
+#print axioms CedarK8s.Examples.effect_beq_permit_forbid
+#print axioms CedarK8s.Examples.effect_beq_forbid_permit
+#print axioms CedarK8s.Examples.effect_beq_forbid_forbid
+#print axioms CedarK8s.Examples.effect_beq_permit_permit
+#print axioms CedarK8s.Examples.mem_table_forbidTrue
+#print axioms CedarK8s.Examples.effect_forbidTrue
+#print axioms CedarK8s.Examples.isFalse_forbidTrue
+#print axioms CedarK8s.Examples.static_forbidTrue
+#print axioms CedarK8s.Examples.outcome_forbidTrue
+#print axioms CedarK8s.Examples.mem_table_forbidFalse
+#print axioms CedarK8s.Examples.effect_forbidFalse
+#print axioms CedarK8s.Examples.isFalse_forbidFalse
+#print axioms CedarK8s.Examples.static_forbidFalse
+#print axioms CedarK8s.Examples.outcome_forbidFalse
+#print axioms CedarK8s.Examples.mem_table_forbidError
+#print axioms CedarK8s.Examples.effect_forbidError
+#print axioms CedarK8s.Examples.isFalse_forbidError
+#print axioms CedarK8s.Examples.static_forbidError
+#print axioms CedarK8s.Examples.outcome_forbidError
+#print axioms CedarK8s.Examples.mem_table_forbidOpenTrue
+#print axioms CedarK8s.Examples.effect_forbidOpenTrue
+#print axioms CedarK8s.Examples.isFalse_forbidOpenTrue
+#print axioms CedarK8s.Examples.static_forbidOpenTrue
+#print axioms CedarK8s.Examples.outcome_forbidOpenTrue
+#print axioms CedarK8s.Examples.mem_table_forbidOpenFalse
+#print axioms CedarK8s.Examples.effect_forbidOpenFalse
+#print axioms CedarK8s.Examples.isFalse_forbidOpenFalse
+#print axioms CedarK8s.Examples.static_forbidOpenFalse
+#print axioms CedarK8s.Examples.outcome_forbidOpenFalse
+#print axioms CedarK8s.Examples.mem_table_forbidOpenError
+#print axioms CedarK8s.Examples.effect_forbidOpenError
+#print axioms CedarK8s.Examples.isFalse_forbidOpenError
+#print axioms CedarK8s.Examples.static_forbidOpenError
+#print axioms CedarK8s.Examples.outcome_forbidOpenError
+#print axioms CedarK8s.Examples.mem_table_permitTrue
+#print axioms CedarK8s.Examples.effect_permitTrue
+#print axioms CedarK8s.Examples.isFalse_permitTrue
+#print axioms CedarK8s.Examples.static_permitTrue
+#print axioms CedarK8s.Examples.outcome_permitTrue
+#print axioms CedarK8s.Examples.mem_table_permitFalse
+#print axioms CedarK8s.Examples.effect_permitFalse
+#print axioms CedarK8s.Examples.isFalse_permitFalse
+#print axioms CedarK8s.Examples.static_permitFalse
+#print axioms CedarK8s.Examples.outcome_permitFalse
+#print axioms CedarK8s.Examples.mem_table_permitError
+#print axioms CedarK8s.Examples.effect_permitError
+#print axioms CedarK8s.Examples.isFalse_permitError
+#print axioms CedarK8s.Examples.static_permitError
+#print axioms CedarK8s.Examples.outcome_permitError
+#print axioms CedarK8s.Examples.mem_table_permitOpenTrue
+#print axioms CedarK8s.Examples.effect_permitOpenTrue
+#print axioms CedarK8s.Examples.isFalse_permitOpenTrue
+#print axioms CedarK8s.Examples.static_permitOpenTrue
+#print axioms CedarK8s.Examples.outcome_permitOpenTrue
+#print axioms CedarK8s.Examples.mem_table_permitOpenError
+#print axioms CedarK8s.Examples.effect_permitOpenError
+#print axioms CedarK8s.Examples.isFalse_permitOpenError
+#print axioms CedarK8s.Examples.static_permitOpenError
+#print axioms CedarK8s.Examples.outcome_permitOpenError
+#print axioms CedarK8s.Examples.issues_allow
+#print axioms CedarK8s.Examples.issues_deny_for_erroring_forbid
+#print axioms CedarK8s.Examples.issues_deny_for_true_forbid
+#print axioms CedarK8s.Examples.issues_noOpinion
+#print axioms CedarK8s.Examples.issues_noOpinion_for_no_policy
+#print axioms CedarK8s.Examples.issues_noOpinion_for_erroring_permit
+#print axioms CedarK8s.Examples.issues_conditionsMap_that_denies
+#print axioms CedarK8s.Examples.issues_conditionsMap_that_allows
+#print axioms CedarK8s.Examples.issues_conditionsMap_that_has_no_opinion
+#print axioms CedarK8s.Examples.evaluation_of_erroring_forbid_denies
+#print axioms CedarK8s.Examples.issues_deny_over_the_limit
+#print axioms CedarK8s.Examples.domain_inhabited

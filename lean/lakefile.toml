@@ -29,4 +29,6 @@ leanOptions = { autoImplicit = false }
 # Cedar instantiation (stage 3). Adapter.lean is the ONLY file importing Cedar.TPE / Cedar.Thm.TPE.
 [[lean_lib]]
 name = "CedarK8s"
+roots = ["CedarK8s"]
+globs = ["CedarK8s", "CedarK8s.+"]
 leanOptions = { autoImplicit = false }

@@ -186,6 +186,15 @@ layout_bad=$(echo "$layout_out" | tail -n +2 | grep -v '^$' || true)
 [ "${audit_statements:-0}" = "${spec_statements:-x}" ] \
   || { echo "the environment has ${audit_statements:-0} statements under Spec, the source text ${spec_statements:-none}: write every statement as 'abbrev Name : Prop :='"; fail=1; }
 
+echo "== CedarK8s layout"
+cedar_out=$(python3 scripts/check-cedar-layout.py) || { fail=1; echo "$cedar_out" | tail -n +1; }
+echo "$cedar_out" | head -1
+cedar_ax=$(grep -cE "^'CedarK8s\." "$LOG/axioms.joined")
+if grep -E "^'CedarK8s\." "$LOG/axioms.joined" | grep -q sorryAx; then echo "sorryAx in a CedarK8s theorem"; fail=1; fi
+cedar_nonstd=$(grep -E "^'CedarK8s\." "$LOG/axioms.joined" | grep "depends on axioms" | sed 's/.*axioms: //' | tr -d '[],' | tr ' ' '\n' | grep -vxE 'propext|Classical.choice|Quot.sound|' | wc -l)
+[ "$cedar_nonstd" -eq 0 ] || { echo "CedarK8s theorem with non-standard axioms"; fail=1; }
+cedar_thms=$(grep -rhE '^(@\[[^]]*\] )?(private |protected )?(theorem|lemma) ' lean/CedarK8s --include='*.lean' | wc -l)
+
 mods=$(find lean/mirror -name '*.lean' | wc -l)
 thms=$(grep -rhE '^theorem ' lean/mirror --include='*.lean' | wc -l)
 thms_all=$(grep -rhE '^(@\[[^]]*\] )?(private |protected )?(theorem|lemma) ' lean/mirror lean/K8sAuthz lean/CedarK8s --include='*.lean' | wc -l)
@@ -213,6 +222,7 @@ Verdict: **$verdict**
 | K8sAuthz theorems / examples | $k8s_thms / $k8s_ex |
 | Statements under \`lean/K8sAuthz/Spec/\`, each with a proof in \`Proofs/Audit.lean\` | ${spec_statements:-0} |
 | K8sAuthz headline theorems audited (standard axioms only) | $k8s_ax |
+| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | $cedar_thms / $cedar_ax |
 | \`sorry\` outside comments | $sorry_n |
 | Rust tests passed / ignored / failed | ${rust_pass:-0} / ${rust_ign:-0} / ${rust_fail:-0} |
 

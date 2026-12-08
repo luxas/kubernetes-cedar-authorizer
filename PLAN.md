@@ -711,6 +711,19 @@ cover reason/error text (currently only decision, with error-ness handled by A-7
 
 ---
 
+### 8.1 Decisions of the Cedar authorizer (stage 3, branch `3-lean-cedar`; plan: `docs/reviews/cedar-authorizer/PLAN_lean.md`)
+
+- **D-15 Kubernetes semantics replace D-2 for the Cedar authorizer.** A `forbid` that matches means Deny; a `forbid`
+  (Deny condition) that errors fails closed to Deny, in both phases (a residual that is exactly `error` is an
+  unconditional Deny; a condition that errors in `evaluateConditions` is a Deny). An erroring `permit` never allows.
+  The reference `full` is therefore **not** Cedar's `isAuthorized` (which skips erroring policies): it is defined
+  explicitly (`CedarK8s.fullDecision`) and related to `isAuthorized` by theorems (never more permissive; equal when
+  no forbid errors). Section 3.2's "dropped residuals that are `error`" and the oracle `error -> false` of C-3
+  no longer hold.
+- **D-16 `conditionsAwareAuthorize` is the spec's partial evaluation** of the map of residual policies with what Cedar's
+  partial evaluation decided, limited to the condition limit; an undecodable condition is `error` in the interpretation.
+- **D-17 `Consistent` is Cedar's `isValidAndConsistent = ok ()`**, not bare `RequestAndEntitiesRefine`.
+
 ## 9. Follow-ups (explicitly not in this plan)
 
 - **F-1** Carry errors from the first phase (`conditionsAwareAuthorize`) into `evaluateConditions`
