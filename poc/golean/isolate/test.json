@@ -1,0 +1,14 @@
+{
+  "roots": [
+    {"package": "k8s.io/apiserver/pkg/authorization/authorizer",
+     "files": ["conditions.go", "conditionsmap.go", "conditionsunion.go", "evaluate.go",
+               "conditionsunion_test.go", "evaluate_internal_test.go", "evaluate_test.go"]},
+    {"package": "k8s.io/apiserver/pkg/authorization/union", "files": ["union.go"]}
+  ],
+  "testFiles": {
+    "k8s.io/apiserver/pkg/authorization/authorizer": ["conditionsunion_test.go", "evaluate_internal_test.go", "evaluate_test.go", "conditions_test.go"]
+  },
+  "iterators": true,
+  "errorfWtoV": false,
+  "stubs": []
+}

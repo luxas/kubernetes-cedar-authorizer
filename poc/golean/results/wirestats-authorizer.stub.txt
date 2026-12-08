@@ -1,0 +1,146 @@
+package=authorizer funcs=439 methods=634 types=133 quarantined=168
+  pkg (root): 443 decls, 15 quarantined
+  pkg authorizer: 107 decls, 4 quarantined
+  pkg bytes: 28 decls, 7 quarantined
+  pkg errors: 1 decls, 0 quarantined
+  pkg io: 2 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/fields: 45 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime: 2 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime/schema: 29 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/errors: 9 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets: 160 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets.Set[authorizer: 16 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/validation/field: 51 decls, 4 quarantined
+  pkg k8s_io/apiserver/pkg/authentication/user: 8 decls, 0 quarantined
+  pkg mime/multipart: 9 decls, 9 quarantined
+  pkg net/http: 24 decls, 24 quarantined
+  pkg regexp: 40 decls, 40 quarantined
+  pkg slices: 1 decls, 0 quarantined
+  pkg sort: 5 decls, 5 quarantined
+  pkg strings: 32 decls, 0 quarantined
+  pkg sync: 1 decls, 0 quarantined
+  pkg time: 60 decls, 60 quarantined
+root package (authorizer) declarations:
+  ok   func   ConditionsAwareDecisionDeny
+  ok   func   ConditionsAwareDecisionAllow
+  ok   func   ConditionsAwareDecisionNoOpinion
+  ok   func   ConditionsAwareDecisionFromParts$fmt0
+  ok   func   ConditionsAwareDecisionFromParts
+  ok   func   ConditionsAwareDecisionConditionsMap$lit0
+  ok   func   ConditionsAwareDecisionConditionsMap$fmt1
+  ok   func   ConditionsAwareDecisionConditionsMap
+  STUB func   validateConditions :: fmt.Errorf format "invalid condition: %w": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)
+  STUB func   collectReasonsAndErrors :: fmt.Errorf format "%s: %w": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)
+  ok   func   ConditionEvaluationResultBoolean
+  ok   func   ConditionEvaluationResultError
+  ok   func   ConditionsEvaluationResultUnevaluatable
+  STUB func   partiallyEvaluateConditionsMapInternal :: instantiation of imported generic type iter.Seq[authorizer.Condition] in partiallyEvaluateConditionsMapInternal (FR-23: no source to stencil an import
+  STUB func   conditionsToAppliedErroredUnevaluated :: instantiation of imported generic type iter.Seq[authorizer.Condition] in conditionsToAppliedErroredUnevaluated (FR-23: no source to stencil an importe
+  STUB func   PartiallyEvaluateConditionsAwareDecision :: instantiation of imported generic type iter.Seq2[string,authorizer.ConditionsAwareDecision] in PartiallyEvaluateConditionsAwareDecision (FR-23: no sou
+  ok   method authorizer.ConditionsAwareDecision.IsAllow
+  ok   method authorizer.ConditionsAwareDecision.IsNoOpinion
+  ok   method authorizer.ConditionsAwareDecision.IsDeny
+  ok   method authorizer.ConditionsAwareDecision.IsConditionsMap
+  ok   method authorizer.ConditionsAwareDecision.ConditionsMap
+  ok   method authorizer.ConditionsAwareDecision.IsUnion
+  ok   method authorizer.ConditionsAwareDecision.IsUnconditional
+  ok   method authorizer.ConditionsAwareDecision.UnconditionalPartsOrError
+  ok   method authorizer.ConditionsAwareDecision.UnconditionalPartsOrFailClosed
+  ok   method authorizer.ConditionsAwareDecision.PossibleDecisions
+  ok   method authorizer.ConditionsAwareDecision.FailureDecision
+  ok   method authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny
+  STUB method authorizer.ConditionsAwareDecision.UnionedDecisions :: method authorizer.ConditionsAwareDecision.UnionedDecisions (instantiation of imported generic type iter.Seq2[string,authorizer.ConditionsAwareDecision
+  ok   method authorizer.ConditionsAwareDecision.Reason
+  ok   method authorizer.ConditionsAwareDecision.Error
+  ok   method authorizer.ConditionsAwareDecision.String
+  ok   method authorizer.ConditionsMap.FailureDecision
+  ok   method authorizer.ConditionsMap.Length
+  STUB method authorizer.ConditionsMap.DenyConditions :: method authorizer.ConditionsMap.DenyConditions (instantiation of imported generic type iter.Seq[authorizer.Condition] in authorizer.ConditionsMap.Deny
+  STUB method authorizer.ConditionsMap.NoOpinionConditions :: method authorizer.ConditionsMap.NoOpinionConditions (instantiation of imported generic type iter.Seq[authorizer.Condition] in authorizer.ConditionsMap
+  STUB method authorizer.ConditionsMap.AllowConditions :: method authorizer.ConditionsMap.AllowConditions (instantiation of imported generic type iter.Seq[authorizer.Condition] in authorizer.ConditionsMap.All
+  ok   method authorizer.ConditionsMap.PossibleDecisions
+  ok   method authorizer.GenericCondition.GetID
+  ok   method authorizer.GenericCondition.GetCondition
+  ok   method authorizer.GenericCondition.GetType
+  ok   method authorizer.GenericCondition.GetDescription
+  ok   method authorizer.GenericCondition.Evaluate
+  ok   method authorizer.ConditionsAwareDecisionUnion.Add
+  ok   method authorizer.ConditionsAwareDecisionUnion.hasConditionalAuthorizerName
+  ok   method authorizer.ConditionsAwareDecisionUnion.FailureDecision
+  ok   method authorizer.ConditionsAwareDecisionUnion.ContainsUnconditionalAllowOrDeny
+  ok   method authorizer.ConditionsAwareDecisionUnion.PossibleDecisions
+  ok   method authorizer.ConditionsAwareDecisionUnion.ToDecision
+  ok   method authorizer.ConditionEvaluationResult.IsTrue
+  ok   method authorizer.ConditionEvaluationResult.IsFalse
+  ok   method authorizer.ConditionEvaluationResult.IsError
+  ok   method authorizer.ConditionEvaluationResult.Error
+  ok   method authorizer.ConditionEvaluationResult.IsUnevaluatable
+  ok   method authorizer.ConditionsMap.Evaluate
+  ok   method authorizer.Attributes.GetAPIGroup
+  ok   method authorizer.Attributes.GetAPIVersion
+  ok   method authorizer.Attributes.GetFieldSelector
+  ok   method authorizer.Attributes.GetLabelSelector
+  ok   method authorizer.Attributes.GetName
+  ok   method authorizer.Attributes.GetNamespace
+  ok   method authorizer.Attributes.GetPath
+  ok   method authorizer.Attributes.GetResource
+  ok   method authorizer.Attributes.GetSubresource
+  ok   method authorizer.Attributes.GetUser
+  ok   method authorizer.Attributes.GetVerb
+  ok   method authorizer.Attributes.IsReadOnly
+  ok   method authorizer.Attributes.IsResourceRequest
+  ok   method authorizer.UnconditionalAuthorizer.Authorize
+  ok   method authorizer.Authorizer.Authorize
+  ok   method authorizer.Authorizer.ConditionsAwareAuthorize
+  ok   method authorizer.Authorizer.EvaluateConditions
+  ok   method authorizer.AuthorizerFunc.Authorize
+  ok   method authorizer.AuthorizerFunc.ConditionsAwareAuthorize
+  ok   method authorizer.AuthorizerFunc.EvaluateConditions
+  ok   method authorizer.RuleResolver.RulesFor
+  ok   method authorizer.RequestAttributesGetter.GetRequestAttributes
+  ok   method authorizer.AttributesRecord.GetUser
+  ok   method authorizer.AttributesRecord.GetVerb
+  ok   method authorizer.AttributesRecord.IsReadOnly
+  ok   method authorizer.AttributesRecord.GetNamespace
+  ok   method authorizer.AttributesRecord.GetResource
+  ok   method authorizer.AttributesRecord.GetSubresource
+  ok   method authorizer.AttributesRecord.GetName
+  ok   method authorizer.AttributesRecord.GetAPIGroup
+  ok   method authorizer.AttributesRecord.GetAPIVersion
+  ok   method authorizer.AttributesRecord.IsResourceRequest
+  ok   method authorizer.AttributesRecord.GetPath
+  ok   method authorizer.AttributesRecord.GetFieldSelector
+  ok   method authorizer.AttributesRecord.GetLabelSelector
+  ok   method authorizer.Decision.String
+  ok   method authorizer.Condition.Evaluate
+  ok   method authorizer.Condition.GetCondition
+  ok   method authorizer.Condition.GetDescription
+  ok   method authorizer.Condition.GetID
+  ok   method authorizer.Condition.GetType
+  ok   method authorizer.ConditionsData.GetKind
+  ok   method authorizer.ConditionsData.GetName
+  ok   method authorizer.ConditionsData.GetNamespace
+  ok   method authorizer.ConditionsData.GetObject
+  ok   method authorizer.ConditionsData.GetOldObject
+  ok   method authorizer.ConditionsData.GetOperation
+  ok   method authorizer.ConditionsData.GetOperationOptions
+  ok   method authorizer.ConditionsData.GetResource
+  ok   method authorizer.ConditionsData.GetSubresource
+  ok   method authorizer.ConditionsData.GetUserInfo
+  ok   method authorizer.ConditionsData.IsDryRun
+  ok   method authorizer.BuiltinConditionsEvaluatorBuilder.EvaluatorForData
+  ok   method authorizer.BuiltinConditionsEvaluator.EvaluateCondition
+  ok   method authorizer.ResourceRuleInfo.GetAPIGroups
+  ok   method authorizer.ResourceRuleInfo.GetResourceNames
+  ok   method authorizer.ResourceRuleInfo.GetResources
+  ok   method authorizer.ResourceRuleInfo.GetVerbs
+  ok   method authorizer.DefaultResourceRuleInfo.GetVerbs
+  ok   method authorizer.DefaultResourceRuleInfo.GetAPIGroups
+  ok   method authorizer.DefaultResourceRuleInfo.GetResources
+  ok   method authorizer.DefaultResourceRuleInfo.GetResourceNames
+  ok   method authorizer.NonResourceRuleInfo.GetNonResourceURLs
+  ok   method authorizer.NonResourceRuleInfo.GetVerbs
+  ok   method authorizer.DefaultNonResourceRuleInfo.GetVerbs
+  ok   method authorizer.DefaultNonResourceRuleInfo.GetNonResourceURLs
+  ok   method authorizer.goleanShimErrorString.Error
+  ok   method authorizer.goleanShimStringer.String

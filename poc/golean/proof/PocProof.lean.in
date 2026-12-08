@@ -1,0 +1,43 @@
+import GoLean
+
+/-!
+poc/golean, Part 1: a statement about the lowered K8s code by `native_decide`.
+
+`wire` is the typed JSON that `nativefrontend` produced from the staged K8s authorizer package
+(embedded as a string literal; the file is produced by run.sh). `prog` decodes it with
+`GoLean.NativeToIR.decodeProgram`, a `partial def`, so in the logic `prog` is opaque and the
+statement below can only be checked by trusting the compiler (axiom `Lean.ofReduceBool`).
+
+This file is kept as the record of Part 1. It is SUPERSEDED by `lean/GoProgram.lean` and
+`lean/FromParts.lean`, where the decoded program is a closed term and the kernel itself evaluates
+the interpreter, also for statements about all inputs (REPORT.md, section 11).
+-/
+open GoLean GoLean.GoCore
+
+def wire : String := include_str "WIRE"
+
+/-- decode the lowered program (the lowering itself is trusted: it has no correctness theorem). -/
+def prog : Except String Program := do
+  let j ← GoLean.StrictJson.parseBytes wire.toUTF8 GoLean.StrictJson.wireNestingDepth
+  GoLean.NativeToIR.decodeProgram j
+
+/-- the interpreter's result for `fn(arg)`, projected to the int the function returns
+(`none` if the run is not a plain `ok` with one int result). -/
+def runInt (fn : String) (arg : Int) : Option Int :=
+  match prog with
+  | .error _ => none
+  | .ok p =>
+    match Machine.runProgramPoolOutIntsM 10000000 p fn #[arg] with
+    | .ok r => match r.values[0]? with
+      | some (GoValue.int v _) => some v
+      | _ => none
+    | .error _ => none
+
+#eval prog.isOk
+#eval runInt "THEFN" THEARG
+
+/-- A kernel-checked statement about the LOWERED K8s code, by evaluation (trusts the Lean compiler
+via `Lean.ofReduceBool`).  THEFN is a driver around the real authorizer functions. -/
+theorem lowered_THEFN_THEARG : runInt "THEFN" THEARG = some THEWANT := by native_decide
+
+#print axioms lowered_THEFN_THEARG

@@ -1,0 +1,16 @@
+package main
+
+import (
+	"fmt"
+
+	union "authz"
+)
+
+func main() {
+	for c := 0; c < 54; c++ {
+		fmt.Printf("DriveAuthorize %d %d\n", c, union.DriveAuthorize(c))
+	}
+	for c := 0; c < 54; c++ {
+		fmt.Printf("DriveCAD %d %d\n", c, union.DriveCAD(c))
+	}
+}

@@ -1,0 +1,28 @@
+package main
+
+// Real-Go side of the FromParts sample comparison: the same grid as lean/FromPartsDiff.lean,
+// the same line format, run with go1.26.5 against the isolated tree.
+
+import (
+	"fmt"
+
+	fromparts "authz"
+)
+
+func main() {
+	decisions := []int{-1, 0, 1, 2, 3, 7}
+	reasons := []string{"", "allowed by RBAC", "naïve reason ✓"}
+	type optErr struct {
+		has bool
+		msg string
+	}
+	errs := []optErr{{false, ""}, {true, "boom"}, {true, ""}}
+	for _, d := range decisions {
+		for _, r := range reasons {
+			for _, e := range errs {
+				kind, reason, errNil, errText := fromparts.Observe(d, r, e.has, e.msg)
+				fmt.Printf("%d|%s|%t|%s => %d|%s|%t|%s\n", d, r, e.has, e.msg, kind, reason, errNil, errText)
+			}
+		}
+	}
+}

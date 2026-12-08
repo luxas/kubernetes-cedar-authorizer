@@ -1,0 +1,44 @@
+{
+  "roots": [
+    {
+      "package": "k8s.io/apiserver/pkg/authorization/authorizer",
+      "files": [
+        "conditions.go",
+        "conditionsmap.go",
+        "conditionsunion.go",
+        "evaluate.go"
+      ]
+    },
+    {
+      "package": "k8s.io/apiserver/pkg/authorization/union",
+      "files": [
+        "union.go"
+      ]
+    }
+  ],
+  "iterators": true,
+  "errorfWtoV": true,
+  "stubs": [
+    {
+      "package": "k8s.io/apimachinery/pkg/util/validation",
+      "func": "IsDomainPrefixedKey",
+      "why": "the upstream body validates with package regexp (package-level regexp.MustCompile), which golean does not model; the stub accepts every non-empty key",
+      "body": "{\n\t// POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.\n\tvar allErrs field.ErrorList\n\tif len(key) == 0 {\n\t\treturn append(allErrs, field.Required(fldPath, \"\"))\n\t}\n\treturn allErrs\n}"
+    },
+    {
+      "package": "k8s.io/apimachinery/pkg/util/validation",
+      "func": "IsDNS1123Subdomain",
+      "why": "the upstream body validates with package regexp, which golean does not model; the stub accepts every name",
+      "body": "{\n\t// POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.\n\treturn nil\n}"
+    }
+  ],
+  "replace": [
+    {
+      "package": "k8s.io/apiserver/pkg/authorization/authorizer",
+      "func": "conditionsToAppliedErroredUnevaluated",
+      "old": "unknown evaluation result %v\", id, effect, evalResult))",
+      "new": "unknown evaluation result %d\", id, effect, evalResult.resultType))",
+      "why": "golean's fmt model refuses %v of a struct that has an error field (ConditionEvaluationResult); the call is in the default branch of a switch over the four result kinds, which the constructors never leave, so only the text of an unreachable error changes"
+    }
+  ]
+}

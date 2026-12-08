@@ -1,0 +1,8 @@
+Poc.FromParts.go_eq_lean : ∀ (d : authorizer.Decision) (reason : String) (err : Option authorizer.Err),
+  Poc.FromParts.goResult
+      (Poc.FromParts.goFromParts (Poc.FromParts.encDecision d) (Poc.FromParts.encString reason)
+        (Poc.FromParts.encErr err)) =
+    Poc.FromParts.encCAD (authorizer.ConditionsAwareDecisionFromParts d reason err)
+'Poc.FromParts.go_eq_lean' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Poc.FromParts.strErr_is_StrErr' does not depend on any axioms
+'Poc.FromParts.go_unknown_decision_is_deny' depends on axioms: [propext, Classical.choice, Quot.sound]

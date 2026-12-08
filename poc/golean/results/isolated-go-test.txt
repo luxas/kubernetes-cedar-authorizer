@@ -1,0 +1,200 @@
+=== RUN   TestConditionsMapPartiallyEvaluate
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/matching_deny_trumps_any_other_case
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_erroring_deny_(error_ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_unevaluatable_deny_(ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_false+error+unevaluatable_deny_(all_ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_takes_precedence_over_matching_nop_and_allow;_only_fast_conditions-evaluation
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_false_nop_and_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_unevaluatable_nop_and_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_erroring_nop_and_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_true)
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description/with_false_nop_and_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/with_false_deny
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/error_takes_precedence_over_unevaluatable_deny
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/deny_error_trumps_noopinion_and_allow_of_any_form
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed#01
+=== RUN   TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed#01/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/simple
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/noopinion_match_trumps_any_noopinion_or_allow_form
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/erroring_nop_(error_ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/unevaluatable_nop_(ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/false+error+unevaluatable_nop_(all_ignored_due_to_match)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_takes_precedence_over_matching_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/with_false_deny,_nop_matches
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_with_unevaluatable_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_with_erroring_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description/simple
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description/with_false_deny_and_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/simple
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/noopinion_error_trumps_noopinion_unevaluated_and_any_other_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/nop_error_trumps_matching_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/with_false_deny,_nop_error,_matching_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/with_false_deny_and_nop
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_errors)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/condition_errors,_evaluateFunc_panics_(not_called)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_multiple_allow_errors_fail_closed
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_multiple_allow_errors_fail_closed/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_deny_false
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_nop_false
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_allow_false
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/all_effects_false
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_false)
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_unevaluatable_nop,_no_allow_->_NoOpinion
+=== RUN   TestConditionsMapPartiallyEvaluate/noopinion:_unevaluatable_nop,_no_allow_->_NoOpinion/false_deny_and_unevaluatable_noopinion_folds_to_noopinion
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/with_false_allow
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/with_false_deny_and_nop
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/evaluateFunc_panics_(not_called,_condition_self-evaluates)
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_true)
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description/with_false_deny_and_nop
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error/with_false_deny_and_nop
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present/one_deny_false,_one_deny_unevaluatable
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present/minimal
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present/with_false_deny
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/minimal_(nil_evaluateFunc)
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/evaluateFunc_also_returns_unevaluatable
+=== RUN   TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/with_false_deny_and_nop
+--- PASS: TestConditionsMapPartiallyEvaluate (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/matching_deny_trumps_any_other_case (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_erroring_deny_(error_ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_unevaluatable_deny_(ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/with_false+error+unevaluatable_deny_(all_ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_takes_precedence_over_matching_nop_and_allow;_only_fast_conditions-evaluation (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_false_nop_and_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_unevaluatable_nop_and_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/deny_match_with_erroring_nop_and_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_true) (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_at_least_one_deny_condition_matched_with_description/with_false_nop_and_allow (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/with_false_deny (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/error_takes_precedence_over_unevaluatable_deny (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed/deny_error_trumps_noopinion_and_allow_of_any_form (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed#01 (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/deny:_error_fail_closed#01/minimal (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/simple (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/noopinion_match_trumps_any_noopinion_or_allow_form (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/erroring_nop_(error_ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/unevaluatable_nop_(ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/false+error+unevaluatable_nop_(all_ignored_due_to_match) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_takes_precedence_over_matching_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/with_false_deny,_nop_matches (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_with_unevaluatable_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched/nop_match_with_erroring_allow (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description/simple (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_at_least_one_noopinion_condition_matched_with_description/with_false_deny_and_allow (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/simple (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/noopinion_error_trumps_noopinion_unevaluated_and_any_other_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/nop_error_trumps_matching_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_nop_error_fail_closed/with_false_deny,_nop_error,_matching_allow (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/with_false_deny_and_nop (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_errors) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_single_allow_error_fail_closed/condition_errors,_evaluateFunc_panics_(not_called) (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_multiple_allow_errors_fail_closed (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_multiple_allow_errors_fail_closed/minimal (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_deny_false (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_nop_false (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/single_allow_false (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/all_effects_false (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_no_conditions_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_false) (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_unevaluatable_nop,_no_allow_->_NoOpinion (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/noopinion:_unevaluatable_nop,_no_allow_->_NoOpinion/false_deny_and_unevaluatable_noopinion_folds_to_noopinion (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/with_false_allow (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/with_false_deny_and_nop (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/evaluateFunc_panics_(not_called,_condition_self-evaluates) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched/via_evaluateFunc_fallback_(condition_unevaluatable,_evaluateFunc_returns_true) (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_at_least_one_allow_condition_matched_with_description/with_false_deny_and_nop (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/allow:_matching_allow_short-circuits_and_drops_prior_error/with_false_deny_and_nop (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_deny_unevaluatable,_nop_and_allow_present/one_deny_false,_one_deny_unevaluatable (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present/minimal (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_nop_unevaluatable,_allow_present/with_false_deny (0.00s)
+    --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/minimal_(nil_evaluateFunc) (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/evaluateFunc_also_returns_unevaluatable (0.00s)
+        --- PASS: TestConditionsMapPartiallyEvaluate/conditionsmap:_allow_unevaluatable/with_false_deny_and_nop (0.00s)
+=== RUN   TestConditionsAwareDecisionUnionAdd
+=== RUN   TestConditionsAwareDecisionUnionAdd/duplicate_conditional_authorizers_fails_closed
+=== RUN   TestConditionsAwareDecisionUnionAdd/duplicate_when_outcome_could_be_deny_fails_closed
+=== RUN   TestConditionsAwareDecisionUnionAdd/empty_authorizerName_fails_validation_but_subsequent_Adds_still_happen_(no_short-circuit)
+=== RUN   TestConditionsAwareDecisionUnionAdd/non-DNS-1123-subdomain_authorizerName_is_rejected
+=== RUN   TestConditionsAwareDecisionUnionAdd/Allow_leaf_short-circuits_subsequent_Adds
+=== RUN   TestConditionsAwareDecisionUnionAdd/Deny_leaf_short-circuits_subsequent_Adds
+=== RUN   TestConditionsAwareDecisionUnionAdd/ConditionsMap_leaves_do_not_short-circuit_Add
+--- PASS: TestConditionsAwareDecisionUnionAdd (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/duplicate_conditional_authorizers_fails_closed (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/duplicate_when_outcome_could_be_deny_fails_closed (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/empty_authorizerName_fails_validation_but_subsequent_Adds_still_happen_(no_short-circuit) (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/non-DNS-1123-subdomain_authorizerName_is_rejected (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/Allow_leaf_short-circuits_subsequent_Adds (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/Deny_leaf_short-circuits_subsequent_Adds (0.00s)
+    --- PASS: TestConditionsAwareDecisionUnionAdd/ConditionsMap_leaves_do_not_short-circuit_Add (0.00s)
+=== RUN   TestConditionsAwareDecisionUnion_AddAfterToDecisionDoesNotMutate
+--- PASS: TestConditionsAwareDecisionUnion_AddAfterToDecisionDoesNotMutate (0.00s)
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_Deny
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_NoOpinion
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_Allow
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/partial_builtin_evaluation_of_one_ConditionsMap_=>_refined_ConditionsMap
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/builtin_evaluation_of_union_succeeds_=>_Allow
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/builtin_evaluation_of_union_succeeds_=>_Deny
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/first_conditionsmap_cannot_be_simplified_fully
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/first_conditionsmap_can_be_simplified_fully,_but_not_second
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/first_allow_conditionsmap_=>_NoOpinion,_noopinion,_third_conditional_deny,_finally_Deny_=>_Deny
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/first_deny_conditionsmap_=>_NoOpinion,_second_conditional_allow,_noopinion,_finally_Allow_=>_Allow
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/evaluateConditionFn_can_be_nil,_and_evaluation_to_concrete_can_still_succeed
+=== RUN   TestPartiallyEvaluateConditionsAwareDecision/evaluateConditionFn_can_be_nil,_and_refinement_can_still_happen
+--- PASS: TestPartiallyEvaluateConditionsAwareDecision (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_Deny (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_NoOpinion (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/full_builtin_evaluation_of_one_ConditionsMap_=>_Allow (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/partial_builtin_evaluation_of_one_ConditionsMap_=>_refined_ConditionsMap (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/builtin_evaluation_of_union_succeeds_=>_Allow (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/builtin_evaluation_of_union_succeeds_=>_Deny (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/first_conditionsmap_cannot_be_simplified_fully (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/first_conditionsmap_can_be_simplified_fully,_but_not_second (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/first_allow_conditionsmap_=>_NoOpinion,_noopinion,_third_conditional_deny,_finally_Deny_=>_Deny (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/first_deny_conditionsmap_=>_NoOpinion,_second_conditional_allow,_noopinion,_finally_Allow_=>_Allow (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/evaluateConditionFn_can_be_nil,_and_evaluation_to_concrete_can_still_succeed (0.00s)
+    --- PASS: TestPartiallyEvaluateConditionsAwareDecision/evaluateConditionFn_can_be_nil,_and_refinement_can_still_happen (0.00s)
+PASS
+ok  	k8s_io/apiserver/pkg/authorization/authorizer	0.004s

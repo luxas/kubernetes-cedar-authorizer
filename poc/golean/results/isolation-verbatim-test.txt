@@ -1,0 +1,24 @@
+46 files; 8651 lines are upstream lines in upstream order; 53 added lines are import-block or blank lines; 23 other added lines:
+  k8s_io/apiserver/pkg/authorization/authorizer/conditions.go:246: func (d ConditionsAwareDecision) UnionedDecisions() pociter.Seq2[string, ConditionsAwareDecision] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:65: func (c ConditionsMap) DenyConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:77: func (c ConditionsMap) NoOpinionConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:89: func (c ConditionsMap) AllowConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion.go:201: for _, pociterKV := range pociter.Collect2(condAwareDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion.go:202: authorizerName, subDecision := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:112: for _, pociterKV := range pociter.Collect2(d.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:113: name, _ := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:147: for _, pociterKV := range pociter.Collect2(d.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:148: name, _ := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:182: for _, pociterKV := range pociter.Collect2(d.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion_test.go:183: name, _ := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:197: func conditionsToAppliedErroredUnevaluated(conditions pociter.Seq[Condition], evalCond func(cond Condition) ConditionEvaluationResult, effect, applied
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:200: for _, cond := range pociter.Collect(conditions) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:246: for _, pociterKV := range pociter.Collect2(unevaluatedDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:247: authorizerName, unevaluatedSubDecision := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate_test.go:415: for _, pociterKV := range pociter.Collect2(d.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate_test.go:416: _, sub := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate_test.go:426: for _, c := range pociter.Collect(cm.DenyConditions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate_test.go:429: for _, c := range pociter.Collect(cm.NoOpinionConditions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate_test.go:432: for _, c := range pociter.Collect(cm.AllowConditions()) {
+  k8s_io/apiserver/pkg/authorization/union/union.go:143: for _, pociterKV := range pociter.Collect2(unevaluatedDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/union/union.go:144: currentAuthorizerName, unevaluatedSubDecision := pociterKV.K, pociterKV.V

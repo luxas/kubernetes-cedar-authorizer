@@ -1,0 +1,35 @@
+package=union funcs=210 methods=238 types=74 quarantined=73
+  pkg (root): 214 decls, 5 quarantined
+  pkg bytes: 28 decls, 7 quarantined
+  pkg errors: 1 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/labels: 2 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime: 2 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime/schema: 4 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/errors: 7 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets: 8 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets.Set[k8s_io/apiserver/pkg/authorization/authorizer: 6 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/validation/field: 8 decls, 1 quarantined
+  pkg k8s_io/apiserver/pkg/authentication/user: 4 decls, 0 quarantined
+  pkg k8s_io/apiserver/pkg/authorization/authorizer: 82 decls, 0 quarantined
+  pkg slices: 1 decls, 0 quarantined
+  pkg strings: 11 decls, 0 quarantined
+  pkg time: 60 decls, 60 quarantined
+  pkg union: 10 decls, 0 quarantined
+root package (union) declarations:
+  ok   func   New$fmt0
+  ok   func   New
+  ok   func   NewRuleResolvers
+  ok   func   mk
+  ok   func   chain
+  ok   func   DriveAuthorize
+  ok   func   DriveCAD
+  ok   method union.unionAuthzHandler.Authorize
+  ok   method union.unionAuthzHandler.ConditionsAwareAuthorize
+  ok   method union.unionAuthzHandler.EvaluateConditions
+  ok   method union.unionAuthzHandler.evaluateConditions
+  ok   method union.unionAuthzRulesHandler.RulesFor
+  ok   method union.fake.Authorize
+  ok   method union.fake.ConditionsAwareAuthorize
+  ok   method union.fake.EvaluateConditions
+  ok   method union.goleanShimErrorString.Error
+  ok   method union.goleanShimStringer.String

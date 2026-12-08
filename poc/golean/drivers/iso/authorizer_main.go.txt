@@ -1,0 +1,22 @@
+package main
+
+import (
+	"fmt"
+
+	authz "authz"
+)
+
+func main() {
+	for c := 0; c < 54; c++ {
+		fmt.Printf("DriveMap %d %d\n", c, authz.DriveMap(c))
+	}
+	for c := 0; c < 686; c++ {
+		fmt.Printf("DriveUnion %d %d\n", c, authz.DriveUnion(c))
+	}
+	for c := 0; c < 729; c++ {
+		fmt.Printf("DriveEval %d %d\n", c, authz.DriveEval(c))
+	}
+	for c := 0; c < 1029; c++ {
+		fmt.Printf("DrivePartial %d %d\n", c, authz.DrivePartial(c))
+	}
+}
