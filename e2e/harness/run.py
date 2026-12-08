@@ -159,6 +159,10 @@ class Runner:
             return self.sar_step(s, user, groups, ns)
         if typ == "wait":
             return self.wait_step(s, ns)
+        if typ == "webhook-down":
+            return self.cluster.webhook_down()
+        if typ == "webhook-up":
+            return self.cluster.webhook_up()
         return self.request_step(case, s, ns, user, groups, setup)
 
     # --- requests
@@ -225,6 +229,7 @@ class Runner:
             self.check((g.status == 200) == want, f"after: {a['name']} exists={g.status == 200}, expected {want}")
 
     def reviews(self, user):
+        # The counters live in the webhook process; they restart from zero if the webhook restarts.
         c = self.cluster.counters()
         return (c or {}).get("conditionsReviewsByUser", {}).get(user, 0)
 
@@ -375,7 +380,7 @@ def main():
     finally:
         if not args.keep_cluster:
             cl.down()
-    if counters and total_reviews is not None:
+    if counters and total_reviews is not None and not args.only:
         # Whole-run check, as in the Kubernetes integration test: reviews happen if and only if active.
         ok = total_reviews > 0 if args.profile == "active" else total_reviews == 0
         print(f"{'PASS' if ok else 'FAIL'} run-total-conditions-reviews: {total_reviews} in profile {args.profile}")

@@ -101,6 +101,154 @@
    ]
   },
   {
+   "id": "st-webhook-down-fails-closed",
+   "title": "the webhook is down: failurePolicy Deny refuses the e2e users' writes even where RBAC allows; other users are unaffected; back up, requests work again",
+   "source": [
+    "PLAN.md stage 6 'webhook down'",
+    "k8s staging/src/k8s.io/apiserver/plugin/pkg/authorizer/webhook/webhook.go (failurePolicy)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Allow"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-webhook-down-fails-closed"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-0"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-down"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-500"
+     },
+     "expect_inactive": {
+      "outcome": "status-500"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-admin"
+      }
+     },
+     "as": "admin",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-up"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "type": "webhook-up"
+    }
+   ]
+  },
+  {
    "id": "st-conditions-review-error-allow-only-never-allows",
    "title": "AuthorizationConditionsReview fails for an allow-only map whose condition is true: the request is refused, never allowed",
    "source": [

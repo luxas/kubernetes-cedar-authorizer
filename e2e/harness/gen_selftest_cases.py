@@ -314,6 +314,18 @@ failure.append(case(
     [create("st-whfail-1", "status-500", msg=["stand-in: injected failure"]), {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "Deny"}}],
     setup=rbac("st-webhook-error-fails-closed", user("st-webhook-error-fails-closed"), ["create"], ["configmaps"])))
 failure.append(case(
+    "st-webhook-down-fails-closed", "the webhook is down: failurePolicy Deny refuses the e2e users' writes even where RBAC allows; other users are unaffected; back up, requests work again",
+    ["PLAN.md stage 6 'webhook down'", "k8s staging/src/k8s.io/apiserver/plugin/pkg/authorizer/webhook/webhook.go (failurePolicy)"],
+    [{"decision": {"type": "Allow"}}],
+    [create("st-down-0", "allowed", inactive="allowed"),
+     {"type": "webhook-down"},
+     create("st-down-1", "status-500", inactive="status-500"),
+     dict(admin_create("st-down-admin"), **{"as": "admin", "expect": {"outcome": "allowed"}}),
+     {"type": "webhook-up"},
+     create("st-down-2", "allowed", inactive="allowed")],
+    setup=rbac("st-webhook-down-fails-closed", user("st-webhook-down-fails-closed"), ["create"], ["configmaps"]),
+    cleanup=[{"type": "webhook-up"}]))
+failure.append(case(
     "st-conditions-review-error-allow-only-never-allows", "AuthorizationConditionsReview fails for an allow-only map whose condition is true: the request is refused, never allowed",
     ["k8s webhook.go:520-530 (FailureDecision of the decision being evaluated)", "docs/interface.md Change 1 clause 5 (Deny-faithful)"],
     [{"acrBehavior": "http500", "decision": cmap(allow=["true"])}],

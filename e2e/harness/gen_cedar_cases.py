@@ -29,7 +29,7 @@ MEMBER = {"cedar": "ConditionsMap"}
 SA_GROUPS = ["system:serviceaccounts", "system:serviceaccounts:e2e-ns", "system:authenticated"]
 
 policies = {}
-groups = {"writes": [], "conditional": [], "verbs": [], "fold": [], "fixtures": [], "legacy": [], "skipped": []}
+groups = {"writes": [], "conditional": [], "verbs": [], "fold": [], "fixtures": [], "failures": [], "legacy": [], "skipped": []}
 
 
 def pol(cid, text):
@@ -471,6 +471,74 @@ when {{ principal.username == "{u(cid)}" }};''',
     [{"verb": "delete", **CM, "name": "cedar-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
       "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "cedar-unsafe-2", "exists": True}]}],
     setup=[admin_create("cedar-unsafe-2")])
+
+# ============================================================ failure modes and limits (PLAN.md stage 6)
+cid = "cedar-webhook-down-fails-closed"
+add("failures", cid, "the Cedar webhook is down: failurePolicy Deny refuses the e2e users' writes even where RBAC allows; the admin is unaffected",
+    ["PLAN.md stage 6 'webhook down'"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};''',
+    [create("cedar-down-0", "allowed", inactive="allowed"),
+     {"type": "webhook-down"},
+     create("cedar-down-1", "status-500", inactive="status-500"),
+     dict(admin_create("cedar-down-admin"), **{"as": "admin", "expect": {"outcome": "allowed"}}),
+     {"type": "webhook-up"},
+     create("cedar-down-2", "allowed", inactive="allowed")],
+    setup=rbac(cid, u(cid), ["create"], ["configmaps"]), cleanup=[{"type": "webhook-up"}])
+
+many = "\n".join(
+    f'permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{{{ principal.username == "{{u}}" && resource has name && resource.name like "p{i:03d}-*" }}}};'
+    for i in range(129))
+cid = "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion"
+add("failures", cid, "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion (no Deny effect), never conditional, never Allow",
+    ["PLAN.md 3.2 'Size limits'", "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/conditionsmap.go:116 MaxConditionsPerMap, :157"],
+    many.format(u=u(cid)),
+    [sar("create", "NoOpinion"), create("p000-matching-name", "forbidden", acr=0, inactive="forbidden")])
+cid = "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
+add("failures", cid, "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows",
+    ["PLAN.md 3.2 'Size limits'", "k8s conditionsmap.go:146-151 (fail closed with Deny when there is a Deny condition)"],
+    "\n".join(many.split("\n")[:128]).format(u=u(cid)) + f'''
+forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has request.v1.metadata.labels.restricted }};''',
+    [sar("create", "Deny"), create("p000-other", "forbidden", inactive="forbidden")],
+    setup=rbac(cid, u(cid), ["create"], ["configmaps"]))
+
+LOOSE_CRD = {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition", "metadata": {"name": "loosewidgets.example.com"},
+             "spec": {"group": "example.com", "scope": "Namespaced",
+                      "names": {"plural": "loosewidgets", "singular": "loosewidget", "kind": "LooseWidget", "listKind": "LooseWidgetList"},
+                      "versions": [{"name": "v1", "served": True, "storage": True,
+                                    "schema": {"openAPIV3Schema": {"type": "object", "properties": {"spec": {"type": "object", "x-kubernetes-preserve-unknown-fields": True}}}}}]}}
+LOOSE = dict(resource="loosewidgets", group="example.com", version="v1")
+LOOSE_SETUP = [{"verb": "create", "resource": "customresourcedefinitions", "group": "apiextensions.k8s.io", "version": "v1", "cluster_scoped": True, "body": LOOSE_CRD, "ignore_conflict": True},
+               {"type": "wait", "verb": "create", "dry_run": True, "body": {"apiVersion": "example.com/v1", "kind": "LooseWidget", "metadata": {"name": "probe"}, "spec": {}},
+                "until": {"outcome": "allowed"}, "timeout": 90, **LOOSE}]
+
+
+def loose(name, size):
+    return {"apiVersion": "example.com/v1", "kind": "LooseWidget", "metadata": {"name": name}, "spec": {"size": size}}
+
+
+cid = "cedar-invalid-object-permit-fails-closed"
+add("failures", cid, "an object that does not fit the Cedar schema (spec.size is a string, the schema says Long; the CRD preserves unknown fields) never allows",
+    ["PLAN.md stage 6 'invalid object'", "PLAN.md 3.2 (an entity build failure fails closed to FailureDecision)"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"create", resource is example::LooseWidget)
+when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.size && resource.request.v1.spec.size <= 10 }};''',
+    [dict(verb="create", body=loose("cedar-loose-ok", 5), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **LOOSE),
+     dict(verb="create", body=loose("cedar-loose-bad", "five"), expect={"outcome": "forbidden"}, acr_reviews=1, **LOOSE)],
+    setup=LOOSE_SETUP)
+cid = "cedar-invalid-object-forbid-fails-closed-to-deny"
+add("failures", cid, "the same invalid object under a forbid residual is Deny (FailureDecision with a Deny condition), even though a permit and RBAC allow",
+    ["PLAN.md stage 6 'invalid object'", "docs/interface.md Change 1 clause 5 (Deny-faithful)"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"create", resource is example::LooseWidget)
+when {{ principal.username == "{u(cid)}" }};
+forbid(principal is k8s::User, action == k8s::Action::"create", resource is example::LooseWidget)
+when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.size && resource.request.v1.spec.size > 10 }};''',
+    [dict(verb="create", body=loose("cedar-loose-ok2", 5), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **LOOSE),
+     dict(verb="create", body=loose("cedar-loose-bad2", "five"), expect={"outcome": "forbidden"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **LOOSE)],
+    setup=LOOSE_SETUP + rbac(cid, u(cid), ["create"], ["loosewidgets"], group="example.com"))
 
 # ============================================================ legacy repository tests (legacy-pre-1.38 == main)
 SA_DEFAULT = "system:serviceaccount:e2e-ns:default"
