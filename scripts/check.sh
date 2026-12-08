@@ -48,7 +48,16 @@ if [ -n "$sorry_out" ]; then echo "sorry found:"; echo "$sorry_out"; fail=1; sor
 echo "sorry: $sorry_n"
 
 echo "== axioms"
-( cd lean && lake env lean scripts/Axioms.lean ) >"$LOG/axioms.log" 2>&1 || { fail=1; cat "$LOG/axioms.log"; }
+# The script is run with an import of every own module added: a module that nothing imports is
+# built by the Lake globs, and must be audited as well.
+own_files=$(find lean/K8sAuthz lean/CedarK8s lean/K8sAuthz.lean lean/CedarK8s.lean -name '*.lean' | sort)
+own_file_count=$(echo "$own_files" | wc -l)
+{
+  grep -E '^import ' lean/scripts/Axioms.lean
+  echo "$own_files" | sed -E 's|^lean/||; s|\.lean$||; s|/|.|g; s|^|import |'
+  grep -vE '^import ' lean/scripts/Axioms.lean
+} >"$LOG/AxiomsAllModules.lean"
+( cd lean && lake env lean "$LOG/AxiomsAllModules.lean" ) >"$LOG/axioms.log" 2>&1 || { fail=1; cat "$LOG/axioms.log"; }
 # Lean wraps a long report over several lines; join them so that every axiom name is checked
 awk '/^ /{printf "%s", $0; next} {if (NR > 1) printf "\n"; printf "%s", $0} END{print ""}' "$LOG/axioms.log" >"$LOG/axioms.joined"
 grep -q "reauthorize_is_sound' depends on axioms: \[propext, Classical.choice, Quot.sound\]" "$LOG/axioms.joined" \
@@ -62,8 +71,12 @@ k8s_nonstd=$(grep -E "^'K8sAuthz\." "$LOG/axioms.joined" | grep "depends on axio
 # (not only the listed ones) is free of other axioms, Spec imports only Spec, Spec holds no proof,
 # every statement is the type of a theorem
 grep "environment audit" "$LOG/axioms.joined"
-grep -qE "^environment audit: [1-9][0-9]* declarations of K8sAuthz and CedarK8s, [1-9][0-9]* modules under K8sAuthz.Spec, [1-9][0-9]* statements, 0 violations$" "$LOG/axioms.joined" \
+grep -qE "^environment audit: [1-9][0-9]* declarations in [1-9][0-9]* modules of K8sAuthz and CedarK8s, [1-9][0-9]* modules under K8sAuthz.Spec, [1-9][0-9]* statements, 0 violations$" "$LOG/axioms.joined" \
   || { echo "environment audit failed or did not run"; fail=1; }
+audit_modules=$(grep -E "^environment audit:" "$LOG/axioms.joined" | sed -E 's/.* declarations in ([0-9]+) modules of .*/\1/')
+audit_statements=$(grep -E "^environment audit:" "$LOG/axioms.joined" | sed -E 's/.*, ([0-9]+) statements, .*/\1/')
+[ "${audit_modules:-0}" = "$own_file_count" ] \
+  || { echo "environment audit saw ${audit_modules:-0} own modules, but there are $own_file_count files under lean/K8sAuthz and lean/CedarK8s"; fail=1; }
 
 echo "== Cedar import isolation"
 leaks=$(grep -rlE '^import +Cedar\.(TPE|Thm\.TPE)' lean --include='*.lean' --exclude-dir=.lake | grep -v -e '^lean/CedarK8s/Adapter.lean$' -e '^lean/scripts/Axioms.lean$' || true)
@@ -151,6 +164,9 @@ echo "$layout_out" | head -1
 spec_statements=$(echo "$layout_out" | head -1 | sed -E 's/statements: ([0-9]+),.*/\1/')
 layout_bad=$(echo "$layout_out" | tail -n +2 | grep -v '^$' || true)
 [ -z "$layout_bad" ] || { echo "$layout_bad"; fail=1; }
+# the compiled environment and the source text must agree on what a statement is
+[ "${audit_statements:-0}" = "${spec_statements:-x}" ] \
+  || { echo "the environment has ${audit_statements:-0} statements under Spec, the source text ${spec_statements:-none}: write every statement as 'abbrev Name : Prop :='"; fail=1; }
 
 mods=$(find lean/mirror -name '*.lean' | wc -l)
 thms=$(grep -rhE '^theorem ' lean/mirror --include='*.lean' | wc -l)

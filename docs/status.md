@@ -121,5 +121,5 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-environment audit: 1025 declarations of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
+environment audit: 1027 declarations in 24 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
 ```

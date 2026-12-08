@@ -106,8 +106,10 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable
 
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
-text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh`
-requires the summary line and no violation. -/
+text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh` runs
+this file with an import of every module under `lean/K8sAuthz` and `lean/CedarK8s` added, so that a
+module nothing imports is audited too; it requires the summary line, no violation, as many
+modules as there are files, and as many statements as `Proofs/Audit.lean` has lines. -/
 
 open Lean Elab Command in
 /-- Walks the compiled environment. For every declaration of a `K8sAuthz` or `CedarK8s` module:
@@ -156,14 +158,16 @@ elab "#audit_own_declarations" : command => do
             unless proved.contains name do
               violations := violations.push s!"statement {name} is not the type of any theorem"
   let mut specModules : Nat := 0
+  let mut ownModules : Nat := 0
   for index in [0:env.header.moduleNames.size] do
     let module := env.header.moduleNames[index]!
+    if module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s then ownModules := ownModules + 1
     if (`K8sAuthz.Spec).isPrefixOf module then
       specModules := specModules + 1
       for imported in env.header.moduleData[index]!.imports do
         unless (`K8sAuthz.Spec).isPrefixOf imported.module || imported.module == `Init do
           violations := violations.push s!"{module} imports {imported.module}"
-  logInfo m!"environment audit: {audited} declarations of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
+  logInfo m!"environment audit: {audited} declarations in {ownModules} modules of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
   for violation in violations do
     logError m!"environment audit violation: {violation}"
 
