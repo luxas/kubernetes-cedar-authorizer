@@ -7,15 +7,16 @@ The mirror's `partiallyEvaluateConditionsMapInternal` and `PartiallyEvaluateCond
 (Go `evaluate.go`) are compared with `K8sAuthz.ConditionsMap.partiallyEvaluate` and
 `K8sAuthz.ConditionsAwareDecision.partiallyEvaluate`, through the translation of `K8sAuthz.Bridge`.
 
-The translation of the mirror's result is exactly the specification's result, for a well-formed
-map and for a well-formed decision, and for every oracle except in one case: an Allow condition
-errors while another Allow condition of the same map is unevaluatable. There the two differ
-(finding GO-1): the mirror, as today's Go, decides NoOpinion, the specification keeps a conditions
-map. A witness with two valid Allow conditions is proved. Errors of Deny and NoOpinion conditions
-are inside the equality: both sides decide at once.
+The translation of the mirror's result is the specification's result, for a well-formed map,
+exactly when the map and the oracle are not in one case (`AllowErrorWithUnevaluatable`, finding
+GO-1): the Allow conditions are reached, none of them is true, one errors and another is
+unevaluatable. There the mirror, as today's Go, decides NoOpinion and the specification keeps a
+conditions map. Errors of Deny and NoOpinion conditions are inside the equality: both sides decide
+at once. For a decision the equality is proved under a sufficient condition: no map inside the
+decision is in that case.
 
-The mirror keeps whether an error is reported, not how many. Outside the excepted case it reports
-one exactly when the specification's error count is not zero.
+The mirror has no error count: it joins the error messages into one optional string. Outside the
+excepted case it reports an error exactly when the specification's error count is not zero.
 -/
 
 namespace K8sAuthz.Bridge
@@ -118,14 +119,21 @@ theorem filter_unevaluatable_or_error (conditions : List authorizer.Condition)
     simpa using hp c hc
   simp [isUnevaluatable_toConditionEvaluationResult, isError_toConditionEvaluationResult, hnoError]
 
-/-- **T5.** For a well-formed map, the translation of the mirror's
-`partiallyEvaluateConditionsMapInternal` is the specification's `ConditionsMap.partiallyEvaluate`,
-for every oracle except in one case: an Allow condition errors while another Allow condition of
-the same map is unevaluatable. Errors of Deny and NoOpinion conditions are covered: both sides
-decide at once. In the excepted case the two differ (`partiallyEvaluate_diverges_with_errors`). -/
+/-- The one case in which today's Go and the specification differ (finding GO-1): no Deny or
+NoOpinion condition is true, errored or unevaluatable, so the Allow conditions are reached; none
+of them is true; one errors; and one is unevaluatable. -/
+def AllowErrorWithUnevaluatable (m : authorizer.ConditionsMap) (p : authorizer.MaybeEvaluateConditionFunc) : Prop :=
+  authorizer.allF m.denyConditions p ∧ authorizer.allF m.noOpinionConditions p ∧
+  authorizer.anyT m.allowConditions p = false ∧ authorizer.anyE m.allowConditions p = true ∧
+  authorizer.unevOf m.allowConditions p ≠ []
+
+/-- **T5.** For a well-formed map and any oracle outside the case `AllowErrorWithUnevaluatable`,
+the translation of the mirror's `partiallyEvaluateConditionsMapInternal` is the specification's
+`ConditionsMap.partiallyEvaluate`. Errors of Deny and NoOpinion conditions are covered: both sides
+decide at once. Inside that case the two differ
+(`partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable`). -/
 theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.ConditionsMap}
-    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc}
-    (hp : authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) :
+    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc} (hp : ¬ AllowErrorWithUnevaluatable m p) :
     toConditionsAwareDecision (authorizer.partiallyEvaluateConditionsMapInternal m p) =
       (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   obtain ⟨D, N, A⟩ := m
@@ -176,9 +184,13 @@ theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.C
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, h]; rfl
   · simp only [authorizer.pmap] at h'
+    have hDN := And.intro hD hN
     obtain ⟨d1, d2, d3⟩ := hD
     obtain ⟨n1, n2, n3⟩ := hN
-    have hnone : authorizer.unevOf A p = [] := hp h
+    have hnone : authorizer.unevOf A p = [] := by
+      cases hx : authorizer.unevOf A p with
+      | nil => rfl
+      | cons c rest => exact absurd ⟨hDN.1, hDN.2, h1, h, by rw [hx]; exact List.cons_ne_nil c rest⟩ hp
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, h1, hnone]; rfl
   · simp only [authorizer.pmap] at h'
@@ -198,6 +210,53 @@ theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.C
     obtain ⟨a1, a2, a3⟩ := hA
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, a1, a3]; rfl
+
+/-- In the case `AllowErrorWithUnevaluatable` the mirror and the specification differ: the mirror
+decides an unconditional NoOpinion, the specification keeps a conditions map. With T5 this makes
+the case exact for a well-formed map. -/
+theorem partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable {m : authorizer.ConditionsMap}
+    {p : authorizer.MaybeEvaluateConditionFunc} (h : AllowErrorWithUnevaluatable m p) :
+    toConditionsAwareDecision (authorizer.partiallyEvaluateConditionsMapInternal m p) ≠
+      (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
+  obtain ⟨D, N, A⟩ := m
+  obtain ⟨hD, hN, hT, hE, hU⟩ := h
+  have hD' := hD
+  have hN' := hN
+  obtain ⟨d1, d2, d3⟩ := hD'
+  obtain ⟨n1, n2, n3⟩ := hN'
+  have hne : (!(authorizer.unevOf A p).isEmpty) = true := by cases hx : authorizer.unevOf A p <;> simp_all
+  have hmirror : ∃ e, authorizer.partiallyEvaluateConditionsMapInternal ⟨D, N, A⟩ p =
+      .noOpinion authorizer.evaluationErrorsReason (some e) := by
+    rcases authorizer.pmap_cases D N A p with ⟨h, -⟩ | ⟨-, h, -⟩ | ⟨-, -, h, -⟩ | ⟨-, h, -⟩
+      | ⟨-, -, h, -⟩ | ⟨-, -, -, h, -⟩ | ⟨-, -, h, -⟩ | ⟨-, -, -, -, e, h'⟩
+      | ⟨-, -, -, h, -⟩ | ⟨-, -, hA, -⟩
+    · rw [d1] at h; cases h
+    · rw [d2] at h; cases h
+    · exact absurd d3 h
+    · rw [n1] at h; cases h
+    · rw [n2] at h; cases h
+    · exact absurd n3 h
+    · rw [hT] at h; cases h
+    · exact ⟨e, h'⟩
+    · rw [hE] at h; cases h
+    · have := hA.2.1; rw [hE] at this; cases this
+  obtain ⟨e, hmirror⟩ := hmirror
+  rw [hmirror, partiallyEvaluate_toConditionsMap_unfold]
+  simp only [d1, d2, d3, n1, n2, n3, hT, hne, Bool.false_eq_true, ↓reduceIte, List.isEmpty_nil, Bool.not_true]
+  have hfilter : ((A.map toCondition).filter (fun c =>
+      (toMaybeEvaluateConditionFunc p c).isUnevaluatable || (toMaybeEvaluateConditionFunc p c).isError)).isEmpty =
+      false := by
+    obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ hU
+    have hmem : toCondition c ∈ (A.map toCondition).filter (fun c =>
+        (toMaybeEvaluateConditionFunc p c).isUnevaluatable || (toMaybeEvaluateConditionFunc p c).isError) := by
+      refine List.mem_filter.2 ⟨List.mem_map_of_mem (List.mem_filter.1 hc).1, ?_⟩
+      have := (List.mem_filter.1 hc).2
+      simp [isUnevaluatable_toConditionEvaluationResult, this]
+    cases hx : (A.map toCondition).filter (fun c =>
+        (toMaybeEvaluateConditionFunc p c).isUnevaluatable || (toMaybeEvaluateConditionFunc p c).isError) with
+    | nil => rw [hx] at hmem; cases hmem
+    | cons _ _ => rfl
+  simp [toConditionsAwareDecision, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, hfilter]
 
 /-- **T7.** The recorded divergence from Go (finding GO-1). Take two valid Allow conditions with
 distinct IDs, `a1` errored and `a2` unevaluatable. The mirror, as Go, decides an unconditional
@@ -270,11 +329,10 @@ theorem errorCount_toConditionsMap_unfold (m : authorizer.ConditionsMap)
 /-- **T8.** For a well-formed map, the mirror reports an error next to the result of
 `partiallyEvaluateConditionsMapInternal` exactly when the specification's
 `ConditionsMap.partiallyEvaluateWithErrorCount` counts at least one, with the same exception as
-T5. The mirror keeps only whether there is an error (`utilerrors.NewAggregate`), not how many, so
-the number itself has no counterpart in the mirror. -/
+T5. The mirror has no error count: it joins the messages into one optional string
+(`utilerrors.NewAggregate`), so only the presence of an error is compared. -/
 theorem error_partiallyEvaluateConditionsMapInternal {m : authorizer.ConditionsMap}
-    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc}
-    (hp : authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) :
+    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc} (hp : ¬ AllowErrorWithUnevaluatable m p) :
     (authorizer.partiallyEvaluateConditionsMapInternal m p).Error.isSome =
       decide (0 < ((toConditionsMap m).partiallyEvaluateWithErrorCount (toMaybeEvaluateConditionFunc p)).2) := by
   obtain ⟨D, N, A⟩ := m
@@ -321,9 +379,13 @@ theorem error_partiallyEvaluateConditionsMapInternal {m : authorizer.ConditionsM
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, h]; rfl
   · simp only [authorizer.pmap] at h'
+    have hDN := And.intro hD hN
     obtain ⟨d1, d2, d3⟩ := hD
     obtain ⟨n1, n2, n3⟩ := hN
-    have hnone : authorizer.unevOf A p = [] := hp h
+    have hnone : authorizer.unevOf A p = [] := by
+      cases hx : authorizer.unevOf A p with
+      | nil => rfl
+      | cons c rest => exact absurd ⟨hDN.1, hDN.2, h1, h, by rw [hx]; exact List.cons_ne_nil c rest⟩ hp
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, h1, hnone, h]; rfl
   · simp only [authorizer.pmap] at h'
@@ -493,9 +555,9 @@ theorem partiallyEvaluate_union_toConditionsAwareDecision (p : authorizer.MaybeE
     simp only [hm]
     rfl
 
-/-- No conditions map inside the decision has an Allow condition that errors under `p` while
-another of its Allow conditions is unevaluatable. This is the one case in which today's Go and the
-specification differ (finding GO-1). -/
+/-- No conditions map inside the decision is in the case `AllowErrorWithUnevaluatable` under `p`.
+Sufficient for the decision-level equality, not necessary: it also constrains the children of a
+union that partial evaluation never reaches. -/
 inductive NoAllowErrorWithUnevaluatable (p : authorizer.MaybeEvaluateConditionFunc) :
     authorizer.ConditionsAwareDecision → Prop
   | deny (reason : String) (error : Option authorizer.Err) : NoAllowErrorWithUnevaluatable p (.deny reason error)
@@ -503,8 +565,7 @@ inductive NoAllowErrorWithUnevaluatable (p : authorizer.MaybeEvaluateConditionFu
   | noOpinion (reason : String) (error : Option authorizer.Err) :
       NoAllowErrorWithUnevaluatable p (.noOpinion reason error)
   | conditionsMap (m : authorizer.ConditionsMap) :
-      (authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) →
-      NoAllowErrorWithUnevaluatable p (.conditionsMap m)
+      ¬ AllowErrorWithUnevaluatable m p → NoAllowErrorWithUnevaluatable p (.conditionsMap m)
   | union (inner : List (String × authorizer.ConditionsAwareDecision)) :
       (∀ child ∈ inner, NoAllowErrorWithUnevaluatable p child.2) →
       NoAllowErrorWithUnevaluatable p (.union inner)
@@ -519,15 +580,15 @@ theorem noAllowErrorWithUnevaluatable_of_noError {p : authorizer.MaybeEvaluateCo
   | hnoOp r e => exact .noOpinion r e
   | hmap m =>
     refine .conditionsMap m (fun h => ?_)
-    rw [authorizer.anyE_eq_false_of_noErr hp] at h
-    cases h
+    have herror := h.2.2.2.1
+    rw [authorizer.anyE_eq_false_of_noErr hp] at herror
+    cases herror
   | hunion l ih => exact .union l ih
 
 /-- **T6.** For a well-formed decision, the translation of the mirror's
 `PartiallyEvaluateConditionsAwareDecision` is the specification's
-`ConditionsAwareDecision.partiallyEvaluate`, for every oracle except where a map inside the
-decision has an Allow condition that errors while another of its Allow conditions is
-unevaluatable. -/
+`ConditionsAwareDecision.partiallyEvaluate`, for every oracle under which no map inside the
+decision is in the case `AllowErrorWithUnevaluatable`. -/
 theorem partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
     {d : authorizer.ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d)
     {p : authorizer.MaybeEvaluateConditionFunc} (hp : NoAllowErrorWithUnevaluatable p d) :

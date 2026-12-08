@@ -91,6 +91,12 @@ theorem toyAuthorizer_lawful :
     subst h
     rfl
 
+/-- `refinements` is part of the claim: the toy authorizer is also `Lawful` for its issued decision
+alone, which says nothing about a refined map. -/
+example : Lawful (fun _ _ => True) toyFull (fun a _ x => x = toyAuthorizer.conditionsAwareAuthorize a)
+    toyAuthorizer :=
+  lawful_of_issued_only toyAuthorizer toyAuthorizer_lawful
+
 /-- The condition's own evaluate function agrees with the authorizer's interpretation. -/
 theorem toyAuthorizer_selfEvaluationAgrees : SelfEvaluationAgrees toyAuthorizer := by
   intro a d m f hc hcaa hf c hmem
@@ -245,11 +251,12 @@ example : served (unionOfMembers threeMembers) none true = true := by decide
 example : served (unionOfMembers threeMembers) none false = false := by decide
 
 /-- Evaluating the conditions that can evaluate themselves is safe for the union: `toy` has such a
-condition, the other two members have none. -/
+condition, the other two members have none. Each member defines its own conditions, and the
+function agrees with each member's interpretation (`unionOfPlain_partialEvaluationSafe`). -/
 theorem threeMembers_selfEvaluationSafe :
     PartialEvaluationSafe (fun d c => c.selfEvaluate d) (unionRefinements threeMembers)
       (unionOfMembers threeMembers) := by
-  refine union_partialEvaluationSafe threeMembers _ (by decide) ?_ ?_
+  refine unionOfPlain_partialEvaluationSafe threeMembers _ (by decide) ?_ ?_
   · intro m hm
     simp only [threeMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
     rcases hm with rfl | rfl | rfl
@@ -259,11 +266,14 @@ theorem threeMembers_selfEvaluationSafe :
   · intro m hm
     simp only [threeMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
     rcases hm with rfl | rfl | rfl
-    · refine plain_partialEvaluationSafe noOpinionAuthorizer _ (fun a inner h => by cases h)
-        (fun a d m _ h => by cases h) (fun a d m f _ h => by cases h)
-    · exact toyAuthorizer_selfEvaluationSafe
-    · refine plain_partialEvaluationSafe strictAuthorizer _ (fun a inner h => by cases h)
-        (fun a d m _ _ => ⟨_, rfl⟩) ?_
+    · exact ⟨rfl, fun a inner h => (by cases h), fun a d m _ h => (by cases h),
+        fun a d m f _ h => (by cases h)⟩
+    · refine ⟨rfl, ?_, fun a d m _ _ => ⟨_, rfl⟩, toyAuthorizer_selfEvaluationAgrees⟩
+      intro a inner h
+      cases a with
+      | none => cases h
+      | some b => cases b <;> cases h
+    · refine ⟨rfl, fun a inner h => (by cases h), fun a d m _ _ => ⟨_, rfl⟩, ?_⟩
       intro a d m f _ hcaa _ c hmem
       injection hcaa with hcaa
       subst hcaa
@@ -285,6 +295,19 @@ theorem threeMembers_partialEvaluationExact (a : Option Bool) (d : Bool) (hc : t
         unionFull threeMembers a d) :=
   partialEvaluation_exact (unionOfMembers threeMembers) (fun d c => c.selfEvaluate d) threeMembers_lawful
     threeMembers_selfEvaluationSafe a d hc ⟨trivial, trivial, trivial, trivial⟩
+
+/-- And on every consistent request, also outside a domain, what partial evaluation leaves allows
+only if the union's `full` allows. -/
+theorem threeMembers_partialEvaluationAllowSound (a : Option Bool) (d : Bool) (hc : toyWorld.Consistent a d) :
+    (((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate (fun c => c.selfEvaluate d) =
+        .unconditional .allow → unionFull threeMembers a d = .allow) ∧
+    ((((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate
+        (fun c => c.selfEvaluate d)).isUnconditional = false →
+      (unionOfMembers threeMembers).evaluateConditions
+        (((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate (fun c => c.selfEvaluate d)) d =
+        .allow → unionFull threeMembers a d = .allow) :=
+  partialEvaluation_allowSound (unionOfMembers threeMembers) (fun d c => c.selfEvaluate d)
+    threeMembers_lawful.sound threeMembers_selfEvaluationSafe a d hc
 
 /-- With the data bit set, partial evaluation of the union's decision leaves an unconditional
 Allow: the `toy` child evaluates itself to Allow and the builder collapses the union. With the bit
@@ -430,6 +453,32 @@ theorem differingMembers_lawful :
 own member: one of the two always allows. -/
 example : served (unionOfMembers differingMembers) none true = true := by decide
 example : served (unionOfMembers differingMembers) none false = true := by decide
+
+/-! ## The union clamps a member that answers anything -/
+
+/-- A member that answers Allow to everything. It is not `Sound` for any sensible `full`. -/
+def allowEverythingAuthorizer : Authorizer toyWorld where
+  authorize _ := .allow
+  conditionsAwareAuthorize _ := .unconditional .allow
+  evaluateConditions _ _ := .allow
+  interpretation _ := none
+
+/-- A child that can only deny or give NoOpinion. -/
+def denyOnlyChild : ConditionsAwareDecision Bool := .conditionsMap ⟨[denyIfFalse], [], []⟩
+
+/-- The union does not pass that member's Allow on: the child comes out as its failure decision,
+Deny, which is one of the possible decisions (`union_evaluateConditions_clamped`). -/
+example : (union [⟨"anything", allowEverythingAuthorizer⟩]).evaluateConditions
+    (.union [("anything", denyOnlyChild)]) true = .deny := by decide
+example : (ConditionsAwareDecision.union [("anything", denyOnlyChild)]).possibleDecisions.has
+    ((union [⟨"anything", allowEverythingAuthorizer⟩]).evaluateConditions
+      (.union [("anything", denyOnlyChild)]) true) = true :=
+  union_evaluateConditions_clamped [⟨"anything", allowEverythingAuthorizer⟩] true [("anything", denyOnlyChild)]
+    (by
+      intro child hchild
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hchild
+      subst hchild
+      decide)
 
 /-! ## Sound on every request, exact only on a domain -/
 

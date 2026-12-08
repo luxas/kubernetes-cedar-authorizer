@@ -243,8 +243,8 @@ Found by the blind review after implementation (reports under `reviews/`), all k
 
 - Section 2.6 put "each condition's `selfEvaluate` agrees with the interpretation" among the premises of `LawfulOfPlain`. It is not there: `SelfEvaluationAgrees` is a separate predicate and a premise of `PlainPartialEvaluationSafe` only. Reason: it concerns partial evaluation, not `Lawful`; an authorizer whose conditions carry no evaluate function satisfies it trivially, and for a union it would have to name each member's interpretation. `SelfEvaluationSafe` of section 2.6 is the instance `PartialEvaluationSafe (fun d c => c.selfEvaluate d)`, as in `Examples.toyAuthorizer_selfEvaluationSafe`.
 - `Sound` and `Lawful` mention the interpretation only in `interpretationNone`; the tie to `evaluateConditions` goes through `plainRefinements`. This follows from "refinements as a parameter" (section 2.5). Added after the review: `LawfulOfIssuedOnly` states that `refinements` is part of the claim, and `PartialEvaluationExact`, `PartialEvaluationAllowSound` state what `Lawful` and `Sound` give together with `PartialEvaluationSafe`.
-- The bridge premise is weaker than planned in section 2.9: not "the oracle returns no error" but "no Allow condition errors while another Allow condition of the same map is unevaluatable". Error presence is bridged too.
-- `Proofs/` has helper lemmas that are not statements under `Spec/`; only the 36 statements are audited one by one.
+- The bridge premise is weaker than planned in stage 5: not "the oracle returns no error" but "the map is not in the case `Bridge.AllowErrorWithUnevaluatable`" (the Allow conditions are reached, none is true, one errors, another is unevaluatable), and the two differ in that case. Error presence is bridged too.
+- `Proofs/` has helper lemmas that are not statements under `Spec/`; only the statements are tied to a proof one by one in `Proofs/Audit.lean`; the environment audit covers every declaration.
 
 ## 3. Commit series on `2-lean-interface`
 

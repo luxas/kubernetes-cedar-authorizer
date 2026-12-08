@@ -37,3 +37,6 @@ run L14-import-all sed -i '0,/^import /s//import all K8sAuthz.Examples.NonVacuit
 run L15-audited-proof-not-axiom-printed sed -i '/^#print axioms K8sAuthz.union_lawful$/d' lean/scripts/Axioms.lean
 run L16-example-theorem-not-axiom-printed sed -i '/^#print axioms K8sAuthz.Examples.twoMembers_lawful$/d' lean/scripts/Axioms.lean
 run L17-word-theorem-in-comment app lean/K8sAuthz/Spec/Decision.lean '\n-- the theorem below is an example, see "theorem" in a string\n/-- A docstring that says theorem and example. -/\ndef K8sAuthz.harmless : String := "theorem example axiom"\n'
+run L18-two-imports-on-one-line sed -i '0,/^import \(.*\)$/s//import \1 import K8sAuthz.Proofs.Decision/' lean/K8sAuthz/Spec/Union.lean
+run L19-statement-with-parenthesised-Prop app lean/K8sAuthz/Spec/Decision.lean '\nabbrev K8sAuthz.T10 : (Prop) := True\n'
+run L20-print-line-commented-out sed -i 's|^#print axioms K8sAuthz.union_lawful$|/- #print axioms K8sAuthz.union_lawful -/|' lean/scripts/Axioms.lean

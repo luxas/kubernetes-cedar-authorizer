@@ -1,3 +1,4 @@
+import Lean
 import conditionsenforcer.conditionsenforcer_properties
 import webhook.webhook_properties
 import authorizer.evaluate_properties
@@ -74,6 +75,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.threeMembers_lawful
 #print axioms K8sAuthz.Examples.threeMembers_selfEvaluationSafe
 #print axioms K8sAuthz.Examples.threeMembers_partialEvaluationExact
+#print axioms K8sAuthz.Examples.threeMembers_partialEvaluationAllowSound
 #print axioms K8sAuthz.Examples.nestedMembers_lawful
 #print axioms K8sAuthz.Examples.forwarding_lawful
 #print axioms K8sAuthz.Examples.forwardingMembers_lawful
@@ -101,3 +103,69 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors
+#print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable
+
+/-! Environment audit: the same questions asked of the compiled environment instead of the source
+text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh`
+requires the summary line and no violation. -/
+
+open Lean Elab Command in
+/-- Walks the compiled environment. For every declaration of a `K8sAuthz` or `CedarK8s` module:
+it is not an `axiom`, and it depends on no axiom other than `propext`, `Classical.choice` and
+`Quot.sound`. For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
+they contain no proof (no theorem, and no definition or instance whose type is a proposition)
+apart from the fields of the `Prop` structures; and every statement in them (a definition of type
+`Prop` without parameters) is the type of a theorem outside `K8sAuthz.Spec`. -/
+elab "#audit_own_declarations" : command => do
+  let env ← getEnv
+  let standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
+  let mut audited : Nat := 0
+  let mut statements : Nat := 0
+  let mut violations : Array String := #[]
+  let mut proved : NameSet := {}
+  for (_, info) in env.constants.map₁.toList do
+    if let .thmInfo theoremInfo := info then
+      if let .const statement _ := theoremInfo.type then proved := proved.insert statement
+  for (name, info) in env.constants.map₁.toList do
+    let some index := env.getModuleIdxFor? name | continue
+    let module := env.header.moduleNames[index.toNat]!
+    unless module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s do continue
+    audited := audited + 1
+    if let .axiomInfo _ := info then
+      violations := violations.push s!"{name} is an axiom, declared in {module}"
+    for dependency in ← liftCoreM (collectAxioms name) do
+      unless standard.contains dependency do
+        violations := violations.push s!"{name} depends on the axiom {dependency}"
+    if (`K8sAuthz.Spec).isPrefixOf module then
+      let userWritten := (← liftCoreM (findDeclarationRanges? name)).isSome
+      let isField := match name with
+        | .str parent field =>
+          isStructure env parent && (getStructureFields env parent).contains (Name.mkSimple field)
+        | _ => false
+      if userWritten && !isField then
+        let isProof ← match info with
+          | .thmInfo _ => pure true
+          | .defnInfo definition => liftTermElabM (Meta.isProp definition.type)
+          | .opaqueInfo definition => liftTermElabM (Meta.isProp definition.type)
+          | _ => pure false
+        if isProof then
+          violations := violations.push s!"{name} is a proof under Spec ({module})"
+        if let .defnInfo definition := info then
+          if definition.type.isProp then
+            statements := statements + 1
+            unless proved.contains name do
+              violations := violations.push s!"statement {name} is not the type of any theorem"
+  let mut specModules : Nat := 0
+  for index in [0:env.header.moduleNames.size] do
+    let module := env.header.moduleNames[index]!
+    if (`K8sAuthz.Spec).isPrefixOf module then
+      specModules := specModules + 1
+      for imported in env.header.moduleData[index]!.imports do
+        unless (`K8sAuthz.Spec).isPrefixOf imported.module || imported.module == `Init do
+          violations := violations.push s!"{module} imports {imported.module}"
+  logInfo m!"environment audit: {audited} declarations of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
+  for violation in violations do
+    logError m!"environment audit violation: {violation}"
+
+#audit_own_declarations
+

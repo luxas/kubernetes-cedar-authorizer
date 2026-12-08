@@ -29,4 +29,12 @@ an `Audit.lean` line (also multi-line or indented), a parameterised or private s
 audited proof or example theorem missing from the axiom audit are all reported. The words
 "theorem" and "example" in a comment or a string are not.
 
-The blind review ran 15 mutations of its own (`../reviews/blind-review-B.md`, section 5).
+The layout step reads the source text and can be dodged by spelling. `environment-audit.sh` shows
+what the audit of the compiled environment (the last command of `lean/scripts/Axioms.lean`, run by
+`scripts/check.sh`) reports on a copy with six such spellings: a proof under `Spec/` as a `def` and
+as an `instance`, a statement spelled `(Prop)` that nobody proves, two imports on one line, an
+axiom standing in for a proof with its `#print axioms` line commented out, and `native_decide` in
+an example. Nine violations, none on the unmutated copy.
+
+Blind review B ran 15 mutations of its own (`../reviews/blind-review-B.md`, section 5); blind
+review C tried 12 spellings against the layout step (`../reviews/blind-review-C.md`).
