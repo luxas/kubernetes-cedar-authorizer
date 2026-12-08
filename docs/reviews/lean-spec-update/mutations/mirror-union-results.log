@@ -1,0 +1,17 @@
+== unmutated: every witness must fail to compile
+   witness 1 fails, as it should
+   witness 2 fails, as it should
+   witness 3 fails, as it should
+   witness 4 fails, as it should
+== mutation 1: Authorize treats a Deny like NoOpinion
+   witness 1 compiles: mirror and specification differ
+   modules that stop building: union.union_properties 
+== mutation 2: ConditionsAwareAuthorize returns the deciding member's decision instead of the union
+   witness 2 compiles: mirror and specification differ
+   modules that stop building: union.union_properties 
+== mutation 3: EvaluateConditions without the clamp
+   witness 3 compiles: mirror and specification differ
+   modules that stop building: union.union_properties 
+== mutation 4: New without the duplicate-name check
+   witness 4 compiles: mirror and specification differ
+   modules that stop building: union.union_properties 

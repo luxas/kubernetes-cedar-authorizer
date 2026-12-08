@@ -80,7 +80,7 @@ State that an authorizer whose condition IDs are opaque must not read mutable st
 `ConditionsAwareAuthorize`. A policy reload between the two phases must not change the result
 (mirror `P_72`). The Cedar instantiation meets this by embedding the residual policies in the
 conditions. This is an implementation obligation, not a Lean theorem (every Lean function is
-pure): `Hypotheses.EvalSnapshotIndependent`.
+pure): `EvaluateConditionsSnapshotIndependent`.
 
 ## Change 5: one exported guard for union, webhook and enforcer
 
@@ -137,7 +137,7 @@ Lean: the reference `ConditionsMap.partiallyEvaluate` has the fix;
 2. Union section: "the two-phase result equals what a single-phase chain would have returned"
    becomes a theorem with explicit hypotheses: every member satisfies Change 1, member names are
    non-empty, DNS-1123 and distinct, and every member decision is `good`. Then the union is itself
-   such an authorizer with `full_chain = first non-NoOpinion of the members' full` (Lean:
+   such an authorizer with `unionFull = first non-NoOpinion of the members' full` (Lean:
    `union_lawful`).
 3. AuthorizationConditionsReview section: add that the webhook may send a refined decision and that the evaluation of an
    unconditional decision is not required to equal the full-data decision.

@@ -89,4 +89,55 @@ theorem failClosedIsDeny_of_sound : FailClosedIsDenyOfSound := by
   obtain ⟨_, h2, h3⟩ := hS.denyFaithful a d hc hf _ (hS.issued a d hc)
   exact ⟨h2, h3⟩
 
+theorem servedWith_self : ServedWithSelf := by
+  intro W A
+  rfl
+
+theorem servedWith_needs_allow_possible : ServedWithNeedsAllowPossible := by
+  intro W issuer evaluator a d h
+  unfold servedWith at h
+  by_cases hp : (issuer.conditionsAwareAuthorize a).possibleDecisions.has .allow = false
+  · simp [hp] at h
+  · simpa using hp
+
+/-- With the same `evaluateConditions`, the evaluator can stand in for the issuer. -/
+theorem servedWith_of_evaluatorIsIssuer {issuer evaluator : Authorizer W}
+    (h : EvaluatorIsIssuer issuer evaluator) : servedWith issuer evaluator = served issuer := by
+  funext a d
+  have hg : (guard evaluator).evaluateConditions = (guard issuer).evaluateConditions := by
+    funext x e
+    simp only [guard, h.2]
+  unfold servedWith served
+  rw [hg]
+
+theorem servedWith_of_unconditional : ServedWithUnconditional := by
+  intro W issuer evaluator a d h
+  unfold servedWith served
+  simp [h]
+
+theorem servedWith_of_evaluateConditions : ServedWithDependsOnEvaluateConditionsOnly := by
+  intro W issuer evaluator evaluator' h
+  funext a d
+  have hg : (guard evaluator).evaluateConditions = (guard evaluator').evaluateConditions := by
+    funext x e
+    simp only [guard, h]
+  unfold servedWith
+  rw [hg]
+
+theorem request_enforcement_forward : RequestEnforcementForward := by
+  intro W full refinements issuer evaluator Request attributesOf conditionsDataOf hS hC hE request h
+  rw [servedWith_of_evaluatorIsIssuer hE] at h
+  exact enforcement_forward issuer hS _ _ (hC request) h
+
+theorem request_enforcement_exact : RequestEnforcementExact := by
+  intro W Domain full refinements issuer evaluator Request attributesOf conditionsDataOf hL hC hE request hD
+  rw [servedWith_of_evaluatorIsIssuer hE]
+  exact enforcement_exact issuer hL _ _ (hC request) hD
+
+theorem committed_enforcement_forward : CommittedEnforcementForward := by
+  intro W full refinements issuer evaluator Object conditionsDataOf attributes validated committed hS hc hE hV h
+  rw [servedWith_of_evaluatorIsIssuer hE] at h
+  rw [← hV]
+  exact enforcement_forward issuer hS _ _ hc h
+
 end K8sAuthz

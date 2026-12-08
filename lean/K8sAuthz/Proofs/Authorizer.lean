@@ -59,8 +59,8 @@ theorem guard_inert : GuardInert := by
 
 theorem guard_sound : GuardSound := by
   intro W full refinements A hS
-  refine ⟨hS.issuedGood, hS.issued, hS.refinementsGood, hS.interpretationNone, hS.authorizeNotMorePermissive,
-    hS.allowSoundUnconditional, ?_, ?_⟩
+  refine ⟨hS.issuedGood, hS.issued, hS.refinementsGood, hS.interpretationNone, hS.selfEvaluationAgrees,
+    hS.authorizeNotMorePermissive, hS.allowSoundUnconditional, ?_, ?_⟩
   · intro a d hc x hx hu h
     have : A.evaluateConditions x d = .allow := by
       simp only [guard, hu, Bool.false_eq_true, ite_false] at h
@@ -82,27 +82,43 @@ theorem guard_lawful : GuardLawful := by
   rw [guard_inert A hL a d hc hD x hx hu]
   exact hL.exactEvaluate a d hc hD x hx hu
 
-theorem lawful_of_plain : LawfulOfPlain := by
-  intro W Domain full A hgood hauth hnounion hinone huncond hmap heval
+/-- Conditions without an evaluate function of their own satisfy the self-evaluation law. -/
+theorem selfEvaluationAgrees_of_evaluate_none (A : Authorizer W)
+    (h : ∀ a m, A.conditionsAwareAuthorize a = .conditionsMap m → ∀ c ∈ m.all, c.evaluate = none) :
+    SelfEvaluationAgrees A := by
+  intro a d m evaluateConditionFn _ hissued _ c hmem
+  left
+  simp [Condition.selfEvaluate, h a m hissued c hmem]
+
+theorem Decision.eq_allow_of_rank {x y : Decision} (h : Decision.rank .allow ≤ x.rank) (hx : x.rank ≤ y.rank) :
+    y = .allow := by
+  cases x <;> cases y <;> simp_all [Decision.rank]
+
+theorem Decision.eq_deny_of_rank {x y : Decision} (h : y.rank ≤ Decision.rank .deny) (hx : x.rank ≤ y.rank) :
+    x = .deny := by
+  cases x <;> cases y <;> simp_all [Decision.rank]
+
+theorem sound_of_plain : SoundOfPlain := by
+  intro W full A hgood hnounion hinone hself hauth huncond hmap heval
   -- what a refinement of such an authorizer looks like
   have key : ∀ a d, W.Consistent a d → ∀ x, plainRefinements A a d x →
-      x = .unconditional (full a d) ∨
-      ∃ m f refined, A.interpretation d = some f ∧ x = .conditionsMap refined ∧ refined.Refines f m ∧
-        full a d = m.evaluate f := by
+      (∃ y, x = .unconditional y ∧ y.rank ≤ (full a d).rank ∧
+        A.conditionsAwareAuthorize a = .unconditional y) ∨
+      ∃ m f, A.conditionsAwareAuthorize a = .conditionsMap m ∧ A.interpretation d = some f ∧
+        (m.evaluate f).rank ≤ (full a d).rank ∧
+        (x = .unconditional (m.evaluate f) ∨
+          ∃ refined, x = .conditionsMap refined ∧ refined.Refines f m) := by
     intro a d hc x hx
     unfold plainRefinements at hx
     cases h : A.conditionsAwareAuthorize a with
     | unconditional y =>
       rw [h] at hx
-      left
-      rw [show x = unconditional y from hx, huncond a d y hc h]
+      exact Or.inl ⟨y, hx, huncond a d y hc h, rfl⟩
     | conditionsMap m =>
-      obtain ⟨f, hf, hfull⟩ := hmap a d m hc h
+      obtain ⟨f, hf, hle⟩ := hmap a d m hc h
       rw [h] at hx
       simp only [hf] at hx
-      rcases hx with hx | ⟨refined, hx, hr⟩
-      · left; rw [hx, hfull]
-      · right; exact ⟨m, f, refined, hf, hx, hr, hfull⟩
+      exact Or.inr ⟨m, f, rfl, hf, hle, hx⟩
     | union inner => exact absurd h (hnounion a inner)
   have hissued : ∀ a d, W.Consistent a d → plainRefinements A a d (A.conditionsAwareAuthorize a) := by
     intro a d hc
@@ -119,50 +135,133 @@ theorem lawful_of_plain : LawfulOfPlain := by
         exact this.1
       exact Or.inr ⟨m, rfl, ConditionsMap.refines_refl f m hw⟩
     | union inner => exact absurd h (hnounion a inner)
-  have hevalRefined : ∀ a d, W.Consistent a d → ∀ x, plainRefinements A a d x → x.isUnconditional = false →
-      A.evaluateConditions x d = full a d := by
+  -- the evaluator on a conditional refinement is no more permissive than `full`
+  have hevalLe : ∀ a d, W.Consistent a d → ∀ x, plainRefinements A a d x → x.isUnconditional = false →
+      (A.evaluateConditions x d).rank ≤ (full a d).rank ∧
+      ∃ refined f, x = .conditionsMap refined ∧ (refined.evaluate f).rank ≤ (full a d).rank ∧
+        (A.evaluateConditions x d).rank ≤ (refined.evaluate f).rank := by
     intro a d hc x hx hu
-    rcases key a d hc x hx with rfl | ⟨m, f, refined, hf, rfl, hr, hfull⟩
+    rcases key a d hc x hx with ⟨y, rfl, _⟩ | ⟨m, f, hcaa, hf, hle, rfl | ⟨refined, rfl, hr⟩⟩
     · simp [isUnconditional] at hu
-    · rw [heval d f refined hf, hr.2.2.2.2, hfull]
-  have hpossible : ∀ a d, W.Consistent a d → ∀ x, plainRefinements A a d x →
-      x.possibleDecisions.has (full a d) = true := by
-    intro a d hc x hx
-    rcases key a d hc x hx with rfl | ⟨m, f, refined, hf, rfl, hr, hfull⟩
-    · simp [possibleDecisions_unconditional_has]
-    · rw [hfull, ← hr.2.2.2.2]
-      exact ConditionsMap.evaluate_mem_possibleDecisions f refined
-  refine ⟨⟨hgood, hissued, ?_, hinone, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+    · simp [isUnconditional] at hu
+    · have h1 := heval a d m f refined hc hcaa hf hr
+      have h2 := h1
+      rw [hr.2.2.2.2] at h2
+      exact ⟨Nat.le_trans h2 hle, refined, f, rfl, by rw [hr.2.2.2.2]; exact hle, h1⟩
+  refine ⟨hgood, hissued, ?_, hinone, hself, hauth, ?_, ?_, ?_⟩
   · intro a d hc x hx
-    rcases key a d hc x hx with rfl | ⟨m, f, refined, hf, rfl, hr, hfull⟩
+    rcases key a d hc x hx with ⟨y, rfl, _⟩ | ⟨m, f, _, _, _, rfl | ⟨refined, rfl, hr⟩⟩
+    · exact good_unconditional _
     · exact good_unconditional _
     · exact good_conditionsMap hr.2.2.2.1
-  · intro a
-    rw [hauth a]
-    exact ⟨Nat.le_refl _, id⟩
   · intro a d hc hx
-    rcases key a d hc _ hx with h | ⟨m, f, refined, hf, h, _⟩
-    · injection h with h; exact h.symm
+    rcases key a d hc _ hx with ⟨y, h, hle, _⟩ | ⟨m, f, _, _, hle, h | ⟨refined, h, _⟩⟩
+    · injection h with h; subst h; exact Decision.eq_allow_of_rank (by simp [Decision.rank]) hle
+    · injection h with h; rw [← h] at hle; exact Decision.eq_allow_of_rank (by simp [Decision.rank]) hle
     · cases h
   · intro a d hc x hx hu h
-    rw [← hevalRefined a d hc x hx hu]; exact h
+    have := (hevalLe a d hc x hx hu).1
+    rw [h] at this
+    exact Decision.eq_allow_of_rank (by simp [Decision.rank]) this
   · intro a d hc hf x hx
-    have hp := hpossible a d hc x hx
-    rw [hf] at hp
-    refine ⟨by simpa [DecisionSet.has] using hp, ?_, ?_⟩
-    · intro hu
-      rcases key a d hc x hx with rfl | ⟨m, f, refined, _, rfl, _⟩
-      · rw [hf]
-      · simp [isUnconditional] at hu
-    · intro hu
-      rw [hevalRefined a d hc x hx hu, hf]
-  · intro a d _ _; exact hauth a
-  · intro a d hc _ x hx; exact hpossible a d hc x hx
-  · intro a d hc _ y hx
-    rcases key a d hc _ hx with h | ⟨m, f, refined, hf, h, _⟩
+    have hfd : (full a d).rank = Decision.rank .deny := by rw [hf]
+    rcases key a d hc x hx with ⟨y, rfl, hle, _⟩ | ⟨m, f, hcaa, hf', hle, rfl | ⟨refined, rfl, hr⟩⟩
+    · have := Decision.eq_deny_of_rank (x := y) (y := full a d) (Nat.le_of_eq hfd) hle
+      subst this
+      exact ⟨by simp [possibleDecisions, DecisionSet.singleton], fun _ => rfl,
+        fun hu => by simp [isUnconditional] at hu⟩
+    · have := Decision.eq_deny_of_rank (x := m.evaluate f) (y := full a d) (Nat.le_of_eq hfd) hle
+      rw [this]
+      exact ⟨by simp [possibleDecisions, DecisionSet.singleton], fun _ => rfl,
+        fun hu => by simp [isUnconditional] at hu⟩
+    · have hf2 : (refined.evaluate f).rank ≤ (full a d).rank := by rw [hr.2.2.2.2]; exact hle
+      have hd : refined.evaluate f = .deny := Decision.eq_deny_of_rank (Nat.le_of_eq hfd) hf2
+      have hev : A.evaluateConditions (.conditionsMap refined) d = .deny := by
+        have h3 := heval a d m f refined hc hcaa hf' hr
+        rw [hd] at h3
+        exact Decision.eq_deny_of_rank (by simp [Decision.rank]) h3
+      refine ⟨?_, fun hu => by simp [isUnconditional] at hu, fun _ => hev⟩
+      have := ConditionsMap.evaluate_mem_possibleDecisions f refined
+      rw [hd] at this
+      simpa [possibleDecisions, DecisionSet.has] using this
+
+theorem lawful_of_plain_on : LawfulOfPlainOn := by
+  intro W Domain full A hgood hnounion hinone hself hauth huncond hmap heval hauthD huncondD hmapD hevalD
+  have hS := sound_of_plain full A hgood hnounion hinone hself hauth huncond hmap heval
+  -- what a refinement looks like, in the domain
+  have key : ∀ a d, W.Consistent a d → Domain a d → ∀ x, plainRefinements A a d x →
+      x = .unconditional (full a d) ∨
+      ∃ m f refined, A.conditionsAwareAuthorize a = .conditionsMap m ∧ A.interpretation d = some f ∧
+        x = .conditionsMap refined ∧ refined.Refines f m ∧ m.evaluate f = full a d := by
+    intro a d hc hD x hx
+    unfold plainRefinements at hx
+    cases h : A.conditionsAwareAuthorize a with
+    | unconditional y =>
+      rw [h] at hx
+      left
+      rw [show x = unconditional y from hx, huncondD a d y hc hD h]
+    | conditionsMap m =>
+      obtain ⟨f, hf, _⟩ := hmap a d m hc h
+      rw [h] at hx
+      simp only [hf] at hx
+      rcases hx with hx | ⟨refined, hx, hr⟩
+      · left; rw [hx, hmapD a d m f hc hD h hf]
+      · right; exact ⟨m, f, refined, rfl, hf, hx, hr, hmapD a d m f hc hD h hf⟩
+    | union inner => exact absurd h (hnounion a inner)
+  have hevalRefined : ∀ a d, W.Consistent a d → Domain a d → ∀ x, plainRefinements A a d x →
+      x.isUnconditional = false → A.evaluateConditions x d = full a d := by
+    intro a d hc hD x hx hu
+    rcases key a d hc hD x hx with rfl | ⟨m, f, refined, hcaa, hf, rfl, hr, hfull⟩
+    · simp [isUnconditional] at hu
+    · rw [hevalD a d m f refined hc hD hcaa hf hr, hr.2.2.2.2, hfull]
+  refine ⟨hS, hauthD, ?_, ?_, ?_⟩
+  · intro a d hc hD x hx
+    rcases key a d hc hD x hx with rfl | ⟨m, f, refined, _, _, rfl, hr, hfull⟩
+    · simp [possibleDecisions_unconditional_has]
+    · rw [← hfull, ← hr.2.2.2.2]
+      exact ConditionsMap.evaluate_mem_possibleDecisions f refined
+  · intro a d hc hD y hx
+    rcases key a d hc hD _ hx with h | ⟨m, f, refined, _, _, h, _⟩
     · injection h
     · cases h
-  · intro a d hc _ x hx hu; exact hevalRefined a d hc x hx hu
+  · intro a d hc hD x hx hu; exact hevalRefined a d hc hD x hx hu
+
+theorem lawful_of_plain : LawfulOfPlain := by
+  intro W Domain full A hgood hauth hnounion hinone hself huncond hmap heval
+  have hfold : ∀ a d m f, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
+      A.interpretation d = some f → full a d = m.evaluate f := by
+    intro a d m f hc h hf
+    obtain ⟨f', hf', hfull⟩ := hmap a d m hc h
+    rw [hf] at hf'
+    cases hf'
+    exact hfull
+  refine lawful_of_plain_on Domain full A hgood hnounion hinone hself
+    (fun a => by rw [hauth a]; exact ⟨Nat.le_refl _, id⟩)
+    (fun a d decision hc h => Nat.le_of_eq (by rw [huncond a d decision hc h]))
+    (fun a d m hc h => by
+      obtain ⟨f, hf, hfull⟩ := hmap a d m hc h
+      exact ⟨f, hf, Nat.le_of_eq (by rw [hfull])⟩)
+    (fun a d m f refined hc h hf hr => Nat.le_of_eq (by rw [heval d f refined hf]))
+    (fun a d _ _ => hauth a)
+    (fun a d decision hc _ h => (huncond a d decision hc h).symm)
+    (fun a d m f hc _ h hf => (hfold a d m f hc h hf).symm)
+    (fun a d m f refined hc _ h hf hr => heval d f refined hf)
+
+theorem unaware_evaluateConditions : UnawareEvaluateConditions := fun _ _ _ => rfl
+
+theorem lawful_of_unaware : LawfulOfUnaware := by
+  intro W authorize
+  refine lawful_of_plain_on _ _ (unaware authorize) (fun _ => rfl) (fun _ _ h => by cases h)
+    (fun _ _ => rfl) (selfEvaluationAgrees_of_evaluate_none _ (fun _ _ h => by cases h))
+    (fun _ => ⟨Nat.le_refl _, id⟩) ?_ (fun _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
+    (fun _ _ _ _ => rfl) ?_ (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ h => by cases h)
+  · intro a d decision _ h
+    injection h with h
+    rw [← h]
+    exact Nat.le_refl _
+  · intro a d decision _ _ h
+    injection h with h
+    exact h.symm
 
 theorem conditionsMap_means_fold : ConditionsMapMeansFold := by
   intro W Domain full A hL a d m f hc hD hcaa hf
@@ -183,6 +282,18 @@ theorem plain_partialEvaluationSafe : PlainPartialEvaluationSafe := by
     exact ConditionsMap.partiallyEvaluate_refines (fn d) f m (hagree a d m f hc h hf)
   | union inner => exact absurd h (hnounion a inner)
 
+theorem effectiveConditionEvaluationResult_agreesWithInterpretation :
+    EffectiveConditionEvaluationResultAgreesWithInterpretation := by
+  intro W A maybeEvaluateConditionFunc hself hmaybe a d m evaluateConditionFn hc hissued hinterpretation c hmem
+  rcases hself a d m evaluateConditionFn hc hissued hinterpretation c hmem with hown | hown
+  · have hfallback := hmaybe a d m evaluateConditionFn hc hissued hinterpretation c hmem
+    simp only at hown
+    simpa [AgreesOn, effectiveConditionEvaluationResult, hown] using hfallback
+  · right
+    simp only at hown
+    simp only [effectiveConditionEvaluationResult, hown]
+    cases evaluateConditionFn c <;> rfl
+
 theorem effectiveResult_eq_interpretation : EffectiveResultIsInterpretation := by
   intro ConditionsData f data c h
   unfold effectiveResult
@@ -194,7 +305,8 @@ theorem effectiveResult_eq_interpretation : EffectiveResultIsInterpretation := b
 
 theorem lawful_of_empty_consistent : LawfulOfEmptyConsistent := by
   intro W Domain full refinements A hE hgood hinone hauth
-  exact ⟨⟨hgood, fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), hinone, hauth,
+  exact ⟨⟨hgood, fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), hinone,
+    fun a d _ _ hc => absurd hc (hE a d), hauth,
     fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d)⟩,
     fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d),
     fun a d hc => absurd hc (hE a d)⟩
@@ -202,7 +314,8 @@ theorem lawful_of_empty_consistent : LawfulOfEmptyConsistent := by
 theorem lawful_of_issued_only : LawfulOfIssuedOnly := by
   intro W Domain full refinements A hL
   have hS := hL.sound
-  refine ⟨⟨hS.issuedGood, fun _ _ _ => rfl, ?_, hS.interpretationNone, hS.authorizeNotMorePermissive, ?_, ?_, ?_⟩,
+  refine ⟨⟨hS.issuedGood, fun _ _ _ => rfl, ?_, hS.interpretationNone, hS.selfEvaluationAgrees,
+    hS.authorizeNotMorePermissive, ?_, ?_, ?_⟩,
     hL.authorizeFoldDown, ?_, ?_, ?_⟩
   · intro a d _ x hx
     subst hx

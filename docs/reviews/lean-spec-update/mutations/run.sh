@@ -18,3 +18,4 @@ echo "== mutations 1 and 5 with the first broken proofs repaired"; python3 mutat
 echo "== witnesses: a statement is false under the mutation"; python3 witnesses.py
 echo "== layout rules"; KIROCREW_SCRATCH="$WORK" bash "$HERE/layout-mutations.sh"
 echo "== environment audit"; bash "$HERE/environment-audit.sh" "$WORK/environment-audit"
+echo "== mirror union handler"; bash "$HERE/mirror-union-mutations.sh" "$WORK/mirror-union"

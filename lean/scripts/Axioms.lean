@@ -27,20 +27,38 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_refines
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_decides_early
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_residual
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError_errorCount
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_good
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_idempotent
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_possibleDecisions
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_good
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_idempotent
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_booleanOrError
 #print axioms K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow
 #print axioms K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 #print axioms K8sAuthz.ConditionsAwareDecision.good_buildUnion
+#print axioms K8sAuthz.ConditionsAwareDecision.buildUnion_of_invalidNames
 #print axioms K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion
 -- the contract
 #print axioms K8sAuthz.guard_guarded
 #print axioms K8sAuthz.guard_inert
 #print axioms K8sAuthz.guard_sound
 #print axioms K8sAuthz.guard_lawful
+#print axioms K8sAuthz.selfEvaluationAgrees_of_evaluate_none
 #print axioms K8sAuthz.lawful_of_plain
+#print axioms K8sAuthz.lawful_of_unaware
+#print axioms K8sAuthz.unaware_evaluateConditions
+#print axioms K8sAuthz.sound_of_plain
+#print axioms K8sAuthz.lawful_of_plain_on
 #print axioms K8sAuthz.conditionsMap_means_fold
 #print axioms K8sAuthz.plain_partialEvaluationSafe
 #print axioms K8sAuthz.effectiveResult_eq_interpretation
+#print axioms K8sAuthz.effectiveConditionEvaluationResult_agreesWithInterpretation
+#print axioms K8sAuthz.effectiveResult_eq_effectiveConditionEvaluationResult
 #print axioms K8sAuthz.lawful_of_empty_consistent
 #print axioms K8sAuthz.lawful_of_issued_only
 #print axioms K8sAuthz.partialEvaluation_exact
@@ -62,11 +80,20 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.unaware_fail_closed
 #print axioms K8sAuthz.unaware_allow_is_full
 #print axioms K8sAuthz.failClosedIsDeny_of_sound
+#print axioms K8sAuthz.servedWith_self
+#print axioms K8sAuthz.servedWith_needs_allow_possible
+#print axioms K8sAuthz.servedWith_of_evaluatorIsIssuer
+#print axioms K8sAuthz.servedWith_of_unconditional
+#print axioms K8sAuthz.servedWith_of_evaluateConditions
+#print axioms K8sAuthz.request_enforcement_forward
+#print axioms K8sAuthz.request_enforcement_exact
+#print axioms K8sAuthz.committed_enforcement_forward
 -- non-vacuity
 #print axioms K8sAuthz.Examples.toyWorld_consistent_nontrivial
 #print axioms K8sAuthz.Examples.toyAuthorizer_lawful
 #print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees
 #print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.toyAuthorizer_partialEvaluationSafe_as_go
 #print axioms K8sAuthz.Examples.toyAuthorizer_enforcement
 #print axioms K8sAuthz.Examples.strictAuthorizer_lawful
 #print axioms K8sAuthz.Examples.noOpinionAuthorizer_lawful
@@ -86,11 +113,43 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.failsClosedAuthorizer_not_lawful_everywhere
 -- counterexamples
 #print axioms K8sAuthz.Examples.good_needs_more_than_wellFormed
+#print axioms K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_valid_names
+#print axioms K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_wellFormed_children
+#print axioms K8sAuthz.Examples.partiallyEvaluate_good_needs_wellFormed
 #print axioms K8sAuthz.Examples.union_needs_valid_names
 #print axioms K8sAuthz.Examples.union_needs_good_members
 #print axioms K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision
 #print axioms K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member
+#print axioms K8sAuthz.Examples.constantAuthorizer_soundExceptDenyFaithful
 #print axioms K8sAuthz.Examples.union_needs_denyFaithful
+#print axioms K8sAuthz.Examples.failureDecision_rank_le_evaluate
+#print axioms K8sAuthz.Examples.remoteAuthorizer_evaluateConditions
+#print axioms K8sAuthz.Examples.remoteAuthorizer_lawful
+#print axioms K8sAuthz.Examples.remoteAuthorizer_not_lawful_everywhere
+#print axioms K8sAuthz.Examples.unawareMembers_lawful
+#print axioms K8sAuthz.Examples.request_enforcement_forward_needs_evaluatorIsIssuer
+#print axioms K8sAuthz.Examples.liar_not_selfEvaluationAgrees
+#print axioms K8sAuthz.Examples.request_enforcement_forward_needs_same_evaluateConditions
+#print axioms K8sAuthz.Examples.request_enforcement_forward_needs_consistency
+#print axioms K8sAuthz.Examples.committed_enforcement_forward_needs_validated
+#print axioms K8sAuthz.Examples.request_enforcement_exact_needs_domain
+#print axioms K8sAuthz.Examples.sound_of_plain_needs_selfEvaluationAgrees
+#print axioms K8sAuthz.Examples.toyEvaluator_evaluatorIsIssuer
+#print axioms K8sAuthz.Examples.toyEvaluator_ne
+#print axioms K8sAuthz.Examples.toy_consistencyEstablished
+#print axioms K8sAuthz.Examples.request_enforcement_forward_toy
+#print axioms K8sAuthz.Examples.request_enforcement_exact_toy
+#print axioms K8sAuthz.Examples.committed_enforcement_forward_toy
+#print axioms K8sAuthz.Examples.remoteEvaluator_evaluatorIsIssuer
+#print axioms K8sAuthz.Examples.remote_consistencyEstablished
+#print axioms K8sAuthz.Examples.request_enforcement_exact_remote
+#print axioms K8sAuthz.Examples.sound_of_plain_remote
+#print axioms K8sAuthz.Examples.denyFirstMembers_lawful
+#print axioms K8sAuthz.Examples.allowFirstMembers_lawful
+#print axioms K8sAuthz.Examples.lostDenyAuthorizer_not_sound
+#print axioms K8sAuthz.Examples.tooPermissiveAuthorizer_not_sound
+#print axioms K8sAuthz.Examples.stricterAuthorizer_authorizeNotMorePermissive
+#print axioms K8sAuthz.Examples.unclampedAuthorizer_not_sound
 -- bridge to the Go mirror
 #print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision
@@ -100,25 +159,107 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.evaluate_toConditionsMap
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap
 #print axioms K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal
+#print axioms K8sAuthz.Bridge.error_evaluate_toConditionsMap
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable
 
+-- the mirror's union handler against the specification's union (BridgeUnion)
+#print axioms K8sAuthz.Bridge.exists_corresponds_iff
+#print axioms K8sAuthz.Bridge.readsReason_has_no_translation
+#print axioms K8sAuthz.Bridge.new_ok_iff_namesAreValid
+#print axioms K8sAuthz.Bridge.new_chain
+#print axioms K8sAuthz.Bridge.new_of_namedCorresponds
+#print axioms K8sAuthz.Bridge.authorize_toDecision
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_needs_dns1123
+#print axioms K8sAuthz.Bridge.evaluateConditions_toDecision
+#print axioms K8sAuthz.Bridge.evaluateConditions_needs_routing
+#print axioms K8sAuthz.Bridge.corresponds_toAuthorizer
+#print axioms K8sAuthz.Examples.unevaluatableOracle_noError
+#print axioms K8sAuthz.Examples.oneAllowCondition_wellFormed
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_wellFormed
+#print axioms K8sAuthz.Examples.unaware_partialEvaluationSafe
+#print axioms K8sAuthz.Examples.conditionalSpecification_partialEvaluationSafe
+#print axioms K8sAuthz.Examples.unionOfThreeUnionMembers_partialEvaluationSafe
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_is_full
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_stays_conditional
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_possibleDecisions_partiallyEvaluate
+#print axioms K8sAuthz.Bridge.evaluateConditions_nonUnion_reportsError
+#print axioms K8sAuthz.Bridge.evaluateConditions_unknownName_reportsError
+#print axioms K8sAuthz.Bridge.evaluateAndClamp_reportsError
+#print axioms K8sAuthz.Bridge.authorize_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_clamp_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unknownName_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_nonUnion_reportsError
+#print axioms K8sAuthz.Examples.alwaysNoOpinionUnion_authorize_reportsNoError
+#print axioms K8sAuthz.Examples.emptyWorldAuthorizer_lawful
+#print axioms K8sAuthz.Examples.failsClosedUnion_lawful
+#print axioms K8sAuthz.Examples.failsClosedUnion_enforcement
+#print axioms K8sAuthz.Examples.failsClosedUnion_forward
+#print axioms K8sAuthz.Examples.toyStrictUnion_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_new
+#print axioms K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation
+#print axioms K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_namedCorresponds
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize_decision
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_corresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_new
+#print axioms K8sAuthz.Examples.nestedUnionMembers_namedCorresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_corresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_decisions
+
+-- the Go union's theorems from the specification's (BridgeUnionTheorems)
+#print axioms K8sAuthz.Bridge.membersNamesAreValid
+#print axioms K8sAuthz.Bridge.authorize_eq_foldDown_of_lawful
+#print axioms K8sAuthz.Bridge.authorize_notMorePermissive_of_sound
+#print axioms K8sAuthz.Bridge.evaluateConditions_in_possibleDecisions
+#print axioms K8sAuthz.Bridge.allowed_is_full_allow_of_sound
+#print axioms K8sAuthz.Bridge.decision_is_full_of_lawful
+#print axioms K8sAuthz.Bridge.possibleDecisions_partiallyEvaluate
+#print axioms K8sAuthz.Bridge.wellFormed_conditionsAwareAuthorize
+#print axioms K8sAuthz.Bridge.partiallyEvaluate_is_full_of_lawful
+#print axioms K8sAuthz.Examples.any_everyConditionTrue
+#print axioms K8sAuthz.Examples.conditionalMember_corresponds
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_lawful
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unionFull
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unionDomain
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize_eq_foldDown
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize_notMorePermissive
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions_in_possibleDecisions
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full
+
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
-text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh`
-requires the summary line and no violation. -/
+text, so that a spelling of an import, a proof or an axiom that the text step does not know is still
+seen. It sees only constants: an anonymous `example` is covered by the text step and the build log
+(`declaration uses sorry`), and metaprogramming (`elab`, `macro`, `run_cmd`, `set_option debug.*`)
+by the text step's ban on it; a declaration that skipped the kernel by the kernel replay
+(`lean/scripts/KernelReplay.lean`). `scripts/check.sh` runs
+this file with an import of every module under `lean/K8sAuthz` and `lean/CedarK8s` added, so that a
+module nothing imports is audited too; it requires the summary line, no violation, as many
+modules as there are files, and as many statements as `Proofs/Audit.lean` has lines. -/
 
 open Lean Elab Command in
 /-- Walks the compiled environment. For every declaration of a `K8sAuthz` or `CedarK8s` module:
 it is not an `axiom`, and it depends on no axiom other than `propext`, `Classical.choice` and
-`Quot.sound`. For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
+`Quot.sound`. For every declaration of the mirror (`lean/mirror`, roots `authorizer`, `union`,
+`webhook`, `encoding`, `filters`, `conditionsenforcer`, `cel`): the same, except for the mirror's
+two named axioms about the CEL evaluator (`cel.oAuthor`, `cel.P_76_O3_builtin_agrees_with_author`,
+see `lean/mirror/STATUS.md`). For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
 they contain no proof (no theorem, and no definition or instance whose type is a proposition)
 apart from the fields of the `Prop` structures; and every statement in them (a definition of type
 `Prop` without parameters) is the type of a theorem outside `K8sAuthz.Spec`. -/
 elab "#audit_own_declarations" : command => do
   let env ← getEnv
   let standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
+  let mirrorRoots : Array Name := #[`authorizer, `union, `webhook, `encoding, `filters, `conditionsenforcer, `cel]
+  let mirrorAxioms : Array Name := #[`cel.oAuthor, `cel.P_76_O3_builtin_agrees_with_author]
+  let mut mirrorAudited : Nat := 0
   let mut audited : Nat := 0
   let mut statements : Nat := 0
   let mut violations : Array String := #[]
@@ -129,6 +270,15 @@ elab "#audit_own_declarations" : command => do
   for (name, info) in env.constants.map₁.toList do
     let some index := env.getModuleIdxFor? name | continue
     let module := env.header.moduleNames[index.toNat]!
+    if mirrorRoots.contains module.getRoot then
+      mirrorAudited := mirrorAudited + 1
+      if let .axiomInfo _ := info then
+        unless mirrorAxioms.contains name do
+          violations := violations.push s!"{name} is an axiom, declared in the mirror module {module}"
+      for dependency in ← liftCoreM (collectAxioms name) do
+        unless standard.contains dependency || mirrorAxioms.contains dependency do
+          violations := violations.push s!"{name} (mirror) depends on the axiom {dependency}"
+      continue
     unless module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s do continue
     audited := audited + 1
     if let .axiomInfo _ := info then
@@ -156,16 +306,19 @@ elab "#audit_own_declarations" : command => do
             unless proved.contains name do
               violations := violations.push s!"statement {name} is not the type of any theorem"
   let mut specModules : Nat := 0
+  let mut ownModules : Nat := 0
+  let mut mirrorModules : Nat := 0
   for index in [0:env.header.moduleNames.size] do
     let module := env.header.moduleNames[index]!
+    if module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s then ownModules := ownModules + 1
+    if mirrorRoots.contains module.getRoot then mirrorModules := mirrorModules + 1
     if (`K8sAuthz.Spec).isPrefixOf module then
       specModules := specModules + 1
       for imported in env.header.moduleData[index]!.imports do
         unless (`K8sAuthz.Spec).isPrefixOf imported.module || imported.module == `Init do
           violations := violations.push s!"{module} imports {imported.module}"
-  logInfo m!"environment audit: {audited} declarations of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
+  logInfo m!"environment audit: {audited} declarations in {ownModules} modules of K8sAuthz and CedarK8s, {mirrorAudited} declarations in {mirrorModules} modules of the mirror, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
   for violation in violations do
     logError m!"environment audit violation: {violation}"
 
 #audit_own_declarations
-

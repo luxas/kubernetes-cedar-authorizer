@@ -288,6 +288,7 @@ authorizer that issues no map of its own (a union). The predicates take three re
 |---|---|
 | `issuedGood`, `issued`, `refinementsGood` | the issued decision is `good` and is a refinement; every refinement is `good` |
 | `interpretationNone` | an authorizer that never issues a map has no interpretation |
+| `selfEvaluationAgrees` | a condition the authorizer issues that has its own evaluate function answers what the authorizer means, wherever it answers |
 | `authorizeNotMorePermissive` | `authorize` is no more permissive than the folded-down decision, and a Deny is preserved |
 | `allowSoundUnconditional`, `allowSoundEvaluate` | an unconditional Allow, or a refinement that evaluates to Allow, is an Allow of `full` |
 | `denyFaithful` | a Deny of `full` shows in every refinement: Deny is possible, an unconditional one is Deny, a conditional one evaluates to Deny |

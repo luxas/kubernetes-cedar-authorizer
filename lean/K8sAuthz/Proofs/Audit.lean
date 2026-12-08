@@ -1,4 +1,5 @@
 import K8sAuthz.Proofs.Enforcement
+import K8sAuthz.Proofs.EvaluateDecision
 
 /-!
 # `K8sAuthz.Proofs.Audit`: every statement in `K8sAuthz/Spec` has a proof
@@ -18,6 +19,7 @@ example : ConditionsAwareDecision.FailureDecisionNeAllow := @ConditionsAwareDeci
 example : ConditionsAwareDecision.PossibleDecisionsOfContainsUnconditionalAllowOrDeny :=
   @ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 example : ConditionsAwareDecision.GoodBuildUnion := @ConditionsAwareDecision.good_buildUnion
+example : ConditionsAwareDecision.BuildUnionOfInvalidNames := @ConditionsAwareDecision.buildUnion_of_invalidNames
 example : ConditionsAwareDecision.FoldDownBuildUnion := @ConditionsAwareDecision.foldDown_buildUnion
 
 -- Spec/Evaluate.lean
@@ -26,6 +28,22 @@ example : ConditionsMap.PartiallyEvaluateDecidesEarly := @ConditionsMap.partiall
 example : ConditionsMap.PartiallyEvaluateDoesNotPreserveErrorCount :=
   ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 example : ConditionsMap.PartiallyEvaluateBooleanOrError := @ConditionsMap.partiallyEvaluate_booleanOrError
+example : ConditionsMap.PartiallyEvaluateResidual := @ConditionsMap.partiallyEvaluate_residual
+example : ConditionsMap.PartiallyEvaluateKeepsErrorCountInAllowEffect :=
+  @ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect
+example : ConditionsMap.PartiallyEvaluateBooleanOrErrorErrorCount :=
+  @ConditionsMap.partiallyEvaluate_booleanOrError_errorCount
+example : EffectiveResultIsEffectiveConditionEvaluationResult :=
+  @effectiveResult_eq_effectiveConditionEvaluationResult
+example : ConditionsMap.PartiallyEvaluatePossibleDecisions := @ConditionsMap.partiallyEvaluate_possibleDecisions
+example : ConditionsMap.PartiallyEvaluateGood := @ConditionsMap.partiallyEvaluate_good
+example : ConditionsMap.PartiallyEvaluateIdempotent := @ConditionsMap.partiallyEvaluate_idempotent
+example : ConditionsAwareDecision.PartiallyEvaluatePossibleDecisions :=
+  @ConditionsAwareDecision.partiallyEvaluate_possibleDecisions
+example : ConditionsAwareDecision.PartiallyEvaluateGood := @ConditionsAwareDecision.partiallyEvaluate_good
+example : ConditionsAwareDecision.PartiallyEvaluateIdempotent := @ConditionsAwareDecision.partiallyEvaluate_idempotent
+example : ConditionsAwareDecision.PartiallyEvaluateBooleanOrError :=
+  @ConditionsAwareDecision.partiallyEvaluate_booleanOrError
 
 -- Spec/Authorizer.lean
 example : GuardGuarded := @guard_guarded
@@ -33,9 +51,15 @@ example : GuardInert := @guard_inert
 example : GuardSound := @guard_sound
 example : GuardLawful := @guard_lawful
 example : LawfulOfPlain := @lawful_of_plain
+example : LawfulOfUnaware := @lawful_of_unaware
+example : UnawareEvaluateConditions := @unaware_evaluateConditions
+example : SoundOfPlain := @sound_of_plain
+example : LawfulOfPlainOn := @lawful_of_plain_on
 example : ConditionsMapMeansFold := @conditionsMap_means_fold
 example : PlainPartialEvaluationSafe := @plain_partialEvaluationSafe
 example : EffectiveResultIsInterpretation := @effectiveResult_eq_interpretation
+example : EffectiveConditionEvaluationResultAgreesWithInterpretation :=
+  @effectiveConditionEvaluationResult_agreesWithInterpretation
 example : LawfulOfEmptyConsistent := @lawful_of_empty_consistent
 example : LawfulOfIssuedOnly := @lawful_of_issued_only
 example : PartialEvaluationExact := @partialEvaluation_exact
@@ -58,8 +82,15 @@ example : UnionEnforcementForward := @union_enforcement_forward
 example : UnionEnforcementExact := @union_enforcement_exact
 example : UnawareFailClosed := @unaware_fail_closed
 example : UnawareAllowIsFull := @unaware_allow_is_full
+example : ServedWithSelf := @servedWith_self
+example : ServedWithNeedsAllowPossible := @servedWith_needs_allow_possible
+example : ServedWithUnconditional := @servedWith_of_unconditional
+example : ServedWithDependsOnEvaluateConditionsOnly := @servedWith_of_evaluateConditions
 
 -- Spec/Hypotheses.lean
 example : FailClosedIsDenyOfSound := @failClosedIsDeny_of_sound
+example : RequestEnforcementForward := @request_enforcement_forward
+example : RequestEnforcementExact := @request_enforcement_exact
+example : CommittedEnforcementForward := @committed_enforcement_forward
 
 end K8sAuthz

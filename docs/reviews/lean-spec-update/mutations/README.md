@@ -36,5 +36,37 @@ as an `instance`, a statement spelled `(Prop)` that nobody proves, two imports o
 axiom standing in for a proof with its `#print axioms` line commented out, and `native_decide` in
 an example. Nine violations, none on the unmutated copy.
 
+## The mirror's union handler
+
+`mirror-union-mutations.sh` changes `lean/mirror/union/union.lean` on a scratch copy of `lean/`
+(the vendored mirror in the repository is never changed) and checks the bridge of
+`lean/K8sAuthz/BridgeUnion.lean`. Output of the last run: `mirror-union-results.log`.
+
+| # | Mutation of the mirror | Witness (`MirrorUnionWitness.lean`): the bridge theorem is false on the mutated mirror |
+|---|---|---|
+| 1 | `Authorize` treats a Deny like NoOpinion | members Deny, Allow: the mirror answers Allow, the spec union Deny (`Bridge.authorize_toDecision`) |
+| 2 | `ConditionsAwareAuthorize` returns the deciding member's decision instead of the union | members NoOpinion, a conditions map, Deny: the mirror answers an unconditional Deny, the spec union a conditional union (`Bridge.conditionsAwareAuthorize_toConditionsAwareDecision`) |
+| 3 | `EvaluateConditions` without the clamp | a member that answers Allow, a child that can only deny: the mirror answers Allow, the spec union Deny (`Bridge.evaluateConditions_toDecision`) |
+| 4 | `New` without the duplicate-name check | two members named `a`: `New` succeeds, `namesAreValid` is false (`Bridge.new_ok_iff_namesAreValid`) |
+
+Each witness fails to compile on the unmutated mirror. Under each mutation the mirror's own
+`union.union_properties` stops building first, so `BridgeUnion` is not reached by the build; the
+witness files import neither. In each witness the spec members are written by hand as the
+constant counterparts of the mirror members.
+
 Blind review B ran 15 mutations of its own (`../reviews/blind-review-B.md`, section 5); blind
 review C tried 12 spellings against the layout step (`../reviews/blind-review-C.md`).
+
+## Attacks on `scripts/check.sh`
+
+`check-attacks.sh` runs the real `scripts/check.sh` on a scratch copy of the repository once per
+attack (cargo replaced by a stub) and prints the step that failed first. Each attack hides a proof
+gap in a spelling a check could miss: `admit`, `sorryAx`, an axiom and `native_decide` in the
+mirror; a `sorry` after a string that opens a comment; anonymous examples by `admit`, `sorry`,
+`stop`, `decide +native` and `decide (config := { native := true })`; a module nothing imports; a
+two-line import of `Examples` into `Spec/`; an `elab` tactic, a `run_cmd` that adds a theorem
+without the kernel, a simproc returning `sorryAx`; a raw string and a char literal `'\"'` that blind
+the text step; `#guard_msgs` swallowing the build log; a metaprogram named like a `notation` rule;
+and a new mirror package that the kernel replay does not list. The baseline passes and every attack
+fails the check; output of the last run: `check-attacks-results.log`. `kernel-replay-test.sh`
+checks the kernel replay alone on a theorem added without the kernel.

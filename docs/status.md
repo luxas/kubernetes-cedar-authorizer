@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 536 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 714 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 22 |
-| K8sAuthz theorems / examples | 171 / 20 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 37 |
-| K8sAuthz headline theorems audited (standard axioms only) | 76 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 27 |
+| K8sAuthz theorems / examples | 349 / 89 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
+| K8sAuthz headline theorems audited (standard axioms only) | 201 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -34,19 +34,43 @@ Verdict: **PASS**
 'K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_residual' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError_errorCount' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_good' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_idempotent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_possibleDecisions' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_good' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_idempotent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_booleanOrError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.good_buildUnion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.buildUnion_of_invalidNames' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_guarded' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_inert' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.selfEvaluationAgrees_of_evaluate_none' depends on axioms: [propext]
 'K8sAuthz.lawful_of_plain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.lawful_of_unaware' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.unaware_evaluateConditions' does not depend on any axioms
+'K8sAuthz.sound_of_plain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.lawful_of_plain_on' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.conditionsMap_means_fold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.plain_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.effectiveResult_eq_interpretation' depends on axioms: [propext]
+'K8sAuthz.effectiveConditionEvaluationResult_agreesWithInterpretation' depends on axioms: [propext]
+'K8sAuthz.effectiveResult_eq_effectiveConditionEvaluationResult' depends on axioms: [propext]
 'K8sAuthz.lawful_of_empty_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.lawful_of_issued_only' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.partialEvaluation_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -66,10 +90,19 @@ Verdict: **PASS**
 'K8sAuthz.unaware_fail_closed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.unaware_allow_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.failClosedIsDeny_of_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.servedWith_self' depends on axioms: [propext]
+'K8sAuthz.servedWith_needs_allow_possible' depends on axioms: [propext]
+'K8sAuthz.servedWith_of_evaluatorIsIssuer' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.servedWith_of_unconditional' depends on axioms: [propext]
+'K8sAuthz.servedWith_of_evaluateConditions' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.request_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.request_enforcement_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.committed_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyWorld_consistent_nontrivial' does not depend on any axioms
 'K8sAuthz.Examples.toyAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees' depends on axioms: [propext]
 'K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyAuthorizer_partialEvaluationSafe_as_go' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyAuthorizer_enforcement' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.strictAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.noOpinionAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -90,6 +123,13 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.good_needs_more_than_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_valid_names' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_wellFormed_children' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_good_needs_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_needs_valid_names' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_needs_good_members' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision' depends on axioms: [propext,
@@ -98,7 +138,46 @@ Verdict: **PASS**
 'K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.Examples.constantAuthorizer_soundExceptDenyFaithful' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'K8sAuthz.Examples.union_needs_denyFaithful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failureDecision_rank_le_evaluate' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.Examples.remoteAuthorizer_evaluateConditions' depends on axioms: [propext]
+'K8sAuthz.Examples.remoteAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.remoteAuthorizer_not_lawful_everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unawareMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.request_enforcement_forward_needs_evaluatorIsIssuer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.liar_not_selfEvaluationAgrees' depends on axioms: [propext]
+'K8sAuthz.Examples.request_enforcement_forward_needs_same_evaluateConditions' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.request_enforcement_forward_needs_consistency' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.committed_enforcement_forward_needs_validated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.request_enforcement_exact_needs_domain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.sound_of_plain_needs_selfEvaluationAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyEvaluator_evaluatorIsIssuer' depends on axioms: [propext]
+'K8sAuthz.Examples.toyEvaluator_ne' depends on axioms: [propext]
+'K8sAuthz.Examples.toy_consistencyEstablished' does not depend on any axioms
+'K8sAuthz.Examples.request_enforcement_forward_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.request_enforcement_exact_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.committed_enforcement_forward_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.remoteEvaluator_evaluatorIsIssuer' depends on axioms: [propext]
+'K8sAuthz.Examples.remote_consistencyEstablished' does not depend on any axioms
+'K8sAuthz.Examples.request_enforcement_exact_remote' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.sound_of_plain_remote' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.denyFirstMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.allowFirstMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.lostDenyAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.tooPermissiveAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.stricterAuthorizer_authorizeNotMorePermissive' depends on axioms: [propext]
+'K8sAuthz.Examples.unclampedAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.isUnconditional_toConditionsAwareDecision' depends on axioms: [propext]
@@ -111,6 +190,7 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.Bridge.error_evaluate_toConditionsMap' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
@@ -121,5 +201,96 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-environment audit: 1025 declarations of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
+'K8sAuthz.Bridge.exists_corresponds_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.readsReason_has_no_translation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_ok_iff_namesAreValid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_chain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_of_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_toDecision' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_needs_dns1123' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_toDecision' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_needs_routing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.corresponds_toAuthorizer' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unevaluatableOracle_noError' depends on axioms: [propext]
+'K8sAuthz.Examples.oneAllowCondition_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unaware_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.conditionalSpecification_partialEvaluationSafe' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeUnionMembers_partialEvaluationSafe' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_is_full' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_stays_conditional' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_possibleDecisions_partiallyEvaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_nonUnion_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_unknownName_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateAndClamp_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_clamp_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_unknownName_reportsError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_nonUnion_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.alwaysNoOpinionUnion_authorize_reportsNoError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.emptyWorldAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_enforcement' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyStrictUnion_selfEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation' does not depend on any axioms
+'K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation' does not depend on any axioms
+'K8sAuthz.Examples.unionOfThreeMembers_namedCorresponds' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_authorize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize_decision' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_decisions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.membersNamesAreValid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_eq_foldDown_of_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_notMorePermissive_of_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_in_possibleDecisions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.allowed_is_full_allow_of_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.decision_is_full_of_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.possibleDecisions_partiallyEvaluate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.wellFormed_conditionsAwareAuthorize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.partiallyEvaluate_is_full_of_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.any_everyConditionTrue' depends on axioms: [propext]
+'K8sAuthz.Examples.conditionalMember_corresponds' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_unionFull' depends on axioms: [propext]
+'K8sAuthz.Examples.unionOfThreeMembers_unionDomain' depends on axioms: [propext]
+'K8sAuthz.Examples.unionOfThreeMembers_authorize_eq_foldDown' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_authorize_notMorePermissive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions_in_possibleDecisions' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
+environment audit: 1581 declarations in 29 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
 ```

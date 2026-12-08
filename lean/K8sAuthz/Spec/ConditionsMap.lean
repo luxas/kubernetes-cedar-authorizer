@@ -55,8 +55,9 @@ def failureDecision (m : ConditionsMap ConditionsData) : Decision :=
   if m.possibleDecisions.deny then .deny else .noOpinion
 
 /-- What the Go constructor `ConditionsAwareDecisionConditionsMap` guarantees about the shape of a
-map it returns: it is not NoOpinion-only (`conditionsmap.go:170-175`). Limits and validation of
-the conditions are not modelled. -/
+map it returns: it is not NoOpinion-only (`conditionsmap.go:158-162`). Limits and validation of
+the conditions (`conditionsmap.go:138-185`: at most 128 conditions, unique domain-prefixed IDs,
+byte limits) are not modelled, so the statements range over more maps than Go can return. -/
 def wellFormed (m : ConditionsMap ConditionsData) : Bool :=
   !m.denyConditions.isEmpty || !m.allowConditions.isEmpty
 
