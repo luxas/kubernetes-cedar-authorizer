@@ -340,6 +340,24 @@ fold.append(case(
     [CT + "1221 'unconditional allow'", CT + "1236 'unconditional deny'"],
     [{"verbs": ["create"], "decision": {"type": "Allow", "reason": "ok"}}, {"verbs": ["delete"], "decision": {"type": "Deny", "reason": "no"}}],
     [sar("create", "Allow"), sar("create", "Allow", handled="classic"), sar("delete", "Deny"), sar("delete", "Deny", handled="classic")]))
+# The three review endpoints, for a conditions-aware client and a classic client.
+for tag, d, aware, classic, src in (
+        ("conditional-allow", cmap(allow=["name-prefix:safe-"]), "Conditional", "NoOpinion", 1210),
+        ("unconditional-allow", {"type": "Allow", "reason": "ok"}, "Allow", "Allow", 1221),
+        ("unconditional-deny", {"type": "Deny", "reason": "no"}, "Deny", "Deny", 1236),
+        ("conditional-deny", cmap(deny=["label:sensitive=yes"]), "Conditional", "Deny", 1251)):
+    steps = []
+    for ep in ("SubjectAccessReview", "SelfSubjectAccessReview", "LocalSubjectAccessReview"):
+        st = sar("create", aware, inactive=classic, members=MEMBER if aware == "Conditional" else None)
+        st["endpoint"] = ep
+        steps.append(st)
+        st = sar("create", classic, handled="classic")
+        st["endpoint"] = ep
+        steps.append(st)
+    fold.append(case(
+        "st-review-endpoints-" + tag, f"SubjectAccessReview, SelfSubjectAccessReview and LocalSubjectAccessReview for {tag}: conditions-aware client gets {aware}, classic client gets {classic}",
+        [CT + f"{src} '{tag.replace('-', ' ')}' (all three endpoints x conditional-client/unconditional-client)"],
+        [{"decision": d}], steps))
 fold.append(case(
     "st-fold-down-get-with-deny-condition-is-forbidden", "a conditional decision for a non-admission verb (get) folds down: Deny condition gives 403 even without RBAC",
     [CT + "1340 'conditional with deny condition folds to deny'"],

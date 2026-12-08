@@ -67,8 +67,8 @@ def webhook_kubeconfig():
 def authorization_configuration(conditions_review):
     """Structured authorization configuration: the Cedar webhook sits between Node and RBAC.
 
-    Only requests of users named e2e-* are sent to the webhook, so that the control plane never
-    depends on it. failurePolicy Deny makes an unreachable webhook fail closed for those users.
+    Only requests of users named e2e-*, and of the service accounts of the e2e namespace, are sent
+    to the webhook, so that the control plane never depends on it. failurePolicy Deny makes an unreachable webhook fail closed for those users.
     """
     webhook = {
         "timeout": "5s",
@@ -78,7 +78,7 @@ def authorization_configuration(conditions_review):
         "authorizedTTL": "1ms",
         "unauthorizedTTL": "1ms",
         "connectionInfo": {"type": "KubeConfigFile", "kubeConfigFile": f"{NODE_DIR}/webhook-kubeconfig.json"},
-        "matchConditions": [{"expression": "request.user.startsWith('e2e-')"}],
+        "matchConditions": [{"expression": "request.user.startsWith('e2e-') || request.user.startsWith('system:serviceaccount:e2e-ns:')"}],
     }
     if conditions_review:
         webhook["conditionsReview"] = {"version": "v1alpha1", "kubeConfigContextName": "conditions"}

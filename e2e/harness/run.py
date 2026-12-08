@@ -50,8 +50,8 @@ def load_cases(directory):
     if dup:
         raise SystemExit(f"duplicate case ids: {sorted(dup)}")
     for c in cases:
-        if not c["user"].startswith("e2e-"):
-            raise SystemExit(f"case {c['id']}: user must start with e2e- (the webhook matchCondition)")
+        if not (c["user"].startswith("e2e-") or c["user"].startswith("system:serviceaccount:e2e-ns:")):
+            raise SystemExit(f"case {c['id']}: user must start with e2e- or be a service account of e2e-ns (the webhook matchCondition)")
         if c["status"] == "skipped" and not c.get("reason"):
             raise SystemExit(f"case {c['id']}: a skipped case needs a reason")
     return cases
@@ -90,6 +90,16 @@ def standin_rules(cases):
 
 # ---------------------------------------------------------------- running
 
+class _Bound:
+    """The API client with the case's impersonated extra attached to every request made as the user."""
+
+    def __init__(self, api, extra):
+        self.api, self.extra = api, extra
+
+    def request(self, method, path, body=None, user=None, groups=(), content_type="application/json"):
+        return self.api.request(method, path, body, user, groups, content_type, extra=self.extra if user else None)
+
+
 class Runner:
     def __init__(self, cluster, api, profile, counters_available):
         self.cluster, self.api, self.profile = cluster, api, profile
@@ -106,6 +116,7 @@ class Runner:
 
     def run_case(self, case):
         user, groups = case["user"], case["groups"]
+        self.extra = case.get("extra")
         ns = case.get("namespace", NAMESPACE)
         try:
             for s in case.get("setup", []):
@@ -156,25 +167,28 @@ class Runner:
         group, version, resource = s.get("group", ""), s.get("version", "v1"), s["resource"]
         namespace = None if s.get("cluster_scoped") else s.get("namespace", ns)
         name = s.get("name")
+        sub = s.get("subresource")
         who = None if s.get("as") == "admin" else user
         grp = [] if who is None else groups
-        api = self.api
+        ext = None if who is None else self.extra
+        api = _Bound(self.api, ext)
         if verb == "create":
             body = self.subst(copy.deepcopy(s["body"]))
             q = "?dryRun=All" if s.get("dry_run") else ""
-            return api.request("POST", resource_path(group, version, resource, namespace) + q, body, who, grp)
+            # A create on a subresource names its parent in the URL (serviceaccounts/token, pods/eviction).
+            return api.request("POST", resource_path(group, version, resource, namespace, name if sub else None, sub) + q, body, who, grp)
         if verb == "update" and "create_if_missing" in s:
             # PUT of an object that does not exist: the update becomes a create (update-to-create).
-            return api.request("PUT", resource_path(group, version, resource, namespace, name), copy.deepcopy(s["create_if_missing"]), who, grp)
+            return api.request("PUT", resource_path(group, version, resource, namespace, name, sub), copy.deepcopy(s["create_if_missing"]), who, grp)
         if verb == "update":
-            cur = api.request("GET", resource_path(group, version, resource, namespace, name))
+            cur = self.api.request("GET", resource_path(group, version, resource, namespace, name, sub))
             if cur.status != 200:
                 raise Fail(f"cannot read {name} for update: {cur.status} {cur.message}")
             body = deep_merge(cur.body, copy.deepcopy(s.get("merge", {})))
-            return api.request("PUT", resource_path(group, version, resource, namespace, name), body, who, grp)
+            return api.request("PUT", resource_path(group, version, resource, namespace, name, sub), body, who, grp)
         if verb == "patch":
             ct = {"merge": "application/merge-patch+json", "json": "application/json-patch+json"}[s.get("patch_type", "merge")]
-            return api.request("PATCH", resource_path(group, version, resource, namespace, name), copy.deepcopy(s["patch"]), who, grp, ct)
+            return api.request("PATCH", resource_path(group, version, resource, namespace, name, sub), copy.deepcopy(s["patch"]), who, grp, ct)
         if verb == "delete":
             return api.request("DELETE", resource_path(group, version, resource, namespace, name), s.get("options"), who, grp)
         if verb == "deletecollection":
@@ -217,13 +231,25 @@ class Runner:
     # --- SubjectAccessReview as admin: pins the authorization-time decision
     def sar_step(self, s, user, groups, ns):
         attrs = dict(s["attrs"])
-        attrs.setdefault("namespace", ns)
-        spec = {"user": user, "groups": groups, "resourceAttributes": attrs}
+        if not s.get("cluster_scoped"):
+            attrs.setdefault("namespace", ns)
+        endpoint = s.get("endpoint", "SubjectAccessReview")
+        spec = {"resourceAttributes": attrs}
+        if endpoint != "SelfSubjectAccessReview":
+            spec.update({"user": user, "groups": groups})
+            if self.extra:
+                spec["extra"] = self.extra
         if s.get("handled", "conditional") == "conditional":
             spec["authorizationOptions"] = {"handledDecisionTypes": ALL_TYPES}
-        r = self.api.request("POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews",
-                             {"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": spec})
-        self.check(r.status in (200, 201), f"SubjectAccessReview failed: {r.status} {r.message}")
+        body = {"apiVersion": "authorization.k8s.io/v1", "kind": endpoint, "spec": spec}
+        if endpoint == "SelfSubjectAccessReview":
+            r = _Bound(self.api, self.extra).request("POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", body, user, groups)
+        elif endpoint == "LocalSubjectAccessReview":
+            body["metadata"] = {"namespace": attrs["namespace"]}
+            r = self.api.request("POST", f"/apis/authorization.k8s.io/v1/namespaces/{attrs['namespace']}/localsubjectaccessreviews", body)
+        else:
+            r = self.api.request("POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews", body)
+        self.check(r.status in (200, 201), f"{endpoint} failed: {r.status} {r.message}")
         st = r.body.get("status", {})
         if st.get("conditionalDecision"):
             got = "Conditional"

@@ -57,19 +57,27 @@ class Api:
         self.ctx = ssl.create_default_context(cafile=files["ca"])
         self.ctx.load_cert_chain(files["crt"], files["key"])
 
-    def request(self, method, path, body=None, user=None, groups=(), content_type="application/json", timeout=60):
-        headers = {"Accept": "application/json"}
+    def request(self, method, path, body=None, user=None, groups=(), content_type="application/json", timeout=60, extra=None):
+        headers = [("Accept", "application/json")]
         if user:
-            headers["Impersonate-User"] = user
-        if groups:
-            headers["Impersonate-Group"] = ", ".join(groups)
+            headers.append(("Impersonate-User", user))
+        for g in groups:
+            headers.append(("Impersonate-Group", g))
+        for k, vals in (extra or {}).items():
+            for v in vals:
+                headers.append(("Impersonate-Extra-" + urllib.parse.quote(k, safe=""), v))
         data = None
         if body is not None:
             data = json.dumps(body).encode()
-            headers["Content-Type"] = content_type
+            headers.append(("Content-Type", content_type))
         conn = http.client.HTTPSConnection(self.host, self.port, context=self.ctx, timeout=timeout)
         try:
-            conn.request(method, path, body=data, headers=headers)
+            conn.putrequest(method, path)
+            for k, v in headers:
+                conn.putheader(k, v)
+            if data is not None:
+                conn.putheader("Content-Length", str(len(data)))
+            conn.endheaders(data)
             resp = conn.getresponse()
             raw = resp.read()
         finally:
@@ -81,11 +89,13 @@ class Api:
         return Response(resp.status, parsed)
 
 
-def resource_path(group, version, resource, namespace=None, name=None):
+def resource_path(group, version, resource, namespace=None, name=None, subresource=None):
     base = f"/api/{version}" if not group else f"/apis/{group}/{version}"
     if namespace:
         base += f"/namespaces/{namespace}"
     base += f"/{resource}"
     if name:
         base += f"/{name}"
+    if subresource:
+        base += f"/{subresource}"
     return base
