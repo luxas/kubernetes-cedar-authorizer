@@ -11,3 +11,14 @@ Reports: `REVIEW_rust_equivalence_1.md`, `REVIEW_rust_mutations_1.md` (on 5e0600
 | Equivalence 1, notes: `encode`'s `decoded.json != json` is close to a tautology; `has_error_node` and `mentions_action` reject a record literal with a key `error` or a `Var` entry | Kept. The first is the cheap half of the round-trip check (the text parses, has the shape of a residual policy, and Cedar accepts it); fidelity of Cedar's JSON codec is the named hypothesis `CodecRoundTrip` and is tested, not proved. The second only fails closed. |
 | Equivalence 1, notes: a write on a subresource that is not in the `ResourceType` list is out of scope; `principal_of` carries no `extra`; no collision check of condition ids | Recorded in the report as limits: the list of resource types and the policy store belong to stage 5c. |
 | Mutations 1: 72 mutants, 60 killed, 12 survived (4 equivalent: B3, B4, B13, S17; 3 harmless: S1, S8, S10; 5 gaps: K1, K7, S2, S5, S13) | Each gap now has a test, and S1 and S8 too; re-run of the seven mutants against the new tests (scratch worktree): all killed. K1 `the_name_of_a_create_is_unknown_even_if_the_request_has_one`, K7 `the_principal_id_is_the_uid_else_a_digest_of_the_username`, S5 `the_subresource_is_known_at_authorization_time`, S8 `a_service_account_principal_has_its_namespace_and_name`, S13 `the_name_of_a_deletecollection_is_unknown_even_if_the_request_has_one` (new `tests/kubernetes_builder.rs`); S2 the exact digest in `condition_id_is_a_fixed_digest_of_the_policy_id`; S1 `the_size_limit_of_one_condition_is_exact` (10240 bytes is a condition, 10241 is not). B3, B4, B13, S17 are equivalent (the round trip in `encode` rejects what the skipped checks would). S10 (a null map value) only fails closed; no test. |
+
+## Round 2
+
+Reports: `REVIEW_rust_equivalence_2.md`, `REVIEW_rust_mutations_2.md` (on cf03d33).
+
+| Finding | Answer |
+|---|---|
+| Equivalence 2: NO ACTIONABLE FINDINGS; 528 policy x data round trips of the JSON codec, namespace create, scopes, two mutations: nothing found | - |
+| Equivalence 2, note 3: a schema that declares `request` or `stored` required fails only at request time | Taken: `KubernetesEntityBuilder::new` rejects it (one of the two is absent on every write); test in `a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object`. |
+| Equivalence 2, note 4: the map vectors compare the ids of `all()`, not each list | Taken: `lean_vectors.rs` also checks that each remaining condition stays in its own list. |
+| Equivalence 2, notes 1, 2, 5, 7: unlisted subresources are out of scope; no `extra` in the principal; description and condition-id limits; one ill-typed policy denies all | Recorded as limits in the report (operator configuration and the policy store, stage 5c). |

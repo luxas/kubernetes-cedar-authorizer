@@ -180,6 +180,10 @@ fn conditions_map_partial_evaluation_and_evaluation_agree_with_lean() {
                 assert_eq!("ConditionsMap", vector["partial"].as_str().unwrap(), "{vector}");
                 let ids: Vec<String> = remaining.all().iter().map(|c| c.id.clone()).collect();
                 assert_eq!(ids, strings(&vector["remaining"]), "{vector}");
+                // each remaining condition stays in its own list (the id starts with the list's letter)
+                for (list, letter) in [(&remaining.deny_conditions, 'd'), (&remaining.no_opinion_conditions, 'n'), (&remaining.allow_conditions, 'a')] {
+                    assert!(list.iter().all(|c| c.id.starts_with(letter)), "{vector}");
+                }
                 maps += 1;
             }
             ConditionsAwareDecision::Union(_) => panic!("a union from a map: {vector}"),

@@ -138,9 +138,18 @@ impl KubernetesEntityBuilder {
     pub fn new(cedarschema_text: &str, resource_types: Vec<ResourceType>) -> Result<KubernetesEntityBuilder, AdapterError> {
         let schema_types = SchemaTypes::from_schema_json(&Schema::to_json(cedarschema_text)?);
         for resource_type in &resource_types {
-            schema_types
+            let shape = schema_types
                 .entity_shape(&resource_type.entity_type)
                 .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?;
+            // `request` and `stored` must be optional: one of them is absent on every write
+            // (PLAN.md 1.3), and a required one would be upgraded from `unknown` to `present`
+            if let crate::object_converter::SchemaType::Record { attributes, .. } = shape {
+                for (name, _, required) in attributes {
+                    if required && (name == "request" || name == "stored") {
+                        return Err(AdapterError(format!("{}: {name} must be optional", resource_type.entity_type)));
+                    }
+                }
+            }
         }
         Ok(KubernetesEntityBuilder { schema: Schema::parse(cedarschema_text)?, schema_types, resource_types })
     }

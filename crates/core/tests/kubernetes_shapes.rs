@@ -272,6 +272,11 @@ fn a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object() {
     let conditions_data = conditions_data_of(&shape["admissionRequests"][0]);
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert_eq!(effective(&configuration, &issued, &conditions_data), Decision::Deny);
+    // `request` or `stored` declared required is rejected: one of them is absent on every write
+    let required = SCHEMA.replace("request?: ConfigMapObj", "request: ConfigMapObj");
+    assert_ne!(required, SCHEMA);
+    assert!(Schema::parse(&required).is_ok());
+    assert!(KubernetesEntityBuilder::new(&required, resource_types()).is_err());
     // a resource type that is not in the schema at all is rejected too
     let mut unknown = resource_types();
     unknown.push(ResourceType { api_group: "".into(), resource: "secrets".into(), subresource: "".into(), entity_type: "core::Secret".into() });
