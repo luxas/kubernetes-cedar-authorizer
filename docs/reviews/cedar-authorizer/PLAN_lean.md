@@ -304,3 +304,8 @@ Then onto `d7ab7e4` (the next tip of that branch: residual, error-count, `buildU
 mirror audit). No change to `lean/CedarK8s` was needed. `scripts/check.sh` PASS: environment audit 2279
 declarations in 39 modules of K8sAuthz and CedarK8s and 2357 in 21 mirror modules, 61 spec statements, 0
 violations; 22 CedarK8s statements, 88 evaluated checks, 0 `sorry`.
+
+Then onto `7f5df1a` (stricter check: metaprogramming and kernel options rejected by text, kernel replay, `sorry`
+warnings). No change to `lean/CedarK8s` was needed. `scripts/check.sh` PASS: environment audit 2305 declarations in
+40 modules of K8sAuthz and CedarK8s and 2357 in 21 mirror modules, 61 spec statements, 0 violations; kernel replay
+4662 declarations of 55 modules, 0 metaprograms; 22 CedarK8s statements, 88 evaluated checks, 0 `sorry`.
