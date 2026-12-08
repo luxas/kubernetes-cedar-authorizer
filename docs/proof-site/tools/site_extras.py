@@ -27,8 +27,10 @@ for f in sorted(glob.glob(str(root / "ProofSite/Chapters/*.lean"))):
     for kind, label, args in NODE.findall(open(f).read()):
         a = dict(ARG.findall(args))
         tags = [t.strip() for t in a.get("tags", "").split(",") if t.strip()]
-        nodes[label] = dict(label=label, kind=kind, lean=a.get("lean"), parent=a.get("parent"),
-                            tags=tags, chapter=chapter)
+        # `(lean := "Statement, proof")`: the last name is the one whose facts (axioms) are shown
+        leans = [s.strip() for s in a.get("lean", "").split(",") if s.strip()]
+        nodes[label] = dict(label=label, kind=kind, lean=leans[-1] if leans else None, leans=leans,
+                            parent=a.get("parent"), tags=tags, chapter=chapter)
 
 STATUS_ORDER = ["not-mechanised", "hypothesis", "axiom", "negative", "bridged", "proved", "definition"]
 COLOR = {"proved": "#86efac", "bridged": "#6ee7b7", "definition": "#bfdbfe", "hypothesis": "#fdba74",
@@ -47,7 +49,7 @@ for n in nodes.values():
 by_name = {x["name"]: x for x in facts}
 user_thms = [x for x in facts if x["kind"] == "theorem" and x["line"] > 0 and not x["name"].startswith("Cedar.")]
 user_defs = [x for x in facts if x["kind"] in ("def", "inductive", "opaque", "axiom") and x["line"] > 0]
-referenced = {n["lean"] for n in nodes.values() if n["lean"]}
+referenced = {l for n in nodes.values() for l in n["leans"]}
 missing = sorted(l for l in referenced if l not in by_name)
 sorry_decls = [x["name"] for x in facts if x["sorry"]]
 STD = {"propext", "Classical.choice", "Quot.sound"}
@@ -132,7 +134,7 @@ page = f"""<!doctype html><meta charset=utf-8><title>Proof facts</title><style>{
 <code>Lean.collectAxioms</code> per declaration) and <code>tools/site_extras.py</code>. Nothing on this page is typed by hand.
 &larr; <a href="index.html">index</a> &middot; <a href="blueprint/index.html">blueprint</a> &middot; <a href="graph.svg">graph</a></p>
 <p>Counted: user-written declarations (a declaration range exists), so auto-generated equation lemmas,
-<code>injEq</code>, <code>sizeOf_spec</code> are excluded. Projections of <code>Prop</code> structures (<code>Sound.S1</code>, <code>Lawful.L2</code>, ...) are theorems in Lean and are counted (22 in K8sAuthz), which is why this exceeds the <code>grep '^theorem'</code> count in docs/status.md. Environment: {len(facts)} constants extracted before filtering.
+<code>injEq</code>, <code>sizeOf_spec</code> are excluded. Projections of <code>Prop</code> structures (<code>Sound.issuedGood</code>, <code>Lawful.authorizeFoldDown</code>, ...) are theorems in Lean and are counted, which is why this exceeds the <code>grep '^theorem'</code> count in docs/status.md. Environment: {len(facts)} constants extracted before filtering.
 <b>Declarations that depend on <code>sorryAx</code>: {len(sorry_decls)}</b>{(' (' + ', '.join(sorry_decls[:10]) + ')') if sorry_decls else ''}.
 Blueprint nodes: {len(nodes)}; node names that do not resolve: {len(missing)}{(' (' + ', '.join(missing) + ')') if missing else ''}.</p>
 <h2>Theorems per layer</h2>{sec_tot}

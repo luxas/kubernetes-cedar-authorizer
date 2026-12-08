@@ -4,7 +4,7 @@ import VersoBlueprint
 import VersoBlueprint.Commands.Graph
 import VersoBlueprint.Commands.Summary
 import ProofSite.Chapters.Interface
-import ProofSite.Chapters.ChainEnforcement
+import ProofSite.Chapters.UnionEnforcement
 import ProofSite.Chapters.Bridge
 import ProofSite.Chapters.Mirror
 import ProofSite.Chapters.Cedar
@@ -17,7 +17,7 @@ open Informal
 #doc (Manual) "Lean proofs of conditional authorization (kubernetes-cedar-authorizer)" =>
 
 This site visualises the Lean proofs on branch `2-lean-interface` of `kubernetes-cedar-authorizer`:
-the strengthened authorizer interface (`lean/K8sAuthz`), the vendored model of the Go code
+the specification of the authorizer interface with its proofs and examples (`lean/K8sAuthz`), the vendored model of the Go code
 (`lean/mirror`) and the dependency on Cedar's partial-evaluation soundness theorems.
 The story is in `PLAN.md` section 3.1 and `docs/properties.md`.
 
@@ -36,11 +36,12 @@ Status of a node, shown as a tag:
  * `negative`: a theorem showing that a natural-looking statement is false.
  * `not-mechanised`: stated in PLAN or the KEP, no Lean declaration. These are the known gaps.
 
-Tags also carry the PLAN theorem id (`A-1` to `A-9`), the contract clause (`S1` to `G2`) and the
-KEP property number (`P-n`, from `docs/properties.md`).
+Tags also carry the PLAN theorem id (`A-1` to `A-9`) and the KEP property number (`P-n`, from
+`docs/properties.md`). A node tagged `statement` names two declarations: a `Prop` under
+`lean/K8sAuthz/Spec/` and its proof under `lean/K8sAuthz/Proofs/`.
 
 {include 0 ProofSite.Chapters.Interface}
-{include 0 ProofSite.Chapters.ChainEnforcement}
+{include 0 ProofSite.Chapters.UnionEnforcement}
 {include 0 ProofSite.Chapters.Bridge}
 {include 0 ProofSite.Chapters.Mirror}
 {include 0 ProofSite.Chapters.Cedar}

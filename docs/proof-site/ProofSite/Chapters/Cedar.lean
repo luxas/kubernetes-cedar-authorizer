@@ -56,7 +56,7 @@ Cedar (upstream): satisfied permit residuals of a partial authorization are soun
 Cedar (upstream): erroring residual policies are sound (they are skipped).
 :::
 
-:::definition "c1_lawful" (parent := "group_cedar_plan") (tags := "not-mechanised, C-1, L2, L3, L4, S1, S2, S3, S4")
+:::definition "c1_lawful" (parent := "group_cedar_plan") (tags := "not-mechanised, C-1")
 **C-1** `cedarAuthorizer_lawful`: the Cedar authorizer is `Lawful` on `Domain = Fits ∧ NoErrorNodes ∧ BuilderOk`, and unconditionally `Sound`, `Guarded` and Deny-faithful. Would instantiate {uses "lawful"}[] with {uses "c_reauthorize_sound"}[].
 :::
 
@@ -68,7 +68,7 @@ Cedar (upstream): erroring residual policies are sound (they are skipped).
 **C-3** `map_agrees_with_fold`: Cedar's `reauthorize` on a map's residuals equals the K8s D > N > A fold.
 :::
 
-:::definition "c4_invalid_data" (parent := "group_cedar_plan") (tags := "not-mechanised, C-4, G1")
+:::definition "c4_invalid_data" (parent := "group_cedar_plan") (tags := "not-mechanised, C-4")
 **C-4** `invalid_data_fails_closed`: if the entity builder rejects the data, the result is `FailureDecision`, never Allow.
 :::
 
