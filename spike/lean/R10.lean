@@ -10,68 +10,68 @@ import Cedar.Spec
 import Cedar.Validation
 open Cedar.Spec Cedar.TPE Cedar.Validation Cedar.Data
 
-def ActionT : EntityType := ⟨"Action", []⟩
-def UserT : EntityType := ⟨"User", []⟩
-def ResT : EntityType := ⟨"Res", []⟩
+def ActionEntityType : EntityType := ⟨"Action", []⟩
+def UserEntityType : EntityType := ⟨"User", []⟩
+def ResourceEntityType : EntityType := ⟨"Res", []⟩
 
-def metaTy : CedarType := .record (Map.make [
+def objectMetaType : CedarType := .record (Map.make [
   ("name", .optional .string),
   ("labels", .optional (.record (Map.make [("owner", .optional .string)]))),
   ("finalizers", .optional (.set .string))])
-def objTy : CedarType := .record (Map.make [
-  ("metadata", .optional metaTy),
+def objectType : CedarType := .record (Map.make [
+  ("metadata", .optional objectMetaType),
   ("spec", .optional (.record (Map.make [("nodeName", .optional .string), ("replicas", .optional .int)])))])
 
 def schema : Schema :=
   ⟨Map.make [
-    (ActionT, .standard ⟨default, default, default⟩),
-    (UserT, .standard ⟨default, Map.make [("name", .required .string), ("nodeName", .required .string)], default⟩),
-    (ResT, .standard ⟨default, Map.make [("name", .optional .string), ("request", .optional objTy), ("stored", .optional objTy)], default⟩)],
-   Map.make [(⟨ActionT, "Create"⟩, ⟨Set.singleton UserT, Set.singleton ResT, default, default⟩),
-             (⟨ActionT, "Update"⟩, ⟨Set.singleton UserT, Set.singleton ResT, default, default⟩)]⟩
+    (ActionEntityType, .standard ⟨default, default, default⟩),
+    (UserEntityType, .standard ⟨default, Map.make [("name", .required .string), ("nodeName", .required .string)], default⟩),
+    (ResourceEntityType, .standard ⟨default, Map.make [("name", .optional .string), ("request", .optional objectType), ("stored", .optional objectType)], default⟩)],
+   Map.make [(⟨ActionEntityType, "Create"⟩, ⟨Set.singleton UserEntityType, Set.singleton ResourceEntityType, default, default⟩),
+             (⟨ActionEntityType, "Update"⟩, ⟨Set.singleton UserEntityType, Set.singleton ResourceEntityType, default, default⟩)]⟩
 
 -- expression helpers
-def res : Expr := .var .resource
-def dot (e : Expr) (a : String) : Expr := .getAttr e a
-def path (xs : List String) : Expr := xs.foldl dot res
-def hasA (e : Expr) (a : String) : Expr := .hasAttr e a
+def resource : Expr := .var .resource
+def getAttribute (e : Expr) (a : String) : Expr := .getAttr e a
+def path (xs : List String) : Expr := xs.foldl getAttribute resource
+def hasAttribute (e : Expr) (a : String) : Expr := .hasAttr e a
 -- left-nested, like the Cedar text parser used on the Rust side (association matters for the
 -- short-circuit simplifications of TPE: `(A && false) && error` does not fold, `A && (false && error)` does)
-def conj : List Expr → Expr
+def conjunction : List Expr → Expr
   | [] => .lit (.bool true)
   | e :: es => es.foldl (fun acc x => .and acc x) e
-def sloc (s : String) : Expr := .lit (.string s)
-def princ (a : String) : Expr := .getAttr (.var .principal) a
+def stringLiteral (s : String) : Expr := .lit (.string s)
+def principalAttribute (a : String) : Expr := .getAttr (.var .principal) a
 
-def pOwner : Policy := ⟨"owner", .permit, .principalScope .any,
-  .actionInAny [⟨ActionT, "Create"⟩, ⟨ActionT, "Update"⟩], .resourceScope .any,
-  [⟨.when, conj [hasA res "request", hasA (path ["request"]) "metadata", hasA (path ["request", "metadata"]) "labels",
-                 hasA (path ["request", "metadata", "labels"]) "owner",
-                 .binaryApp .eq (path ["request", "metadata", "labels", "owner"]) (princ "name")]⟩]⟩
-def pUnchanged : Policy := ⟨"unchanged", .forbid, .principalScope .any, .actionScope (.eq ⟨ActionT, "Update"⟩), .resourceScope .any,
-  [⟨.when, conj [hasA res "stored", hasA (path ["stored"]) "spec", hasA (path ["stored", "spec"]) "nodeName",
-                 hasA res "request", hasA (path ["request"]) "spec", hasA (path ["request", "spec"]) "nodeName",
+def ownerPolicy : Policy := ⟨"owner", .permit, .principalScope .any,
+  .actionInAny [⟨ActionEntityType, "Create"⟩, ⟨ActionEntityType, "Update"⟩], .resourceScope .any,
+  [⟨.when, conjunction [hasAttribute resource "request", hasAttribute (path ["request"]) "metadata", hasAttribute (path ["request", "metadata"]) "labels",
+                 hasAttribute (path ["request", "metadata", "labels"]) "owner",
+                 .binaryApp .eq (path ["request", "metadata", "labels", "owner"]) (principalAttribute "name")]⟩]⟩
+def unchangedPolicy : Policy := ⟨"unchanged", .forbid, .principalScope .any, .actionScope (.eq ⟨ActionEntityType, "Update"⟩), .resourceScope .any,
+  [⟨.when, conjunction [hasAttribute resource "stored", hasAttribute (path ["stored"]) "spec", hasAttribute (path ["stored", "spec"]) "nodeName",
+                 hasAttribute resource "request", hasAttribute (path ["request"]) "spec", hasAttribute (path ["request", "spec"]) "nodeName",
                  .unaryApp .not (.binaryApp .eq (path ["stored", "spec", "nodeName"]) (path ["request", "spec", "nodeName"]))]⟩]⟩
-def pPrefix : Policy := ⟨"prefix", .permit, .principalScope .any, .actionScope (.eq ⟨ActionT, "Create"⟩), .resourceScope .any,
-  [⟨.when, conj [hasA res "name",
+def prefixPolicy : Policy := ⟨"prefix", .permit, .principalScope .any, .actionScope (.eq ⟨ActionEntityType, "Create"⟩), .resourceScope .any,
+  [⟨.when, conjunction [hasAttribute resource "name",
                  .unaryApp (.like [.justChar 's', .justChar 'a', .justChar 'f', .justChar 'e', .justChar '-', .star]) (path ["name"])]⟩]⟩
-def pFinalizer : Policy := ⟨"finalizer", .forbid, .principalScope .any, .actionScope .any, .resourceScope .any,
-  [⟨.when, conj [hasA res "request", hasA (path ["request"]) "metadata", hasA (path ["request", "metadata"]) "finalizers",
-                 .binaryApp .contains (path ["request", "metadata", "finalizers"]) (sloc "protected")]⟩]⟩
-def pNodeBound : Policy := ⟨"nodebound", .permit, .principalScope .any, .actionScope (.eq ⟨ActionT, "Update"⟩), .resourceScope .any,
-  [⟨.when, conj [hasA res "stored", hasA (path ["stored"]) "spec", hasA (path ["stored", "spec"]) "nodeName",
-                 .binaryApp .eq (path ["stored", "spec", "nodeName"]) (princ "nodeName")]⟩]⟩
+def finalizerPolicy : Policy := ⟨"finalizer", .forbid, .principalScope .any, .actionScope .any, .resourceScope .any,
+  [⟨.when, conjunction [hasAttribute resource "request", hasAttribute (path ["request"]) "metadata", hasAttribute (path ["request", "metadata"]) "finalizers",
+                 .binaryApp .contains (path ["request", "metadata", "finalizers"]) (stringLiteral "protected")]⟩]⟩
+def nodeBoundPolicy : Policy := ⟨"nodebound", .permit, .principalScope .any, .actionScope (.eq ⟨ActionEntityType, "Update"⟩), .resourceScope .any,
+  [⟨.when, conjunction [hasAttribute resource "stored", hasAttribute (path ["stored"]) "spec", hasAttribute (path ["stored", "spec"]) "nodeName",
+                 .binaryApp .eq (path ["stored", "spec", "nodeName"]) (principalAttribute "nodeName")]⟩]⟩
 
-def policies : List Policy := [pOwner, pUnchanged, pPrefix, pFinalizer, pNodeBound]
+def policies : List Policy := [ownerPolicy, unchangedPolicy, prefixPolicy, finalizerPolicy, nodeBoundPolicy]
 
-def alice : EntityUID := ⟨UserT, "alice"⟩
-def r1 : EntityUID := ⟨ResT, "r1"⟩
-def preq (act : String) : PartialRequest :=
-  { principal := ⟨UserT, some "alice"⟩, action := ⟨ActionT, act⟩, resource := ⟨ResT, some "r1"⟩, context := some Map.empty }
+def alice : EntityUID := ⟨UserEntityType, "alice"⟩
+def resourceUid : EntityUID := ⟨ResourceEntityType, "r1"⟩
+def partialRequest (act : String) : PartialRequest :=
+  { principal := ⟨UserEntityType, some "alice"⟩, action := ⟨ActionEntityType, act⟩, resource := ⟨ResourceEntityType, some "r1"⟩, context := some Map.empty }
 def aliceData : PartialEntityData := ⟨some (Map.make [("name", .value (.prim (.string "alice"))), ("nodeName", .value (.prim (.string "n1")))]), some Set.empty, some Map.empty⟩
-def mkRes (attrs : List (String × AttrState)) : PartialEntityData := ⟨some (Map.make attrs), some Set.empty, some Map.empty⟩
-def ents (r : PartialEntityData) : PartialEntities := Map.make [(alice, aliceData), (r1, r)]
-def vs (s : String) : AttrState := .value (.prim (.string s))
+def makeResourceData (attrs : List (String × AttrState)) : PartialEntityData := ⟨some (Map.make attrs), some Set.empty, some Map.empty⟩
+def partialEntities (r : PartialEntityData) : PartialEntities := Map.make [(alice, aliceData), (resourceUid, r)]
+def stringValue (s : String) : AttrState := .value (.prim (.string s))
 
 -- printer: same grammar as spike::audit::canon
 mutual
@@ -112,17 +112,17 @@ partial def canon : Residual → String
 end
 
 def scenarios : List (String × String × PartialEntityData) := [
-  ("create", "Create", mkRes [("name", .unknown), ("request", .present), ("stored", .absent)]),
-  ("update", "Update", mkRes [("name", vs "settings"), ("request", .present), ("stored", .unknown)]),
-  ("update-partial", "Update", mkRes [("name", vs "settings"),
+  ("create", "Create", makeResourceData [("name", .unknown), ("request", .present), ("stored", .absent)]),
+  ("update", "Update", makeResourceData [("name", stringValue "settings"), ("request", .present), ("stored", .unknown)]),
+  ("update-partial", "Update", makeResourceData [("name", stringValue "settings"),
       ("request", .partialRecord (Map.make [("metadata", .present), ("spec", .partialRecord (Map.make [("nodeName", .present)]))])),
       ("stored", .partialRecord (Map.make [("metadata", .unknown),
-          ("spec", .partialRecord (Map.make [("nodeName", vs "n1"), ("replicas", .unknown)]))]))]),
-  ("delete-like", "Update", mkRes [("name", vs "settings"), ("request", .absent), ("stored", .present)])]
+          ("spec", .partialRecord (Map.make [("nodeName", stringValue "n1"), ("replicas", .unknown)]))]))]),
+  ("delete-like", "Update", makeResourceData [("name", stringValue "settings"), ("request", .absent), ("stored", .present)])]
 
 #eval do
   for (sn, act, r) in scenarios do
     for p in policies do
-      match evaluatePolicy schema p (preq act) (ents r) with
+      match evaluatePolicy schema p (partialRequest act) (partialEntities r) with
       | .ok x => IO.println s!"{sn}|{p.id}|{canon x}"
       | .error e => IO.println s!"{sn}|{p.id}|LEAN-ERROR {(toString (repr e)).take 100}"
