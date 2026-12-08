@@ -1,0 +1,8 @@
+{
+  "roots": [
+    {"package": "k8s.io/apiserver/pkg/authorization/authorizer", "names": ["ConditionsAwareDecisionFromParts"]}
+  ],
+  "iterators": true,
+  "errorfWtoV": false,
+  "stubs": []
+}
