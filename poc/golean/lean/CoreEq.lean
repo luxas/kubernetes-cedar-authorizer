@@ -3,9 +3,15 @@ import Repr
 /-!
 # The core types of the `authorizer` package: lowered Go = Lean mirror
 
-One theorem per Go function. Each says: for every input of the mirror that has a representation
-(`Repr.lean`), running the lowered Kubernetes function with golean's interpreter returns the
-representation of what the mirror's function returns.
+One theorem per Go function covered: the three constructors and `FromParts`; the methods
+`IsAllow`, `IsNoOpinion`, `IsDeny`, `IsConditionsMap`, `IsUnion`, `IsUnconditional`, `Reason`,
+`Error`, `ConditionsMap`, `ContainsUnconditionalAllowOrDeny`, `PossibleDecisions`,
+`FailureDecision`, `UnconditionalPartsOrError`, `UnconditionalPartsOrFailClosed` of
+`ConditionsAwareDecision`; `Decision.String`; and of `ConditionEvaluationResult` the three
+constructors and `IsTrue`, `IsFalse`, `IsError`, `IsUnevaluatable`. Each theorem says: for every
+input of the mirror that has a representation (`Repr.lean`), running the lowered Kubernetes
+function with golean's interpreter returns the representation of what the mirror's function
+returns. Line numbers in comments refer to the upstream files.
 
 Every theorem is checked by the Lean kernel, which evaluates the interpreter with the reason and
 the error message left as variables (`kernel_rfl`). No `native_decide`.

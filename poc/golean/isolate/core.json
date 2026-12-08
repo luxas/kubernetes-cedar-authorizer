@@ -24,6 +24,7 @@
         "ConditionsMap.Length",
         "ConditionsMap.PossibleDecisions",
         "ConditionsMap.FailureDecision",
+        "GenericCondition",
         "Decision.String",
         "ConditionEvaluationResultBoolean",
         "ConditionEvaluationResultError",

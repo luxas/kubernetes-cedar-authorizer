@@ -1,0 +1,5 @@
+mutation core-parts: rejected exactly: unconditionalPartsOrError_eq unconditionalPartsOrFailClosed_eq
+mutation core-possible: rejected exactly: possibleDecisions_eq
+mutation core-reason: rejected exactly: reason_eq unconditionalPartsOrError_eq unconditionalPartsOrFailClosed_eq
+mutation model-uncond: rejected exactly: isUnconditional_eq
+mutation repr-set: rejected exactly: possibleDecisions_eq

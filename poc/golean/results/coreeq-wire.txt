@@ -1,1 +1,1 @@
-wire 1488278 bytes; package=core funcs=90 methods=152 types=39 quarantined=62
+wire 1501485 bytes; package=core funcs=90 methods=157 types=40 quarantined=62

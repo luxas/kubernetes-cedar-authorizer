@@ -188,8 +188,8 @@ main() {
     case $p in
       setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;
       isolate) setup; isolate;; isodiff) setup; isolate; isodiff;; theorem) setup; isolate; theorem;; isoprobe) setup; isolate; isoprobe;;
-      coreeq) setup; isolate; coreeq;;
-      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem; isoprobe; coreeq;;
+      coreeq) setup; isolate; coreeq;; coremut) setup; isolate; corecase; coremut;;
+      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem; isoprobe; coreeq; coremut;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done

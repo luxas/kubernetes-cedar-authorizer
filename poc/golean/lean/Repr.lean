@@ -12,6 +12,9 @@ from the empty heap.
 This file holds everything a reader has to agree with by reading:
 
 * how a function or method of the package is called (`call`, `callStore`);
+* which functions have a theorem: the ones named in `CoreEq.lean`, `MapEq.lean` and
+  `MapCadEq.lean`. The slice holds more than that (for example `ConditionEvaluationResult.Error`,
+  the methods of `GenericCondition` and of `ConditionsAwareDecisionUnion`); those have none;
 * how a value of the Lean mirror is represented as a Go value (`enc…`);
 * how a Go result that lives in the heap is read back (`readSet`, `readErr`).
 
@@ -19,6 +22,7 @@ This file holds everything a reader has to agree with by reading:
 
 * an error is `nil` or `StrErr(m)` (`drivers/core/core.go`), for every message `m`; other
   dynamic error types are not covered;
+* a string is a Lean `String`, so it is valid UTF-8; a Go string with other bytes is not covered;
 * the mirror's `Decision` has three values, Go's is an `int`; nothing is said about other integers;
 * a run is given `fuel` steps and the theorems say it ends normally within them.
 -/
@@ -198,7 +202,9 @@ where
 def errorStringIdx : Nat := prog.typeDefs.toList.findIdx (fun t => t.1 == ⟨"errors.errorString"⟩)
 
 /-- Read a Go error as its message bytes: `nil`, a `StrErr`, or what `errors.New` returns (a
-pointer to an `errors.errorString` in the heap). `none` for any other dynamic type. -/
+pointer to an `errors.errorString` in the heap). `none` for any other dynamic type. Only the
+message is kept: a `StrErr` and an `errors.New` error with the same text read the same, which is
+what the mirror's `Err` (a message) can express. -/
 def readErr (s : Store) (v : GoValue) : Option (Option GoString) :=
   match v with
   | .nil => some none

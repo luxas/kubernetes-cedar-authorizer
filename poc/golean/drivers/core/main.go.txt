@@ -1,0 +1,47 @@
+package main
+
+// Real-Go side of the core-types sample comparison: the same grid and line format as
+// lean/CoreDiff.lean, run with go1.26.5 against the isolated tree.
+
+import (
+	"fmt"
+
+	core "authz"
+)
+
+type optErr struct {
+	has bool
+	msg string
+}
+
+func main() {
+	reasons := []string{"", "allowed by RBAC", "naïve reason ✓"}
+	errs := []optErr{{false, ""}, {true, "boom"}, {true, ""}}
+	row := func(ctor, d int, r string, e optErr) {
+		flags, reason, errNil, errText, possible, failure, failureName,
+			pe, peReason, peErrNil, pf, pfReason, pfErrNil, mapLen := core.Observe(ctor, d, r, e.has, e.msg)
+		fmt.Printf("%d|%d|%s|%t|%s => %d|%s|%t|%s|%d|%d|%s|%d|%s|%t|%d|%s|%t|%d\n", ctor, d, r, e.has, e.msg,
+			flags, reason, errNil, errText, possible, failure, failureName,
+			pe, peReason, peErrNil, pf, pfReason, pfErrNil, mapLen)
+	}
+	for _, r := range reasons {
+		for _, e := range errs {
+			row(0, 0, r, e)
+			row(1, 0, r, e)
+			row(2, 0, r, e)
+			for _, d := range []int{0, 1, 2, 7} {
+				row(3, d, r, e)
+			}
+		}
+	}
+	evalRow := func(ctor int, b bool, e optErr) {
+		flags, errNil, errText := core.ObserveEval(ctor, b, e.has, e.msg)
+		fmt.Printf("eval %d|%t|%t|%s => %d|%t|%s\n", ctor, b, e.has, e.msg, flags, errNil, errText)
+	}
+	evalRow(0, true, optErr{})
+	evalRow(0, false, optErr{})
+	for _, e := range errs {
+		evalRow(1, false, e)
+	}
+	evalRow(2, false, optErr{})
+}

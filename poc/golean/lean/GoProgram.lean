@@ -79,7 +79,8 @@ added to the environment, which is where the interpreter is evaluated. If the si
 equal the theorem is rejected with a kernel error. -/
 elab "kernel_rfl" : tactic => do
   let g ← getMainGoal
-  let t ← instantiateMVars (← g.getType)
+  -- `whnfR` unfolds abbreviations only, so a goal stated through an `abbrev` is seen as the equality it is
+  let t ← whnfR (← instantiateMVars (← g.getType))
   let some (α, a, _) := t.eq? | throwError "kernel_rfl: the goal is not an equality"
   let u ← getLevel α
   g.assign (mkApp2 (mkConst ``Eq.refl [u]) α a)
