@@ -188,4 +188,75 @@ abbrev PartiallyEvaluateBooleanOrError : Prop :=
 
 end ConditionsMap
 
+namespace ConditionsMap
+
+/-- **Partial evaluation of a map keeps the possible decisions inside the map's.** Every possible
+decision of the result is a possible decision of the map. No premise: an unconditional result is
+a decision some condition of the map can give, and a map result keeps a subset of the conditions
+of each effect. Proof: `ConditionsMap.partiallyEvaluate_possibleDecisions`. -/
+abbrev PartiallyEvaluatePossibleDecisions : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (m : ConditionsMap ConditionsData) (decision : Decision),
+    (m.partiallyEvaluate maybeEvaluateConditionFunc).possibleDecisions.has decision = true →
+    m.possibleDecisions.has decision = true
+
+/-- **Partial evaluation of a map returns a good decision.** No premise, not even that the map is
+well-formed. Proof: `ConditionsMap.partiallyEvaluate_good`. -/
+abbrev PartiallyEvaluateGood : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (m : ConditionsMap ConditionsData), (m.partiallyEvaluate maybeEvaluateConditionFunc).good = true
+
+/-- **Partial evaluation of a map is idempotent**: evaluating the result again with the same
+function changes nothing. No premise. Proof: `ConditionsMap.partiallyEvaluate_idempotent`. -/
+abbrev PartiallyEvaluateIdempotent : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (m : ConditionsMap ConditionsData),
+    (m.partiallyEvaluate maybeEvaluateConditionFunc).partiallyEvaluate maybeEvaluateConditionFunc =
+      m.partiallyEvaluate maybeEvaluateConditionFunc
+
+end ConditionsMap
+
+namespace ConditionsAwareDecision
+
+/-- **The possible decisions never grow** (KEP P-25). For a well-formed decision, every possible
+decision of its partial evaluation is a possible decision of the decision, whatever the function.
+The premise is needed twice: a union with an empty member name fails closed when it is rebuilt,
+and so does a well-formed-looking union that has such a union as a child
+(`partiallyEvaluate_possibleDecisions_needs_valid_names`,
+`partiallyEvaluate_possibleDecisions_needs_wellFormed_children`). `good` is not needed.
+Proof: `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions`. -/
+abbrev PartiallyEvaluatePossibleDecisions : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (x : ConditionsAwareDecision ConditionsData), x.wellFormed = true → ∀ decision : Decision,
+    (x.partiallyEvaluate maybeEvaluateConditionFunc).possibleDecisions.has decision = true →
+    x.possibleDecisions.has decision = true
+
+/-- **Partial evaluation keeps a decision good**: the result of a well-formed decision is good
+(so a good decision stays good). Proof: `ConditionsAwareDecision.partiallyEvaluate_good`. -/
+abbrev PartiallyEvaluateGood : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (x : ConditionsAwareDecision ConditionsData), x.wellFormed = true →
+    (x.partiallyEvaluate maybeEvaluateConditionFunc).good = true
+
+/-- **Partial evaluation of a decision is idempotent** (KEP P-31): evaluating the result again
+with the same function changes nothing. No premise: an invalid union fails closed to an
+unconditional decision, which is a fixed point. Proof:
+`ConditionsAwareDecision.partiallyEvaluate_idempotent`. -/
+abbrev PartiallyEvaluateIdempotent : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (x : ConditionsAwareDecision ConditionsData),
+    (x.partiallyEvaluate maybeEvaluateConditionFunc).partiallyEvaluate maybeEvaluateConditionFunc =
+      x.partiallyEvaluate maybeEvaluateConditionFunc
+
+/-- **A total function leaves nothing conditional** (KEP P-28): with a function that cannot answer
+unevaluatable, partial evaluation of any decision is unconditional. No premise: an invalid union
+fails closed to an unconditional decision. The map case is `ConditionsMap.PartiallyEvaluateBooleanOrError`.
+Proof: `ConditionsAwareDecision.partiallyEvaluate_booleanOrError`. -/
+abbrev PartiallyEvaluateBooleanOrError : Prop :=
+  ∀ {ConditionsData : Type} (evaluateConditionFn : Condition ConditionsData → BooleanOrError)
+    (x : ConditionsAwareDecision ConditionsData),
+    (x.partiallyEvaluate (fun c => (evaluateConditionFn c).toConditionEvaluationResult)).isUnconditional = true
+
+end ConditionsAwareDecision
+
 end K8sAuthz

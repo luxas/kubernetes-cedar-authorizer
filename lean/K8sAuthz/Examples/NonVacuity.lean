@@ -1,4 +1,5 @@
 import K8sAuthz.Proofs.Enforcement
+import K8sAuthz.Proofs.EvaluateDecision
 
 /-!
 # `K8sAuthz.Examples.NonVacuity`: the contract has instances
@@ -745,5 +746,61 @@ example : served (unionOfMembers unawareMembers) none false = false := by decide
 example : served (unionOfMembers unawareMembers) (some true) true = true := by decide
 example : served (unionOfMembers unawareMembers) (some false) false = false := by decide
 example : unionFull unawareMembers (some false) false = .deny := by decide
+/-! ### partial evaluation of a nested union decision -/
+
+/-- A condition with only an identifier. -/
+def conditionWithId (id : String) : Condition Unit := { id }
+
+/-- A map with a condition of every effect. -/
+def mapOfEveryEffect : ConditionsMap Unit :=
+  ⟨[conditionWithId "d"], [conditionWithId "n"], [conditionWithId "a"]⟩
+
+/-- A union with a union child: the inner union holds a map of every effect and an Allow map, the
+outer union a conditional Allow map after it. Well-formed, with valid names. -/
+def nestedDecision : ConditionsAwareDecision Unit :=
+  .union [("first", .union [("x", .conditionsMap mapOfEveryEffect),
+                            ("y", .conditionsMap ⟨[], [], [conditionWithId "a2"]⟩)]),
+          ("second", .conditionsMap ⟨[], [], [conditionWithId "a3"]⟩)]
+
+example : nestedDecision.wellFormed = true := by decide
+example : nestedDecision.good = true := by decide
+
+/-- Condition `d` is false, the others cannot be decided: the Deny condition is gone. -/
+def denyConditionFalse (c : Condition Unit) : ConditionEvaluationResult :=
+  if c.id = "d" then .false else .unevaluatable
+
+/-- Every possible decision before: Allow, Deny and NoOpinion. -/
+example : nestedDecision.possibleDecisions = ⟨true, true, true⟩ := by decide
+/-- After: Deny is no longer possible, and the result is still a conditional decision. -/
+example : (nestedDecision.partiallyEvaluate denyConditionFalse).possibleDecisions = ⟨true, false, true⟩ := by decide
+example : (nestedDecision.partiallyEvaluate denyConditionFalse).isUnconditional = false := by decide
+example : (nestedDecision.partiallyEvaluate denyConditionFalse).good = true := by decide
+
+/-- P-25 on it. -/
+example : ∀ decision, (nestedDecision.partiallyEvaluate denyConditionFalse).possibleDecisions.has decision = true →
+    nestedDecision.possibleDecisions.has decision = true :=
+  ConditionsAwareDecision.partiallyEvaluate_possibleDecisions denyConditionFalse nestedDecision (by decide)
+
+/-- P-31 on it, and a decide check that the second pass changes nothing. -/
+example : (nestedDecision.partiallyEvaluate denyConditionFalse).partiallyEvaluate denyConditionFalse =
+    nestedDecision.partiallyEvaluate denyConditionFalse :=
+  ConditionsAwareDecision.partiallyEvaluate_idempotent denyConditionFalse nestedDecision
+example : ((nestedDecision.partiallyEvaluate denyConditionFalse).partiallyEvaluate denyConditionFalse).possibleDecisions
+    = (nestedDecision.partiallyEvaluate denyConditionFalse).possibleDecisions := by decide
+
+/-- P-28: a function that answers true or false for every condition (here: only `a` holds). Nothing
+stays conditional, and the first child decides: the nested decision is an unconditional Allow. -/
+def onlyAllowConditionHolds (c : Condition Unit) : BooleanOrError :=
+  if c.id = "a" then .true else .false
+
+example : (nestedDecision.partiallyEvaluate
+    (fun c => (onlyAllowConditionHolds c).toConditionEvaluationResult)).isUnconditional = true :=
+  ConditionsAwareDecision.partiallyEvaluate_booleanOrError onlyAllowConditionHolds nestedDecision
+example : (nestedDecision.partiallyEvaluate
+    (fun c => (onlyAllowConditionHolds c).toConditionEvaluationResult)).foldDown = .allow := by decide
+/-- Possible decisions before (all three) and after (only Allow). -/
+example : (nestedDecision.partiallyEvaluate
+    (fun c => (onlyAllowConditionHolds c).toConditionEvaluationResult)).possibleDecisions =
+    ⟨true, false, false⟩ := by decide
 
 end K8sAuthz.Examples

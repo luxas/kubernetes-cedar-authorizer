@@ -28,6 +28,13 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_decides_early
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_good
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_idempotent
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_possibleDecisions
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_good
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_idempotent
+#print axioms K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_booleanOrError
 #print axioms K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow
 #print axioms K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 #print axioms K8sAuthz.ConditionsAwareDecision.good_buildUnion
@@ -99,6 +106,9 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.failsClosedAuthorizer_not_lawful_everywhere
 -- counterexamples
 #print axioms K8sAuthz.Examples.good_needs_more_than_wellFormed
+#print axioms K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_valid_names
+#print axioms K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_wellFormed_children
+#print axioms K8sAuthz.Examples.partiallyEvaluate_good_needs_wellFormed
 #print axioms K8sAuthz.Examples.union_needs_valid_names
 #print axioms K8sAuthz.Examples.union_needs_good_members
 #print axioms K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision

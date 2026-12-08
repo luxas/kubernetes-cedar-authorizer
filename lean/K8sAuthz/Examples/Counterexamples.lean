@@ -157,5 +157,38 @@ theorem request_enforcement_forward_needs_evaluatorIsIssuer :
   intro h
   have := congrFun h.1 none
   cases this
+/-- **The possible decisions of a decision can grow if a union has an invalid name.** The union of
+an unconditional Allow under the empty name is not well-formed. Partial evaluation rebuilds it, the
+builder fails closed to an unconditional NoOpinion, which the union could not give. So
+`ConditionsAwareDecision.PartiallyEvaluatePossibleDecisions` needs `wellFormed`. -/
+theorem partiallyEvaluate_possibleDecisions_needs_valid_names :
+    ∃ (x : ConditionsAwareDecision Unit) (fn : Condition Unit → ConditionEvaluationResult),
+      namesAreValid (match x with | .union inner => inner.map (·.1) | _ => []) = false ∧
+      x.wellFormed = false ∧
+      (x.partiallyEvaluate fn).possibleDecisions.has .noOpinion = true ∧
+      x.possibleDecisions.has .noOpinion = false :=
+  ⟨.union [("", .unconditional .allow)], fun _ => .unevaluatable, by decide, by decide, by decide, by decide⟩
+
+/-- **Valid names at the top are not enough.** The outer union has a valid name, but its child
+is the union above. Partial evaluation fails the child closed, and the outer union, which could only
+give Allow, becomes an unconditional NoOpinion. So the premise is `wellFormed`, which asks for the
+names and the shape of every child. -/
+theorem partiallyEvaluate_possibleDecisions_needs_wellFormed_children :
+    ∃ (x : ConditionsAwareDecision Unit) (fn : Condition Unit → ConditionEvaluationResult),
+      namesAreValid ["outer"] = true ∧ x.wellFormed = false ∧
+      (x.partiallyEvaluate fn).possibleDecisions.has .noOpinion = true ∧
+      x.possibleDecisions.has .noOpinion = false :=
+  ⟨.union [("outer", .union [("", .unconditional .allow)])], fun _ => .unevaluatable,
+    by decide, by decide, by decide, by decide⟩
+
+/-- **A decision that is not well-formed can leave a decision that is not good.** The second child
+of the union is an ill-formed union (empty name). Partial evaluation stops at the first child, which
+stays conditional, and adds the second one unevaluated. So
+`ConditionsAwareDecision.PartiallyEvaluateGood` needs `wellFormed`. -/
+theorem partiallyEvaluate_good_needs_wellFormed :
+    ∃ (x : ConditionsAwareDecision Unit) (fn : Condition Unit → ConditionEvaluationResult),
+      x.wellFormed = false ∧ (x.partiallyEvaluate fn).good = false :=
+  ⟨.union [("first", .conditionsMap ⟨[{ id := "d" }], [], []⟩), ("second", .union [("", .unconditional .allow)])],
+    fun _ => .unevaluatable, by decide, by decide⟩
 
 end K8sAuthz.Examples

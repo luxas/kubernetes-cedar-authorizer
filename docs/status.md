@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 605 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 640 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 24 |
-| K8sAuthz theorems / examples | 240 / 30 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 47 |
-| K8sAuthz headline theorems audited (standard axioms only) | 122 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 25 |
+| K8sAuthz theorems / examples | 275 / 42 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 54 |
+| K8sAuthz headline theorems audited (standard axioms only) | 132 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -35,6 +35,19 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_good' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_idempotent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_possibleDecisions' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_good' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_idempotent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.partiallyEvaluate_booleanOrError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.good_buildUnion' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -103,6 +116,13 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.good_needs_more_than_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_valid_names' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_possibleDecisions_needs_wellFormed_children' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.partiallyEvaluate_good_needs_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_needs_valid_names' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_needs_good_members' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision' depends on axioms: [propext,
@@ -179,5 +199,5 @@ Verdict: **PASS**
 'K8sAuthz.Examples.nestedUnionMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_decisions' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1300 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 47 statements, 0 violations
+environment audit: 1382 declarations in 27 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 54 statements, 0 violations
 ```

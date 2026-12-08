@@ -186,6 +186,121 @@ theorem partiallyEvaluate_booleanOrError : PartiallyEvaluateBooleanOrError := by
     revert h
     (repeat' split) <;> simp
 
+theorem ne_nil_of_filter_ne_nil {l : List (Condition ConditionsData)} {q : Condition ConditionsData → Bool}
+    (h : l.filter q ≠ []) : l ≠ [] := by
+  rintro rfl
+  simp at h
+
+theorem possibleDecisions_ofConditionsMap (m : ConditionsMap ConditionsData) :
+    (ConditionsAwareDecision.ofConditionsMap m).possibleDecisions = m.possibleDecisions := by
+  obtain ⟨D, N, A⟩ := m
+  unfold ConditionsAwareDecision.ofConditionsMap wellFormed
+  cases D <;> cases A <;> simp [ConditionsAwareDecision.possibleDecisions, possibleDecisions,
+    DecisionSet.singleton]
+
+theorem partiallyEvaluate_possibleDecisions : PartiallyEvaluatePossibleDecisions := by
+  intro ConditionsData r m decision
+  obtain ⟨D, N, A⟩ := m
+  unfold partiallyEvaluate partiallyEvaluateWithErrorCount
+  simp only
+  repeat' split
+  all_goals (try (rename_i h; have := ne_nil_of_any h))
+  all_goals (simp only [possibleDecisions_ofConditionsMap]
+             cases decision <;> simp_all [ConditionsAwareDecision.possibleDecisions, possibleDecisions,
+               DecisionSet.singleton, DecisionSet.has])
+
+theorem good_ofConditionsMap (m : ConditionsMap ConditionsData) :
+    (ConditionsAwareDecision.ofConditionsMap m).good = true := by
+  unfold ConditionsAwareDecision.ofConditionsMap
+  split
+  · rename_i h
+    simp only [ConditionsAwareDecision.good, ConditionsAwareDecision.wellFormed, h, Bool.true_and,
+      ConditionsAwareDecision.isUnconditional, Bool.false_or, ConditionsAwareDecision.failureDecision,
+      ConditionsAwareDecision.possibleDecisions, possibleDecisions]
+    by_cases hd : (!m.denyConditions.isEmpty) = true <;> simp [hd, DecisionSet.has]
+  · simp [ConditionsAwareDecision.good, ConditionsAwareDecision.wellFormed, ConditionsAwareDecision.isUnconditional]
+
+theorem partiallyEvaluate_good : PartiallyEvaluateGood := by
+  intro ConditionsData r m
+  unfold partiallyEvaluate partiallyEvaluateWithErrorCount
+  repeat' split
+  all_goals first
+    | exact good_ofConditionsMap _
+    | simp [ConditionsAwareDecision.good, ConditionsAwareDecision.wellFormed, ConditionsAwareDecision.isUnconditional]
+
+theorem ofConditionsMap_of_wellFormed {m : ConditionsMap ConditionsData} (h : m.wellFormed = true) :
+    ConditionsAwareDecision.ofConditionsMap m = .conditionsMap m := by
+  simp [ConditionsAwareDecision.ofConditionsMap, h]
+
+/-- Partial evaluation leaves a decision fixed when it leaves the map it was given fixed. -/
+theorem partiallyEvaluate_ofConditionsMap (r : Condition ConditionsData → ConditionEvaluationResult)
+    (m : ConditionsMap ConditionsData) (h : m.partiallyEvaluate r = ConditionsAwareDecision.ofConditionsMap m) :
+    (ConditionsAwareDecision.ofConditionsMap m).partiallyEvaluate r = ConditionsAwareDecision.ofConditionsMap m := by
+  cases hw : m.wellFormed with
+  | true => rw [ofConditionsMap_of_wellFormed hw]; rw [ofConditionsMap_of_wellFormed hw] at h; exact h
+  | false => simp [ConditionsAwareDecision.ofConditionsMap, hw, ConditionsAwareDecision.partiallyEvaluate]
+
+section
+variable (r : Condition ConditionsData → ConditionEvaluationResult)
+
+@[simp] theorem any_isTrue_filter_unevaluatable (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable)).any (fun c => (r c).isTrue) = false :=
+  any_false_of _ _ fun c hc => by
+    simp only [List.mem_filter] at hc
+    cases h : r c <;> simp_all [ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isUnevaluatable]
+
+@[simp] theorem any_isError_filter_unevaluatable (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable)).any (fun c => (r c).isError) = false :=
+  any_false_of _ _ fun c hc => by
+    simp only [List.mem_filter] at hc
+    cases h : r c <;> simp_all [ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable]
+
+@[simp] theorem any_isUnevaluatable_filter_unevaluatable (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable)).any (fun c => (r c).isUnevaluatable) =
+      l.any (fun c => (r c).isUnevaluatable) := by
+  simp [List.any_filter]
+
+@[simp] theorem filter_unevaluatable_filter_unevaluatable (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable)).filter (fun c => (r c).isUnevaluatable) =
+      l.filter (fun c => (r c).isUnevaluatable) := by
+  simp [List.filter_filter]
+
+@[simp] theorem any_isTrue_filter_unevaluatable_or_error (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable || (r c).isError)).any (fun c => (r c).isTrue) = false :=
+  any_false_of _ _ fun c hc => by
+    simp only [List.mem_filter] at hc
+    cases h : r c <;> simp_all [ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError,
+      ConditionEvaluationResult.isUnevaluatable]
+
+@[simp] theorem any_isUnevaluatable_filter_unevaluatable_or_error (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable || (r c).isError)).any (fun c => (r c).isUnevaluatable) =
+      l.any (fun c => (r c).isUnevaluatable) := by
+  simp only [List.any_filter]
+  congr 1; funext c; cases r c <;> rfl
+
+@[simp] theorem filter_unevaluatable_or_error_filter (l : List (Condition ConditionsData)) :
+    (l.filter (fun c => (r c).isUnevaluatable || (r c).isError)).filter
+        (fun c => (r c).isUnevaluatable || (r c).isError) =
+      l.filter (fun c => (r c).isUnevaluatable || (r c).isError) := by
+  simp [List.filter_filter]
+end
+
+theorem partiallyEvaluate_idempotent : PartiallyEvaluateIdempotent := by
+  intro ConditionsData r m
+  obtain ⟨D, N, A⟩ := m
+  unfold partiallyEvaluate partiallyEvaluateWithErrorCount
+  simp only
+  repeat' split
+  all_goals first
+    | rfl
+    | (apply partiallyEvaluate_ofConditionsMap
+       unfold partiallyEvaluate partiallyEvaluateWithErrorCount
+       simp only [*, any_isTrue_filter_unevaluatable, any_isError_filter_unevaluatable,
+         any_isUnevaluatable_filter_unevaluatable, filter_unevaluatable_filter_unevaluatable,
+         any_isTrue_filter_unevaluatable_or_error, any_isUnevaluatable_filter_unevaluatable_or_error,
+         filter_unevaluatable_or_error_filter, Bool.false_eq_true, ite_false, ite_true, List.any_nil])
+
+
 end ConditionsMap
 
 theorem effectiveResult_eq_effectiveConditionEvaluationResult :

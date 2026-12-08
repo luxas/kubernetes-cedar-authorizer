@@ -53,9 +53,43 @@ Nothing below changes an existing statement or definition.
 
 | Name | File | What |
 |---|---|---|
-| `effectiveConditionEvaluationResult` | `Spec/Evaluate.lean` | definition: Go `evalCond` with a `MaybeEvaluateConditionFunc`, the condition's own evaluate function first. Go's partial evaluation with data is `partiallyEvaluate (effectiveConditionEvaluationResult f data)`. Conformance finding SD-1 (commit after `6ee84f9`). |
+| `effectiveConditionEvaluationResult` | `Spec/Evaluate.lean` | definition: Go `evalCond` with a `MaybeEvaluateConditionFunc`, the condition's own evaluate function first. Go's partial evaluation with data is `partiallyEvaluate (effectiveConditionEvaluationResult f data)`. Conformance finding SD-1 (commit `e8e0864`). |
 | `EffectiveResultIsEffectiveConditionEvaluationResult` | `Spec/Evaluate.lean` | statement: `effectiveResult` is the same function for a fallback that always answers |
 | `EffectiveConditionEvaluationResultAgreesWithInterpretation` | `Spec/Authorizer.lean` | statement: if the conditions' own functions and `f` agree with the interpretation, so does what Go applies |
+
+### Recipes with a domain, the unaware authorizer, request-level enforcement
+
+- `SoundOfPlain` (`Spec/Authorizer.lean`, proof `sound_of_plain`): recipe for `Sound` of an authorizer
+  that defines its own conditions, from inequalities only, no `Domain`.
+- `LawfulOfPlainOn` (`Spec/Authorizer.lean`, proof `lawful_of_plain_on`): the same plus exactness on
+  `Domain`; `lawful_of_plain` is now proved from it (its statement `LawfulOfPlain` is unchanged).
+- `unaware` (`Spec/Authorizer.lean`): the authorizer that does not understand conditions, lifted as Go `AuthorizerFunc` (`interfaces.go:133-145`) does; `evaluateConditions` is Deny for every input.
+- `LawfulOfUnaware` (`Spec/Authorizer.lean`, proof `lawful_of_unaware`): `unaware authorize` is `Lawful`
+  for the decision it makes, on every request.
+- `servedWith` (`Spec/Enforcement.lean`): whether a write is admitted when one authorizer issued the
+  decision and another evaluates it.
+- `ServedWithSelf` (`Spec/Enforcement.lean`, proof `servedWith_self`): `servedWith A A = served A`.
+- `ServedWithNeedsAllowPossible` (`Spec/Enforcement.lean`, proof `servedWith_needs_allow_possible`):
+  whatever the evaluator, a served request has Allow possible in the issued decision.
+- `RequestEnforcementForward` (`Spec/Hypotheses.lean`, proof `request_enforcement_forward`): a `Sound`
+  issuer, `ConsistencyEstablished`, `EvaluatorIsIssuer`: a served request is allowed.
+- `RequestEnforcementExact` (`Spec/Hypotheses.lean`, proof `request_enforcement_exact`): the same for
+  a `Lawful` issuer in `Domain`, as an equality.
+- `CommittedEnforcementForward` (`Spec/Hypotheses.lean`, proof `committed_enforcement_forward`): with
+  `CommittedIsValidated`, `full` on the data of the committed object is Allow.
+- Counterexample `request_enforcement_forward_needs_evaluatorIsIssuer` (`Examples/Counterexamples.lean`).
+
+### Partial evaluation of a decision (`Spec/Evaluate.lean`)
+
+- `ConditionsMap.PartiallyEvaluatePossibleDecisions`: the possible decisions of a partially evaluated map are the map's; no premise.
+- `ConditionsMap.PartiallyEvaluateGood`: partial evaluation of a map returns a good decision; no premise.
+- `ConditionsMap.PartiallyEvaluateIdempotent`: partial evaluation of a map is idempotent; no premise.
+- `ConditionsAwareDecision.PartiallyEvaluatePossibleDecisions` (P-25): the possible decisions never grow; premise `wellFormed`.
+- `ConditionsAwareDecision.PartiallyEvaluateGood`: a well-formed decision stays good; premise `wellFormed`.
+- `ConditionsAwareDecision.PartiallyEvaluateIdempotent` (P-31): idempotent; no premise.
+- `ConditionsAwareDecision.PartiallyEvaluateBooleanOrError` (P-28): a total function leaves an unconditional decision; no premise.
+
+Proofs: `Proofs/Evaluate.lean` (maps), `Proofs/EvaluateDecision.lean` (decisions, new file, imported by `Proofs/Audit.lean`).
 
 ## Doc comments only
 

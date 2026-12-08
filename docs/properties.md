@@ -49,6 +49,13 @@ scope** (not a Lean statement, or deferred).
 | `ConditionsMap.partiallyEvaluate_decides_early` | a true or errored Deny condition decides at once; likewise NoOpinion, and a true Allow condition | P-20 |
 | `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` | counterexample: deciding early can change the number of reported errors | n/a |
 | `ConditionsMap.partiallyEvaluate_booleanOrError` | a three-variant function leaves nothing conditional | P-19 |
+| `ConditionsMap.partiallyEvaluate_possibleDecisions` | every possible decision of the partially evaluated map is a possible decision of the map; no premise | P-25 |
+| `ConditionsMap.partiallyEvaluate_good` | partial evaluation of a map returns a good decision; no premise | P-25 |
+| `ConditionsMap.partiallyEvaluate_idempotent` | partial evaluation of a map twice with the same function is partial evaluation once; no premise | P-31 |
+| `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions` | for a well-formed decision, every possible decision of its partial evaluation is a possible decision of the decision; `Examples/Counterexamples.lean`: `partiallyEvaluate_possibleDecisions_needs_valid_names`, `partiallyEvaluate_possibleDecisions_needs_wellFormed_children` | P-25 |
+| `ConditionsAwareDecision.partiallyEvaluate_good` | partial evaluation keeps a well-formed decision good; `partiallyEvaluate_good_needs_wellFormed` shows the premise is needed (an ill-formed child added unevaluated) | P-25, P-26 |
+| `ConditionsAwareDecision.partiallyEvaluate_idempotent` | partial evaluation of a decision twice with the same function is partial evaluation once; no premise (an invalid union fails closed to an unconditional decision, a fixed point) | P-31 |
+| `ConditionsAwareDecision.partiallyEvaluate_booleanOrError` | with a three-variant function the partial evaluation of any decision is unconditional; no premise | P-28 |
 | `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`, `unionOfPlain_partialEvaluationSafe` | a function applied across authorizers is safe if it agrees with each member's interpretation (the last one is the single statement for a union of members that define their own conditions) | P-25, P-27 |
 | `partialEvaluation_exact` | `Lawful` plus a safe function, in the domain: what partial evaluation leaves is `full` if unconditional, and otherwise the authorizer evaluates it to `full` | P-25, P-27 |
 | `partialEvaluation_allowSound` | `Sound` plus a safe function, on every consistent request: what partial evaluation leaves allows only if `full` allows | P-25, P-44 |
