@@ -492,7 +492,8 @@ add("failures", cid, "the Cedar webhook is down: failurePolicy Deny refuses the 
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" }};''',
-    [create("cedar-down-0", "allowed", inactive="allowed"),
+    [sar("create", "Allow", reason_contains=["cedar: "]),
+     create("cedar-down-0", "allowed", inactive="allowed"),
      {"type": "webhook-down"},
      create("cedar-down-1", "status-500", inactive="status-500"),
      dict(admin_create("cedar-down-admin"), **{"as": "admin", "expect": {"outcome": "allowed"}}),

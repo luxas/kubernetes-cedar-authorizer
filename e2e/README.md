@@ -337,9 +337,10 @@ Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 57 pending-on-webho
   deciding at authorization time (phase 1) cannot be expressed there. The self-test pins erroring
   Deny, NoOpinion and Allow conditions at admission (phase 2) only; phase 1 is pinned by the
   pending Cedar cases `cedar-forbid-error-at-authorization-is-deny` and `cedar-permit-error-never-allows`.
-- Mutation checks (reproduce by copying `e2e/` and editing the copy): flipping one expected outcome
-  fails exactly that case; making the stand-in ignore true Deny conditions fails 2 cases; making it
-  never return a conditional decision fails 29 cases and the run-total review check; a misspelt
-  attribute in a policy fails `validate.sh`; running the Cedar table against the stand-in (which then
-  answers NoOpinion to everything) fails 43 of the 55 Cedar cases. The 12 that pass are the ones
-  whose correct answer is NoOpinion or comes from RBAC or the API server itself.
+- Mutation checks (script and logs in the run notes; each on a copy of `e2e/`): flipping one
+  expected outcome fails exactly that case; making the stand-in ignore true Deny conditions fails
+  2 cases; making it never return a conditional decision fails 30 cases and the run-total review
+  check; a misspelt attribute in a policy fails `validate.sh`; running the Cedar table against the
+  stand-in (which then answers NoOpinion to everything) fails 50 of the 57 Cedar cases. The 7 that
+  pass expect NoOpinion from the Cedar webhook (no policy, an erroring permit, a permit that needs
+  a request object on delete, a missing extra, 129 conditions) or test the API server alone (webhook down).
