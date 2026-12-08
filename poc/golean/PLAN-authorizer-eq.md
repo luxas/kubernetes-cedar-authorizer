@@ -69,3 +69,28 @@ run by golean's interpreter, returns the representation of what the mirror's fun
   upstream text; `drivers/` are only for the runs against real Go).
 * No change to `lean/mirror`.
 * No program logic for loops; unbounded statements about lists are out of scope here.
+
+## Blind review of this plan (fresh agent, read-only) and what changed
+
+1. Tier 1 bodies do not inspect the reason or the error on unconditional inputs (confirmed by the
+   reviewer). The inspecting code is in the conditional branches, which tier 1 does not exercise.
+2. `UnconditionalPartsOrFailClosed` and `Decision.String` reach `fmt`; the slice may get
+   package-level variables. Disposition: measure; if init cost is too high, those roots go to a
+   second slice or start from a precomputed initial heap.
+3. The mirror's `Decision` has three values; Go's is an `int`. Theorems say nothing about other
+   integers. Disposition: say so on each theorem; keep the Go-only check at 7 from PR #6.
+4. Theorems hold up to the error representation (`nil` or `StrErr(m)`). Disposition: said once
+   in `Repr.lean` and in the report.
+5. Tier 2 functions read only slice lengths. Disposition: the theorem is worded as "every triple
+   of lengths up to k, whatever the conditions are".
+6. **Model differs from Go on conditional inputs** for `UnconditionalPartsOrError` (error text) and
+   `UnconditionalPartsOrFailClosed` (reason text: Go includes the possible outcomes). Disposition:
+   reported as findings; for these two, tier 2 states the decision component only. The mirror is
+   not changed here.
+7. Added to tier 1: `ConditionEvaluationResultBoolean`, `ConditionsEvaluationResultUnevaluatable`,
+   `IsTrue`, `IsFalse`, `IsError`, `IsUnevaluatable` (evaluate.lean:35-46), and the three cached
+   readers of `ConditionsAwareDecisionUnion` on the empty union. `ConditionEvaluationResultError`
+   returns a heap-allocated error for a nil argument; attempted with a read-back of the message.
+   `ConditionsAwareDecision.String`, the iterators and `GenericCondition` go to the coverage table.
+8. Mutation checks include one that changes only the reason or error pass-through; the set
+   read-back refuses keys outside 0..2.

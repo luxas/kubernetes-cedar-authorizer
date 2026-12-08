@@ -1,0 +1,52 @@
+{
+  "roots": [
+    {
+      "package": "k8s.io/apiserver/pkg/authorization/authorizer",
+      "names": [
+        "ConditionsAwareDecisionDeny",
+        "ConditionsAwareDecisionAllow",
+        "ConditionsAwareDecisionNoOpinion",
+        "ConditionsAwareDecisionFromParts",
+        "ConditionsAwareDecision.IsAllow",
+        "ConditionsAwareDecision.IsNoOpinion",
+        "ConditionsAwareDecision.IsDeny",
+        "ConditionsAwareDecision.IsConditionsMap",
+        "ConditionsAwareDecision.IsUnion",
+        "ConditionsAwareDecision.IsUnconditional",
+        "ConditionsAwareDecision.ConditionsMap",
+        "ConditionsAwareDecision.Reason",
+        "ConditionsAwareDecision.Error",
+        "ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny",
+        "ConditionsAwareDecision.PossibleDecisions",
+        "ConditionsAwareDecision.FailureDecision",
+        "ConditionsAwareDecision.UnconditionalPartsOrError",
+        "ConditionsAwareDecision.UnconditionalPartsOrFailClosed",
+        "ConditionsMap.Length",
+        "ConditionsMap.PossibleDecisions",
+        "ConditionsMap.FailureDecision",
+        "Decision.String",
+        "ConditionEvaluationResultBoolean",
+        "ConditionEvaluationResultError",
+        "ConditionsEvaluationResultUnevaluatable",
+        "ConditionEvaluationResult.IsTrue",
+        "ConditionEvaluationResult.IsFalse",
+        "ConditionEvaluationResult.IsError",
+        "ConditionEvaluationResult.Error",
+        "ConditionEvaluationResult.IsUnevaluatable",
+        "ConditionsAwareDecisionUnion.FailureDecision",
+        "ConditionsAwareDecisionUnion.ContainsUnconditionalAllowOrDeny",
+        "ConditionsAwareDecisionUnion.PossibleDecisions"
+      ]
+    },
+    {
+      "package": "k8s.io/apimachinery/pkg/util/sets",
+      "names": [
+        "Set.Has",
+        "Set.Len"
+      ]
+    }
+  ],
+  "iterators": true,
+  "errorfWtoV": false,
+  "stubs": []
+}

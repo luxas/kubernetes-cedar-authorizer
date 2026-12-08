@@ -24,7 +24,7 @@ if ! "$HOME/.elan/toolchains/leanprover--lean4---v4.35.0/bin/clang" --version >/
 fi
 G="$WORK/golean"
 log() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
-timed() { local t0=$SECONDS; "$@"; echo "  (wall $((SECONDS - t0))s)"; }
+timed() { local t0=$SECONDS rc=0; "$@" || rc=$?; echo "  (wall $((SECONDS - t0))s)"; return $rc; }
 
 # fe DIR OUT : the pinned native frontend under golean's pinned Go environment
 fe() { ( cd "$G"; . scripts/go-env-pins.sh; env $GO_ENV_PINS GO111MODULE=off .tmp/nativefrontend --dir "$1" --out "${2:-/dev/null}" ); }
@@ -167,8 +167,10 @@ mutcheck() {
   python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/authorizer-mut.json" "$RES/diff-authorizer-wtov-go.txt" | tee "$RES/diff-mutation-summary.txt"
 }
 
-# phases isolate, isodiff, theorem
+# phases isolate, isodiff, theorem, isoprobe
 . "$HERE/phases-isolate.sh"
+# phase coreeq
+. "$HERE/phases-core.sh"
 
 # result files name the scratch directory in diagnostics; write it as $WORK so that two runs in
 # different places produce the same files
@@ -186,7 +188,8 @@ main() {
     case $p in
       setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;
       isolate) setup; isolate;; isodiff) setup; isolate; isodiff;; theorem) setup; isolate; theorem;; isoprobe) setup; isolate; isoprobe;;
-      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem; isoprobe;;
+      coreeq) setup; isolate; coreeq;;
+      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem; isoprobe; coreeq;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done
