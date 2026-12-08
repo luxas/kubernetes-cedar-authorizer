@@ -113,6 +113,25 @@ partial evaluation never reaches. Outside the case the mirror reports an error n
 result exactly when the spec's error count is not zero
 (`Bridge.error_partiallyEvaluateConditionsMapInternal`).
 
+### The Go union's theorems, from the specification's (`lean/K8sAuthz/BridgeUnion.lean`, `BridgeUnionTheorems.lean`)
+
+`Bridge.Corresponds` relates a mirror authorizer to a spec authorizer; `Bridge.corresponds_toAuthorizer`
+shows that the handler `union.New` returns corresponds to the spec's `union` of corresponding members
+(premises: `New` succeeded, DNS-1123 of the names for `ConditionsAwareAuthorize`). The mirror's
+union facts then follow from the spec's theorems, without reasoning on the mirror's loops again.
+
+| Mirror theorem | New theorem that restates it from the spec | From |
+|---|---|---|
+| `P_41_CAA_agrees_with_Authorize` (legacy-lifted members only) | `Bridge.authorize_eq_foldDown_of_lawful` (`Lawful` members, in `unionDomain`); `Bridge.authorize_notMorePermissive_of_sound` (`Sound`, no domain) | `union_lawful`, `union_sound` |
+| `P_44_EvaluateConditions_in_PD`, `P_44_never_allow_unless_possible` | `Bridge.evaluateConditions_in_possibleDecisions` | `union_evaluateConditions_clamped` |
+| union part of `end_to_end_safety` | `Bridge.allowed_is_full_allow_of_sound`; exact form `Bridge.decision_is_full_of_lawful` | `union_sound`, `union_lawful` |
+| `P_27_confluence` (fixed rule's domain) | `Bridge.partiallyEvaluate_is_full_of_lawful` (with `Bridge.wellFormed_conditionsAwareAuthorize`) | `union_partialEvaluationSafe`, `partialEvaluation_exact` |
+| `P_25_monotone` | `Bridge.possibleDecisions_partiallyEvaluate` | `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions` |
+
+The premises are those of the bridge: `New` succeeded, members correspond, DNS-1123 names where
+`ConditionsAwareAuthorize` is used, mirror `wellFormed` and `NoAllowErrorWithUnevaluatable` for partial
+evaluation. Instances: `Examples/BridgeUnionExamples.lean`.
+
 Go-specific properties stay in the mirror: P-34/P-42 (name validation), P-47 (error propagation),
 P-49/P-52 (webhook shape), P-53 (UID correlation), P-67..P-72 (enforcer and filter composition),
 P-61, P-80, P-81 (feature gate, version skew), the whole of J (CEL evaluator).

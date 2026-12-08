@@ -150,7 +150,6 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.corresponds_toAuthorizer
 #print axioms K8sAuthz.Examples.unionOfThreeMembers_new
 #print axioms K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation
-#print axioms K8sAuthz.Examples.conditionalMember_evaluatesByTranslation
 #print axioms K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation
 #print axioms K8sAuthz.Examples.unionOfThreeMembers_namedCorresponds
 #print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize
@@ -162,6 +161,26 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.nestedUnionMembers_namedCorresponds
 #print axioms K8sAuthz.Examples.nestedUnionMembers_corresponds
 #print axioms K8sAuthz.Examples.nestedUnionMembers_decisions
+
+-- the Go union's theorems from the specification's (BridgeUnionTheorems)
+#print axioms K8sAuthz.Bridge.membersNamesAreValid
+#print axioms K8sAuthz.Bridge.authorize_eq_foldDown_of_lawful
+#print axioms K8sAuthz.Bridge.authorize_notMorePermissive_of_sound
+#print axioms K8sAuthz.Bridge.evaluateConditions_in_possibleDecisions
+#print axioms K8sAuthz.Bridge.allowed_is_full_allow_of_sound
+#print axioms K8sAuthz.Bridge.decision_is_full_of_lawful
+#print axioms K8sAuthz.Bridge.possibleDecisions_partiallyEvaluate
+#print axioms K8sAuthz.Bridge.wellFormed_conditionsAwareAuthorize
+#print axioms K8sAuthz.Bridge.partiallyEvaluate_is_full_of_lawful
+#print axioms K8sAuthz.Examples.any_everyConditionTrue
+#print axioms K8sAuthz.Examples.conditionalMember_corresponds
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_lawful
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unionFull
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unionDomain
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize_eq_foldDown
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize_notMorePermissive
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions_in_possibleDecisions
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full
 
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
 text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh` runs
