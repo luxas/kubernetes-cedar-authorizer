@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 681 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 703 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 26 |
-| K8sAuthz theorems / examples | 316 / 42 |
+| K8sAuthz theorems / examples | 338 / 75 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
-| K8sAuthz headline theorems audited (standard axioms only) | 169 |
+| K8sAuthz headline theorems audited (standard axioms only) | 191 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -150,6 +150,34 @@ Verdict: **PASS**
 'K8sAuthz.Examples.request_enforcement_forward_needs_evaluatorIsIssuer' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.Examples.liar_not_selfEvaluationAgrees' depends on axioms: [propext]
+'K8sAuthz.Examples.request_enforcement_forward_needs_same_evaluateConditions' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.request_enforcement_forward_needs_consistency' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.committed_enforcement_forward_needs_validated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.request_enforcement_exact_needs_domain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.sound_of_plain_needs_selfEvaluationAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyEvaluator_evaluatorIsIssuer' depends on axioms: [propext]
+'K8sAuthz.Examples.toyEvaluator_ne' depends on axioms: [propext]
+'K8sAuthz.Examples.toy_consistencyEstablished' does not depend on any axioms
+'K8sAuthz.Examples.request_enforcement_forward_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.request_enforcement_exact_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.committed_enforcement_forward_toy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.remoteEvaluator_evaluatorIsIssuer' depends on axioms: [propext]
+'K8sAuthz.Examples.remote_consistencyEstablished' does not depend on any axioms
+'K8sAuthz.Examples.request_enforcement_exact_remote' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.sound_of_plain_remote' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.denyFirstMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.allowFirstMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.lostDenyAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.tooPermissiveAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.stricterAuthorizer_authorizeNotMorePermissive' depends on axioms: [propext]
+'K8sAuthz.Examples.unclampedAuthorizer_not_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.isUnconditional_toConditionsAwareDecision' depends on axioms: [propext]
@@ -250,5 +278,5 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1481 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+environment audit: 1547 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
 ```

@@ -110,4 +110,15 @@ the Go request path), `ConditionsAwareDecision.PartiallyEvaluateBooleanOrError` 
 - `ConditionsAwareDecision.BuildUnionOfInvalidNames` (`Spec/ConditionsAwareDecision.lean`, proof `buildUnion_of_invalidNames`).
 - `UnawareEvaluateConditions` (`Spec/Authorizer.lean`, proof `unaware_evaluateConditions`).
 - `ServedWithUnconditional`, `ServedWithDependsOnEvaluateConditionsOnly` (`Spec/Enforcement.lean`, proofs `servedWith_of_unconditional`, `servedWith_of_evaluateConditions`).
+- Counterexamples (`Examples/Counterexamples.lean`): `request_enforcement_forward_needs_same_evaluateConditions`,
+  `request_enforcement_forward_needs_consistency`, `committed_enforcement_forward_needs_validated`,
+  `request_enforcement_exact_needs_domain`, `sound_of_plain_needs_selfEvaluationAgrees` (with `liarAuthorizer`).
+- Instances (`Examples/NonVacuity.lean`): `request_enforcement_forward_toy`, `request_enforcement_exact_toy`,
+  `committed_enforcement_forward_toy`, `request_enforcement_exact_remote` (a `full` that can be Deny, a `Domain`
+  that is not everything), `sound_of_plain_remote`, `servedWith_self`, `servedWith_needs_allow_possible`,
+  decision-level `partiallyEvaluate_good`, `effectiveResult_eq_effectiveConditionEvaluationResult`.
+- Examples from the second review (`Examples/NonVacuity.lean`): unions with an unconditional Deny or Allow member first
+  (`denyFirstMembers_lawful`, `allowFirstMembers_lawful`); the order of `Decision.rank`
+  (`lostDenyAuthorizer_not_sound`, `tooPermissiveAuthorizer_not_sound`, `stricterAuthorizer_authorizeNotMorePermissive`);
+  `unclampedAuthorizer`; concrete partial evaluation of maps (`exampleResult`, `exampleIssuer`).
 

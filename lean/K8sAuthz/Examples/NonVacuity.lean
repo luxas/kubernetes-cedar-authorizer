@@ -803,4 +803,258 @@ example : (nestedDecision.partiallyEvaluate
     (fun c => (onlyAllowConditionHolds c).toConditionEvaluationResult)).possibleDecisions =
     ⟨true, false, false⟩ := by decide
 
+/-! ## The request-level statements applied -/
+
+/-- An evaluator that is not the issuer as a record (different `authorize`, no interpretation), but has
+the same `conditionsAwareAuthorize` and `evaluateConditions`. -/
+def toyEvaluator : Authorizer toyWorld :=
+  { toyAuthorizer with authorize := fun _ => .deny, interpretation := fun _ => none }
+
+theorem toyEvaluator_evaluatorIsIssuer : EvaluatorIsIssuer toyAuthorizer toyEvaluator := ⟨rfl, rfl⟩
+theorem toyEvaluator_ne : toyEvaluator ≠ toyAuthorizer := by
+  intro h; have := congrArg (fun A => A.authorize none) h; simp [toyEvaluator, toyAuthorizer] at this
+
+theorem toy_consistencyEstablished : ConsistencyEstablished toyWorld Bool (fun _ => none) id := fun _ => Or.inl rfl
+
+-- conditional decision, `full` = allow when the bit is set, NoOpinion otherwise
+example : ((toyAuthorizer.conditionsAwareAuthorize none).isUnconditional = false) := by decide
+example : toyFull none true = .allow ∧ toyFull none false = .noOpinion := by decide
+
+theorem request_enforcement_forward_toy : toyFull none true = .allow :=
+  request_enforcement_forward (full := toyFull) toyAuthorizer toyEvaluator Bool (fun _ => none) id
+    toyAuthorizer_lawful.sound toy_consistencyEstablished toyEvaluator_evaluatorIsIssuer true (by decide)
+
+theorem request_enforcement_exact_toy (b : Bool) :
+    servedWith toyAuthorizer toyEvaluator none b = decide (toyFull none b = .allow) :=
+  request_enforcement_exact (Domain := fun _ _ => True) (full := toyFull) toyAuthorizer toyEvaluator Bool
+    (fun _ => none) id toyAuthorizer_lawful toy_consistencyEstablished toyEvaluator_evaluatorIsIssuer b trivial
+
+theorem committed_enforcement_forward_toy : toyFull none true = .allow :=
+  committed_enforcement_forward (full := toyFull) toyAuthorizer toyEvaluator Bool id none true true
+    toyAuthorizer_lawful.sound (Or.inl rfl) toyEvaluator_evaluatorIsIssuer rfl (by decide)
+
+-- a non-trivial Domain, issued decision unconditional or conditional, `full` can be Deny: remoteAuthorizer
+def remoteEvaluator : Authorizer remoteWorld :=
+  { remoteAuthorizer with authorize := fun _ => .allow, interpretation := fun _ => none }
+theorem remoteEvaluator_evaluatorIsIssuer : EvaluatorIsIssuer remoteAuthorizer remoteEvaluator := ⟨rfl, rfl⟩
+theorem remote_consistencyEstablished : ConsistencyEstablished remoteWorld (Bool × Bool) (fun _ => ()) id := fun _ => trivial
+
+theorem request_enforcement_exact_remote (r : Bool × Bool) (hD : r.1 = true) :
+    servedWith remoteAuthorizer remoteEvaluator () r = decide (remoteFull () r = .allow) :=
+  request_enforcement_exact (Domain := fun _ (d : Bool × Bool) => d.1 = true) (full := remoteFull)
+    remoteAuthorizer remoteEvaluator (Bool × Bool) (fun _ => ()) id remoteAuthorizer_lawful remote_consistencyEstablished
+    remoteEvaluator_evaluatorIsIssuer r hD
+
+example : remoteFull () (true, false) = .deny := by decide
+example : servedWith remoteAuthorizer remoteEvaluator () (true, false) = false := by decide
+example : servedWith remoteAuthorizer remoteEvaluator () (true, true) = true := by decide
+-- outside the domain it fails closed: served although `remoteFull` allows? no: not served
+example : servedWith remoteAuthorizer remoteEvaluator () (false, true) = false := by decide
+example : remoteFull () (false, true) = .allow := by decide
+
+-- the statements applied
+example : servedWith toyAuthorizer toyAuthorizer = served toyAuthorizer := servedWith_self toyAuthorizer
+example : servedWith toyAuthorizer toyEvaluator none true = true → (toyAuthorizer.conditionsAwareAuthorize none).possibleDecisions.has .allow = true :=
+  fun h => servedWith_needs_allow_possible toyAuthorizer toyEvaluator none true h
+
+-- SoundOfPlain applied directly, to the remote authorizer (map with Deny+Allow condition, fails closed)
+theorem sound_of_plain_remote : Sound remoteFull (plainRefinements remoteAuthorizer) remoteAuthorizer := by
+  refine sound_of_plain remoteFull remoteAuthorizer (fun _ => rfl) (fun _ _ h => by cases h)
+    (fun h => absurd rfl (h () ⟨[denyIfBitUnset], [], [allowAlwaysRemote]⟩)) ?_ ?_ ?_ ?_ ?_
+  · exact selfEvaluationAgrees_of_evaluate_none _ (fun a m h c hc => by
+      injection h with h; subst h
+      simp only [ConditionsMap.all, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at hc
+      rcases hc with rfl | rfl <;> rfl)
+  · intro a; cases a; exact ⟨by decide, fun _ => rfl⟩
+  · intro a d decision _ h; cases h
+  · intro a d m _ h
+    injection h with h; subst h; cases a
+    exact ⟨_, rfl, by rcases d with ⟨b, c⟩; cases b <;> cases c <;> decide⟩
+  · intro a d m f refined _ h hf hr
+    injection hf with hf; subst hf
+    injection h with h; subst h
+    rw [remoteAuthorizer_evaluateConditions]
+    split
+    · exact Nat.le_refl _
+    · exact failureDecision_rank_le_evaluate refined _
+
+-- decision-level partial evaluation keeps a decision good
+example : (nestedDecision.partiallyEvaluate denyConditionFalse).good = true :=
+  ConditionsAwareDecision.partiallyEvaluate_good denyConditionFalse nestedDecision (by decide)
+
+-- `effectiveResult` is `effectiveConditionEvaluationResult` for a function that always answers
+example : (effectiveResult (fun _ => .error) true dataIsTrue).toConditionEvaluationResult =
+    effectiveConditionEvaluationResult (fun c => ((fun _ => BooleanOrError.error) c).toConditionEvaluationResult)
+      true dataIsTrue :=
+  effectiveResult_eq_effectiveConditionEvaluationResult _ _ _
+example : (effectiveResult (fun _ => .error) true dataIsTrue).toConditionEvaluationResult = .true := by decide
+
+
+
+/-! ## Servers that decide before the conditional member: the builder stops at an unconditional Deny or Allow -/
+
+def unawareDenyAll : Authorizer toyWorld := unaware fun _ => .deny
+def unawareAllowAll : Authorizer toyWorld := unaware fun _ => .allow
+
+def denyAllMember : UnionMember toyWorld :=
+  ⟨"deny-all", unawareDenyAll, fun _ _ => True, fun _ _ => .deny, plainRefinements unawareDenyAll⟩
+def allowAllMember : UnionMember toyWorld :=
+  ⟨"allow-all", unawareAllowAll, fun _ _ => True, fun _ _ => .allow, plainRefinements unawareAllowAll⟩
+
+theorem denyFirstMembers_lawful :
+    Lawful (unionDomain [denyAllMember, toyMember]) (unionFull [denyAllMember, toyMember])
+      (unionRefinements [denyAllMember, toyMember]) (unionOfMembers [denyAllMember, toyMember]) := by
+  refine union_lawful _ (by decide) ?_
+  intro m hm
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact lawful_of_unaware _
+  · exact toyAuthorizer_lawful
+
+theorem allowFirstMembers_lawful :
+    Lawful (unionDomain [allowAllMember, toyMember]) (unionFull [allowAllMember, toyMember])
+      (unionRefinements [allowAllMember, toyMember]) (unionOfMembers [allowAllMember, toyMember]) := by
+  refine union_lawful _ (by decide) ?_
+  intro m hm
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact lawful_of_unaware _
+  · exact toyAuthorizer_lawful
+
+/-- The builder stops after the unconditional Deny: the issued decision is that Deny, although the
+second member would return a condition. -/
+example : (unionOfMembers [denyAllMember, toyMember]).conditionsAwareAuthorize none = .unconditional .deny := by
+  rfl
+example : (unionOfMembers [allowAllMember, toyMember]).conditionsAwareAuthorize none = .unconditional .allow := by
+  rfl
+example : served (unionOfMembers [denyAllMember, toyMember]) none true = false := by decide
+example : served (unionOfMembers [allowAllMember, toyMember]) none false = true := by decide
+
+/-! ## The order of `Decision.rank` -/
+
+/-- `authorize` says NoOpinion where the folded-down decision is Deny: a Deny is lost. -/
+def lostDenyAuthorizer : Authorizer toyWorld where
+  authorize _ := .noOpinion
+  conditionsAwareAuthorize _ := .unconditional .deny
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+/-- `authorize` says Allow where the folded-down decision is NoOpinion: more permissive. -/
+def tooPermissiveAuthorizer : Authorizer toyWorld where
+  authorize _ := .allow
+  conditionsAwareAuthorize _ := .unconditional .noOpinion
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+/-- `authorize` says Deny where the folded-down decision is NoOpinion: stricter, which is allowed. -/
+def stricterAuthorizer : Authorizer toyWorld where
+  authorize _ := .deny
+  conditionsAwareAuthorize _ := .unconditional .noOpinion
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+theorem lostDenyAuthorizer_not_sound (full : toyWorld.Attributes → toyWorld.ConditionsData → Decision)
+    (refinements : Refinements toyWorld) : ¬ Sound full refinements lostDenyAuthorizer := by
+  intro h
+  have := (h.authorizeNotMorePermissive none).2 rfl
+  cases this
+
+theorem tooPermissiveAuthorizer_not_sound (full : toyWorld.Attributes → toyWorld.ConditionsData → Decision)
+    (refinements : Refinements toyWorld) : ¬ Sound full refinements tooPermissiveAuthorizer := by
+  intro h
+  exact absurd (h.authorizeNotMorePermissive none).1 (by decide)
+
+theorem stricterAuthorizer_authorizeNotMorePermissive :
+    ∀ a, (stricterAuthorizer.authorize a).rank ≤ (stricterAuthorizer.conditionsAwareAuthorize a).foldDown.rank ∧
+      ((stricterAuthorizer.conditionsAwareAuthorize a).foldDown = .deny → stricterAuthorizer.authorize a = .deny) :=
+  fun _ => ⟨by show Decision.rank .deny ≤ Decision.rank .noOpinion; decide, fun h => by cases h⟩
+
+/-! ## The clamp in `served` -/
+
+/-- Issues a map that cannot give Allow, and evaluates every decision to Allow. -/
+def unclampedAuthorizer : Authorizer toyWorld where
+  authorize _ := .deny
+  conditionsAwareAuthorize _ := .conditionsMap ⟨[denyIfFalse], [], []⟩
+  evaluateConditions _ _ := .allow
+  interpretation _ := none
+
+example : unclampedAuthorizer.evaluateConditions (unclampedAuthorizer.conditionsAwareAuthorize none) true = .allow :=
+  rfl
+/-- The filter refuses the write. (Taking away the clamp `guard` would change nothing here or
+anywhere: a result that is served is Allow, and the filter has already shown that Allow is possible,
+so the clamp keeps it.) -/
+example : served unclampedAuthorizer none true = false := by decide
+example : (guard unclampedAuthorizer).evaluateConditions (unclampedAuthorizer.conditionsAwareAuthorize none) true =
+    .deny := by decide
+
+/-- It is not `Sound` for a `full` that denies, whatever refinements it is judged with. -/
+theorem unclampedAuthorizer_not_sound (refinements : Refinements toyWorld) :
+    ¬ Sound (fun _ _ => Decision.deny) refinements unclampedAuthorizer := by
+  intro h
+  have := h.allowSoundEvaluate none true (Or.inl rfl) _ (h.issued none true (Or.inl rfl)) rfl rfl
+  cases this
+
+/-! ## Partial evaluation of maps, concretely -/
+
+def exampleCondition (id : String) : Condition Unit := { id }
+
+/-- What the example function says about each condition by name. -/
+def exampleResult : Condition Unit → ConditionEvaluationResult := fun c =>
+  match c.id with
+  | "denyFalse" | "noOpinionFalse" | "allowFalse" => .false
+  | "denyError" | "noOpinionError" | "allowError" => .error
+  | "allowTrue" => .true
+  | _ => .unevaluatable
+
+/-- The answer the issuer gives for the conditions that are open. -/
+def exampleIssuer : Condition Unit → BooleanOrError := fun c =>
+  match c.id with
+  | "denyError" | "allowError" => .error
+  | "allowTrue" => .true
+  | _ => .false
+
+-- a false and an unevaluatable Deny condition: the false one is dropped
+example : (⟨[exampleCondition "denyFalse", exampleCondition "denyOpen"], [], [exampleCondition "allowTrue"]⟩ :
+    ConditionsMap Unit).partiallyEvaluate exampleResult =
+    .conditionsMap ⟨[exampleCondition "denyOpen"], [], [exampleCondition "allowTrue"]⟩ := by rfl
+-- a false and an unevaluatable NoOpinion condition, the Allow list is kept whole
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse", exampleCondition "noOpinionOpen"],
+    [exampleCondition "allowTrue"]⟩ : ConditionsMap Unit).partiallyEvaluate exampleResult =
+    .conditionsMap ⟨[], [exampleCondition "noOpinionOpen"], [exampleCondition "allowTrue"]⟩ := by rfl
+-- a Deny condition that errors denies at once, with its error
+example : (⟨[exampleCondition "denyFalse", exampleCondition "denyError", exampleCondition "denyOpen"], [],
+    [exampleCondition "allowTrue"]⟩ : ConditionsMap Unit).partiallyEvaluateWithErrorCount exampleResult =
+    (.unconditional .deny, 1) := by rfl
+example : (⟨[exampleCondition "denyFalse", exampleCondition "denyError"], [], [exampleCondition "allowTrue"]⟩ :
+    ConditionsMap Unit).evaluate exampleIssuer = .deny := by decide
+-- a NoOpinion condition that errors gives NoOpinion at once, with its error, though one is still open
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionError", exampleCondition "noOpinionOpen"],
+    [exampleCondition "allowTrue"]⟩ : ConditionsMap Unit).partiallyEvaluateWithErrorCount exampleResult =
+    (.unconditional .noOpinion, 1) := by rfl
+-- the Allow conditions error or are false: NoOpinion, with the error
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse"],
+    [exampleCondition "allowError", exampleCondition "allowFalse"]⟩ : ConditionsMap Unit).evaluate exampleIssuer =
+    .noOpinion := by decide
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse"],
+    [exampleCondition "allowError", exampleCondition "allowFalse"]⟩ : ConditionsMap Unit).partiallyEvaluateWithErrorCount
+    exampleResult = (.unconditional .noOpinion, 1) := by rfl
+-- an Allow condition that is true beats one that errors
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse"],
+    [exampleCondition "allowError", exampleCondition "allowTrue"]⟩ : ConditionsMap Unit).evaluate exampleIssuer =
+    .allow := by decide
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse"],
+    [exampleCondition "allowError", exampleCondition "allowTrue"]⟩ : ConditionsMap Unit).partiallyEvaluateWithErrorCount
+    exampleResult = (.unconditional .allow, 0) := by rfl
+-- an errored Allow condition stays next to an open one (F-9)
+example : (⟨[exampleCondition "denyFalse"], [exampleCondition "noOpinionFalse"],
+    [exampleCondition "allowError", exampleCondition "allowOpen"]⟩ : ConditionsMap Unit).partiallyEvaluate
+    exampleResult = .conditionsMap ⟨[], [], [exampleCondition "allowError", exampleCondition "allowOpen"]⟩ := by
+  rfl
+
+/-- An unconditional issued decision is admitted whatever the evaluator says: this evaluator
+issues another decision and evaluates everything to Deny. -/
+example : servedWith toyAuthorizer unawareDeny (some true) true = true := by decide
+example : servedWith toyAuthorizer unawareDenyAll (some true) true = served toyAuthorizer (some true) true :=
+  servedWith_of_unconditional toyAuthorizer unawareDenyAll (some true) true rfl
+
 end K8sAuthz.Examples
