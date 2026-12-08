@@ -4,6 +4,8 @@ import MapCadEq
 import MapCadAccEq
 import MapCadSplitEq
 import MapCadFailClosedEq
+import SpecEq
+import SpecMapEq
 
 /-!
 Axiom audit: prints every theorem of the namespace `Poc.Core` with the axioms it depends on, and

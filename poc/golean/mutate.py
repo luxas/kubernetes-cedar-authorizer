@@ -13,6 +13,8 @@ Go mutations (FILE is then lowered again):
   map-length     authorizer/conditionsmap.go: Length forgets the allow conditions.
 Lean mutations:
   model-uncond   mirror conditions.lean: IsUnconditional forgets NoOpinion.
+  spec-map       spec ConditionsMap.lean: possibleDecisions of a map never has NoOpinion.
+  spec-uncond    spec ConditionsAwareDecision.lean: containsUnconditionalAllowOrDeny treats Deny as NoOpinion.
   repr-set       Repr.lean: readSet reads the key 1 (Allow) as Deny.
   repr-tag       Heap.lean: a ConditionsMap decision is given the tag of an Allow decision.
   repr-fromparts FromParts.lean: the Allow tag is 12.
@@ -33,6 +35,8 @@ MUT = {
     "map-length": (f"{T}return len(c.denyConditions) + len(c.noOpinionConditions) + len(c.allowConditions)",
                    f"{T}return len(c.denyConditions) + len(c.noOpinionConditions)", 1),
     "model-uncond": ("  d.IsAllow || d.IsDeny || d.IsNoOpinion", "  d.IsAllow || d.IsDeny", 1),
+    "spec-map": ("  ⟨!m.allowConditions.isEmpty, !m.denyConditions.isEmpty, true⟩", "  ⟨!m.allowConditions.isEmpty, !m.denyConditions.isEmpty, false⟩", 1),
+    "spec-uncond": ("  | .unconditional decision => decision != .noOpinion", "  | .unconditional decision => decision != .deny", 1),
     "repr-set": ("    | (_, .int 1 _, _) :: rest, acc => keys rest { acc with allow := true }",
                  "    | (_, .int 1 _, _) :: rest, acc => keys rest { acc with deny := true }", 1),
     "repr-tag": ('#[("decisionType", .int 13), ("conditionsMap", mapValue)', '#[("decisionType", .int 11), ("conditionsMap", mapValue)', 1),
