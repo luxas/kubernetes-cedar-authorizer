@@ -10,6 +10,7 @@ One line per statement. A statement without a proof of exactly its type breaks t
 namespace CedarK8s
 
 -- Spec/Authorizer.lean
+example : ConditionOfCarriesPolicy := conditionOf_carries_policy
 example : FullNotMorePermissiveThanIsAuthorized := fullDecision_le_isAuthorized
 example : FullEqIsAuthorizedWithoutErroringForbid := fullDecision_eq_isAuthorized_of_no_erroring_forbid
 example : CedarAuthorizerSound := cedarAuthorizer_sound
@@ -22,6 +23,8 @@ example : CedarPartialEvaluationAllowSound := cedar_partialEvaluation_allowSound
 example : ErroringForbidIsDenyAtAuthorization := erroring_forbid_is_deny_at_authorization
 example : ErroringDenyConditionIsDenyAtEvaluation := erroring_deny_condition_is_deny_at_evaluation
 example : PartialEvaluationFailureIsDeny := partial_evaluation_failure_is_deny
+example : CedarEnforcementForward := cedar_enforcement_forward
+example : CedarEnforcementExact := cedar_enforcement_exact
 example : CedarUnionSound := cedar_union_sound
 example : CedarUnionLawful := cedar_union_lawful
 

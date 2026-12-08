@@ -149,21 +149,21 @@ theorem allowTrue_imp_permitTrueResidual (d : (cedarWorld configuration).Conditi
 
 theorem denyFires_imp_forbidFiresResidual (d : (cedarWorld configuration).ConditionsData)
     (rps : List Cedar.TPE.ResidualPolicy)
-    (henc : ∀ r ∈ rps, r.isFalse = false → (configuration.codec.encode r).isSome = true)
+    (henc : ∀ r ∈ rps, r.isFalse = false → r.hasError = true ∨ (configuration.codec.encode r).isSome = true)
     (h : denyFires d rps = true) : forbidFiresResidual d rps = true := by
   obtain ⟨r, hr, hfalse, hef, hfires⟩ := (deny_any_iff d rps).mp h
   simp only [forbidFiresResidual, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
-  exact ⟨r, hr, hef, fires_of_fires_conditionOutcome configuration d r (henc r hr hfalse) hfires⟩
+  exact ⟨r, hr, hef, conditionOutcome_conditionOf_exact configuration d r (henc r hr hfalse) ▸ hfires⟩
 
 theorem permitTrueResidual_imp_allowTrue (d : (cedarWorld configuration).ConditionsData)
     (rps : List Cedar.TPE.ResidualPolicy)
-    (henc : ∀ r ∈ rps, r.isFalse = false → (configuration.codec.encode r).isSome = true)
+    (henc : ∀ r ∈ rps, r.isFalse = false → r.hasError = true ∨ (configuration.codec.encode r).isSome = true)
     (h : permitTrueResidual d rps = true) : allowTrue d rps = true := by
   simp only [permitTrueResidual, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨r, hr, hef, htrue⟩ := h
   have hfalse := not_isFalse_of_isTrue htrue
   apply (allow_any_iff d rps).mpr
-  exact ⟨r, hr, hfalse, hef, isTrue_conditionOutcome_of_isTrue configuration d r (henc r hr hfalse) htrue⟩
+  exact ⟨r, hr, hfalse, hef, (conditionOutcome_conditionOf_exact configuration d r (henc r hr hfalse)).symm ▸ htrue⟩
 
 /-- The map evaluates to a decision faithful to `full`. -/
 theorem map_faithful (d : (cedarWorld configuration).ConditionsData) (rps : List Cedar.TPE.ResidualPolicy) :
@@ -176,9 +176,9 @@ theorem map_faithful (d : (cedarWorld configuration).ConditionsData) (rps : List
   cases hF : forbidFiresResidual d rps <;> cases hP : permitTrueResidual d rps <;>
     cases hDm : denyFires d rps <;> cases hAm : allowTrue d rps <;> simp_all
 
-/-- When every residual that is not `false` is encodable, the map evaluates to `full`. -/
+/-- When every residual that is still open is encodable, the map evaluates to `full`. -/
 theorem map_exact (d : (cedarWorld configuration).ConditionsData) (rps : List Cedar.TPE.ResidualPolicy)
-    (henc : ∀ r ∈ rps, r.isFalse = false → (configuration.codec.encode r).isSome = true) :
+    (henc : ∀ r ∈ rps, r.isFalse = false → r.hasError = true ∨ (configuration.codec.encode r).isSome = true) :
     (conditionsMapOfResiduals configuration rps).evaluate (conditionOutcome configuration d) =
       fullOfResiduals configuration d rps := by
   rw [evaluate_conditionsMapOfResiduals, fullOfResiduals_eq]

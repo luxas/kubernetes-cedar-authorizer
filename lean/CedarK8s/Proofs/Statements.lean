@@ -1,6 +1,6 @@
 import CedarK8s.Proofs.Authorizer
 import CedarK8s.Proofs.Relation
-import K8sAuthz.Proofs.Union
+import K8sAuthz.Proofs.Enforcement
 
 /-!
 # Proofs, part 6: the statements of `CedarK8s/Spec/Authorizer.lean`
@@ -67,6 +67,16 @@ theorem cedar_partialEvaluation_allowSound : CedarPartialEvaluationAllowSound :=
   intro configuration a d hc
   exact partialEvaluation_allowSound (cedarAuthorizer configuration) _ (cedarAuthorizer_sound configuration)
     (cedarPartialEvaluationSafe configuration) a d hc
+
+theorem cedar_enforcement_forward : CedarEnforcementForward := by
+  intro configuration Request attributesOf conditionsDataOf hconsistent request hserved
+  exact enforcement_forward (cedarAuthorizer configuration) (cedarAuthorizer_sound configuration) _ _
+    (hconsistent request) hserved
+
+theorem cedar_enforcement_exact : CedarEnforcementExact := by
+  intro configuration Request attributesOf conditionsDataOf hconsistent request hdomain
+  exact enforcement_exact (cedarAuthorizer configuration) (cedarAuthorizer_lawful configuration) _ _
+    (hconsistent request) hdomain
 
 theorem cedar_union_sound : CedarUnionSound := by
   intro configuration name others hnames hothers

@@ -14,6 +14,8 @@ theorem the proofs rest on (`residualPolicies_equivalent`, which preserves the e
 policy), and what a residual evaluates to when Cedar's partial evaluation has already decided it.
 -/
 
+deriving instance DecidableEq for Cedar.TPE.ResidualPolicy
+
 namespace CedarK8s.Adapter
 
 /-- Cedar's partial evaluation of every policy (`TPE.isAuthorized` without the decision it derives, which

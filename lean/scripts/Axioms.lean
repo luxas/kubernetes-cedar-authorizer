@@ -328,6 +328,7 @@ elab "#audit_own_declarations" : command => do
 /-! CedarK8s: every proof named in `CedarK8s/Proofs/Audit.lean`, and every theorem under `CedarK8s/Examples/`
 (`scripts/check.sh` checks that none is missing). Statements are in `lean/CedarK8s/Spec`. -/
 #print axioms CedarK8s.Adapter.residualPolicies_equivalent
+#print axioms CedarK8s.conditionOf_carries_policy
 #print axioms CedarK8s.fullDecision_le_isAuthorized
 #print axioms CedarK8s.fullDecision_eq_isAuthorized_of_no_erroring_forbid
 #print axioms CedarK8s.cedarAuthorizer_sound
@@ -340,9 +341,13 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.erroring_forbid_is_deny_at_authorization
 #print axioms CedarK8s.erroring_deny_condition_is_deny_at_evaluation
 #print axioms CedarK8s.partial_evaluation_failure_is_deny
+#print axioms CedarK8s.cedar_enforcement_forward
+#print axioms CedarK8s.cedar_enforcement_exact
 #print axioms CedarK8s.cedar_union_sound
 #print axioms CedarK8s.cedar_union_lawful
 -- examples (non-vacuity)
+#print axioms CedarK8s.Examples.EndToEnd.consistent_iff
+#print axioms CedarK8s.Examples.EndToEnd.domain_of_inDomain
 #print axioms CedarK8s.Examples.toyConfiguration_conditionLimit
 #print axioms CedarK8s.Examples.table_encodable
 #print axioms CedarK8s.Examples.static_of_table
@@ -416,4 +421,16 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.Examples.issues_conditionsMap_that_has_no_opinion
 #print axioms CedarK8s.Examples.evaluation_of_erroring_forbid_denies
 #print axioms CedarK8s.Examples.issues_deny_over_the_limit
+#print axioms CedarK8s.Examples.not_mem_table_forbidUnencodable
+#print axioms CedarK8s.Examples.not_mem_table_permitUnencodable
+#print axioms CedarK8s.Examples.effect_forbidUnencodable
+#print axioms CedarK8s.Examples.effect_permitUnencodable
+#print axioms CedarK8s.Examples.isFalse_forbidUnencodable
+#print axioms CedarK8s.Examples.isFalse_permitUnencodable
+#print axioms CedarK8s.Examples.static_forbidUnencodable
+#print axioms CedarK8s.Examples.static_permitUnencodable
+#print axioms CedarK8s.Examples.issues_deny_for_unencodable_forbid
+#print axioms CedarK8s.Examples.issues_noOpinion_for_unencodable_permit
+#print axioms CedarK8s.Examples.issues_allow_next_to_erroring_permit
+#print axioms CedarK8s.Examples.condition_of_forbidOpenTrue
 #print axioms CedarK8s.Examples.domain_inhabited

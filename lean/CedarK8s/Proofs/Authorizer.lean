@@ -117,10 +117,10 @@ theorem cedarAuthorizer_guarded (configuration : CedarConfiguration) : Guarded (
     cases x with
     | unconditional decision => simp [ConditionsAwareDecision.isUnconditional] at hu
     | conditionsMap m =>
-      simp only [cedarAuthorizer]
+      simp only [cedarAuthorizer, evaluateConditions]
       exact ConditionsMap.evaluate_mem_possibleDecisions _ m
     | union inner =>
-      simpa [cedarAuthorizer] using ConditionsAwareDecision.good_failureDecision hg rfl
+      simpa [cedarAuthorizer, evaluateConditions] using ConditionsAwareDecision.good_failureDecision hg rfl
   · intro x d hu
     cases x with
     | unconditional decision => rfl
@@ -129,14 +129,14 @@ theorem cedarAuthorizer_guarded (configuration : CedarConfiguration) : Guarded (
   · intro x d h
     cases x with
     | unconditional decision =>
-      exact absurd h (by simpa [cedarAuthorizer] using ConditionsAwareDecision.failureDecision_ne_allow _)
+      exact absurd h (by simpa [cedarAuthorizer, evaluateConditions] using ConditionsAwareDecision.failureDecision_ne_allow _)
     | conditionsMap m =>
       have := ConditionsMap.evaluate_mem_possibleDecisions (conditionOutcome configuration d) m
-      simp only [cedarAuthorizer] at h
+      simp only [cedarAuthorizer, evaluateConditions] at h
       rw [h] at this
       simpa [ConditionsAwareDecision.possibleDecisions, DecisionSet.has] using this
     | union inner =>
-      exact absurd h (by simpa [cedarAuthorizer] using ConditionsAwareDecision.failureDecision_ne_allow _)
+      exact absurd h (by simpa [cedarAuthorizer, evaluateConditions] using ConditionsAwareDecision.failureDecision_ne_allow _)
 
 theorem staticConditionResult_agrees (configuration : CedarConfiguration) :
     AgreesWithInterpretation (fun _ => staticConditionResult configuration) (cedarAuthorizer configuration) := by

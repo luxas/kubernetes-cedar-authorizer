@@ -43,6 +43,11 @@ def permitError : Cedar.TPE.ResidualPolicy := ⟨"permitError", .permit, errorRe
 def permitOpenTrue : Cedar.TPE.ResidualPolicy := ⟨"permitOpenTrue", .permit, openTrue⟩
 def permitOpenError : Cedar.TPE.ResidualPolicy := ⟨"permitOpenError", .permit, openError⟩
 
+/-- Not in the table: the codec cannot carry it. Undecided, false on every data. -/
+def forbidUnencodable : Cedar.TPE.ResidualPolicy := ⟨"forbidUnencodable", .forbid, openFalse⟩
+/-- Not in the table: the codec cannot carry it. Undecided, true on every data. -/
+def permitUnencodable : Cedar.TPE.ResidualPolicy := ⟨"permitUnencodable", .permit, openTrue⟩
+
 /-- The residual policies the codec can carry; a stand-in for the Cedar JSON policy format. -/
 def table : List Cedar.TPE.ResidualPolicy :=
   [forbidTrue, forbidFalse, forbidError, forbidOpenTrue, forbidOpenFalse, forbidOpenError,
@@ -301,7 +306,7 @@ theorem issues_conditionsMap_that_denies : ∃ m, issued [forbidOpenTrue, permit
   have h : issued [forbidOpenTrue, permitTrue] = .conditionsMap
       ⟨[conditionOf (toyConfiguration 128) forbidOpenTrue], [], [conditionOf (toyConfiguration 128) permitTrue]⟩ := by
     simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
-  exact ⟨_, h, by simp [cedarAuthorizer, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
+  exact ⟨_, h, by simp [cedarAuthorizer, evaluateConditions, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
 
 /-- **ConditionsMap**, an open forbid that is false and an open permit that is true: Allow. -/
 theorem issues_conditionsMap_that_allows : ∃ m, issued [forbidOpenFalse, permitOpenTrue] = .conditionsMap m ∧
@@ -309,7 +314,7 @@ theorem issues_conditionsMap_that_allows : ∃ m, issued [forbidOpenFalse, permi
   have h : issued [forbidOpenFalse, permitOpenTrue] = .conditionsMap
       ⟨[conditionOf (toyConfiguration 128) forbidOpenFalse], [], [conditionOf (toyConfiguration 128) permitOpenTrue]⟩ := by
     simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
-  exact ⟨_, h, by simp [cedarAuthorizer, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
+  exact ⟨_, h, by simp [cedarAuthorizer, evaluateConditions, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
 
 /-- **ConditionsMap**, an open forbid that is false and an open permit that errors: NoOpinion. -/
 theorem issues_conditionsMap_that_has_no_opinion : ∃ m, issued [forbidOpenFalse, permitOpenError] = .conditionsMap m ∧
@@ -317,7 +322,7 @@ theorem issues_conditionsMap_that_has_no_opinion : ∃ m, issued [forbidOpenFals
   have h : issued [forbidOpenFalse, permitOpenError] = .conditionsMap
       ⟨[conditionOf (toyConfiguration 128) forbidOpenFalse], [], [conditionOf (toyConfiguration 128) permitOpenError]⟩ := by
     simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
-  exact ⟨_, h, by simp [cedarAuthorizer, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
+  exact ⟨_, h, by simp [cedarAuthorizer, evaluateConditions, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
 
 /-- **A forbid that errors when its condition is evaluated denies** (the evaluation phase). -/
 theorem evaluation_of_erroring_forbid_denies : ∃ m, issued [forbidOpenError, permitTrue] = .conditionsMap m ∧
@@ -325,12 +330,58 @@ theorem evaluation_of_erroring_forbid_denies : ∃ m, issued [forbidOpenError, p
   have h : issued [forbidOpenError, permitTrue] = .conditionsMap
       ⟨[conditionOf (toyConfiguration 128) forbidOpenError], [], [conditionOf (toyConfiguration 128) permitTrue]⟩ := by
     simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
-  exact ⟨_, h, by simp [cedarAuthorizer, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
+  exact ⟨_, h, by simp [cedarAuthorizer, evaluateConditions, ConditionsMap.evaluate, BooleanOrError.isTrue, BooleanOrError.isError]⟩
 
 /-- **Over the limit of conditions the authorizer fails closed**: Deny here, since a forbid is open. -/
 theorem issues_deny_over_the_limit : issued [forbidOpenTrue, permitOpenTrue] 1 = .unconditional .deny := by
   simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit, ConditionsAwareDecision.failureDecision,
     ConditionsAwareDecision.possibleDecisions, ConditionsMap.possibleDecisions]
+
+theorem not_mem_table_forbidUnencodable : forbidUnencodable ∉ table := by decide
+theorem not_mem_table_permitUnencodable : permitUnencodable ∉ table := by decide
+
+@[simp] theorem effect_forbidUnencodable : forbidUnencodable.effect = .forbid := rfl
+@[simp] theorem effect_permitUnencodable : permitUnencodable.effect = .permit := rfl
+@[simp] theorem isFalse_forbidUnencodable : forbidUnencodable.isFalse = false := by
+  simp [forbidUnencodable, Cedar.TPE.ResidualPolicy.isFalse, Cedar.Spec.Residual.isFalse, openFalse]
+@[simp] theorem isFalse_permitUnencodable : permitUnencodable.isFalse = false := by
+  simp [permitUnencodable, Cedar.TPE.ResidualPolicy.isFalse, Cedar.Spec.Residual.isFalse, openTrue]
+
+@[simp] theorem static_forbidUnencodable (limit : Nat) :
+    staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) forbidUnencodable) = .error := by
+  unfold staticConditionResult
+  rw [decodeCondition_conditionOf_none _ _ (by simp [toyConfiguration, tableCodec, not_mem_table_forbidUnencodable])]
+
+@[simp] theorem static_permitUnencodable (limit : Nat) :
+    staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) permitUnencodable) = .error := by
+  unfold staticConditionResult
+  rw [decodeCondition_conditionOf_none _ _ (by simp [toyConfiguration, tableCodec, not_mem_table_permitUnencodable])]
+
+/-- **A forbid that cannot be encoded denies**, although it is false on every data and a permit is true:
+off the domain the authorizer fails closed. -/
+theorem issues_deny_for_unencodable_forbid :
+    issued [forbidUnencodable, permitTrue] = .unconditional .deny := by
+  simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
+
+/-- **A permit that cannot be encoded never allows**, although it is true on every data. -/
+theorem issues_noOpinion_for_unencodable_permit :
+    issued [permitUnencodable] = .unconditional .noOpinion := by
+  simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
+
+/-- **An erroring permit next to a true permit: Allow.** The error of a permit takes nothing away. -/
+theorem issues_allow_next_to_erroring_permit : issued [permitError, permitTrue] = .unconditional .allow := by
+  simp [issued, issueFromResiduals, limitConditions, conditionsMapOfResiduals, List.filter, ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, ConditionEvaluationResult.isTrue, ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable, ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, effect_beq_permit_forbid, effect_beq_forbid_permit, effect_beq_permit_permit, ConditionsMap.all, toyConfiguration_conditionLimit]
+
+/-- What a condition carries: the policy id as description, the condition id, the type, no evaluator. -/
+theorem condition_of_forbidOpenTrue :
+    (conditionOf (toyConfiguration 128) forbidOpenTrue).description = "forbidOpenTrue" ∧
+    (conditionOf (toyConfiguration 128) forbidOpenTrue).id = "kubernetes.cedarpolicy.com/p-forbidOpenTrue" ∧
+    (conditionOf (toyConfiguration 128) forbidOpenTrue).type = "kubernetes.cedarpolicy.com/residual-policy" ∧
+    (conditionOf (toyConfiguration 128) forbidOpenTrue).evaluate = none := by
+  have henc : ((toyConfiguration 128).codec.encode forbidOpenTrue).isSome = true :=
+    table_encodable _ mem_table_forbidOpenTrue
+  obtain ⟨hid, hdescription, hevaluate, htype⟩ := conditionOf_carries_policy (toyConfiguration 128) forbidOpenTrue
+  exact ⟨hdescription, hid, htype.mpr henc, hevaluate⟩
 
 /-- **The domain is inhabited**: without policies Cedar's partial evaluation succeeds with no residual
 policy, every one of which is trivially encodable, within the limit. -/

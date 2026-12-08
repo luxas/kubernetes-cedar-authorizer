@@ -56,11 +56,15 @@ if len(statements) != len(audited):
     bad.append(f"{len(statements)} statements under CedarK8s/Spec/ but {len(audited)} lines in {audit}")
 printed = set(re.findall(r"^#print axioms (\S+)", pathlib.Path("lean/scripts/Axioms.lean").read_text(), flags=re.M))
 wanted = [f"CedarK8s.{proof}" for _, proof in audited]
+guards = 0
 for p in sorted((root / "Examples").rglob("*.lean")):
-    wanted += [f"CedarK8s.Examples.{n}" for n in
-               re.findall(r"(?m)^(?:@\[[^\]]*\]\s*)?theorem\s+([^\s:(\[{]+)", code_only(p.read_text()))]
+    text = code_only(p.read_text())
+    namespace = re.search(r"(?m)^namespace\s+(\S+)", text).group(1)
+    wanted += [f"{namespace}.{n}" for n in re.findall(r"(?m)^(?:@\[[^\]]*\]\s*)?theorem\s+([^\s:(\[{]+)", text)]
+    guards += len(re.findall(r"(?m)^#guard\b", text))
 for w in wanted:
     if w not in printed: bad.append(f"{w} has no '#print axioms' line in lean/scripts/Axioms.lean")
-print(f"cedar statements: {len(statements)}, audited: {len(audited)}, examples+proofs in axiom audit: {len(wanted)}")
+if guards == 0: bad.append("no #guard under lean/CedarK8s/Examples (the end-to-end checks are gone)")
+print(f"cedar statements: {len(statements)}, audited: {len(audited)}, examples+proofs in axiom audit: {len(wanted)}, evaluated checks (#guard): {guards}")
 print("\n".join(bad))
 sys.exit(1 if bad else 0)

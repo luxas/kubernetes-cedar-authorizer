@@ -1,5 +1,5 @@
 import CedarK8s.Adapter
-import K8sAuthz.Spec.Union
+import K8sAuthz.Spec.Hypotheses
 
 /-!
 # `CedarK8s.Spec.Authorizer`: Cedar as an `Authorizer` of the strengthened interface, for writes
@@ -35,7 +35,14 @@ open K8sAuthz
 /-- What the Cedar authorizer needs from the Kubernetes side, and nothing else: the **trusted gap**
 of PLAN.md 3.3 (the object-JSON-to-record converter and the entity builder). `toPartial` is
 `attrsToPartial` (what is known at authorization time), `toConcrete` is `dataToConcrete` (what the
-`AuthorizationConditionsReview` carries). -/
+`AuthorizationConditionsReview` carries).
+
+Nothing is assumed about the two functions in the structure. What the theorems need of them is the
+premise `Consistent a d` (`cedarWorld`): the concrete request and entities are valid for the schema
+and refine the partial ones. That the builder produces such pairs for real requests is the **named
+hypothesis** `K8sAuthz.ConsistencyEstablished (cedarWorld configuration)`; the request-level
+statements `CedarEnforcementForward` and `CedarEnforcementExact` take it explicitly.
+`Examples/EndToEnd.lean` evaluates it on a concrete schema and builder. -/
 structure EntityBuilder where
   Attributes : Type
   ConditionsData : Type
@@ -150,15 +157,21 @@ def conditionsAwareAuthorize (a : (cedarWorld configuration).Attributes) :
   | .error _ => .unconditional .deny
   | .ok residualPolicies => issueFromResiduals configuration residualPolicies
 
+/-- Evaluate the conditions of a decision on concrete data: a map is folded under the interpretation
+(a Deny condition that is true or errors denies); anything else is no decision of this authorizer
+and fails closed. No policy store is read: the conditions are self-contained. -/
+def evaluateConditions (x : ConditionsAwareDecision (cedarWorld configuration).ConditionsData)
+    (d : (cedarWorld configuration).ConditionsData) : Decision :=
+  match x with
+  | .conditionsMap m => m.evaluate (conditionOutcome configuration d)
+  | x => x.failureDecision
+
 open Classical in
 /-- The authorizer. `interpretation` exists exactly when it can issue a `ConditionsMap`. -/
 noncomputable def cedarAuthorizer : Authorizer (cedarWorld configuration) where
   authorize a := (conditionsAwareAuthorize configuration a).foldDown
   conditionsAwareAuthorize := conditionsAwareAuthorize configuration
-  evaluateConditions x d :=
-    match x with
-    | .conditionsMap m => m.evaluate (conditionOutcome configuration d)
-    | x => x.failureDecision
+  evaluateConditions := evaluateConditions configuration
   interpretation d :=
     if ∃ a m, conditionsAwareAuthorize configuration a = .conditionsMap m
     then some (conditionOutcome configuration d) else none
@@ -182,16 +195,27 @@ def fullDecision (policies : List Cedar.Spec.Policy) (req : Cedar.Spec.Request) 
 def full (a : (cedarWorld configuration).Attributes) (d : (cedarWorld configuration).ConditionsData) : Decision :=
   fullDecision configuration.policies (configuration.builder.toConcrete d).1 (configuration.builder.toConcrete d).2
 
-/-- **`Domain`**: Cedar's partial evaluation succeeds, every residual policy that is not `false`
-is encodable, and the conditions fit the limit. Off the domain the authorizer fails closed. -/
+/-- **`Domain`**: Cedar's partial evaluation succeeds, every residual policy that is still open is
+encodable, and the conditions fit the limit. A residual that is exactly `error` needs no encoding: its
+condition means `error` either way. Off the domain the authorizer fails closed. -/
 def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configuration).ConditionsData) : Prop :=
   ∃ residualPolicies,
     Adapter.residualPolicies configuration.schema configuration.policies
       (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .ok residualPolicies ∧
-    (∀ r ∈ residualPolicies, r.isFalse = false → (configuration.codec.encode r).isSome = true) ∧
+    (∀ r ∈ residualPolicies, r.isFalse = false → r.hasError = true ∨ (configuration.codec.encode r).isSome = true) ∧
     (conditionsMapOfResiduals configuration residualPolicies).all.length ≤ configuration.conditionLimit
 
 /-! ## Statements -/
+
+/-- **What a condition carries**: the condition id of the policy, the policy id as its description, and
+no in-process evaluator (it is evaluated only by `evaluateConditions`). -/
+abbrev ConditionOfCarriesPolicy : Prop :=
+  ∀ (configuration : CedarConfiguration) (residualPolicy : Cedar.TPE.ResidualPolicy),
+    (conditionOf configuration residualPolicy).id = configuration.codec.conditionId residualPolicy.id ∧
+    (conditionOf configuration residualPolicy).description = residualPolicy.id ∧
+    (conditionOf configuration residualPolicy).evaluate = none ∧
+    ((conditionOf configuration residualPolicy).type = residualPolicyType ↔
+      (configuration.codec.encode residualPolicy).isSome = true)
 
 /-- **`full` is never more permissive than Cedar's `isAuthorized`**: an Allow of `full` is an Allow
 of Cedar, and a Deny of Cedar that comes from a satisfied `forbid` is a Deny of `full`. -/
@@ -291,6 +315,28 @@ abbrev PartialEvaluationFailureIsDeny : Prop :=
     Adapter.residualPolicies configuration.schema configuration.policies
       (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .error error →
     conditionsAwareAuthorize configuration a = .unconditional .deny
+
+/-- **Whatever the API server admits, the policies allow** (Kubernetes semantics), for every request, if
+the builder establishes consistency: also where the authorizer fails closed. `served` is the spec's
+model of the authorization filter and the conditions enforcer. -/
+abbrev CedarEnforcementForward : Prop :=
+  ∀ (configuration : CedarConfiguration) (Request : Type)
+    (attributesOf : Request → (cedarWorld configuration).Attributes)
+    (conditionsDataOf : Request → (cedarWorld configuration).ConditionsData),
+    ConsistencyEstablished (cedarWorld configuration) Request attributesOf conditionsDataOf →
+    ∀ request, served (cedarAuthorizer configuration) (attributesOf request) (conditionsDataOf request) = true →
+      full configuration (attributesOf request) (conditionsDataOf request) = .allow
+
+/-- **A write is admitted exactly when the policies allow it**, for every request in the domain, if the
+builder establishes consistency. -/
+abbrev CedarEnforcementExact : Prop :=
+  ∀ (configuration : CedarConfiguration) (Request : Type)
+    (attributesOf : Request → (cedarWorld configuration).Attributes)
+    (conditionsDataOf : Request → (cedarWorld configuration).ConditionsData),
+    ConsistencyEstablished (cedarWorld configuration) Request attributesOf conditionsDataOf →
+    ∀ request, Domain configuration (attributesOf request) (conditionsDataOf request) →
+      served (cedarAuthorizer configuration) (attributesOf request) (conditionsDataOf request) =
+        decide (full configuration (attributesOf request) (conditionsDataOf request) = .allow)
 
 /-- The Cedar authorizer as a member of a union, judged by its own `full`, `Domain` and refinements. -/
 noncomputable def cedarUnionMember (name : String) : UnionMember (cedarWorld configuration) where

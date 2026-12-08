@@ -73,6 +73,24 @@ theorem isTrue_conditionOutcome_of_isTrue (d : (cedarWorld configuration).Condit
     (conditionOutcome configuration d (conditionOf configuration r)).isTrue = true := by
   rw [conditionOutcome_conditionOf, if_pos hencodes]; exact h
 
+/-- The interpretation of the condition of a residual policy is what the residual evaluates to, if it
+is encodable or exactly `error`. -/
+theorem conditionOutcome_conditionOf_exact (d : (cedarWorld configuration).ConditionsData)
+    (r : Cedar.TPE.ResidualPolicy) (h : r.hasError = true ∨ (configuration.codec.encode r).isSome = true) :
+    conditionOutcome configuration d (conditionOf configuration r) = residualOutcome configuration d r := by
+  rw [conditionOutcome_conditionOf]
+  split
+  · rfl
+  · rename_i hne
+    have he : r.hasError = true := h.resolve_right hne
+    exact (Adapter.outcome_of_hasError r _ _ he).symm
+
+theorem conditionOf_carries_policy : ConditionOfCarriesPolicy := by
+  intro configuration r
+  unfold conditionOf
+  cases h : configuration.codec.encode r <;>
+    simp [residualPolicyType, unencodableResidualPolicyType]
+
 /-! ### The static result agrees with the interpretation -/
 
 theorem staticResult_agrees (d : (cedarWorld configuration).ConditionsData) (r : Cedar.TPE.ResidualPolicy) :
