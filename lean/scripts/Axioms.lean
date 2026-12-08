@@ -1,8 +1,10 @@
+import Lean
 import conditionsenforcer.conditionsenforcer_properties
 import webhook.webhook_properties
 import authorizer.evaluate_properties
 import authorizer.conditions_properties
 import Cedar.Thm.TPE
+import K8sAuthz
 
 /-! Axiom audit, run by `scripts/check.sh` via `lake env lean scripts/Axioms.lean`.
 Expected: only `propext`, `Classical.choice`, `Quot.sound` for Cedar; the mirror theorems
@@ -14,3 +16,156 @@ may additionally list the named axioms/opaques of the Go model (see mirror/STATU
 #print axioms webhook.P_49_legacy_shape
 #print axioms authorizer.P_27_counterexample
 #print axioms webhook.P_49_legacy_conditional_not_allow
+
+/-! K8sAuthz theorems: must not list `sorryAx`. `scripts/check.sh` checks that every proof named in
+`Proofs/Audit.lean` and every theorem under `Examples/` has a line here. Statements are in `lean/K8sAuthz/Spec`,
+proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
+
+-- what a condition and a map mean; partial evaluation
+#print axioms K8sAuthz.ConditionsMap.evaluate_mem_possibleDecisions
+#print axioms K8sAuthz.ConditionsMap.refines_refl
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_refines
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_decides_early
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError
+#print axioms K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow
+#print axioms K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
+#print axioms K8sAuthz.ConditionsAwareDecision.good_buildUnion
+#print axioms K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion
+-- the contract
+#print axioms K8sAuthz.guard_guarded
+#print axioms K8sAuthz.guard_inert
+#print axioms K8sAuthz.guard_sound
+#print axioms K8sAuthz.guard_lawful
+#print axioms K8sAuthz.lawful_of_plain
+#print axioms K8sAuthz.conditionsMap_means_fold
+#print axioms K8sAuthz.plain_partialEvaluationSafe
+#print axioms K8sAuthz.effectiveResult_eq_interpretation
+#print axioms K8sAuthz.lawful_of_empty_consistent
+#print axioms K8sAuthz.lawful_of_issued_only
+#print axioms K8sAuthz.partialEvaluation_exact
+#print axioms K8sAuthz.partialEvaluation_allowSound
+-- the union
+#print axioms K8sAuthz.union_evaluateConditions_clamped
+#print axioms K8sAuthz.union_sound
+#print axioms K8sAuthz.union_lawful
+#print axioms K8sAuthz.union_partialEvaluationSafe
+#print axioms K8sAuthz.unionOfPlain_partialEvaluationSafe
+#print axioms K8sAuthz.firstNonNoOpinion_notMorePermissive
+#print axioms K8sAuthz.firstNonNoOpinion_allowSound
+#print axioms K8sAuthz.fail_closed_to_noOpinion_is_fail_open
+-- enforcement
+#print axioms K8sAuthz.enforcement_forward
+#print axioms K8sAuthz.enforcement_exact
+#print axioms K8sAuthz.union_enforcement_forward
+#print axioms K8sAuthz.union_enforcement_exact
+#print axioms K8sAuthz.unaware_fail_closed
+#print axioms K8sAuthz.unaware_allow_is_full
+#print axioms K8sAuthz.failClosedIsDeny_of_sound
+-- non-vacuity
+#print axioms K8sAuthz.Examples.toyWorld_consistent_nontrivial
+#print axioms K8sAuthz.Examples.toyAuthorizer_lawful
+#print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees
+#print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.toyAuthorizer_enforcement
+#print axioms K8sAuthz.Examples.strictAuthorizer_lawful
+#print axioms K8sAuthz.Examples.noOpinionAuthorizer_lawful
+#print axioms K8sAuthz.Examples.twoMembers_lawful
+#print axioms K8sAuthz.Examples.twoMembers_enforcement
+#print axioms K8sAuthz.Examples.threeMembers_lawful
+#print axioms K8sAuthz.Examples.threeMembers_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.threeMembers_partialEvaluationExact
+#print axioms K8sAuthz.Examples.threeMembers_partialEvaluationAllowSound
+#print axioms K8sAuthz.Examples.nestedMembers_lawful
+#print axioms K8sAuthz.Examples.forwarding_lawful
+#print axioms K8sAuthz.Examples.forwardingMembers_lawful
+#print axioms K8sAuthz.Examples.setAuthorizer_lawful
+#print axioms K8sAuthz.Examples.unsetAuthorizer_lawful
+#print axioms K8sAuthz.Examples.differingMembers_lawful
+#print axioms K8sAuthz.Examples.failsClosedAuthorizer_lawful
+#print axioms K8sAuthz.Examples.failsClosedAuthorizer_not_lawful_everywhere
+-- counterexamples
+#print axioms K8sAuthz.Examples.good_needs_more_than_wellFormed
+#print axioms K8sAuthz.Examples.union_needs_valid_names
+#print axioms K8sAuthz.Examples.union_needs_good_members
+#print axioms K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision
+#print axioms K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member
+#print axioms K8sAuthz.Examples.union_needs_denyFaithful
+-- bridge to the Go mirror
+#print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.isUnconditional_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.wellFormed_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.good_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.evaluate_toConditionsMap
+#print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap
+#print axioms K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal
+#print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
+#print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors
+#print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable
+
+/-! Environment audit: the same questions asked of the compiled environment instead of the source
+text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh`
+requires the summary line and no violation. -/
+
+open Lean Elab Command in
+/-- Walks the compiled environment. For every declaration of a `K8sAuthz` or `CedarK8s` module:
+it is not an `axiom`, and it depends on no axiom other than `propext`, `Classical.choice` and
+`Quot.sound`. For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
+they contain no proof (no theorem, and no definition or instance whose type is a proposition)
+apart from the fields of the `Prop` structures; and every statement in them (a definition of type
+`Prop` without parameters) is the type of a theorem outside `K8sAuthz.Spec`. -/
+elab "#audit_own_declarations" : command => do
+  let env ← getEnv
+  let standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
+  let mut audited : Nat := 0
+  let mut statements : Nat := 0
+  let mut violations : Array String := #[]
+  let mut proved : NameSet := {}
+  for (_, info) in env.constants.map₁.toList do
+    if let .thmInfo theoremInfo := info then
+      if let .const statement _ := theoremInfo.type then proved := proved.insert statement
+  for (name, info) in env.constants.map₁.toList do
+    let some index := env.getModuleIdxFor? name | continue
+    let module := env.header.moduleNames[index.toNat]!
+    unless module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s do continue
+    audited := audited + 1
+    if let .axiomInfo _ := info then
+      violations := violations.push s!"{name} is an axiom, declared in {module}"
+    for dependency in ← liftCoreM (collectAxioms name) do
+      unless standard.contains dependency do
+        violations := violations.push s!"{name} depends on the axiom {dependency}"
+    if (`K8sAuthz.Spec).isPrefixOf module then
+      let userWritten := (← liftCoreM (findDeclarationRanges? name)).isSome
+      let isField := match name with
+        | .str parent field =>
+          isStructure env parent && (getStructureFields env parent).contains (Name.mkSimple field)
+        | _ => false
+      if userWritten && !isField then
+        let isProof ← match info with
+          | .thmInfo _ => pure true
+          | .defnInfo definition => liftTermElabM (Meta.isProp definition.type)
+          | .opaqueInfo definition => liftTermElabM (Meta.isProp definition.type)
+          | _ => pure false
+        if isProof then
+          violations := violations.push s!"{name} is a proof under Spec ({module})"
+        if let .defnInfo definition := info then
+          if definition.type.isProp then
+            statements := statements + 1
+            unless proved.contains name do
+              violations := violations.push s!"statement {name} is not the type of any theorem"
+  let mut specModules : Nat := 0
+  for index in [0:env.header.moduleNames.size] do
+    let module := env.header.moduleNames[index]!
+    if (`K8sAuthz.Spec).isPrefixOf module then
+      specModules := specModules + 1
+      for imported in env.header.moduleData[index]!.imports do
+        unless (`K8sAuthz.Spec).isPrefixOf imported.module || imported.module == `Init do
+          violations := violations.push s!"{module} imports {imported.module}"
+  logInfo m!"environment audit: {audited} declarations of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
+  for violation in violations do
+    logError m!"environment audit violation: {violation}"
+
+#audit_own_declarations
+

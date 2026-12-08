@@ -242,108 +242,98 @@ L2  CedarK8s  (instantiation)         K8s write request -> Cedar      crates/cor
 
 ### 3.1 L1 `K8sAuthz.Spec`: the strengthened authorizer interface (Lean, no Cedar)
 
-Revised after blind review A (`docs/reviews/plan-review-A.md`). The reviewer's compiling Lean core
-sketch (`docs/reviews/sketch/ReviewASketch.lean`, 917 lines, no `sorry`) is the starting point
-of stage 2; it showed that the first draft of this section was **unsatisfiable** (`Lawful` and
-`Guarded` contradicted each other, and `Refines` was not definable from `World`).
+Rewritten after the review of the Lean spec (`docs/reviews/lean-spec-update/`; the first version of
+this section and blind review A are in the history of this file and in `docs/reviews/`). The spec is
+in `lean/K8sAuthz/Spec/` (definitions and statements), its proofs in `lean/K8sAuthz/Proofs/`, its
+instances and counterexamples in `lean/K8sAuthz/Examples/`.
 
-**Principle.** An authorizer is a record of functions with *no* embedded laws. A separate
-predicate says what it must satisfy, relative to an **independent reference semantics**
-`full`. Faulty authorizers stay expressible, and the framework (union, filter, enforcer, guard)
-is proved correct for lawful ones and safe for guarded ones.
+**Principle.** An authorizer is a record of functions with no embedded laws. Separate predicates
+say what it must satisfy, relative to reference objects it does not contain. Faulty authorizers
+stay expressible; the framework (union, filter, enforcer, guard) is proved correct for lawful ones
+and safe for sound ones.
+
+**Reference data** (`Spec/Decision.lean`, `Spec/ConditionsMap.lean`, `Spec/ConditionsAwareDecision.lean`).
+`Condition` is data: the Go fields and an optional evaluate function. `ConditionsMap` is three lists
+of conditions. `ConditionsAwareDecision` is unconditional, a map, or a union: a list of named
+sub-decisions. `ConditionEvaluationResult` has the four Go variants; `BooleanOrError` is the
+three-variant result of Go `EvaluateConditionFunc`.
+
+**Reference semantics** (`Spec/ConditionsMap.lean`, `Spec/Evaluate.lean`). The meaning of a map is
+`ConditionsMap.evaluate f`: Deny > NoOpinion > Allow under what its issuer says about each
+condition (`f`, Go `evaluateConditionFn`). `ConditionsMap.partiallyEvaluate` is the reference for
+Go `partiallyEvaluateConditionsMapInternal`, with the Allow effect fixed (Go change 7 below);
+`ConditionsAwareDecision.partiallyEvaluate` is the reference for
+`PartiallyEvaluateConditionsAwareDecision`.
 
 ```lean
 structure World where
-  Attrs      : Type                          -- authorization-time attributes (URL-derived metadata)
-  Data       : Type                          -- ConditionsData (admission-time request, object, oldObject)
-  Consistent : Attrs → Data → Prop           -- Data describes the same request Attrs was derived from;
-                                             -- Attrs may know LESS (name unknown on create)
-  truth      : Data → Condition → CondResult -- the instance's own meaning of each condition
-                                             -- (Cedar: evaluate the decoded residual on concrete data)
+  Attributes ConditionsData : Type
+  Consistent : Attributes → ConditionsData → Prop   -- the data describes the request the attributes came from
 
-structure Authorizer (W : World) where
-  name                     : String          -- non-empty, distinct, DNS-1123 within a union
-  authorize                : W.Attrs → Decision × String × Option Err
-  conditionsAwareAuthorize : W.Attrs → ConditionsAwareDecision
-  evaluateConditions       : ConditionsAwareDecision → W.Data → Decision × String × Option Err
+structure Authorizer (W : World) where              -- no name: names belong to the union
+  authorize : W.Attributes → Decision
+  conditionsAwareAuthorize : W.Attributes → ConditionsAwareDecision W.ConditionsData
+  evaluateConditions : ConditionsAwareDecision W.ConditionsData → W.ConditionsData → Decision
+  interpretation : W.ConditionsData → Option (Condition W.ConditionsData → BooleanOrError)
 ```
 
-`full : W.Attrs → W.Data → Decision` is a **parameter of the predicates**, not a field of `World`
-(each authorizer family supplies its own; a chain's `full` differs from its members').
-`⟦x⟧_o` is the reference fold of a decision under an oracle `o`: D > N > A within a map, first
-non-`NoOpinion` within a union. `Refines o x y` (x refines y) is the reflexive-transitive
-closure of agreeing partial-evaluation steps (a condition replaced by its result under `o`; a
-union collapsed when one outcome remains). `good x` is `wellFormed x` together with `FailureDecision x ∈
-PossibleDecisions x` for conditional `x`: the review showed that a union child with
-`PossibleDecisions = {Allow}` is wellFormed yet has `failureDecision = NoOpinion ∉ PossibleDecisions` (mirror `P_44_needs_child_WF`).
+`interpretation` is what the authorizer means by a condition of a map it issues; `none` for an
+authorizer that issues no map of its own (a union). The predicates take three reference objects:
+`full` (the decision with full knowledge of the data), `Domain` (where the authorizer is exact) and
+`refinements` (the refined forms of its own decision that it has to evaluate correctly).
 
-**`Sound full A` (holds even when a remote fails; what A-4's forward direction needs).** For all
-`a`, and `d` with `Consistent a d`:
+**`Sound full refinements A`** holds on every consistent request, also where a remote fails:
 
-| # | Clause |
+| Clause | Statement |
 |---|---|
-| S1 | `good (A.conditionsAwareAuthorize a)` |
-| S2 | one-sided fold-down: `authorize a` is never more permissive than `FoldDown (conditionsAwareAuthorize a)` in the order `Deny < NoOpinion < Allow`, and a Deny is preserved (`FoldDown x = x` if unconditional, else `FailureDecision x`). Equality is not provable for the shipped webhook (two separate remote calls; the legacy path and the conditions-aware path can disagree while both fail closed) |
-| S3 | for every conditional `x` with `Refines (truth d) x (conditionsAwareAuthorize a)`: `evaluateConditions x d = Allow → full a d = Allow` |
-| S4 | **Deny-faithful**: `full a d = Deny → evaluateConditions x d = Deny` for such `x` with `Deny ∈ PossibleDecisions x`, and any forbid the authorizer could not encode or evaluate is counted as a Deny effect when building the fail-closed result (review C4: a member that fails closed to `NoOpinion` where `full = Deny` lets a later chain member allow) |
+| `issuedGood`, `issued`, `refinementsGood` | the issued decision is `good` and is a refinement; every refinement is `good` |
+| `interpretationNone` | an authorizer that never issues a map has no interpretation |
+| `authorizeNotMorePermissive` | `authorize` is no more permissive than the folded-down decision, and a Deny is preserved |
+| `allowSoundUnconditional`, `allowSoundEvaluate` | an unconditional Allow, or a refinement that evaluates to Allow, is an Allow of `full` |
+| `denyFaithful` | a Deny of `full` shows in every refinement: Deny is possible, an unconditional one is Deny, a conditional one evaluates to Deny |
 
-**`Lawful Dom full A` (exactness; extends `Sound`; needs availability).** Adds, for `Dom a d ∧
-Consistent a d` (a domain of inputs where the authorizer can succeed: the limits, builder and
-error-node conditions `H` of 3.2 live here, not in a prose caveat):
+**`Lawful Domain full refinements A`** adds exactness on `Domain`: `authorizeFoldDown` (`authorize`
+is the folded-down decision), `fullPossible` (`full` is a possible decision of every refinement),
+`exactUnconditional`, `exactEvaluate` (a conditional refinement evaluates to `full`).
 
-| # | Clause | Notes |
-|---|---|---|
-| L2 | `authorize a = FoldDown (conditionsAwareAuthorize a)` (decision part) | exact; error nil-ness is added only if A-7 is proved at this level |
-| L3 | **agreement:** `full a d = ⟦conditionsAwareAuthorize a⟧_{truth d}` | implies the old possible-set soundness (P-37), exactness of unconditional decisions, and ties every unconditional result of partial evaluation to `full` (the "P-28 gap"); the former L5 and L7 are derived and removed |
-| L4 | **refinement, conditional input only:** for every conditional `x` with `Refines (truth d) x (conditionsAwareAuthorize a)`: `evaluateConditions x d = full a d` | unconditional input is *not* constrained here (the first draft was false: the shipped union and webhook return `FailureDecision` for unconditional input, as the KEP requires of authorizers without condition support) |
+**`Guarded A`** and `guard` are the clamp the union applies; the enforcer's clamp returns Deny instead of the failure decision, which is the same for whether a request is served.
 
-**`Guarded A` (closure that today lives only in external clamps).** For all `x d` (consistent or
-not):
+**`refinements` is part of the claim.** `Sound` and `Lawful` say nothing about a decision outside the set (`lawful_of_issued_only`). What they say about a partially evaluated decision needs `PartialEvaluationSafe` for the same set: `partialEvaluation_exact`, `partialEvaluation_allowSound`.
 
-| # | Clause |
-|---|---|
-| G1 | if `x` is conditional and `good x`: `evaluateConditions x d ∈ PossibleDecisions x`; if `x` is unconditional: the result is `FailureDecision x` (or `Deny` with `ErrorConditionEvaluationNotSupported` for an authorizer without condition support) |
-| G2 | `evaluateConditions x d = Allow → Allow ∈ PossibleDecisions x` |
+**Where refinements come from.** An authorizer that defines its own conditions gets them from its
+interpretation (`plainRefinements`): the meaning of its map, and every `ConditionsMap.Refines` of
+it. The union composes them from its members' (`unionRefinements`), as it composes `full`
+(`unionFull`, the first member `full` that is not NoOpinion) and `Domain`. A webhook inherits the
+remote authorizer's. So the union and the webhook carry their own burden of proof, from the
+lawfulness of the authorizers they are built on.
 
-L6 (purity) is **not** a Lean clause (every Lean function is pure, so it would be vacuous). It is an
-implementation obligation, reviewed in Rust: `evaluateConditions` reads nothing but `(x, d)`.
-Lean statements are made per store snapshot `S` (`full_S`, `A_S`); that conditions embed the
-residual policies is what lets Cedar meet the obligation (C-8).
-
-`guard : Authorizer W → Authorizer W` implements the union and webhook clamp (`FailureDecision`
-on violation). Proved: `Guarded (guard A)` for every `A`; for `Lawful`, `guard_inert` and
-`Lawful Dom full (guard A)` (this needs L3: `full ∈ PossibleDecisions x` for the refined `x`, since only
-`PossibleDecisions x ⊆ PossibleDecisions (conditionsAwareAuthorize a)` is known). The three Go clamps are different functions: the enforcer's
-return guard answers `Deny` with a fixed error where the union and webhook answer
-`FailureDecision`. Unifying them (Go change 5) is a behaviour change at the enforcer only, and
-is stated as such.
-
-**Theorems on top** (all abstract; proved once, with the sketch's proofs as the base):
+**Theorems** (statements in `Spec/`, proofs in `Proofs/`; `docs/properties.md` has the full table):
 
 | ID | Statement |
 |---|---|
-| A-1 | `chain_lawful`: if every member is `Lawful` (hence `good`) and names are non-empty, pairwise distinct and DNS-1123 (`NamesAreValid`), the union authorizer is `Lawful` with `full_chain = firstNonNoOpinion (members.map full)`. `NamesAreValid` is a hypothesis because `union.New` checks only empty and duplicate names and the builder checks DNS-1123 later, failing the whole union closed (then `Authorize` ignores names and can return `Allow` while `FoldDown` gives `NoOpinion`: a real inconsistency, proposed Go change 6). Routing is by name; `Add` is a no-op after the first member containing an unconditional Allow or Deny. Proved for two members in the sketch; the `n`-member version is an induction |
-| A-2 | `guard_guarded`, `guard_inert`, `guard_lawful` as above |
-| A-3 | `refines_referenceSemantics`: `Refines o x y` and `wellFormed y` imply `wellFormed x` and `⟦x⟧_o = ⟦y⟧_o` (confluence); `partiallyEvaluateConditionsAwareDecision_is_refinement`: for `wellFormed d`, a total oracle `o`, a partial evaluator `p ⊑ o` that returns no errors, `Refines o (partiallyEvaluateConditionsAwareDecision d p) d` (mirror P-25/P-27/P-28; the error premise and well-formed names are the hypotheses, the counterexamples stay as negative theorems). The bare closure property is only transitivity of `Refines` and is not an interesting theorem |
-| A-4 | `enforcement_exact`, **per admission invocation**: for a classified write, one `(a, d)` with `Consistent a d`, `Dom a d`, a `Lawful` chain, the evaluating authorizer equal to the issuing one (mirror `P_72` reload hypothesis), and the enforcer present (mirror `P_68`): the enforcer admits iff `full a d = Allow`. The forward direction (admit implies `Allow`) needs only `Sound`. Request-level statements add hypotheses: the committed object is the validated one (storage retries re-run validation), `deletecollection` is evaluated per object, update-to-create adds the unconditional secondary `create` check, and later admission plugins can still reject. Evaluation by the enforcer is on the post-mutation object, so `full` is defined on that object |
-| A-5 | `consistency_established`: a **Go-side conformance property**, not a Lean theorem: decoding the `AdmissionRequest` and recomputing the attributes must give `Consistent a d`. The corpus shows which `(verb, operation)` pairs are consistent: create/CREATE, update/UPDATE, patch/UPDATE, update/CREATE, delete/DELETE, deletecollection/DELETE with n objects. A `Consistent` that is empty on real pairs would make A-4 silently vacuous (`lawful_of_empty_consistent`), so non-emptiness on the real relation is a stage 3 exit criterion |
-| A-6 | `unaware_fail_closed`: a consumer that did not ask for conditions never gets `Allow` from a conditional decision (mirror P-49 via S2) |
-| A-7 | `status_agreement`: filter and enforcer map `(decision, hasError)` to HTTP status with one function (mirror-level, not at authorizer level) |
-| A-8 | `lawful_nonvacuous`: `Lawful ∧ Guarded` hold for the always-`NoOpinion` authorizer (`A0_lawful`, `guard_guarded`) and for a toy conditional authorizer over `Data = Bool` with a `Consistent` that is neither empty nor total (`A2_lawful`, `W2_consistent_nontrivial`) |
-| A-9 | `chain_sound_of_deny_faithful`: chain soundness holds if every member is `Allow`-sound and Deny-faithful; and `fail_closed_to_noOp_is_fail_open` as the negative theorem. For the webhook deployment this means `failurePolicy: Deny` for the Cedar webhook, or the stated hypothesis that it is not fail-open |
+| A-1 | `union_sound`, `union_lawful`: a union of `Sound` (`Lawful`) members with valid names, of any length, is `Sound` (`Lawful`) |
+| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful`; `union_evaluateConditions_clamped`: the union clamps its members, with no premise on them |
+| A-3 | `ConditionsMap.partiallyEvaluate_refines`: partial evaluation of a map with a function that agrees with the issuer is a refinement, with no premise about errors. `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`, `unionOfPlain_partialEvaluationSafe`: a function applied across authorizers is safe if it agrees with each member's interpretation. `partialEvaluation_exact`: for a `Lawful` authorizer and a safe function, evaluating the partially evaluated decision gives `full`. `ConditionsMap.partiallyEvaluate_decides_early`; `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` (the price of deciding early); `ConditionsMap.partiallyEvaluate_booleanOrError` |
+| A-4 | `enforcement_exact`, per admission invocation: the enforcer admits iff `full a d = Allow`, for a `Lawful` authorizer on `Consistent a d` and `Domain a d`. `enforcement_forward` needs only `Sound`. Both for unions |
+| A-5 | `ConsistencyEstablished`: a Go-side conformance property, a named hypothesis |
+| A-6 | `unaware_fail_closed`, `unaware_allow_is_full` |
+| A-7 | `StatusAgreement`: a named hypothesis |
+| A-8 | non-vacuity: `Examples/NonVacuity.lean` |
+| A-9 | `firstNonNoOpinion_allowSound`, `firstNonNoOpinion_notMorePermissive`; negative `fail_closed_to_noOpinion_is_fail_open` |
 
 **Proposed Go-side changes** (written to `docs/interface.md`, not implemented here):
-1. Doc comment on `Authorizer`: state agreement (L3), refinement (L4) and fold-down (S2/L2) in prose; today only "MUST implement as FromParts" exists.
+1. Doc comment on `Authorizer`: state what a `ConditionsMap` means (`ConditionsMapMeansFold`), exact evaluation of refinements (`Lawful.exactEvaluate`) and the fold-down (`Sound.authorizeNotMorePermissive`, `Lawful.authorizeFoldDown`) in prose; today only "MUST implement as FromParts" exists.
 2. State that `EvaluateConditions` receives a refinement of what the authorizer issued, only for conditional input.
 3. Define the relation between `ConditionsData` and `Attributes` (`Consistent`) and require the enforcer to supply data satisfying it; document that `name` is unknown at authorization time for `create` without subresource and for `deletecollection`.
 4. State that an authorizer with opaque IDs must read no state in `EvaluateConditions` beyond its arguments, or be stable over a snapshot.
 5. Provide one exported guard used by union, webhook and enforcer (with the Deny-versus-`FailureDecision` difference made explicit).
 6. Validate DNS-1123 names in `union.New` so a misconfiguration fails at startup instead of failing every decision closed (mirror review K11).
+7. Fix the Allow effect of `partiallyEvaluateConditionsMapInternal`: an unevaluatable Allow condition must take precedence over an errored one, and the errored conditions must stay in the returned map (finding GO-1; reproducer with the real Go package in `docs/reviews/lean-spec-update/reproducer-partial-evaluation/`).
 
 ### 3.2 L2 `CedarK8s`: Cedar as a lawful authorizer for writes
 
-- `attrsToPartial : Attrs → PartialRequest × PartialEntities` per table in 1.3.
-- `dataToConcrete : Data → Request × Entities` (principal, placeholder action, resource entity
+- `attrsToPartial : Attributes → PartialRequest × PartialEntities` per table in 1.3.
+- `dataToConcrete : ConditionsData → Request × Entities` (principal, placeholder action, resource entity
   with `request`/`stored` attributes from `object`/`oldObject`). Normative derivation from the AuthorizationConditionsReview
   `AdmissionRequest` (review B, I4): `userInfo` {username, uid, groups, extra} -> principal, with
   the principal type derived from the username prefix exactly as in phase 1; `requestKind` (not
@@ -415,7 +405,7 @@ Theorems:
 
 | ID | Statement | Proof source |
 |---|---|---|
-| C-1 | `cedarAuthorizer_lawful`: `Lawful Dom` with `Dom = Fits ∧ NoErrorNodes ∧ BuilderOk` (limits, D-10, entity builder), and unconditionally `Sound`, `Guarded` and Deny-faithful: every fail-closed branch counts each forbid that could not be encoded as a Deny effect (review A, C4; review B, I1), `full a d = ofCedar (isAuthorized req es policies)` | `residuals_decision_agrees`, `partial_authorize_*_is_sound`, `reauthorize_*_equiv` |
+| C-1 | `cedarAuthorizer_lawful`: `Lawful Domain` with `Domain = Fits ∧ NoErrorNodes ∧ BuilderOk` (limits, D-10, entity builder), and unconditionally `Sound`, `Guarded` and Deny-faithful: every fail-closed branch counts each forbid that could not be encoded as a Deny effect (review A, C4; review B, I1), `full a d = ofCedar (isAuthorized req es policies)` | `residuals_decision_agrees`, `partial_authorize_*_is_sound`, `reauthorize_*_equiv` |
 | C-2 | `unconditional_exact`: whenever `conditionsAwareAuthorize` returns an unconditional decision by the case split above it equals `full a d` for every consistent `d` (the KEP's positive and negative pruning); and a conditional result keeps every undecided forbid (no conditional Deny is pruned) | `no_satisfied_effect_if_empty_...`, `satisfied_effect_if_non_empty_...` |
 | C-3 | `map_agrees_with_fold` (invariant: Cedar conditions are never evaluated by the generic K8s evaluator; they carry no in-process evaluator, so the oracle `error -> false` is the only one in use, review A M4): Cedar's `reauthorize` on a map's residuals equals the K8s D > N > A fold (`partiallyEvaluateConditionsMapInternal`) under the oracle `o c = ⟦decode c⟧ req es` with Cedar's error -> not-applicable (D-2) | mirror `evaluate.lean` + C-1 |
 | C-4 | `invalid_data_fails_closed`: if the entity builder rejects the data, the result is `FailureDecision`, never `Allow`; inconsistent data is covered by `Guarded` (G1/G2) | by construction + guard |
@@ -569,15 +559,15 @@ reverted; blind reviewers get a sharp central question and a full environment pr
 ### Stage 2: strengthened interface in Lean (parallel with stage 1)
 - Start from `docs/reviews/sketch/ReviewASketch.lean` (compiles, no `sorry`, toy decision type) and
   rebuild it over the vendored mirror's real types (`ConditionsAwareDecision`, `ConditionsMap`,
-  `DecisionSet`, the union builder) in `lean/K8sAuthz/Spec/`: `World` (with `truth`), `Authorizer`,
-  `good`, `Refines`, `Sound`, `Lawful Dom full`, `Guarded`, `guard`, then A-1..A-9. Lift useful
+  `DecisionSet`, the union builder) in `lean/K8sAuthz/Spec/`: `World`, `Authorizer`,
+  `good`, `Refines`, `Sound`, `Lawful Domain full`, `Guarded`, `guard`, then A-1..A-9. Lift useful
   proofs from `lean-test-2` (`evaluate_eq_ideal`) only where they still apply (its contract was
   one-sided on `authorize` and Deny-on-unconditional).
 - Re-derive the mirror's end-to-end theorems from `Lawful` where possible; record which mirror
   theorems become corollaries and which stay Go-specific.
 - Non-vacuity as compiled `example`s (A-8) and the negative theorems the review found
-  (`chain_needs_valid_names`, `chain_needs_good_members`, `G1_needs_good`,
-  `fail_closed_to_noOp_is_fail_open`, `L4_literal_false`, `plan_lawful_guarded_clash`).
+  (`union_needs_valid_names`, `union_needs_good_members`, `union_needs_denyFaithful`,
+  `good_needs_more_than_wellFormed`, `fail_closed_to_noOpinion_is_fail_open`).
 - Write `docs/interface.md` (proposed Go doc changes 1-6 and the KEP delta).
 - Exit: 0 `sorry`; axioms listed; every A-n has a theorem or an explicit hypothesis entry;
   `lake build` and `scripts/check.sh` pass; a blind review asks "is `Lawful` too strong for any
@@ -742,7 +732,7 @@ cover reason/error text (currently only decision, with error-ness handled by A-7
 | plan | `plan` | revision 7 | this file, `docs/reviews/` |
 | 0 | `0-skeleton` | done | `scripts/check.sh` PASS; mirror builds unchanged on v4.36.0 (347 theorems, 2 mirror axioms, 0 `sorry`); `docs/status.md` |
 | 1 | `1-tpe-spike` | done | `docs/spike.md`: R-1..R-4, R-6..R-8, R-10..R-12 GO; R-13 prototype only (73/73 fixtures conform only because undeclared fields are dropped; 2/73 with nothing dropped); 20 shapes, 21 admission requests, 0 mismatches; 30 spike tests, mutation-checked |
-| 2 | `2-lean-interface` | done, with gaps | `docs/properties.md`, `docs/interface.md`; A-1..A-4, A-6, A-8, A-9 and the negative theorems proved; A-5, A-7, L6 are named hypotheses (`Hypotheses.lean`); 128 theorems, 0 `sorry`, no new axioms. Deviations from 3.1: `Sound` has separate reference and evaluation clauses (S3/S3e, S4/S4e); `Refines` gained `shrink` and `trunc` steps; the chain domain is `Domain A ∧ Domain B`; decisions are projected to `Decision` (no reason/error text); the n-member chain is a nested right fold, the flat union is not mechanised; the mirror's union handler, webhook and enforcer are not shown equal to the spec, only decisions and the partial evaluator are bridged |
+| 2 | `2-lean-interface` | done, with gaps | `docs/properties.md`, `docs/interface.md`, `docs/status.md`. Spec rewritten after review (`docs/reviews/lean-spec-update/`): reference `Condition`, `ConditionsMap` and `ConditionsAwareDecision` (union as a list), four-variant `ConditionEvaluationResult`, optional per-authorizer interpretation, refinements as a parameter of `Sound` and `Lawful`, flat n-member union without authorizer names, statements in `Spec/`, proofs in `Proofs/`, examples in `Examples/`. A-1..A-4, A-6, A-8, A-9 and the negative theorems proved; A-5, A-7 and snapshot independence are named hypotheses. 0 `sorry`, standard axioms only. Not done: the mirror's union handler, webhook and enforcer are not shown equal to the spec; reason and error text are not modelled; Go finding GO-1 is not fixed upstream |
 
 Open items carried into stage 3: D-14; the Go admission order for `generateName`; the
 update-to-create secondary check; principal `uid`/`extra`; the Lean re-run of R-1..R-3 (only the

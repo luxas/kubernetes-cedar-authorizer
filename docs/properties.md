@@ -1,0 +1,127 @@
+# Properties: contract clauses, Lean statements, KEP properties
+
+Written by hand; counts and axioms are in `docs/status.md` (written by `scripts/check.sh`). KEP
+property numbers are from `kubernetes/review/properties.md` (review branch
+`impl-conditional-authz-review`).
+
+Layout. `lean/K8sAuthz/Spec/` holds the data types, the reference functions and every statement, as
+a `Prop` next to the definitions it is about. `lean/K8sAuthz/Proofs/` holds the proofs, one file
+per spec file, and `Proofs/Audit.lean` ties each statement to its proof. `lean/K8sAuthz/Examples/`
+holds instances and counterexamples. `lean/K8sAuthz/Bridge.lean` and `BridgePartialEvaluation.lean`
+relate the spec to the Go mirror (`lean/mirror`). A statement is named in UpperCamelCase, its proof
+in the usual theorem style; the tables give the proof name.
+
+Status values: **proved** (Lean theorem, no `sorry`, standard axioms only), **bridged** (proved
+over the mirror's types), **hypothesis** (a named `Prop`, or an argument of a theorem), **out of
+scope** (not a Lean statement, or deferred).
+
+## Contract clauses (`Spec/Authorizer.lean`)
+
+| Clause | Statement | KEP property | Status |
+|---|---|---|---|
+| `Sound.issuedGood`, `issued`, `refinementsGood` | the issued decision is `good` and is one of the refinements; every refinement is `good` | P-6, P-44, P-4 | union: `union_sound`; mirror: `Bridge.good_toConditionsAwareDecision` |
+| `Sound.interpretationNone` | an authorizer that never issues a `ConditionsMap` has no interpretation | n/a | by construction for the union |
+| `Sound.authorizeNotMorePermissive` | `authorize` is no more permissive than the folded-down decision, and a Deny is preserved | P-84, P-10, P-49 | union: `union_sound` |
+| `Sound.allowSoundUnconditional`, `allowSoundEvaluate` | an unconditional Allow, or a refinement that evaluates to Allow, is an Allow of `full` | P-44, P-52 | union: `union_sound` |
+| `Sound.denyFaithful` | a Deny of `full` shows in every refinement | P-20, P-K1 | union: `union_sound` |
+| `Lawful.authorizeFoldDown` | `authorize` is the folded-down decision | P-41, P-10 | union: `union_lawful` |
+| `Lawful.fullPossible` | `full` is a possible decision of every refinement | P-37, P-4 | union: `union_lawful` |
+| `Lawful.exactUnconditional`, `exactEvaluate` | an unconditional refinement is `full`; a conditional one evaluates to `full` | P-27, P-K9 | union: `union_lawful` |
+| `Guarded` | the clamp: results stay inside the possible decisions; unconditional input fails closed | P-44, P-52, P-66 | `guard_guarded` |
+| `Domain` | where the authorizer is exact (limits, builder, error nodes) | C-1 (stage 3) | parameter; the union's is the conjunction of the members' |
+| `refinements` | part of the claim: `Lawful` for a set implies `Lawful` for the issued decision alone, so nothing is said about a decision outside the set | n/a | `lawful_of_issued_only`; what is said about a partially evaluated decision is `partialEvaluation_exact` |
+| names | member names non-empty and distinct (`namesAreValid`); the DNS-1123 format check is not modelled | P-34, P-42, P-46 | hypothesis of `union_sound`, `union_lawful` |
+
+## What a condition and a map mean (`Spec/ConditionsMap.lean`, `Spec/Evaluate.lean`, `Spec/Authorizer.lean`)
+
+| Proof | Says | KEP property |
+|---|---|---|
+| `ConditionsMap.evaluate_mem_possibleDecisions` | the meaning of a map is one of its possible decisions | P-37 |
+| `conditionsMap_means_fold` | for a lawful authorizer that defines its own conditions, `full` on a map decision is the Deny > NoOpinion > Allow fold under its interpretation | P-19, P-28 |
+| `lawful_of_plain` | recipe: such an authorizer is `Lawful` with the refinements its interpretation gives | n/a |
+| `effectiveResult_eq_interpretation` | a condition's own evaluate function, if it agrees with the issuer, cannot change an outcome | n/a |
+| `ConditionsMap.partiallyEvaluate_refines` | partial evaluation of a map with a function that agrees with the issuer gives the map's meaning or a refinement of the map; no premise about errors | P-25, P-27 |
+| `ConditionsMap.partiallyEvaluate_decides_early` | a true or errored Deny condition decides at once; likewise NoOpinion, and a true Allow condition | P-20 |
+| `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` | counterexample: deciding early can change the number of reported errors | n/a |
+| `ConditionsMap.partiallyEvaluate_booleanOrError` | a three-variant function leaves nothing conditional | P-19 |
+| `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`, `unionOfPlain_partialEvaluationSafe` | a function applied across authorizers is safe if it agrees with each member's interpretation (the last one is the single statement for a union of members that define their own conditions) | P-25, P-27 |
+| `partialEvaluation_exact` | `Lawful` plus a safe function, in the domain: what partial evaluation leaves is `full` if unconditional, and otherwise the authorizer evaluates it to `full` | P-25, P-27 |
+| `partialEvaluation_allowSound` | `Sound` plus a safe function, on every consistent request: what partial evaluation leaves allows only if `full` allows | P-25, P-44 |
+
+The reference `ConditionsMap.partiallyEvaluate` differs from today's Go in the Allow effect
+(finding GO-1, `docs/reviews/lean-spec-update/FOLLOWUPS.md`).
+
+## Theorems on top (PLAN A-n)
+
+| ID | Proofs | KEP property | Status |
+|---|---|---|---|
+| A-1 | `union_sound`, `union_lawful` (any number of members, flat), `firstNonNoOpinion_notMorePermissive` | P-30, P-33, P-38, P-41, P-44, P-45, P-46 | proved |
+| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful`; `union_evaluateConditions_clamped` (whatever its members answer, the union's evaluation of a union decision with good children is one of its possible decisions) | P-44, P-52, P-66 | proved |
+| A-3 | the partial evaluation rows above; mirror: `Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap`, `Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision` | P-25, P-27, P-28, P-31 | proved; bridged: a well-formed map translates exactly when it is not in the case `Bridge.AllowErrorWithUnevaluatable`; a decision under a sufficient condition (no map inside it is in that case) |
+| A-4 | `enforcement_exact`, `enforcement_forward`, `union_enforcement_exact`, `union_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Domain a d`, enforcer present, evaluator is issuer, committed is validated (`Spec/Hypotheses.lean`) |
+| A-5 | `ConsistencyEstablished` | P-K9, P-65 | hypothesis (Go conformance corpus) |
+| A-6 | `unaware_fail_closed`, `unaware_allow_is_full` | P-49, P-84, P-10 | proved |
+| A-7 | `StatusAgreement` | P-47, P-69 | hypothesis |
+| A-8 | `Examples/NonVacuity.lean`: `toyAuthorizer_lawful`, `strictAuthorizer_lawful`, `twoMembers_lawful`, `threeMembers_lawful`, `nestedMembers_lawful`, `forwardingMembers_lawful`, `differingMembers_lawful`, `failsClosedAuthorizer_lawful` (exact only on a domain), `threeMembers_partialEvaluationExact`, `threeMembers_partialEvaluationAllowSound`, `toyAuthorizer_selfEvaluationSafe`, `threeMembers_selfEvaluationSafe`, `toyWorld_consistent_nontrivial` | n/a | proved (compiled instances) |
+| A-9 | `firstNonNoOpinion_allowSound`, `failClosedIsDeny_of_sound`; negative `fail_closed_to_noOpinion_is_fail_open` | P-20, P-K1 | proved |
+
+## Negative theorems (`Examples/Counterexamples.lean`, `Proofs/`)
+
+| Proof | What it shows |
+|---|---|
+| `good_needs_more_than_wellFormed` | a well-formed union of an unconditional Allow alone has a failure decision outside its possible decisions |
+| `union_needs_valid_names` | with an empty member name `authorize` and the folded-down decision disagree |
+| `union_needs_good_members` | with a member whose decision is not `good` they disagree too |
+| `union_needs_denyFaithful` | two members that each allow only what their `full` allows, the first failing closed to NoOpinion where its `full` is Deny: the union allows what its `full` denies |
+| `failsClosedAuthorizer_not_lawful_everywhere` | an authorizer that is `Lawful` on a domain (and so `Sound` everywhere, `failsClosedAuthorizer_lawful`) is not exact outside it |
+| `union_evaluateConditions_unconditional_is_failureDecision` | evaluation of an unconditional input fails closed, so exactness is only demanded on conditional refinements |
+| `partialEvaluation_needs_agreement_with_every_member` | a function that agrees with one member only is not safe for the union |
+| `fail_closed_to_noOpinion_is_fail_open` | a member that fails closed to NoOpinion where `full` is Deny makes the union fail open |
+| `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` | error counts are not always preserved by partial evaluation |
+| `lawful_of_empty_consistent` | with an empty `Consistent` everything holds (vacuity guard) |
+| `Bridge.partiallyEvaluate_diverges_with_errors` | the mirror (today's Go) and the reference differ when an Allow condition errors while another is unevaluatable (GO-1) |
+| `Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable` | in the case `Bridge.AllowErrorWithUnevaluatable` the mirror and the reference always differ |
+
+## Bridge to the mirror (`lean/K8sAuthz/Bridge.lean`, `BridgePartialEvaluation.lean`)
+
+`toConditionsAwareDecision` translates a mirror decision to the spec's (reason and error text are
+dropped, names are kept). Proved over the mirror's types: `possibleDecisions`,
+`containsUnconditionalAllowOrDeny`, `failureDecision`, `isUnconditional` and `good` correspond; the
+mirror's full evaluation of a map is `ConditionsMap.evaluate`; the mirror's partial evaluation of a
+map translates to the spec's exactly when the map and the oracle are not in the case
+`Bridge.AllowErrorWithUnevaluatable` (finding GO-1): the Allow conditions are reached, none is
+true, one errors and another is unevaluatable. Outside it the two are equal
+(`Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap`; errors of Deny and NoOpinion
+conditions are covered), inside it they differ
+(`Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable`). For a decision the equality
+is proved under a sufficient condition, `Bridge.NoAllowErrorWithUnevaluatable`: no map inside the
+decision is in that case. It is not necessary, since it also constrains children of a union that
+partial evaluation never reaches. Outside the case the mirror reports an error next to a map's
+result exactly when the spec's error count is not zero
+(`Bridge.error_partiallyEvaluateConditionsMapInternal`).
+
+Go-specific properties stay in the mirror: P-34/P-42 (name validation), P-47 (error propagation),
+P-49/P-52 (webhook shape), P-53 (UID correlation), P-67..P-72 (enforcer and filter composition),
+P-61, P-80, P-81 (feature gate, version skew), the whole of J (CEL evaluator).
+
+## Not bridged, not modelled
+
+- The mirror's `unionAuthzHandler`, webhook authorizer and enforcer are not shown equal to the
+  spec's `union`, a forwarding authorizer, or `served` (`docs/reviews/lean-spec-update/WORK_LOG.md`).
+- Reason and error text are not modelled, except the number of errors a map evaluation reports.
+  The mirror has no error count (it joins the messages into one optional string), so only the
+  presence of an error is bridged.
+- A translated condition has no evaluate function of its own, so Go's "condition first, function
+  second" (`effectiveResult`) is not bridged. Go's nil-function panic is outside the model.
+- Go's `Decision` is an `int`; a value outside the three constants is not modelled.
+- Partial evaluation is covered for one round, with the data it is later evaluated against:
+  `PartialEvaluationSafe` speaks of the partial evaluation of the issued decision under the same
+  `ConditionsData`. A second partial evaluation of what is left, or evaluation against other data,
+  is outside the statements. That a concrete Go function agrees with an authorizer's
+  interpretation (`AgreesWithInterpretation`) is a hypothesis (FU-15).
+- The domain of a union is the conjunction of its members' domains, also of members that are
+  never consulted. One member outside its domain voids the exactness of the union.
+- `LawfulOfPlain` asks for exactness on every consistent request, so it cannot yet describe an
+  authorizer that is exact only on a domain (needed for the Cedar instantiation, FU-9).
+- Map validation and limits, and the DNS-1123 format of authorizer names, are not modelled.
+- The Cedar instantiation (C-1..C-9) is stage 3.

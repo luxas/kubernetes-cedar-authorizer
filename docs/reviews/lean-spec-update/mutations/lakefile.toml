@@ -1,0 +1,5 @@
+name = "probe"
+[[lean_lib]]
+name = "K8sAuthz"
+globs = ["K8sAuthz.+"]
+leanOptions = { autoImplicit = false }

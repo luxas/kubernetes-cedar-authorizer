@@ -18,9 +18,12 @@ roots = ["authorizer", "union", "webhook", "encoding", "filters", "conditionsenf
 globs = ["authorizer.+", "union.+", "webhook.+", "encoding.+", "filters.+", "conditionsenforcer.+", "cel.+"]
 leanOptions = { autoImplicit = false }
 
-# Strengthened authorizer interface (stage 2). Placeholder in stage 0.
+# Strengthened authorizer interface (stage 2). Every module under K8sAuthz/ is built, also
+# those the root module does not import (Spec/ never imports Proofs/ or Examples/).
 [[lean_lib]]
 name = "K8sAuthz"
+roots = ["K8sAuthz"]
+globs = ["K8sAuthz", "K8sAuthz.+"]
 leanOptions = { autoImplicit = false }
 
 # Cedar instantiation (stage 3). Adapter.lean is the ONLY file importing Cedar.TPE / Cedar.Thm.TPE.
