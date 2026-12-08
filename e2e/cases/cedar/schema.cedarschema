@@ -37,7 +37,7 @@ namespace k8s {
   action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo {
     principal: [User, ServiceAccount, Node],
     resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
-               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget,
+               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget, example::LooseWidget,
                authorization::SubjectAccessReview, authorization::SelfSubjectAccessReview],
     context: {}
   };
@@ -121,6 +121,13 @@ namespace example {
   type ScalableWidgetV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
   type ScalableWidgetV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: { "max"?: Long } } };
   type VersionedScalableWidget = { "v1"?: ScalableWidgetV1, "v2"?: ScalableWidgetV2 };
+  // LooseWidget's CRD preserves unknown fields, so an object can carry a spec.size that is not a Long.
+  type LooseWidgetV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "size"?: Long } };
+  type VersionedLooseWidget = { "v1"?: LooseWidgetV1 };
+  entity LooseWidget = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedLooseWidget, "stored"?: VersionedLooseWidget
+  };
   entity ScalableWidget = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedScalableWidget, "stored"?: VersionedScalableWidget

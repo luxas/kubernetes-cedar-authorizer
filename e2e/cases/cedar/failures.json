@@ -1,0 +1,587 @@
+{
+ "cases": [
+  {
+   "id": "cedar-webhook-down-fails-closed",
+   "title": "the Cedar webhook is down: failurePolicy Deny refuses the e2e users' writes even where RBAC allows; the admin is unaffected",
+   "source": [
+    "PLAN.md stage 6 'webhook down'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-webhook-down-fails-closed"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-webhook-down-fails-closed"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-webhook-down-fails-closed"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-webhook-down-fails-closed"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-down-0"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-down"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-down-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-500"
+     },
+     "expect_inactive": {
+      "outcome": "status-500"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-down-admin"
+      }
+     },
+     "as": "admin",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-up"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-down-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "type": "webhook-up"
+    }
+   ],
+   "policies": [
+    "cedar-webhook-down-fails-closed.cedar"
+   ]
+  },
+  {
+   "id": "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion",
+   "title": "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion (no Deny effect), never conditional, never Allow",
+   "source": [
+    "PLAN.md 3.2 'Size limits'",
+    "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/conditionsmap.go:116 MaxConditionsPerMap, :157"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "p000-matching-name"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion.cedar"
+   ]
+  },
+  {
+   "id": "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny",
+   "title": "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows",
+   "source": [
+    "PLAN.md 3.2 'Size limits'",
+    "k8s conditionsmap.go:146-151 (fail closed with Deny when there is a Deny condition)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "p000-other"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny.cedar"
+   ]
+  },
+  {
+   "id": "cedar-invalid-object-permit-fails-closed",
+   "title": "an object that does not fit the Cedar schema (spec.size is a string, the schema says Long; the CRD preserves unknown fields) never allows",
+   "source": [
+    "PLAN.md stage 6 'invalid object'",
+    "PLAN.md 3.2 (an entity build failure fails closed to FailureDecision)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "customresourcedefinitions",
+     "group": "apiextensions.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+       "name": "loosewidgets.example.com"
+      },
+      "spec": {
+       "group": "example.com",
+       "scope": "Namespaced",
+       "names": {
+        "plural": "loosewidgets",
+        "singular": "loosewidget",
+        "kind": "LooseWidget",
+        "listKind": "LooseWidgetList"
+       },
+       "versions": [
+        {
+         "name": "v1",
+         "served": true,
+         "storage": true,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "x-kubernetes-preserve-unknown-fields": true
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "dry_run": true,
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "probe"
+      },
+      "spec": {}
+     },
+     "until": {
+      "outcome": "allowed"
+     },
+     "timeout": 90,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "cedar-loose-ok"
+      },
+      "spec": {
+       "size": 5
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    },
+    {
+     "verb": "create",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "cedar-loose-bad"
+      },
+      "spec": {
+       "size": "five"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    }
+   ],
+   "policies": [
+    "cedar-invalid-object-permit-fails-closed.cedar"
+   ]
+  },
+  {
+   "id": "cedar-invalid-object-forbid-fails-closed-to-deny",
+   "title": "the same invalid object under a forbid residual is Deny (FailureDecision with a Deny condition), even though a permit and RBAC allow",
+   "source": [
+    "PLAN.md stage 6 'invalid object'",
+    "docs/interface.md Change 1 clause 5 (Deny-faithful)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "customresourcedefinitions",
+     "group": "apiextensions.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+       "name": "loosewidgets.example.com"
+      },
+      "spec": {
+       "group": "example.com",
+       "scope": "Namespaced",
+       "names": {
+        "plural": "loosewidgets",
+        "singular": "loosewidget",
+        "kind": "LooseWidget",
+        "listKind": "LooseWidgetList"
+       },
+       "versions": [
+        {
+         "name": "v1",
+         "served": true,
+         "storage": true,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "x-kubernetes-preserve-unknown-fields": true
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "dry_run": true,
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "probe"
+      },
+      "spec": {}
+     },
+     "until": {
+      "outcome": "allowed"
+     },
+     "timeout": 90,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-invalid-object-forbid-fails-closed-to-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         "example.com"
+        ],
+        "resources": [
+         "loosewidgets"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-invalid-object-forbid-fails-closed-to-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-invalid-object-forbid-fails-closed-to-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-invalid-object-forbid-fails-closed-to-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "cedar-loose-ok2"
+      },
+      "spec": {
+       "size": 5
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    },
+    {
+     "verb": "create",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "LooseWidget",
+      "metadata": {
+       "name": "cedar-loose-bad2"
+      },
+      "spec": {
+       "size": "five"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "loosewidgets",
+     "group": "example.com",
+     "version": "v1"
+    }
+   ],
+   "policies": [
+    "cedar-invalid-object-forbid-fails-closed-to-deny.cedar"
+   ]
+  }
+ ]
+}

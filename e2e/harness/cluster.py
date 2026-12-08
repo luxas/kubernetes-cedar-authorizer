@@ -223,6 +223,25 @@ class Cluster:
             time.sleep(2)
         raise RuntimeError("the webhook did not become ready on https://127.0.0.1:8443/readyz inside the node")
 
+    MANIFEST = "/etc/kubernetes/manifests/cedar-authorizer-webhook.json"
+    PARKED = "/root/cedar-authorizer-webhook.json"
+
+    def webhook_down(self, timeout=120):
+        """Stop the webhook (the kubelet removes the static pod when its manifest goes away)."""
+        sh("docker", "exec", self.node, "mv", self.MANIFEST, self.PARKED)
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.node_curl("/readyz", timeout=2) is None:
+                return
+            time.sleep(1)
+        raise RuntimeError("the webhook is still answering after its manifest was removed")
+
+    def webhook_up(self):
+        r = sh("docker", "exec", self.node, "test", "-e", self.PARKED, check=False)
+        if r.returncode == 0:
+            sh("docker", "exec", self.node, "mv", self.PARKED, self.MANIFEST)
+        self.wait_webhook()
+
     def counters(self):
         out = self.node_curl("/debug/counters")
         return json.loads(out) if out else None
