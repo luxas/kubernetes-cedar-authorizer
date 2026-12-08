@@ -7,6 +7,9 @@ cd "$ROOT"
 fail=0
 LOG="$(mktemp -d "${KIROCREW_SCRATCH:-${TMPDIR:-/tmp}}/check.XXXXXX")"
 
+echo "== naming lint"
+scripts/check-names.sh || fail=1
+
 echo "== lake build"
 ( cd lean && lake build ) >"$LOG/lake.log" 2>&1; lake_rc=$?
 tail -1 "$LOG/lake.log"; [ $lake_rc -eq 0 ] || fail=1
