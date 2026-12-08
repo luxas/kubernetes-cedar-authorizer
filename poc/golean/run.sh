@@ -102,6 +102,11 @@ k8s() {
   row authorizer       $A asis
   row authorizer       $A stub --stub "$S"
   row authorizer       $A stubw --stub "$S" --fmt-w-to-v
+  row union_asis       k8s.io/apiserver/pkg/authorization/union asis
+  row webhook_asis     k8s.io/apiserver/plugin/pkg/authorizer/webhook asis
+  row encoding_asis    k8s.io/apiserver/pkg/apis/authorization/v1 asis
+  row filters_asis     k8s.io/apiserver/pkg/endpoints/filters asis
+  row enforcer_asis    k8s.io/apiserver/pkg/admission/plugin/authorizer/conditionsenforcer asis
   row authorizer_iface $A stub --stub "$S" --only interfaces.go
   row union            k8s.io/apiserver/pkg/authorization/union stub --stub "$S"
   row webhook          k8s.io/apiserver/plugin/pkg/authorizer/webhook stub --stub "$S"
@@ -118,28 +123,30 @@ k8s() {
 }
 
 # one differential variant: NAME [extra stage.py args]
-diffvariant() {
-  local n=$1; shift
-  local st="$WORK/st/authorizer.$n"
-  stage "authorizer.$n" k8s.io/apiserver/pkg/authorization/authorizer --stub "$HERE/stubs" "$@" >/dev/null
-  cp "$HERE/drivers/authorizer_drive.go" "$st/"
-  oracle "$st" "$HERE/drivers/authorizer_main.go.txt" "$RES/diff-$n-go.txt"
-  fe "$st" "$WORK/auth-$n.json"
-  python3 "$HERE/wirestats.py" "$WORK/auth-$n.json" > "$RES/wirestats-authorizer-$n.txt"
-  head -1 "$RES/wirestats-authorizer-$n.txt"
-  python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/auth-$n.json" "$RES/diff-$n-go.txt" | tee "$RES/diff-$n-summary.txt"
+diffvariant() {  # PKGNAME(authorizer|union) VARIANT [extra stage.py args]
+  local pk=$1 n=$2 gopkg; shift 2
+  case $pk in authorizer) gopkg=k8s.io/apiserver/pkg/authorization/authorizer;; union) gopkg=k8s.io/apiserver/pkg/authorization/union;; esac
+  local st="$WORK/st/$pk.$n"
+  stage "$pk.$n" "$gopkg" --stub "$HERE/stubs" "$@" >/dev/null
+  cp "$HERE/drivers/${pk}_drive.go" "$st/"
+  oracle "$st" "$HERE/drivers/${pk}_main.go.txt" "$RES/diff-$pk-$n-go.txt"
+  fe "$st" "$WORK/$pk-$n.json"
+  python3 "$HERE/wirestats.py" "$WORK/$pk-$n.json" > "$RES/wirestats-$pk-$n.txt"
+  head -1 "$RES/wirestats-$pk-$n.txt"
+  python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/$pk-$n.json" "$RES/diff-$pk-$n-go.txt" | tee "$RES/diff-$pk-$n-summary.txt"
 }
 
 diffcheck() {
   log "differential: lowered authorizer (golean interpreter) vs go run (go1.26.5), same staged source on both sides"
-  log "variant A: stubs only (real source otherwise unchanged)"; diffvariant stubonly
-  log "variant B: + fmt.Errorf %w -> %v in the authorizer package (golean's fmt has no %w)"; diffvariant wtov --fmt-w-to-v
+  log "authorizer, variant A: stubs only (real source otherwise unchanged)"; diffvariant authorizer stubonly
+  log "authorizer, variant B: + fmt.Errorf %w -> %v under pkg/authorization (golean's fmt has no %w)"; diffvariant authorizer wtov --fmt-w-to-v
+  log "union (+ authorizer below it), variant B"; diffvariant union wtov --fmt-w-to-v
 }
 
 # a kernel-checked (native_decide) statement about the lowered code, see proof/PocProof.lean.in
 proof() {
   log "proof surface: native_decide theorem over the lowered authorizer (variant B wire)"
-  local d="$WORK/proof"; mkdir -p "$d"; cp "$WORK/auth-wtov.json" "$d/wire.json"
+  local d="$WORK/proof"; mkdir -p "$d"; cp "$WORK/authorizer-wtov.json" "$d/wire.json"
   sed 's#WIRE#wire.json#;s#THEFN#DriveMap#g;s#THEARG#5#g;s#THEWANT#261#' "$HERE/proof/PocProof.lean.in" > "$d/PocProof.lean"
   ( cd "$G" && timed lake env lean "$d/PocProof.lean" ) 2>&1 | tee "$RES/proof-output.txt"
 }
