@@ -161,6 +161,9 @@ refused at load). The summary line counts cases run, steps, assertions and revie
   SubjectAccessReview or AuthorizationConditionsReview gives HTTP 500 (the error is reported), not
   403; the request is refused either way and the cases pin the observed code. The webhook client
   retries a 500 from the conditions endpoint (5 calls observed), so those steps check no count.
+- **E-13 Parallel runs** need distinct `CLUSTER_NAME` and `--workdir`. With this host's
+  `fs.inotify.max_user_instances = 128`, six clusters at once made one kubeadm init fail; four at
+  once work (`mutate.sh` runs four). Such a failure is reported as `ERROR bring-up failed` (exit 5).
 - **E-12 Cluster lifetime is owned by the harness**: created at start, deleted at the end
   (`--keep-cluster` to inspect). The webhook is stopped and started by moving its static pod
   manifest, not by killing processes.
@@ -345,6 +348,6 @@ Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 57 pending-on-webho
   expected outcome fails exactly that case; making the stand-in ignore true Deny conditions fails
   2 cases; making it never return a conditional decision fails 30 cases and the run-total review
   check; a misspelt attribute in a policy fails `validate.sh`; running the Cedar table against the
-  stand-in (which then answers NoOpinion to everything) fails 50 of the 57 Cedar cases. The 7 that
+  stand-in (which then answers NoOpinion to everything) fails 52 of the 59 Cedar cases. The 7 that
   pass expect NoOpinion from the Cedar webhook (no policy, an erroring permit, a permit that needs
   a request object on delete, a missing extra, 129 conditions) or test the API server alone (webhook down).
