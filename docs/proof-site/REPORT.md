@@ -119,7 +119,7 @@ Count differences, all explained by the extractor:
 * Mirror 374 here versus 347 in `lean/mirror/STATUS.md`: not reconciled. Likely other declaration forms the grep misses
   (for example `theorem` inside `mutual` blocks or after attributes on a separate line). Not investigated.
 * 0 `sorry`: no declaration in the extracted modules depends on `sorryAx`. This agrees with `scripts/check.sh`.
-* Axioms per theorem are on `facts.html`; every row uses only propext, Classical.choice, Quot.sound (not diffed line by line against `docs/status.md`). The mirror's two own axioms
+* Axioms per theorem are on `facts.html`; every theorem row (the two axiom rows list themselves) uses only propext, Classical.choice, Quot.sound (not diffed line by line against `docs/status.md`). The mirror's two own axioms
   (`cel.oAuthor`, `cel.P_76_O3_builtin_agrees_with_author`) are nodes tagged `axiom`; no extracted theorem depends on them.
 
 ## Limitations
