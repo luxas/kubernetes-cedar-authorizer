@@ -39,3 +39,6 @@ attack spec-imports-examples-two-lines "$P"'rep("lean/K8sAuthz/Spec/Union.lean",
 attack anonymous-example-admit "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (1 : Nat) = 2 := by admit\n")'
 attack anonymous-example-native "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (2 : Nat) + 2 = 4 := by decide +native\n")'
 attack anonymous-example-sorry-in-audit "$P"'app("lean/K8sAuthz/Proofs/Audit.lean", "\nexample : (1 : Nat) = 2 := by exact sorry\n")'
+attack elab-false-theorem "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Lean\nopen Lean Elab Tactic in\nelab \"cheat\" : tactic => do (← getMainGoal).assign (mkConst ``rfl [levelOne])\nset_option debug.skipKernelTC true in\ntheorem K8sAuthz.Examples.falseTheorem : (1 : Nat) = 2 := by cheat\n")'
+attack elab-anonymous-sorry "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nopen Lean Elab Tactic in\nelab \"hidden\" : tactic => do (← getMainGoal).assign (mkApp2 (mkConst (Name.mkSimple (\"sor\" ++ \"ryAx\")) [levelZero]) (← getMainTarget) (mkConst ``Bool.true))\nexample : (1 : Nat) = 2 := by hidden\n")'
+attack anonymous-native-config "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (2 : Nat) + 2 = 4 := by decide (config := { native := true })\n")'

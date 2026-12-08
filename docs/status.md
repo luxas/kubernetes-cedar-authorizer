@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 705 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 714 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 26 |
-| K8sAuthz theorems / examples | 340 / 75 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 27 |
+| K8sAuthz theorems / examples | 349 / 89 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
-| K8sAuthz headline theorems audited (standard axioms only) | 192 |
+| K8sAuthz headline theorems audited (standard axioms only) | 201 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -240,6 +240,19 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.evaluateConditions_unknownName_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.evaluateAndClamp_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.authorize_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_clamp_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_unknownName_reportsError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_nonUnion_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.alwaysNoOpinionUnion_authorize_reportsNoError' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.emptyWorldAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_enforcement' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.failsClosedUnion_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyStrictUnion_selfEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation' does not depend on any axioms
 'K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation' does not depend on any axioms
@@ -279,5 +292,5 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1555 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+environment audit: 1581 declarations in 29 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
 ```

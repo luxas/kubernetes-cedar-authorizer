@@ -48,7 +48,7 @@ abbrev ServedWithDependsOnEvaluateConditionsOnly : Prop :=
     evaluator.evaluateConditions = evaluator'.evaluateConditions → servedWith issuer evaluator = servedWith issuer evaluator'
 
 /-- **Whatever the evaluator, a write is admitted only if Allow is a possible decision of the
-issued decision**: the clamp survives a wrong evaluator. Proof: `servedWith_needs_allow_possible`. -/
+issued decision**: the filter on the possible decisions survives a wrong evaluator. Proof: `servedWith_needs_allow_possible`. -/
 abbrev ServedWithNeedsAllowPossible : Prop :=
   ∀ {W : World} (issuer evaluator : Authorizer W) (a : W.Attributes) (d : W.ConditionsData),
     servedWith issuer evaluator a d = true →

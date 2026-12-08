@@ -191,6 +191,15 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.evaluateConditions_unknownName_reportsError
 #print axioms K8sAuthz.Bridge.evaluateAndClamp_reportsError
 #print axioms K8sAuthz.Bridge.authorize_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_clamp_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_unknownName_reportsError
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_nonUnion_reportsError
+#print axioms K8sAuthz.Examples.alwaysNoOpinionUnion_authorize_reportsNoError
+#print axioms K8sAuthz.Examples.emptyWorldAuthorizer_lawful
+#print axioms K8sAuthz.Examples.failsClosedUnion_lawful
+#print axioms K8sAuthz.Examples.failsClosedUnion_enforcement
+#print axioms K8sAuthz.Examples.failsClosedUnion_forward
+#print axioms K8sAuthz.Examples.toyStrictUnion_selfEvaluationSafe
 #print axioms K8sAuthz.Examples.unionOfThreeMembers_new
 #print axioms K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation
 #print axioms K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation
@@ -226,7 +235,10 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full
 
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
-text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh` runs
+text, so that a spelling of an import, a proof or an axiom that the text step does not know is still
+seen. It sees only constants: an anonymous `example` is covered by the text step and the build log
+(`declaration uses 'sorry'`), and metaprogramming (`elab`, `macro`, `set_option debug.*`) by the
+text step's ban on it. `scripts/check.sh` runs
 this file with an import of every module under `lean/K8sAuthz` and `lean/CedarK8s` added, so that a
 module nothing imports is audited too; it requires the summary line, no violation, as many
 modules as there are files, and as many statements as `Proofs/Audit.lean` has lines. -/

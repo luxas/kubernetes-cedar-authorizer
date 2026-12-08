@@ -58,8 +58,13 @@ for root in ("lean/K8sAuthz", "lean/CedarK8s", "lean/mirror"):
     for p in pathlib.Path(root).rglob("*.lean"):
         for n, line in enumerate(code_only(p.read_text()).split("\n"), 1):
             # also native code: an anonymous `example` by `native_decide` adds no constant the audit sees
-            if re.search(r"\b(sorry|admit|sorryAx|native_decide|ofReduceBool)\b|\bdecide\s*\+native\b", line):
+            if re.search(r"\b(sorry|admit|sorryAx|native_decide|ofReduceBool|native)\b|\bdecide\s*\+native\b", line):
                 hits.append(f"{p}:{n}")
+            # and the ways around the kernel and the audit: user tactics and commands can build a proof
+            # term (even `sorryAx`) that no word above names; `debug.*` options can skip kernel checking.
+            # None of them is used in these directories.
+            if re.search(r"^\s*import\s+Lean\b|\b(elab|macro|macro_rules|elab_rules|syntax|unsafe|implemented_by|extern)\b|\bset_option\s+(debug|trace\.Kernel|Elab\.async)|\bskipKernelTC\b", line):
+                hits.append(f"{p}:{n} (metaprogramming or a kernel option)")
 print("\n".join(hits))
 PY
 )
@@ -196,7 +201,7 @@ printed = set(re.findall(r"^#print axioms (\S+)", axioms_text, flags=re.M))
 wanted = [f"K8sAuthz.{proof}" for _, proof in audited]
 for p in sorted(pathlib.Path("lean/K8sAuthz/Examples").rglob("*.lean")):
     wanted += [f"K8sAuthz.Examples.{name}" for name in
-               re.findall(r"(?m)^(?:@\[[^\]]*\]\s*)?theorem\s+([^\s:(\[{]+)", code_only(p.read_text()))]
+               re.findall(r"(?m)^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|nonrec)\s+)*(?:theorem|lemma)\s+([^\s:(\[{]+)", code_only(p.read_text()))]
 for w in wanted:
     if w not in printed:
         bad.append(f"{w} has no '#print axioms' line in lean/scripts/Axioms.lean")

@@ -506,4 +506,48 @@ theorem unionOfThreeMembers_possibleDecisions_partiallyEvaluate
     (wellFormed_conditionsAwareAuthorize unionOfThreeMembersHandler (unionOfThreeMembers_wellFormed hkey) a)
     (noAllowErrorWithUnevaluatable_of_noError unevaluatableOracle_noError _) decision h
 
+/-! ### The error component on the instance -/
+
+/-- The Deny member asked to evaluate a map that can only allow answers Deny, which is not a
+possible decision of the map: the handler clamps it to the failure decision and reports an error
+(`Bridge.evaluateAndClamp_reportsError`). -/
+theorem unionOfThreeMembers_clamp_reportsError (data : authorizer.ConditionsData) :
+    (unionOfThreeMembersHandler.evaluateAndClamp "authz-last" (.conditionsMap oneAllowCondition) data).1 =
+        (authorizer.ConditionsAwareDecision.conditionsMap oneAllowCondition).FailureDecision ∧
+      (unionOfThreeMembersHandler.evaluateAndClamp "authz-last" (.conditionsMap oneAllowCondition) data).2.2.isSome =
+        true :=
+  evaluateAndClamp_reportsError unionOfThreeMembersHandler "authz-last" (.conditionsMap oneAllowCondition) data rfl
+
+/-- A name the handler does not know fails closed with an error. -/
+theorem unionOfThreeMembers_unknownName_reportsError (data : authorizer.ConditionsData) :
+    (unionOfThreeMembersHandler.evaluateConditions "authz-unknown" (.conditionsMap oneAllowCondition) data).2.2.isSome =
+      true :=
+  evaluateConditions_unknownName_reportsError unionOfThreeMembersHandler "authz-unknown" _ data rfl
+
+/-- A decision that is not a union fails closed with an error. -/
+theorem unionOfThreeMembers_nonUnion_reportsError (data : authorizer.ConditionsData) :
+    (unionOfThreeMembersHandler.EvaluateConditions (.conditionsMap oneAllowCondition) data).2.2.isSome = true :=
+  evaluateConditions_nonUnion_reportsError unionOfThreeMembersHandler _ rfl data
+
+/-- A union of the NoOpinion member alone. -/
+def alwaysNoOpinionUnionHandler : _root_.union.unionAuthzHandler :=
+  { chain := [⟨"authz-first", alwaysNoOpinionMember⟩]
+    nameToAuthorizer := [("authz-first", alwaysNoOpinionMember)] }
+
+/-- `Authorize` of a union whose members all answer NoOpinion reports an error exactly when one does
+(`Bridge.authorize_reportsError`): here the only member reports none. -/
+theorem alwaysNoOpinionUnion_authorize_reportsNoError (a : _root_.union.Attributes) :
+    (alwaysNoOpinionUnionHandler.Authorize a).2.2.isSome = false := by
+  have h := authorize_reportsError alwaysNoOpinionUnionHandler a (by
+    intro member hmember
+    simp only [alwaysNoOpinionUnionHandler, List.mem_cons, List.mem_nil_iff, or_false] at hmember
+    subst hmember
+    rfl)
+  cases hresult : (alwaysNoOpinionUnionHandler.Authorize a).2.2.isSome
+  · rfl
+  · obtain ⟨member, hmember, herror⟩ := h.1 hresult
+    simp only [alwaysNoOpinionUnionHandler, List.mem_cons, List.mem_nil_iff, or_false] at hmember
+    subst hmember
+    cases herror
+
 end K8sAuthz.Examples
