@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Enforcement
+import K8sAuthz.Legacy.Enforcement
 
 /-!
-# `K8sAuthz.Spec.Hypotheses`: A-5, A-7 and L6 as named hypotheses
+# `K8sAuthz.Legacy.Hypotheses`: A-5, A-7 and L6 as named hypotheses
 
 These are NOT Lean theorems (PLAN 3.1). They are stated as named `Prop`s so that every
 theorem which needs one takes it as an explicit argument, and so that `docs/properties.md` can

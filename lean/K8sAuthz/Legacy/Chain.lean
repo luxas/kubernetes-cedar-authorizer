@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Authorizer
+import K8sAuthz.Legacy.Authorizer
 
 /-!
-# `K8sAuthz.Spec.Chain`: the union authorizer (A-1)
+# `K8sAuthz.Legacy.Chain`: the union authorizer (A-1)
 
 Ported from the review-A sketch and adapted to `Sound` / `Lawful Domain`.
 -/

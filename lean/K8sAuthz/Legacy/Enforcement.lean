@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.ChainOfMembers
+import K8sAuthz.Legacy.ChainOfMembers
 
 /-!
-# `K8sAuthz.Spec.Enforcement`: A-4 (enforcement per admission invocation), A-6, A-9
+# `K8sAuthz.Legacy.Enforcement`: A-4 (enforcement per admission invocation), A-6, A-9
 
 PLAN 3.1. `served` models the filter followed by the enforcer for a classified write: the
 filter lets the request through iff `Allow ∈ PossibleDecisions`; an unconditional Allow is admitted; a

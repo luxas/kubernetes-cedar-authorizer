@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Core
+import K8sAuthz.Legacy.Core
 
 /-!
-# `K8sAuthz.Spec.Authorizer`: `World`, `Authorizer`, `Sound`, `Lawful`, `Guarded`, `guard`
+# `K8sAuthz.Legacy.Authorizer`: `World`, `Authorizer`, `Sound`, `Lawful`, `Guarded`, `guard`
 
 PLAN 3.1 and `docs/reviews/plan-review-A.md`. An authorizer is a record of functions with no
 embedded laws; predicates say what it must satisfy relative to a reference `full`.

@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Chain
+import K8sAuthz.Legacy.Chain
 
 /-!
-# `K8sAuthz.Spec.ChainOfMembers`: n-member chains by induction (A-1)
+# `K8sAuthz.Legacy.ChainOfMembers`: n-member chains by induction (A-1)
 
 `chainOfMembers` composes members as nested two-member unions, innermost last (a union authorizer can
 itself be a member of another union, as in Go). The flat n-member union is not mechanised:

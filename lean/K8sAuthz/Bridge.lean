@@ -1,10 +1,10 @@
-import K8sAuthz.Spec
+import K8sAuthz.Legacy
 import authorizer.evaluate_properties
 
 /-!
 # `K8sAuthz.Bridge`: the spec core instantiated with the mirror's real types
 
-`K8sAuthz.Spec` is proved over a generic condition-map type `M`. Here `M` is the mirror's
+`K8sAuthz.Legacy` is proved over a generic condition-map type `M`. Here `M` is the mirror's
 `authorizer.ConditionsMap` and `toConditionsAwareDecision` translates a mirror `ConditionsAwareDecision` into the
 spec's decision shape (`K8sAuthz.ConditionsAwareDecision ConditionsMap`). Reason/error strings are dropped; names are kept.
 

@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Enforcement
+import K8sAuthz.Legacy.Enforcement
 
 /-!
-# `K8sAuthz.Spec.Negative`: the plan's old definitions and the negative theorems
+# `K8sAuthz.Legacy.Negative`: the plan's old definitions and the negative theorems
 
 The first draft of PLAN 3.1 (`LawfulPlan`, `GuardedPlan`) is kept here, verbatim, so the
 review-A findings stay machine-checked:

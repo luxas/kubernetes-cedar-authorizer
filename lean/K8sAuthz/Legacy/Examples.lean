@@ -1,7 +1,7 @@
-import K8sAuthz.Spec.Negative
+import K8sAuthz.Legacy.Negative
 
 /-!
-# `K8sAuthz.Spec.Examples`: non-vacuity (A-8)
+# `K8sAuthz.Legacy.Examples`: non-vacuity (A-8)
 
 Compiled instances of `Lawful`, `Guarded`, chains and enforcement. `alwaysNoOpinionAuthorizer` (always `NoOpinion`,
 from `Negative.lean`) is `Lawful` and `Guarded` although it is not (plan `Lawful` and plan
