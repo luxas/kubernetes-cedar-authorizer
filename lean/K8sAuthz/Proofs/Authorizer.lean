@@ -59,8 +59,8 @@ theorem guard_inert : GuardInert := by
 
 theorem guard_sound : GuardSound := by
   intro W full refinements A hS
-  refine ⟨hS.issuedGood, hS.issued, hS.refinementsGood, hS.interpretationNone, hS.authorizeNotMorePermissive,
-    hS.allowSoundUnconditional, ?_, ?_⟩
+  refine ⟨hS.issuedGood, hS.issued, hS.refinementsGood, hS.interpretationNone, hS.selfEvaluationAgrees,
+    hS.authorizeNotMorePermissive, hS.allowSoundUnconditional, ?_, ?_⟩
   · intro a d hc x hx hu h
     have : A.evaluateConditions x d = .allow := by
       simp only [guard, hu, Bool.false_eq_true, ite_false] at h
@@ -82,8 +82,16 @@ theorem guard_lawful : GuardLawful := by
   rw [guard_inert A hL a d hc hD x hx hu]
   exact hL.exactEvaluate a d hc hD x hx hu
 
+/-- Conditions without an evaluate function of their own satisfy the self-evaluation law. -/
+theorem selfEvaluationAgrees_of_evaluate_none (A : Authorizer W)
+    (h : ∀ a m, A.conditionsAwareAuthorize a = .conditionsMap m → ∀ c ∈ m.all, c.evaluate = none) :
+    SelfEvaluationAgrees A := by
+  intro a d m evaluateConditionFn _ hissued _ c hmem
+  left
+  simp [Condition.selfEvaluate, h a m hissued c hmem]
+
 theorem lawful_of_plain : LawfulOfPlain := by
-  intro W Domain full A hgood hauth hnounion hinone huncond hmap heval
+  intro W Domain full A hgood hauth hnounion hinone hself huncond hmap heval
   -- what a refinement of such an authorizer looks like
   have key : ∀ a d, W.Consistent a d → ∀ x, plainRefinements A a d x →
       x = .unconditional (full a d) ∨
@@ -132,7 +140,7 @@ theorem lawful_of_plain : LawfulOfPlain := by
     · simp [possibleDecisions_unconditional_has]
     · rw [hfull, ← hr.2.2.2.2]
       exact ConditionsMap.evaluate_mem_possibleDecisions f refined
-  refine ⟨⟨hgood, hissued, ?_, hinone, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨hgood, hissued, ?_, hinone, hself, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · intro a d hc x hx
     rcases key a d hc x hx with rfl | ⟨m, f, refined, hf, rfl, hr, hfull⟩
     · exact good_unconditional _
@@ -194,7 +202,8 @@ theorem effectiveResult_eq_interpretation : EffectiveResultIsInterpretation := b
 
 theorem lawful_of_empty_consistent : LawfulOfEmptyConsistent := by
   intro W Domain full refinements A hE hgood hinone hauth
-  exact ⟨⟨hgood, fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), hinone, hauth,
+  exact ⟨⟨hgood, fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), hinone,
+    fun a d _ _ hc => absurd hc (hE a d), hauth,
     fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d)⟩,
     fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d),
     fun a d hc => absurd hc (hE a d)⟩
@@ -202,7 +211,8 @@ theorem lawful_of_empty_consistent : LawfulOfEmptyConsistent := by
 theorem lawful_of_issued_only : LawfulOfIssuedOnly := by
   intro W Domain full refinements A hL
   have hS := hL.sound
-  refine ⟨⟨hS.issuedGood, fun _ _ _ => rfl, ?_, hS.interpretationNone, hS.authorizeNotMorePermissive, ?_, ?_, ?_⟩,
+  refine ⟨⟨hS.issuedGood, fun _ _ _ => rfl, ?_, hS.interpretationNone, hS.selfEvaluationAgrees,
+    hS.authorizeNotMorePermissive, ?_, ?_, ?_⟩,
     hL.authorizeFoldDown, ?_, ?_, ?_⟩
   · intro a d _ x hx
     subst hx

@@ -217,7 +217,7 @@ def unionFull (fulls) : W.Attributes → W.ConditionsData → Decision        --
 Statements in `Spec/Union.lean`:
 - `UnionSound`, `UnionLawful`: if every member is `Sound` (`Lawful`) for its own `full`, `Domain` and refinements, and the names are valid, the union is `Sound` (`Lawful`) for `unionFull`, the conjunction of the domains, and `unionRefinements`.
 - `UnionPartialEvaluationSafe`: a function that is `PartialEvaluationSafe` for every member is `PartialEvaluationSafe` for the union. With `PlainPartiallyEvaluateIsSafe` this is the cross-authorizer statement of F-7: the function has to agree with each member's own interpretation.
-- Decision-level facts kept: `chain_sound_of_deny_faithful`, `fail_closed_to_noOpinion_is_fail_open`, `firstNonNoOpinion_S2`.
+- Decision-level facts kept: `firstNonNoOpinion_allowSound` (was `chain_sound_of_deny_faithful`), `fail_closed_to_noOpinion_is_fail_open`, `firstNonNoOpinion_notMorePermissive` (was `firstNonNoOpinion_S2`).
 
 ### 2.8 The webhook (design check only; the theorem is a follow-up)
 
@@ -241,9 +241,12 @@ A webhook forwards `conditionsAwareAuthorize` and `evaluateConditions` to a remo
 
 Found by the blind review after implementation (reports under `reviews/`), all kept as implemented:
 
-- Section 2.6 put "each condition's `selfEvaluate` agrees with the interpretation" among the premises of `LawfulOfPlain`. It is not there: `SelfEvaluationAgrees` is a separate predicate and a premise of `PlainPartialEvaluationSafe` only. Reason: it concerns partial evaluation, not `Lawful`; an authorizer whose conditions carry no evaluate function satisfies it trivially, and for a union it would have to name each member's interpretation. `SelfEvaluationSafe` of section 2.6 is the instance `PartialEvaluationSafe (fun d c => c.selfEvaluate d)`, as in `Examples.toyAuthorizer_selfEvaluationSafe`.
+- Section 2.6 put "each condition's `selfEvaluate` agrees with the interpretation" among the premises of `LawfulOfPlain`. The first implementation left it out and kept `SelfEvaluationAgrees` as a separate predicate. Since the follow-on review it is implemented as the user asked in F-11: `SelfEvaluationAgrees A` is a clause of `Sound` (`selfEvaluationAgrees`) and a premise of `LawfulOfPlain`. The union satisfies it trivially, since it has no interpretation; its children are held to it by their own members. `SelfEvaluationSafe` of section 2.6 is the instance `PartialEvaluationSafe (fun d c => c.selfEvaluate d)`, as in `Examples.toyAuthorizer_selfEvaluationSafe`.
 - `Sound` and `Lawful` mention the interpretation only in `interpretationNone`; the tie to `evaluateConditions` goes through `plainRefinements`. This follows from "refinements as a parameter" (section 2.5). Added after the review: `LawfulOfIssuedOnly` states that `refinements` is part of the claim, and `PartialEvaluationExact`, `PartialEvaluationAllowSound` state what `Lawful` and `Sound` give together with `PartialEvaluationSafe`.
 - The bridge premise is weaker than planned in stage 5: not "the oracle returns no error" but "the map is not in the case `Bridge.AllowErrorWithUnevaluatable`" (the Allow conditions are reached, none is true, one errors, another is unevaluatable), and the two differ in that case. Error presence is bridged too.
+- Section 2.4 lists `PartiallyEvaluateRefines` and `PartiallyEvaluateIsRefinement` as two statements. They are one: `ConditionsMap.PartiallyEvaluateRefines` says the result is the map's meaning, or a map that `Refines` the original. `ConditionsMap.RefinesRefl` was added; the proofs need it.
+- Section 2.3 describes `buildUnion` as also stopping after a child that contains an unconditional Allow or Deny. The stop is the separate function `addUntilUnconditionalAllowOrDeny` (Go `Add`); `buildUnion` is Go `ToDecision` on the children that were added. `GoodBuildUnion` and `FoldDownBuildUnion` therefore hold for every list of children, also ones `Add` would have cut.
+- `Sound` has a clause the table in section 2.5 does not list: `issuedGood`, the issued decision is good for every attribute value, without `Consistent`.
 - `Proofs/` has helper lemmas that are not statements under `Spec/`; only the statements are tied to a proof one by one in `Proofs/Audit.lean`; the environment audit covers every declaration.
 
 ## 3. Commit series on `2-lean-interface`

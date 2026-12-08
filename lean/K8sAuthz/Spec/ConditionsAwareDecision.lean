@@ -77,8 +77,11 @@ def foldDown : ConditionsAwareDecision ConditionsData → Decision
   | x => x.failureDecision
 
 mutual
-/-- The shape the Go constructors guarantee: a map is not NoOpinion-only, the names of a union are
-valid, and every child is well-formed. -/
+/-- Part of the shape the Go constructors guarantee: a map is not NoOpinion-only, the names of a
+union are valid, and every child is well-formed. The Go builder guarantees more, which is not
+required here: a union it returns has at least two possible decisions and no child after one that
+contains an unconditional Allow or Deny. So a well-formed (or `good`) decision need not be one Go
+can build; the statements hold for all of them. -/
 def wellFormed : ConditionsAwareDecision ConditionsData → Bool
   | .unconditional _ => true
   | .conditionsMap m => m.wellFormed
@@ -104,7 +107,8 @@ def addUntilUnconditionalAllowOrDeny :
     else (name, child) :: addUntilUnconditionalAllowOrDeny rest
 
 /-- Go `ConditionsAwareDecisionUnion.ToDecision` (`conditionsunion.go`) for the children that
-were added: invalid names fail closed; a union with a single possible decision is that
+were added (stopping after a child that contains an unconditional Allow or Deny is `Add`,
+modelled separately as `addUntilUnconditionalAllowOrDeny`): invalid names fail closed; a union with a single possible decision is that
 unconditional decision; otherwise it is the union. -/
 def buildUnion (inner : List (String × ConditionsAwareDecision ConditionsData)) :
     ConditionsAwareDecision ConditionsData :=

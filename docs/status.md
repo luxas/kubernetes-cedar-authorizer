@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 536 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 538 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 22 |
-| K8sAuthz theorems / examples | 171 / 20 |
+| K8sAuthz theorems / examples | 173 / 20 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 37 |
-| K8sAuthz headline theorems audited (standard axioms only) | 76 |
+| K8sAuthz headline theorems audited (standard axioms only) | 78 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -43,6 +43,7 @@ Verdict: **PASS**
 'K8sAuthz.guard_inert' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.selfEvaluationAgrees_of_evaluate_none' depends on axioms: [propext]
 'K8sAuthz.lawful_of_plain' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.conditionsMap_means_fold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.plain_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -98,6 +99,9 @@ Verdict: **PASS**
 'K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.Examples.constantAuthorizer_soundExceptDenyFaithful' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'K8sAuthz.Examples.union_needs_denyFaithful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
@@ -121,5 +125,5 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-environment audit: 1027 declarations in 24 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
+environment audit: 1051 declarations in 24 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
 ```

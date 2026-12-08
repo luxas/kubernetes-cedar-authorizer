@@ -21,6 +21,7 @@ scope** (not a Lean statement, or deferred).
 |---|---|---|---|
 | `Sound.issuedGood`, `issued`, `refinementsGood` | the issued decision is `good` and is one of the refinements; every refinement is `good` | P-6, P-44, P-4 | union: `union_sound`; mirror: `Bridge.good_toConditionsAwareDecision` |
 | `Sound.interpretationNone` | an authorizer that never issues a `ConditionsMap` has no interpretation | n/a | by construction for the union |
+| `Sound.selfEvaluationAgrees` | a condition the authorizer issues that has its own evaluate function answers what the authorizer means, wherever it answers (user decision F-11) | n/a | trivial for a union (no interpretation) and for conditions without an evaluate function (`selfEvaluationAgrees_of_evaluate_none`) |
 | `Sound.authorizeNotMorePermissive` | `authorize` is no more permissive than the folded-down decision, and a Deny is preserved | P-84, P-10, P-49 | union: `union_sound` |
 | `Sound.allowSoundUnconditional`, `allowSoundEvaluate` | an unconditional Allow, or a refinement that evaluates to Allow, is an Allow of `full` | P-44, P-52 | union: `union_sound` |
 | `Sound.denyFaithful` | a Deny of `full` shows in every refinement | P-20, P-K1 | union: `union_sound` |
@@ -58,7 +59,7 @@ The reference `ConditionsMap.partiallyEvaluate` differs from today's Go in the A
 | A-1 | `union_sound`, `union_lawful` (any number of members, flat), `firstNonNoOpinion_notMorePermissive` | P-30, P-33, P-38, P-41, P-44, P-45, P-46 | proved |
 | A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful`; `union_evaluateConditions_clamped` (whatever its members answer, the union's evaluation of a union decision with good children is one of its possible decisions) | P-44, P-52, P-66 | proved |
 | A-3 | the partial evaluation rows above; mirror: `Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap`, `Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision` | P-25, P-27, P-28, P-31 | proved; bridged: a well-formed map translates exactly when it is not in the case `Bridge.AllowErrorWithUnevaluatable`; a decision under a sufficient condition (no map inside it is in that case) |
-| A-4 | `enforcement_exact`, `enforcement_forward`, `union_enforcement_exact`, `union_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Domain a d`, enforcer present, evaluator is issuer, committed is validated (`Spec/Hypotheses.lean`) |
+| A-4 | `enforcement_exact`, `enforcement_forward`, `union_enforcement_exact`, `union_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Domain a d` (premises of the theorems); the enforcer runs (built into `served`; the mirror names it `P_68_enforcer_runs`); evaluator is issuer and committed is validated (`EvaluatorIsIssuer`, `CommittedIsValidated` in `Spec/Hypotheses.lean`) |
 | A-5 | `ConsistencyEstablished` | P-K9, P-65 | hypothesis (Go conformance corpus) |
 | A-6 | `unaware_fail_closed`, `unaware_allow_is_full` | P-49, P-84, P-10 | proved |
 | A-7 | `StatusAgreement` | P-47, P-69 | hypothesis |
@@ -121,7 +122,12 @@ P-61, P-80, P-81 (feature gate, version skew), the whole of J (CEL evaluator).
   interpretation (`AgreesWithInterpretation`) is a hypothesis (FU-15).
 - The domain of a union is the conjunction of its members' domains, also of members that are
   never consulted. One member outside its domain voids the exactness of the union.
-- `LawfulOfPlain` asks for exactness on every consistent request, so it cannot yet describe an
-  authorizer that is exact only on a domain (needed for the Cedar instantiation, FU-9).
+- `LawfulOfPlain` asks for exactness on every consistent request, and for `evaluateConditions` to
+  fold every map under the interpretation (not only the refinements of an issued one), so it
+  cannot yet describe an authorizer that is exact only on a domain or that fails closed on some
+  maps (needed for the Cedar instantiation, FU-9).
+- `wellFormed` and `good` accept decisions the Go builder never returns (an empty union, a union
+  with one possible decision, children after an unconditional Allow or Deny). The statements
+  hold for all of them.
 - Map validation and limits, and the DNS-1123 format of authorizer names, are not modelled.
 - The Cedar instantiation (C-1..C-9) is stage 3.

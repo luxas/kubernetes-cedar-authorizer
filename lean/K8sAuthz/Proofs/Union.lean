@@ -598,7 +598,8 @@ theorem union_sound : UnionSound := by
   have hevaluate : ∀ inner d,
       (unionOfMembers members).evaluateConditions (.union inner) d =
         unionEvaluateConditions (members.map (·.namedAuthorizer)) d inner := fun _ _ => rfl
-  refine ⟨?_, ?_, ?_, fun _ _ => rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun _ _ => rfl, 
+    fun _ _ _ _ _ _ hinterpretation => (by cases hinterpretation), ?_, ?_, ?_, ?_⟩
   · intro a
     exact good_buildUnion _ (namesAreValid_of_prefix (unionConditionsAwareAuthorize_names a members) hnames)
       (unionConditionsAwareAuthorize_wellFormed a members (fun m hm => hgoodMembers m hm a))

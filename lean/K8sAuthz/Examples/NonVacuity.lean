@@ -52,9 +52,24 @@ def toyAuthorizer : Authorizer toyWorld where
     | x => x.failureDecision
   interpretation := fun (d : Bool) => some (fun _ => if d then .true else .false)
 
+/-- The condition's own evaluate function agrees with the authorizer's interpretation. -/
+theorem toyAuthorizer_selfEvaluationAgrees : SelfEvaluationAgrees toyAuthorizer := by
+  intro a d m f hc hcaa hf c hmem
+  cases a with
+  | none =>
+    injection hcaa with hcaa
+    subst hcaa
+    injection hf with hf
+    subst hf
+    have : c = dataIsTrue := by simpa [ConditionsMap.all] using hmem
+    subst this
+    right
+    cases d <;> rfl
+  | some b => cases b <;> cases hcaa
+
 theorem toyAuthorizer_lawful :
     Lawful (fun _ _ => True) toyFull (plainRefinements toyAuthorizer) toyAuthorizer := by
-  refine lawful_of_plain _ toyFull toyAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine lawful_of_plain _ toyFull toyAuthorizer ?_ ?_ ?_ ?_ toyAuthorizer_selfEvaluationAgrees ?_ ?_ ?_
   · intro a
     cases a with
     | none => decide
@@ -96,21 +111,6 @@ alone, which says nothing about a refined map. -/
 example : Lawful (fun _ _ => True) toyFull (fun a _ x => x = toyAuthorizer.conditionsAwareAuthorize a)
     toyAuthorizer :=
   lawful_of_issued_only toyAuthorizer toyAuthorizer_lawful
-
-/-- The condition's own evaluate function agrees with the authorizer's interpretation. -/
-theorem toyAuthorizer_selfEvaluationAgrees : SelfEvaluationAgrees toyAuthorizer := by
-  intro a d m f hc hcaa hf c hmem
-  cases a with
-  | none =>
-    injection hcaa with hcaa
-    subst hcaa
-    injection hf with hf
-    subst hf
-    have : c = dataIsTrue := by simpa [ConditionsMap.all] using hmem
-    subst this
-    right
-    cases d <;> rfl
-  | some b => cases b <;> cases hcaa
 
 /-- So evaluating the conditions that can evaluate themselves is safe for it. -/
 theorem toyAuthorizer_selfEvaluationSafe :
@@ -158,7 +158,13 @@ def strictAuthorizer : Authorizer toyWorld where
 
 theorem strictAuthorizer_lawful :
     Lawful (fun _ _ => True) strictFull (plainRefinements strictAuthorizer) strictAuthorizer := by
-  refine lawful_of_plain _ strictFull strictAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine lawful_of_plain _ strictFull strictAuthorizer ?_ ?_ ?_ ?_
+    (selfEvaluationAgrees_of_evaluate_none _ (fun a m h c hc => by
+      injection h with h
+      subst h
+      simp only [ConditionsMap.all, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff,
+        or_false] at hc
+      rcases hc with rfl | rfl | rfl <;> rfl)) ?_ ?_ ?_
   · intro a; rfl
   · intro a; rfl
   · intro a inner h; cases h
@@ -186,7 +192,8 @@ def noOpinionAuthorizer : Authorizer toyWorld where
 theorem noOpinionAuthorizer_lawful :
     Lawful (fun _ _ => True) (fun _ _ => Decision.noOpinion) (plainRefinements noOpinionAuthorizer)
       noOpinionAuthorizer := by
-  refine lawful_of_plain _ _ noOpinionAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine lawful_of_plain _ _ noOpinionAuthorizer ?_ ?_ ?_ ?_
+    (selfEvaluationAgrees_of_evaluate_none _ (fun a m h => by cases h)) ?_ ?_ ?_
   · intro a; rfl
   · intro a; rfl
   · intro a inner h; cases h
@@ -343,7 +350,9 @@ example : served (unionOfMembers nestedMembers) none false = false := by decide
 
 Its `conditionsAwareAuthorize` and `evaluateConditions` are the remote authorizer's, as through a
 SubjectAccessReview and an AuthorizationConditionsReview. It is `Lawful` with the remote's `full`
-and the remote's refinements, whatever shape the remote's decisions have. -/
+and the remote's refinements, whatever shape the remote's decisions have. This holds by definition:
+`forwarding remote` has the remote's four fields. It shows that the contract lets a webhook inherit
+from its remote; a webhook with failures and serialization is a follow-up (FU-8). -/
 
 def forwarding {W : World} (remote : Authorizer W) : Authorizer W where
   authorize := remote.authorize
@@ -403,7 +412,13 @@ def unsetFull : toyWorld.Attributes → toyWorld.ConditionsData → Decision :=
 
 theorem setAuthorizer_lawful :
     Lawful (fun _ _ => True) setFull (plainRefinements setAuthorizer) setAuthorizer := by
-  refine lawful_of_plain _ setFull setAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine lawful_of_plain _ setFull setAuthorizer ?_ ?_ ?_ ?_
+    (selfEvaluationAgrees_of_evaluate_none _ (fun a m h c hc => by
+      injection h with h
+      subst h
+      simp only [ConditionsMap.all, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at hc
+      subst hc
+      rfl)) ?_ ?_ ?_
   · intro a; rfl
   · intro a; rfl
   · intro a inner h; cases h
@@ -420,7 +435,13 @@ theorem setAuthorizer_lawful :
 
 theorem unsetAuthorizer_lawful :
     Lawful (fun _ _ => True) unsetFull (plainRefinements unsetAuthorizer) unsetAuthorizer := by
-  refine lawful_of_plain _ unsetFull unsetAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine lawful_of_plain _ unsetFull unsetAuthorizer ?_ ?_ ?_ ?_
+    (selfEvaluationAgrees_of_evaluate_none _ (fun a m h c hc => by
+      injection h with h
+      subst h
+      simp only [ConditionsMap.all, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at hc
+      subst hc
+      rfl)) ?_ ?_ ?_
   · intro a; rfl
   · intro a; rfl
   · intro a inner h; cases h
@@ -520,7 +541,11 @@ theorem failsClosedAuthorizer_lawful :
     rcases hc with hc | hc
     · cases hc
     · exact Option.some.inj hc
-  refine ⟨⟨hgood, ?_, ?_, fun _ _ => rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨hgood, ?_, ?_, fun _ _ => rfl,
+    selfEvaluationAgrees_of_evaluate_none _ (fun a m h => by
+      cases a with
+      | none => cases h
+      | some b => cases b <;> cases h), ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
   · intro a d _
     cases a with
     | none => exact rfl

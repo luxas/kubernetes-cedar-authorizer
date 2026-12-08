@@ -21,10 +21,10 @@ excepted case it reports an error exactly when the specification's error count i
 
 namespace K8sAuthz.Bridge
 
-theorem any_isTrue_eq_anyT (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
+theorem any_isTrue_eq_mirror (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
     conditions.any (fun c => (p c).IsTrue) = authorizer.anyT conditions p := rfl
 
-theorem any_isError_eq_anyE (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
+theorem any_isError_eq_mirror (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
     conditions.any (fun c => (p c).IsError) = authorizer.anyE conditions p := rfl
 
 theorem any_isUnevaluatable_eq (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
@@ -82,8 +82,8 @@ theorem partiallyEvaluate_toConditionsMap_unfold (m : authorizer.ConditionsMap)
       else .unconditional .noOpinion := by
   simp only [ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, toConditionsMap,
     List.any_map, Function.comp_def, toMaybeEvaluateConditionFunc_toCondition, isTrue_toConditionEvaluationResult,
-    isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_anyT,
-    any_isError_eq_anyE, any_isUnevaluatable_eq, filter_toCondition_unevaluatable, fst_ite]
+    isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_mirror,
+    any_isError_eq_mirror, any_isUnevaluatable_eq, filter_toCondition_unevaluatable, fst_ite]
 
 theorem ofConditionsMap_toConditionsMap_of_deny {D N A : List authorizer.Condition} (h : D ≠ []) :
     ConditionsAwareDecision.ofConditionsMap ⟨D.map toCondition, N.map toCondition, A.map toCondition⟩ =
@@ -318,8 +318,8 @@ theorem errorCount_toConditionsMap_unfold (m : authorizer.ConditionsMap)
       else authorizer.anyE m.allowConditions p := by
   simp only [ConditionsMap.partiallyEvaluateWithErrorCount, toConditionsMap,
     List.any_map, Function.comp_def, toMaybeEvaluateConditionFunc_toCondition, isTrue_toConditionEvaluationResult,
-    isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_anyT,
-    any_isError_eq_anyE, any_isUnevaluatable_eq, snd_ite]
+    isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_mirror,
+    any_isError_eq_mirror, any_isUnevaluatable_eq, snd_ite]
   repeat' split
   all_goals first
     | rfl
@@ -417,7 +417,7 @@ theorem toConditionsAwareDecision_conditionsFromParts (decision : authorizer.Dec
   cases decision <;> rfl
 
 /-- Once the builder holds an unconditional Allow or Deny, `loopB` adds nothing. -/
-theorem loopB_inner_of_contains (p : authorizer.MaybeEvaluateConditionFunc) :
+theorem mirrorLoop_inner_of_contains (p : authorizer.MaybeEvaluateConditionFunc) :
     ∀ (l : List (String × authorizer.ConditionsAwareDecision)) (u : authorizer.ConditionsAwareDecisionUnion)
       (collectTail : Bool), u.containsUnconditionalAllowOrDeny = true →
       (authorizer.loopB p l u collectTail).inner = u.inner
@@ -432,12 +432,12 @@ theorem loopB_inner_of_contains (p : authorizer.MaybeEvaluateConditionFunc) :
     · simp only [authorizer.loopB, Bool.false_eq_true, ↓reduceIte]
       split
       · exact haddEvaluated _
-      · rw [loopB_inner_of_contains p rest _ _ (hflag _), haddEvaluated]
+      · rw [mirrorLoop_inner_of_contains p rest _ _ (hflag _), haddEvaluated]
     · simp only [authorizer.loopB, ↓reduceIte]
-      rw [loopB_inner_of_contains p rest _ _ (hflag _), hadd]
+      rw [mirrorLoop_inner_of_contains p rest _ _ (hflag _), hadd]
 
 /-- The children the mirror's loop collects are, translated, the children the specification keeps. -/
-theorem loopB_inner (p : authorizer.MaybeEvaluateConditionFunc) :
+theorem mirrorLoop_inner (p : authorizer.MaybeEvaluateConditionFunc) :
     ∀ (l : List (String × authorizer.ConditionsAwareDecision)),
       (∀ x ∈ l, toConditionsAwareDecision (authorizer.peval x.2 p) =
         (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFunc p)) →
@@ -480,7 +480,7 @@ theorem loopB_inner (p : authorizer.MaybeEvaluateConditionFunc) :
         simp only [hc0, hc', Bool.false_eq_true, ↓reduceIte]
         have hu' : (u.Add name (authorizer.peval child p)).containsUnconditionalAllowOrDeny = false := by
           rw [hflag]; exact hc0
-        rw [loopB_inner p rest ihRest _ _ hu', hadd, toConditionsAwareDecisionChildren_append]
+        rw [mirrorLoop_inner p rest ihRest _ _ hu', hadd, toConditionsAwareDecisionChildren_append]
         cases hx : (authorizer.peval child p).IsUnconditional
         · have hx' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFunc p)
               (toConditionsAwareDecision child)).isUnconditional = false := by rw [hunconditional]; exact hx
@@ -494,12 +494,12 @@ theorem loopB_inner (p : authorizer.MaybeEvaluateConditionFunc) :
       by_cases hc : child.ContainsUnconditionalAllowOrDeny = true
       · have hc' : (toConditionsAwareDecision child).containsUnconditionalAllowOrDeny = true := by rw [hcontains]; exact hc
         simp only [hc', ↓reduceIte]
-        rw [loopB_inner_of_contains p rest _ _ (by rw [hflag]; exact hc), hadd, toConditionsAwareDecisionChildren_append]
+        rw [mirrorLoop_inner_of_contains p rest _ _ (by rw [hflag]; exact hc), hadd, toConditionsAwareDecisionChildren_append]
         simp [toConditionsAwareDecisionChildren]
       · have hc0 : child.ContainsUnconditionalAllowOrDeny = false := by simpa using hc
         have hc' : (toConditionsAwareDecision child).containsUnconditionalAllowOrDeny = false := by rw [hcontains]; exact hc0
         simp only [hc', Bool.false_eq_true, ↓reduceIte]
-        rw [loopB_inner p rest ihRest _ _ (by rw [hflag]; exact hc0), hadd, toConditionsAwareDecisionChildren_append]
+        rw [mirrorLoop_inner p rest ihRest _ _ (by rw [hflag]; exact hc0), hadd, toConditionsAwareDecisionChildren_append]
         simp [toConditionsAwareDecisionChildren, List.append_assoc]
 
 /-- The mirror's rebuilt union, translated, is the specification's `buildUnion` of the evaluated
@@ -513,7 +513,7 @@ theorem partiallyEvaluate_union_toConditionsAwareDecision (p : authorizer.MaybeE
     toConditionsAwareDecision (authorizer.peval (.union l) p) =
       (toConditionsAwareDecision (.union l)).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   have hempty : (({} : authorizer.ConditionsAwareDecisionUnion)).containsUnconditionalAllowOrDeny = false := rfl
-  have hinner := loopB_inner p l ih {} false hempty
+  have hinner := mirrorLoop_inner p l ih {} false hempty
   simp only [Bool.false_eq_true, ↓reduceIte] at hinner
   have hinner' : toConditionsAwareDecisionChildren (authorizer.loopB p l {} false).inner =
       ConditionsAwareDecision.partiallyEvaluateChildren (toMaybeEvaluateConditionFunc p)

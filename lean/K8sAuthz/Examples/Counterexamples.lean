@@ -80,24 +80,67 @@ theorem partialEvaluation_needs_agreement_with_every_member :
   revert this
   decide
 
-/-- **A union needs members that keep a Deny.** The first member fails closed to NoOpinion where
-its `full` is Deny, the second allows. Each member allows only what its `full` allows, yet the
-union allows a request that the union's `full` denies. This is why `Sound` has `denyFaithful`. -/
+/-- `Sound` without its last clause, `denyFaithful`. -/
+structure SoundExceptDenyFaithful {W : World} (full : W.Attributes → W.ConditionsData → Decision)
+    (refinements : Refinements W) (A : Authorizer W) : Prop where
+  issuedGood : ∀ a, (A.conditionsAwareAuthorize a).good = true
+  issued : ∀ a d, W.Consistent a d → refinements a d (A.conditionsAwareAuthorize a)
+  refinementsGood : ∀ a d, W.Consistent a d → ∀ x, refinements a d x → x.good = true
+  interpretationNone :
+    (∀ a m, A.conditionsAwareAuthorize a ≠ .conditionsMap m) → ∀ d, A.interpretation d = none
+  selfEvaluationAgrees : SelfEvaluationAgrees A
+  authorizeNotMorePermissive : ∀ a,
+    (A.authorize a).rank ≤ (A.conditionsAwareAuthorize a).foldDown.rank ∧
+    ((A.conditionsAwareAuthorize a).foldDown = .deny → A.authorize a = .deny)
+  allowSoundUnconditional : ∀ a d, W.Consistent a d →
+    refinements a d (.unconditional .allow) → full a d = .allow
+  allowSoundEvaluate : ∀ a d, W.Consistent a d → ∀ x, refinements a d x → x.isUnconditional = false →
+    A.evaluateConditions x d = .allow → full a d = .allow
+
+/-- An authorizer that always answers one unconditional decision satisfies every clause of `Sound`
+but `denyFaithful` for a constant `full`, as soon as it allows only if `full` allows. -/
+theorem constantAuthorizer_soundExceptDenyFaithful (decision full : Decision)
+    (h : decision = .allow → full = .allow) :
+    SoundExceptDenyFaithful (W := toyWorld) (fun _ _ => full) (fun _ _ x => x = .unconditional decision)
+      (constantAuthorizer decision (.unconditional decision)) := by
+  refine ⟨?_, fun _ _ _ => rfl, ?_, fun _ _ => rfl,
+    selfEvaluationAgrees_of_evaluate_none _ (fun a m hissued => (by cases hissued)), ?_, ?_, ?_⟩
+  · intro a
+    cases decision <;> rfl
+  · intro a d _ x hx
+    subst hx
+    cases decision <;> rfl
+  · intro a
+    exact ⟨Nat.le_refl _, fun hdeny => hdeny⟩
+  · intro a d _ hx
+    injection hx with hx
+    exact h hx.symm
+  · intro a d _ x hx hu
+    subst hx
+    cases hu
+
+/-- **A union needs members that keep a Deny.** Both members satisfy every clause of `Sound`
+except `denyFaithful`: the first fails closed to NoOpinion where its `full` is Deny, the second
+allows. The union is not `Sound`: it allows a request that its `full` denies. So `UnionSound` does
+not hold without `denyFaithful`. -/
 theorem union_needs_denyFaithful :
     ∃ members : List (UnionMember toyWorld),
       namesAreValid (members.map (·.authorizerName)) = true ∧
-      (∀ member ∈ members, ∀ a d, toyWorld.Consistent a d →
-        member.authorizer.conditionsAwareAuthorize a = .unconditional .allow → member.full a d = .allow) ∧
+      (∀ member ∈ members, SoundExceptDenyFaithful member.full member.refinements member.authorizer) ∧
       (unionOfMembers members).conditionsAwareAuthorize none = .unconditional .allow ∧
-      unionFull members none true = .deny := by
+      unionFull members none true = .deny ∧
+      ¬ Sound (unionFull members) (unionRefinements members) (unionOfMembers members) := by
   refine ⟨[⟨"first", constantAuthorizer .noOpinion (.unconditional .noOpinion), fun _ _ => True,
       fun _ _ => .deny, fun _ _ x => x = .unconditional .noOpinion⟩,
     ⟨"second", constantAuthorizer .allow (.unconditional .allow), fun _ _ => True,
-      fun _ _ => .allow, fun _ _ x => x = .unconditional .allow⟩], by decide, ?_, rfl, by decide⟩
-  intro member hmember a d _ h
-  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hmember
-  rcases hmember with rfl | rfl
-  · cases h
-  · rfl
+      fun _ _ => .allow, fun _ _ x => x = .unconditional .allow⟩], by decide, ?_, rfl, by decide, ?_⟩
+  · intro member hmember
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hmember
+    rcases hmember with rfl | rfl
+    · exact constantAuthorizer_soundExceptDenyFaithful .noOpinion .deny (fun h => by cases h)
+    · exact constantAuthorizer_soundExceptDenyFaithful .allow .allow (fun _ => rfl)
+  · intro hS
+    have hallow := hS.allowSoundUnconditional none true (Or.inl rfl) (hS.issued none true (Or.inl rfl))
+    exact absurd hallow (by decide)
 
 end K8sAuthz.Examples

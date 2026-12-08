@@ -37,6 +37,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.guard_inert
 #print axioms K8sAuthz.guard_sound
 #print axioms K8sAuthz.guard_lawful
+#print axioms K8sAuthz.selfEvaluationAgrees_of_evaluate_none
 #print axioms K8sAuthz.lawful_of_plain
 #print axioms K8sAuthz.conditionsMap_means_fold
 #print axioms K8sAuthz.plain_partialEvaluationSafe
@@ -90,6 +91,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.union_needs_good_members
 #print axioms K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision
 #print axioms K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member
+#print axioms K8sAuthz.Examples.constantAuthorizer_soundExceptDenyFaithful
 #print axioms K8sAuthz.Examples.union_needs_denyFaithful
 -- bridge to the Go mirror
 #print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision

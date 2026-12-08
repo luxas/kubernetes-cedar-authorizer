@@ -55,6 +55,23 @@ abbrev Refinements (W : World) :=
 
 variable {W : World}
 
+/-- `maybeEvaluateConditionFunc` agrees with the authorizer's interpretation on the conditions of
+every `ConditionsMap` the authorizer issues: wherever it answers, it answers what the authorizer
+means. -/
+def AgreesWithInterpretation
+    (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult)
+    (A : Authorizer W) : Prop :=
+  ∀ a d m evaluateConditionFn, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
+    A.interpretation d = some evaluateConditionFn →
+    ∀ c ∈ m.all, AgreesOn (maybeEvaluateConditionFunc d) evaluateConditionFn c
+
+/-- **The law for a condition's own evaluate function**: a condition the authorizer returns may
+supply one, and if it does, the function matches the authorizer's interpretation. It is a clause of
+`Sound`. An authorizer whose conditions carry no evaluate function satisfies it trivially, and so
+does a union, which has no interpretation: its children are held to it by their own members. -/
+def SelfEvaluationAgrees (A : Authorizer W) : Prop :=
+  AgreesWithInterpretation (fun d c => c.selfEvaluate d) A
+
 /-- **`Sound full refinements A`**: on every consistent request, `A` is never more permissive
 than `full` and never loses a Deny of `full`. It may be stricter, for example when a remote call
 fails and it fails closed. -/
@@ -69,6 +86,9 @@ structure Sound (full : W.Attributes → W.ConditionsData → Decision) (refinem
   /-- An authorizer that never issues a `ConditionsMap` has no interpretation. -/
   interpretationNone :
     (∀ a m, A.conditionsAwareAuthorize a ≠ .conditionsMap m) → ∀ d, A.interpretation d = none
+  /-- A condition of a `ConditionsMap` the authorizer issues that has its own evaluate function
+  answers what the authorizer means, wherever it answers. -/
+  selfEvaluationAgrees : SelfEvaluationAgrees A
   /-- A caller that does not ask for conditions gets nothing more permissive than the folded-down
   decision, and a Deny is preserved. -/
   authorizeNotMorePermissive : ∀ a,
@@ -229,8 +249,9 @@ def plainRefinements (A : Authorizer W) : Refinements W := fun a d x =>
 
 /-- **Recipe for an authorizer that defines its own conditions.** It is `Lawful`, with the
 refinements its interpretation gives, if: its decisions are good and never a union; `authorize` is
-the folded-down decision; an unconditional decision is `full`; a map means `full` under its
-interpretation; and it evaluates a map by folding it under its interpretation.
+the folded-down decision; its conditions' own evaluate functions agree with its interpretation;
+an unconditional decision is `full`; a map means `full` under its interpretation; and it evaluates
+a map by folding it under its interpretation.
 Proof: `lawful_of_plain`. -/
 abbrev LawfulOfPlain : Prop :=
   ∀ {W : World} (Domain : W.Attributes → W.ConditionsData → Prop)
@@ -239,6 +260,7 @@ abbrev LawfulOfPlain : Prop :=
     (∀ a, A.authorize a = (A.conditionsAwareAuthorize a).foldDown) →
     (∀ a inner, A.conditionsAwareAuthorize a ≠ .union inner) →
     ((∀ a m, A.conditionsAwareAuthorize a ≠ .conditionsMap m) → ∀ d, A.interpretation d = none) →
+    SelfEvaluationAgrees A →
     (∀ a d decision, W.Consistent a d → A.conditionsAwareAuthorize a = .unconditional decision →
       full a d = decision) →
     (∀ a d m, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
@@ -257,21 +279,6 @@ abbrev ConditionsMapMeansFold : Prop :=
     Lawful Domain full (plainRefinements A) A → ∀ a d m evaluateConditionFn, W.Consistent a d → Domain a d →
     A.conditionsAwareAuthorize a = .conditionsMap m → A.interpretation d = some evaluateConditionFn →
     full a d = m.evaluate evaluateConditionFn
-
-/-- `maybeEvaluateConditionFunc` agrees with the authorizer's interpretation on the conditions of
-every `ConditionsMap` the authorizer issues: wherever it answers, it answers what the authorizer
-means. -/
-def AgreesWithInterpretation
-    (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult)
-    (A : Authorizer W) : Prop :=
-  ∀ a d m evaluateConditionFn, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
-    A.interpretation d = some evaluateConditionFn →
-    ∀ c ∈ m.all, AgreesOn (maybeEvaluateConditionFunc d) evaluateConditionFn c
-
-/-- **The law for a condition's own evaluate function**: a condition the authorizer returns may
-supply one, and if it does, the function matches the authorizer's interpretation. -/
-def SelfEvaluationAgrees (A : Authorizer W) : Prop :=
-  AgreesWithInterpretation (fun d c => c.selfEvaluate d) A
 
 /-- **Partial evaluation with a function that agrees with the interpretation is safe**, for an
 authorizer that defines its own conditions. Proof: `plain_partialEvaluationSafe`. -/

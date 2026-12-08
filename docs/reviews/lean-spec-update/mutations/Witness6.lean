@@ -34,6 +34,17 @@ theorem recipe_false : ¬ LawfulOfPlain := by
         | none => cases h
         | some b => cases b <;> cases h)
     (by intro h; exact absurd rfl (h none _))
+    (by
+      intro a d m f _ hissued _ c hmem
+      left
+      cases a with
+      | none =>
+        injection hissued with hissued
+        subst hissued
+        have hc : c = condition := by simpa [ConditionsMap.all] using hmem
+        subst hc
+        rfl
+      | some b => cases b <;> cases hissued)
     (by intro a d decision hc h
         cases a with
         | none => cases h
