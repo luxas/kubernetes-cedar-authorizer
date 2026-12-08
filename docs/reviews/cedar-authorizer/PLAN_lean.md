@@ -299,3 +299,8 @@ answers through (`builder_of_consistent`); `full_eq_fullOfResiduals` is unchange
 `Sound` has the clause `selfEvaluationAgrees`; `cedarAuthorizer_sound` gives it `cedar_selfEvaluationAgrees`, as
 planned in section 10. No other change was needed. `scripts/check.sh` PASS: environment audit 2183 declarations in
 39 modules, 54 spec statements, 0 violations; 22 CedarK8s statements, 88 evaluated checks, 0 `sorry`.
+
+Then onto `d7ab7e4` (the next tip of that branch: residual, error-count, `buildUnion` and enforcement statements,
+mirror audit). No change to `lean/CedarK8s` was needed. `scripts/check.sh` PASS: environment audit 2279
+declarations in 39 modules of K8sAuthz and CedarK8s and 2357 in 21 mirror modules, 61 spec statements, 0
+violations; 22 CedarK8s statements, 88 evaluated checks, 0 `sorry`.
