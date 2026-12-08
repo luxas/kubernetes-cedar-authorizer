@@ -175,7 +175,7 @@ mutcheck() {
 sanitize() {
   local f
   for f in "$RES"/*; do
-    [ -f "$f" ] && sed -i "s#$WORK#\$WORK#g; s#${WORK\#/local}#\$WORK#g" "$f"
+    [ -f "$f" ] && sed -i "s#$WORK#\$WORK#g; s#${WORK#/local}#\$WORK#g" "$f"
   done
 }
 
