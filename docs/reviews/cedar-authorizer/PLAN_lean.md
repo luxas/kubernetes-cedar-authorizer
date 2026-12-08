@@ -293,3 +293,9 @@ a Lean counterpart. All three are in `lean/CedarK8s` only.
 
 `Domain` now also says the request is in scope. Statements: 22 (three new). The proofs thread the builder's
 answers through (`builder_of_consistent`); `full_eq_fullOfResiduals` is unchanged in substance.
+
+## 12. Rebased onto `2-lean-union-proofs` (0c50abd, 2026-12-08)
+
+`Sound` has the clause `selfEvaluationAgrees`; `cedarAuthorizer_sound` gives it `cedar_selfEvaluationAgrees`, as
+planned in section 10. No other change was needed. `scripts/check.sh` PASS: environment audit 2183 declarations in
+39 modules, 54 spec statements, 0 violations; 22 CedarK8s statements, 88 evaluated checks, 0 `sorry`.

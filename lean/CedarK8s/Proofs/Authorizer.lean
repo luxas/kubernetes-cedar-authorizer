@@ -48,9 +48,57 @@ theorem refinement_cases {a : (cedarWorld configuration).Attributes} {d : (cedar
     · refine Or.inr ⟨refined, hx, hr.2.2.2.1, hr.2.2.2.2 ▸ hf, fun hD => hr.2.2.2.2.trans ((hexact hD).conditionsMap m h)⟩
   | union inner => exact absurd h (conditionsAwareAuthorize_ne_union a inner)
 
+/-- Every condition of a map issued for residual policies is the condition of one of them, and so
+carries no evaluate function. -/
+theorem issueFromResiduals_condition_evaluate_none (rps : List Cedar.TPE.ResidualPolicy)
+    {m : ConditionsMap (cedarWorld configuration).ConditionsData}
+    (hm : issueFromResiduals configuration rps = .conditionsMap m) :
+    ∀ c ∈ m.all, c.evaluate = none := by
+  unfold issueFromResiduals at hm
+  rcases partiallyEvaluate_shape (configuration := configuration) rps with ⟨decision, h⟩ | ⟨refined, h, hr⟩
+  · rw [h] at hm; simp [limitConditions] at hm
+  · rw [h] at hm
+    have hrefined : refined = m := by
+      by_cases hlen : refined.all.length ≤ configuration.conditionLimit
+      · simp only [limitConditions, hlen, ite_true] at hm
+        injection hm
+      · simp only [limitConditions, hlen, ite_false] at hm
+        cases hm
+    subst hrefined
+    intro c hc
+    have hmem : c ∈ (conditionsMapOfResiduals configuration rps).all := by
+      simp only [ConditionsMap.all, List.mem_append] at hc ⊢
+      rcases hc with (hc | hc) | hc
+      · exact Or.inl (Or.inl (hr.1.subset hc))
+      · exact Or.inl (Or.inr (hr.2.1.subset hc))
+      · exact Or.inr (hr.2.2.1.subset hc)
+    simp only [ConditionsMap.all, conditionsMapOfResiduals, List.append_nil, List.mem_append,
+      List.mem_map] at hmem
+    rcases hmem with ⟨r, _, rfl⟩ | ⟨r, _, rfl⟩ <;>
+      exact (conditionOf_carries_policy configuration r).2.2.1
+
+/-- Every condition of a map the authorizer issues carries no evaluate function. -/
+theorem issued_condition_evaluate_none {a : (cedarWorld configuration).Attributes}
+    {m : ConditionsMap (cedarWorld configuration).ConditionsData}
+    (hm : conditionsAwareAuthorize configuration a = .conditionsMap m) :
+    ∀ c ∈ m.all, c.evaluate = none := by
+  unfold conditionsAwareAuthorize at hm
+  split at hm
+  · cases hm
+  · split at hm
+    · cases hm
+    · exact issueFromResiduals_condition_evaluate_none _ hm
+
+theorem cedar_selfEvaluationAgrees (configuration : CedarConfiguration) :
+    SelfEvaluationAgrees (cedarAuthorizer configuration) := by
+  intro a d m evaluateConditionFn _ hm _ c hc
+  left
+  have hnone : c.evaluate = none := issued_condition_evaluate_none hm c hc
+  simp [Condition.selfEvaluate, hnone]
+
 theorem cedarAuthorizer_sound (configuration : CedarConfiguration) :
     Sound (full configuration) (plainRefinements (cedarAuthorizer configuration)) (cedarAuthorizer configuration) := by
-  refine ⟨conditionsAwareAuthorize_good, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨conditionsAwareAuthorize_good, ?_, ?_, ?_, cedar_selfEvaluationAgrees configuration, ?_, ?_, ?_, ?_⟩
   · intro a d hc
     have hfaith := issued_faithful hc
     unfold plainRefinements
@@ -137,54 +185,6 @@ theorem cedarAuthorizer_guarded (configuration : CedarConfiguration) : Guarded (
       simpa [ConditionsAwareDecision.possibleDecisions, DecisionSet.has] using this
     | union inner =>
       exact absurd h (by simpa [cedarAuthorizer, evaluateConditions] using ConditionsAwareDecision.failureDecision_ne_allow _)
-
-/-- Every condition of a map issued for residual policies is the condition of one of them, and so
-carries no evaluate function. -/
-theorem issueFromResiduals_condition_evaluate_none (rps : List Cedar.TPE.ResidualPolicy)
-    {m : ConditionsMap (cedarWorld configuration).ConditionsData}
-    (hm : issueFromResiduals configuration rps = .conditionsMap m) :
-    ∀ c ∈ m.all, c.evaluate = none := by
-  unfold issueFromResiduals at hm
-  rcases partiallyEvaluate_shape (configuration := configuration) rps with ⟨decision, h⟩ | ⟨refined, h, hr⟩
-  · rw [h] at hm; simp [limitConditions] at hm
-  · rw [h] at hm
-    have hrefined : refined = m := by
-      by_cases hlen : refined.all.length ≤ configuration.conditionLimit
-      · simp only [limitConditions, hlen, ite_true] at hm
-        injection hm
-      · simp only [limitConditions, hlen, ite_false] at hm
-        cases hm
-    subst hrefined
-    intro c hc
-    have hmem : c ∈ (conditionsMapOfResiduals configuration rps).all := by
-      simp only [ConditionsMap.all, List.mem_append] at hc ⊢
-      rcases hc with (hc | hc) | hc
-      · exact Or.inl (Or.inl (hr.1.subset hc))
-      · exact Or.inl (Or.inr (hr.2.1.subset hc))
-      · exact Or.inr (hr.2.2.1.subset hc)
-    simp only [ConditionsMap.all, conditionsMapOfResiduals, List.append_nil, List.mem_append,
-      List.mem_map] at hmem
-    rcases hmem with ⟨r, _, rfl⟩ | ⟨r, _, rfl⟩ <;>
-      exact (conditionOf_carries_policy configuration r).2.2.1
-
-/-- Every condition of a map the authorizer issues carries no evaluate function. -/
-theorem issued_condition_evaluate_none {a : (cedarWorld configuration).Attributes}
-    {m : ConditionsMap (cedarWorld configuration).ConditionsData}
-    (hm : conditionsAwareAuthorize configuration a = .conditionsMap m) :
-    ∀ c ∈ m.all, c.evaluate = none := by
-  unfold conditionsAwareAuthorize at hm
-  split at hm
-  · cases hm
-  · split at hm
-    · cases hm
-    · exact issueFromResiduals_condition_evaluate_none _ hm
-
-theorem cedar_selfEvaluationAgrees (configuration : CedarConfiguration) :
-    SelfEvaluationAgrees (cedarAuthorizer configuration) := by
-  intro a d m evaluateConditionFn _ hm _ c hc
-  left
-  have hnone : c.evaluate = none := issued_condition_evaluate_none hm c hc
-  simp [Condition.selfEvaluate, hnone]
 
 theorem staticConditionResult_agrees (configuration : CedarConfiguration) :
     AgreesWithInterpretation (fun _ => staticConditionResult configuration) (cedarAuthorizer configuration) := by
