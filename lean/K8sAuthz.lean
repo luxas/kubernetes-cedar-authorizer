@@ -4,3 +4,4 @@ import K8sAuthz.Examples.Counterexamples
 import K8sAuthz.Bridge
 import K8sAuthz.BridgePartialEvaluation
 import K8sAuthz.BridgeUnion
+import K8sAuthz.Examples.BridgeUnionExamples

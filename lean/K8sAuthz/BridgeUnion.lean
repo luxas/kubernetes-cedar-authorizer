@@ -105,6 +105,14 @@ noncomputable def translate (mirror : _root_.union.Authorizer) : K8sAuthz.Author
     else .noOpinion
   interpretation _ := none
 
+/-- The specification authorizer `translate` builds corresponds to the mirror authorizer. -/
+theorem corresponds_translate {mirror : _root_.union.Authorizer} (h : EvaluatesByTranslation mirror) :
+    Corresponds mirror (translate mirror) := by
+  refine ⟨fun _ => rfl, fun _ => rfl, fun x d => ?_⟩
+  have hex : ∃ y, toConditionsAwareDecision y = toConditionsAwareDecision x := ⟨x, rfl⟩
+  simp only [translate, hex, ↓reduceDIte]
+  rw [h _ x d hex.choose_spec]
+
 /-- **A mirror authorizer has a translation exactly when its `EvaluateConditions` decision does
 not depend on the reason and error text.** -/
 theorem exists_corresponds_iff (mirror : _root_.union.Authorizer) :
@@ -116,10 +124,7 @@ theorem exists_corresponds_iff (mirror : _root_.union.Authorizer) :
     rw [hxy] at h1
     exact toDecision_injective (h1.symm.trans h2)
   · intro h
-    refine ⟨translate mirror, ⟨fun _ => rfl, fun _ => rfl, fun x d => ?_⟩⟩
-    have hex : ∃ y, toConditionsAwareDecision y = toConditionsAwareDecision x := ⟨x, rfl⟩
-    simp only [translate, dif_pos hex]
-    rw [h _ x d hex.choose_spec]
+    exact ⟨translate mirror, corresponds_translate h⟩
 
 /-- A mirror authorizer whose `EvaluateConditions` reads the reason text of the decision it is
 given: Allow when the reason is empty, Deny otherwise. -/
@@ -594,4 +599,112 @@ theorem conditionsAwareAuthorize_toConditionsAwareDecision (handler : _root_.uni
       refine builder_errs a handler.chain {} rfl rfl hnodup (fun p hp => ⟨hnonempty _ (List.mem_map.2 ⟨p, hp, rfl⟩),
         hdns' _ (by rw [hN]; exact List.mem_map.2 ⟨p, hp, rfl⟩)⟩)
   rw [toConditionsAwareDecision_toDecision hreachable hiff, hchildren]
+  rfl
+
+theorem unionConditionsAwareAuthorize_names_mem :
+    ∀ (specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)) (a : _root_.union.Attributes),
+      ∀ name ∈ (unionConditionsAwareAuthorize specification a).map (·.1),
+        name ∈ specification.map (·.authorizerName)
+  | [], _, name, h => by simp [unionConditionsAwareAuthorize] at h
+  | member :: rest, a, name, h => by
+    unfold unionConditionsAwareAuthorize at h
+    split at h
+    · simp at h; simp [h]
+    · simp only [List.map_cons, List.mem_cons] at h
+      rcases h with h | h
+      · simp [h]
+      · exact List.mem_cons_of_mem _ (unionConditionsAwareAuthorize_names_mem rest a name h)
+
+/-- `ConditionsAwareAuthorize` when every member name is a DNS-1123 subdomain. -/
+theorem conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123
+    (handler : _root_.union.unionAuthzHandler) {specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)}
+    (h : NamedCorresponds handler.chain specification)
+    (hdns : ∀ member ∈ handler.chain, authorizer.IsDNS1123Subdomain member.AuthorizerName = true)
+    (a : _root_.union.Attributes) :
+    toConditionsAwareDecision (handler.ConditionsAwareAuthorize a) =
+      (K8sAuthz.union specification).conditionsAwareAuthorize a := by
+  refine conditionsAwareAuthorize_toConditionsAwareDecision handler h a (fun _ name hn => ?_)
+  have := unionConditionsAwareAuthorize_names_mem specification a name hn
+  rw [← h.names] at this
+  obtain ⟨member, hmember, rfl⟩ := List.mem_map.1 this
+  exact hdns member hmember
+
+/-- **The handler corresponds.** A handler built by `New` from corresponding members whose names are
+DNS-1123 subdomains corresponds to the specification's union of the members. A mirror union is then a
+member of another mirror union, and the theorems above apply to it (nesting). -/
+theorem corresponds_toAuthorizer {chain : List _root_.union.NamedAuthorizer}
+    {handler : _root_.union.unionAuthzHandler} (hnew : _root_.union.New chain = .ok handler)
+    {specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)} (h : NamedCorresponds chain specification)
+    (hdns : ∀ member ∈ chain, authorizer.IsDNS1123Subdomain member.AuthorizerName = true) :
+    Corresponds handler.toAuthorizer (K8sAuthz.union specification) := by
+  have hchain : handler.chain = chain := new_chain hnew
+  have h' : NamedCorresponds handler.chain specification := hchain ▸ h
+  have hroutes := routes_of_new hnew h
+  exact ⟨fun a => (authorize_toDecision handler h' a).symm,
+    fun a => (conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123 handler h'
+      (hchain ▸ hdns) a).symm,
+    fun x d => (evaluateConditions_toDecision handler hroutes x d).symm⟩
+
+/-! ### The premises cannot be dropped -/
+
+/-- A mirror authorizer that allows everything, unconditionally. -/
+def allowEverything : _root_.union.Authorizer where
+  Authorize _ := (.Allow, "", none)
+  ConditionsAwareAuthorize _ := .allow "" none
+  EvaluateConditions _ _ := (.Allow, "", none)
+
+theorem allowEverything_evaluatesByTranslation : EvaluatesByTranslation allowEverything :=
+  fun _ _ _ _ => rfl
+
+/-- **The DNS-1123 premise of `ConditionsAwareAuthorize` cannot be dropped.** For a name that is
+not empty and not a DNS-1123 subdomain, a handler `New` accepts, whose only member allows: the
+specification's union allows and the mirror's fails closed to NoOpinion. -/
+theorem conditionsAwareAuthorize_needs_dns1123 (name : String) (hname : name.length ≠ 0)
+    (hdns : authorizer.IsDNS1123Subdomain name = false) (a : _root_.union.Attributes) :
+    ∃ (handler : _root_.union.unionAuthzHandler) (specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)),
+      _root_.union.New handler.chain = .ok handler ∧ NamedCorresponds handler.chain specification ∧
+      namesAreValid (specification.map (·.authorizerName)) = true ∧
+      toConditionsAwareDecision (handler.ConditionsAwareAuthorize a) =
+        K8sAuthz.ConditionsAwareDecision.unconditional .noOpinion ∧
+      (K8sAuthz.union specification).conditionsAwareAuthorize a =
+        K8sAuthz.ConditionsAwareDecision.unconditional .allow := by
+  obtain ⟨specificationAuthorizer, hcorrespond⟩ :=
+    (exists_corresponds_iff allowEverything).2 allowEverything_evaluatesByTranslation
+  obtain ⟨handler, hnew, hchain, hcaa⟩ := _root_.union.P_42_New_accepts_non_DNS1123 name hname hdns allowEverything
+  have hnodup : namesAreValid [name] = true := by
+    simp [namesAreValid]
+    intro h; simp [h] at hname
+  obtain ⟨error, herror⟩ := (hcaa a).2.2.2 "" none rfl
+  refine ⟨handler, [⟨name, specificationAuthorizer⟩], by rw [hchain]; exact hnew, ?_, hnodup, ?_, ?_⟩
+  · rw [hchain]
+    exact .cons rfl hcorrespond .nil
+  · rw [herror]; rfl
+  · simp [K8sAuthz.union, unionConditionsAwareAuthorize, hcorrespond.conditionsAwareAuthorize,
+      allowEverything, toConditionsAwareDecision, K8sAuthz.ConditionsAwareDecision.containsUnconditionalAllowOrDeny,
+      K8sAuthz.ConditionsAwareDecision.buildUnion, hnodup, namesAreValid, K8sAuthz.ConditionsAwareDecision.possibleDecisions]
+    rfl
+
+/-- A map with one Allow condition: the possible decisions are Allow and NoOpinion. -/
+def oneAllowCondition : authorizer.ConditionsMap :=
+  { allowConditions := [{ ID := "example.com/allow" }] }
+
+/-- **The routing premise of `EvaluateConditions` cannot be dropped.** A hand-built handler whose
+chain is a corresponding, valid member list but whose `nameToAuthorizer` is empty (not what `New`
+builds) fails closed to NoOpinion on a decision the member would evaluate to Allow. -/
+theorem evaluateConditions_needs_routing (d : authorizer.ConditionsData) :
+    ∃ (handler : _root_.union.unionAuthzHandler) (specification : List (K8sAuthz.NamedAuthorizer mirrorWorld))
+      (x : authorizer.ConditionsAwareDecision),
+      NamedCorresponds handler.chain specification ∧
+      namesAreValid (specification.map (·.authorizerName)) = true ∧
+      toDecision (handler.EvaluateConditions x d).1 = .noOpinion ∧
+      (K8sAuthz.union specification).evaluateConditions (toConditionsAwareDecision x) d = .allow := by
+  obtain ⟨specificationAuthorizer, hcorrespond⟩ :=
+    (exists_corresponds_iff allowEverything).2 allowEverything_evaluatesByTranslation
+  refine ⟨{ chain := [⟨"member", allowEverything⟩], nameToAuthorizer := [] },
+    [⟨"member", specificationAuthorizer⟩], .union [("member", .conditionsMap oneAllowCondition)],
+    .cons rfl hcorrespond .nil, rfl, rfl, ?_⟩
+  have hevaluate := hcorrespond.evaluateConditions (.conditionsMap oneAllowCondition) d
+  simp only [toConditionsAwareDecision] at hevaluate
+  simp only [K8sAuthz.union, toConditionsAwareDecision, toConditionsAwareDecisionChildren, unionEvaluateConditions,
+    evaluateChild, findAuthorizer, ↓reduceIte, K8sAuthz.guard, hevaluate]
   rfl

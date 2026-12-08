@@ -107,6 +107,34 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable
 
+-- the mirror's union handler against the specification's union (BridgeUnion)
+#print axioms K8sAuthz.Bridge.exists_corresponds_iff
+#print axioms K8sAuthz.Bridge.readsReason_has_no_translation
+#print axioms K8sAuthz.Bridge.new_ok_iff_namesAreValid
+#print axioms K8sAuthz.Bridge.new_chain
+#print axioms K8sAuthz.Bridge.new_of_namedCorresponds
+#print axioms K8sAuthz.Bridge.authorize_toDecision
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123
+#print axioms K8sAuthz.Bridge.conditionsAwareAuthorize_needs_dns1123
+#print axioms K8sAuthz.Bridge.evaluateConditions_toDecision
+#print axioms K8sAuthz.Bridge.evaluateConditions_needs_routing
+#print axioms K8sAuthz.Bridge.corresponds_toAuthorizer
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_new
+#print axioms K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation
+#print axioms K8sAuthz.Examples.conditionalMember_evaluatesByTranslation
+#print axioms K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_namedCorresponds
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_authorize
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize_decision
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions
+#print axioms K8sAuthz.Examples.unionOfThreeMembers_corresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_new
+#print axioms K8sAuthz.Examples.nestedUnionMembers_namedCorresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_corresponds
+#print axioms K8sAuthz.Examples.nestedUnionMembers_decisions
+
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
 text, so that no spelling of an import, a proof or an axiom gets past it. `scripts/check.sh` runs
 this file with an import of every module under `lean/K8sAuthz` and `lean/CedarK8s` added, so that a

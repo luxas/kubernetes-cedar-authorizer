@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 538 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 585 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 22 |
-| K8sAuthz theorems / examples | 173 / 20 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 24 |
+| K8sAuthz theorems / examples | 220 / 20 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 37 |
-| K8sAuthz headline theorems audited (standard axioms only) | 78 |
+| K8sAuthz headline theorems audited (standard axioms only) | 104 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -125,5 +125,39 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.partiallyEvaluate_diverges_of_allowErrorWithUnevaluatable' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-environment audit: 1051 declarations in 24 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
+'K8sAuthz.Bridge.exists_corresponds_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.readsReason_has_no_translation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_ok_iff_namesAreValid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_chain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.new_of_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_toDecision' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_toConditionsAwareDecision_of_dns1123' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.conditionsAwareAuthorize_needs_dns1123' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_toDecision' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_needs_routing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.corresponds_toAuthorizer' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation' does not depend on any axioms
+'K8sAuthz.Examples.conditionalMember_evaluatesByTranslation' does not depend on any axioms
+'K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation' does not depend on any axioms
+'K8sAuthz.Examples.unionOfThreeMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_authorize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_conditionsAwareAuthorize_decision' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_evaluateConditions' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.nestedUnionMembers_decisions' depends on axioms: [propext, Classical.choice, Quot.sound]
+environment audit: 1225 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
 ```
