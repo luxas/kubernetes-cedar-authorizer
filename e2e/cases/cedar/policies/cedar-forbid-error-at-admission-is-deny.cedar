@@ -2,4 +2,4 @@
 permit(principal is k8s::User, action == k8s::Action::"create", resource is example::ScalableWidget)
 when { principal.username == "e2e-cedar-forbid-error-at-admission-is-deny" };
 forbid(principal is k8s::User, action == k8s::Action::"create", resource is example::ScalableWidget)
-when { principal.username == "e2e-cedar-forbid-error-at-admission-is-deny" && resource has request.v1.spec.replicas && resource.request.v1.spec.replicas * 4611686018427387904 > 0 };
+when { principal.username == "e2e-cedar-forbid-error-at-admission-is-deny" && resource has request.v1.spec.replicas && resource.request.v1.spec.replicas * 4611686018427387904 < 0 };

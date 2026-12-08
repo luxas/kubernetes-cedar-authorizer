@@ -455,6 +455,26 @@
    "status": "pending-on-webhook",
    "steps": [
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "subjectaccessreviews",
+      "group": "authorization.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "cluster_scoped": true
+    },
+    {
      "verb": "create",
      "resource": "subjectaccessreviews",
      "group": "authorization.k8s.io",
@@ -547,6 +567,26 @@
    ],
    "steps": [
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "subjectaccessreviews",
+      "group": "authorization.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "cluster_scoped": true
+    },
+    {
      "verb": "create",
      "resource": "subjectaccessreviews",
      "group": "authorization.k8s.io",
@@ -601,6 +641,26 @@
    ],
    "status": "pending-on-webhook",
    "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "subjectaccessreviews",
+      "group": "authorization.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true
+    },
     {
      "verb": "create",
      "resource": "subjectaccessreviews",
@@ -693,6 +753,26 @@
     }
    ],
    "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "subjectaccessreviews",
+      "group": "authorization.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
     {
      "verb": "create",
      "resource": "subjectaccessreviews",

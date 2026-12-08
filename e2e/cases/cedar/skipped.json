@@ -71,16 +71,6 @@
    "steps": []
   },
   {
-   "id": "skip-k8s-unsafe-delete-unreadable",
-   "title": "unsafe delete of an unreadable (corrupt) object",
-   "source": [
-    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1608 'unreadable'"
-   ],
-   "status": "skipped",
-   "reason": "needs a corrupt object written straight into etcd; the kind harness has no etcd client for the test (kind's etcd is reachable only with the control plane's client certificates inside the node). The guard is covered on readable objects by cedar-unsafe-delete-conditional-is-refused",
-   "steps": []
-  },
-  {
    "id": "skip-k8s-update-to-create-allow",
    "title": "update-to-create conditional allow by label (and the two sibling cases)",
    "source": [

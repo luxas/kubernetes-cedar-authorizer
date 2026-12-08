@@ -196,6 +196,18 @@
       "outcome": "allowed"
      },
      "namespace": "e2e-supersecret"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-supersecret"
+     },
+     "expect": {
+      "decision": "Allow"
+     }
     }
    ],
    "groups": [
@@ -279,6 +291,18 @@
       "outcome": "forbidden"
      },
      "namespace": "e2e-supersecret"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-supersecret"
+     },
+     "expect": {
+      "decision": "Deny"
+     }
     }
    ],
    "groups": [],
@@ -678,6 +702,20 @@
    ],
    "steps": [
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-mfa-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
      "verb": "delete",
      "resource": "configmaps",
      "name": "cedar-mfa-1",
@@ -720,6 +758,20 @@
     }
    ],
    "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-mfa-2"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
     {
      "verb": "delete",
      "resource": "configmaps",

@@ -447,6 +447,30 @@ fixtures.append(case(
       "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "st-unsafe-2", "exists": True}]}],
     setup=[admin_create("st-unsafe-2")]))
 
+UNSAFE = {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True}
+for tag, rules, outcome, msg in (
+        ("conditional-is-refused", [{"verbs": ["unsafe-delete-ignore-read-errors"], "decision": {"type": "Allow"}}, {"verbs": ["delete"], "decision": cmap(allow=["true"])}],
+         "forbidden", ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"]),
+        ("unconditional-succeeds", [{"verbs": ["unsafe-delete-ignore-read-errors", "delete"], "decision": {"type": "Allow"}}], "allowed", None)):
+    name = "st-unsafe-unreadable-" + tag.split("-")[0]
+    key = f"/registry/configmaps/e2e-ns/{name}"
+    exp = {"outcome": outcome}
+    inact = {"outcome": "allowed" if outcome == "allowed" else "forbidden"}
+    if msg:
+        exp["message_contains"] = msg
+        inact["message_not_contains"] = ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"]
+    fixtures.append(case(
+        "st-unsafe-delete-unreadable-" + tag, f"unsafe delete of an unreadable (corrupt) object: {tag.replace('-', ' ')}; storage checked directly, dry run keeps the object",
+        [CT + "1608 'unreadable'", CT + "1531 testUnsafeDeleteRequiresUnconditionalDecision"],
+        rules,
+        [{"title": "dryRun=All", "verb": "delete", **CM, "name": name, "options": dict(UNSAFE, dryRun=["All"]), "expect": exp, "expect_inactive": inact,
+          "after_etcd": [{"key": key, "exists": True}]},
+         {"verb": "delete", **CM, "name": name, "options": UNSAFE, "expect": exp, "expect_inactive": inact,
+          "after_etcd": [{"key": key, "exists": outcome != "allowed", "exists_inactive": inact["outcome"] != "allowed"}]}],
+        setup=[{"type": "etcd-put", "key": key, "value": "undecodable"},
+               {"type": "wait", "verb": "get", **CM, "name": name, "until": {"outcome": "status-500"}, "timeout": 30}],
+        cleanup=[{"type": "etcd-delete", "key": key}]))
+
 for name, cases in (("basic", basic), ("conditional", conditional), ("verbs", verbs), ("fold", fold), ("failure", failure), ("fixtures", fixtures)):
     with open(os.path.join(OUT, name + ".json"), "w") as f:
         json.dump({"cases": cases}, f, indent=1)

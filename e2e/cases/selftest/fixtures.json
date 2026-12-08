@@ -1093,6 +1093,216 @@
      ]
     }
    ]
+  },
+  {
+   "id": "st-unsafe-delete-unreadable-conditional-is-refused",
+   "title": "unsafe delete of an unreadable (corrupt) object: conditional is refused; storage checked directly, dry run keeps the object",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1608 'unreadable'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1531 testUnsafeDeleteRequiresUnconditionalDecision"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "unsafe-delete-ignore-read-errors"
+     ],
+     "decision": {
+      "type": "Allow"
+     }
+    },
+    {
+     "verbs": [
+      "delete"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "type": "etcd-put",
+     "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-conditional",
+     "value": "undecodable"
+    },
+    {
+     "type": "wait",
+     "verb": "get",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-conditional",
+     "until": {
+      "outcome": "status-500"
+     },
+     "timeout": 30
+    }
+   ],
+   "steps": [
+    {
+     "title": "dryRun=All",
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-conditional",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true,
+      "dryRun": [
+       "All"
+      ]
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden",
+      "message_not_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"
+      ]
+     },
+     "after_etcd": [
+      {
+       "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-conditional",
+       "exists": true
+      }
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-conditional",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden",
+      "message_not_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"
+      ]
+     },
+     "after_etcd": [
+      {
+       "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-conditional",
+       "exists": true,
+       "exists_inactive": true
+      }
+     ]
+    }
+   ],
+   "cleanup": [
+    {
+     "type": "etcd-delete",
+     "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-conditional"
+    }
+   ]
+  },
+  {
+   "id": "st-unsafe-delete-unreadable-unconditional-succeeds",
+   "title": "unsafe delete of an unreadable (corrupt) object: unconditional succeeds; storage checked directly, dry run keeps the object",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1608 'unreadable'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1531 testUnsafeDeleteRequiresUnconditionalDecision"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "unsafe-delete-ignore-read-errors",
+      "delete"
+     ],
+     "decision": {
+      "type": "Allow"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "type": "etcd-put",
+     "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-unconditional",
+     "value": "undecodable"
+    },
+    {
+     "type": "wait",
+     "verb": "get",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-unconditional",
+     "until": {
+      "outcome": "status-500"
+     },
+     "timeout": 30
+    }
+   ],
+   "steps": [
+    {
+     "title": "dryRun=All",
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-unconditional",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true,
+      "dryRun": [
+       "All"
+      ]
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "after_etcd": [
+      {
+       "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-unconditional",
+       "exists": true
+      }
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-unsafe-unreadable-unconditional",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "after_etcd": [
+      {
+       "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-unconditional",
+       "exists": false,
+       "exists_inactive": false
+      }
+     ]
+    }
+   ],
+   "cleanup": [
+    {
+     "type": "etcd-delete",
+     "key": "/registry/configmaps/e2e-ns/st-unsafe-unreadable-unconditional"
+    }
+   ]
   }
  ]
 }
