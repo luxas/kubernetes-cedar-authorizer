@@ -1,0 +1,410 @@
+import K8sAuthz.Proofs.Enforcement
+
+/-!
+# `K8sAuthz.Examples.NonVacuity`: the contract has instances
+
+Toy authorizers that satisfy `Lawful`, so the theorems of `K8sAuthz/Spec` are not vacuous:
+authorizers with real conditions (one that evaluates itself, one that errors), unions of two and
+three members, a nested union, a forwarding authorizer in front of a union, and two members that
+read the same condition differently.
+
+Nothing under `K8sAuthz/Spec` imports this directory.
+-/
+
+namespace K8sAuthz.Examples
+
+open K8sAuthz ConditionsAwareDecision
+
+/-- Attributes `none` (the authorizer does not know the data yet) or `some b`; data `b : Bool`. -/
+abbrev toyWorld : World where
+  Attributes := Option Bool
+  ConditionsData := Bool
+  Consistent a d := a = none ∨ a = some d
+
+/-- `Consistent` is neither empty nor total, and the attributes know less than the data. -/
+theorem toyWorld_consistent_nontrivial :
+    toyWorld.Consistent none true ∧ toyWorld.Consistent (some true) true ∧
+    ¬ toyWorld.Consistent (some true) false := by
+  refine ⟨Or.inl rfl, Or.inr rfl, ?_⟩
+  intro h
+  rcases h with h | h <;> cases h
+
+/-! ## An authorizer whose condition evaluates itself -/
+
+/-- "The data bit is set", with its own evaluate function. -/
+def dataIsTrue : Condition Bool :=
+  { id := "example.com/data-is-true", evaluate := some (fun d => if d then .true else .false) }
+
+def toyFull : toyWorld.Attributes → toyWorld.ConditionsData → Decision :=
+  fun _ (d : Bool) => if d then .allow else .noOpinion
+
+/-- Allows when the data bit is set. Without the data it returns one Allow condition. -/
+def toyAuthorizer : Authorizer toyWorld where
+  authorize a := match a with
+    | some true => .allow
+    | _ => .noOpinion
+  conditionsAwareAuthorize a := match a with
+    | some true => .unconditional .allow
+    | some false => .unconditional .noOpinion
+    | none => .conditionsMap ⟨[], [], [dataIsTrue]⟩
+  evaluateConditions x d := match x with
+    | .conditionsMap m => m.evaluate (fun _ => if d then .true else .false)
+    | x => x.failureDecision
+  interpretation := fun (d : Bool) => some (fun _ => if d then .true else .false)
+
+theorem toyAuthorizer_lawful :
+    Lawful (fun _ _ => True) toyFull (plainRefinements toyAuthorizer) toyAuthorizer := by
+  refine lawful_of_plain _ toyFull toyAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  · intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  · intro a inner h
+    cases a with
+    | none => cases h
+    | some b => cases b <;> cases h
+  · intro h
+    exact absurd rfl (h none _)
+  · intro a d decision hc h
+    cases a with
+    | none => cases h
+    | some b =>
+      have hd : b = d := by
+        rcases hc with hc | hc
+        · cases hc
+        · exact Option.some.inj hc
+      subst hd
+      cases b <;> cases h <;> rfl
+  · intro a d m hc h
+    cases a with
+    | none =>
+      injection h with h
+      subst h
+      exact ⟨_, rfl, by cases d <;> rfl⟩
+    | some b => cases b <;> cases h
+  · intro d f m h
+    injection h with h
+    subst h
+    rfl
+
+/-- The condition's own evaluate function agrees with the authorizer's interpretation. -/
+theorem toyAuthorizer_selfEvaluationAgrees : SelfEvaluationAgrees toyAuthorizer := by
+  intro a d m f hc hcaa hf c hmem
+  cases a with
+  | none =>
+    injection hcaa with hcaa
+    subst hcaa
+    injection hf with hf
+    subst hf
+    have : c = dataIsTrue := by simpa [ConditionsMap.all] using hmem
+    subst this
+    right
+    cases d <;> rfl
+  | some b => cases b <;> cases hcaa
+
+/-- So evaluating the conditions that can evaluate themselves is safe for it. -/
+theorem toyAuthorizer_selfEvaluationSafe :
+    PartialEvaluationSafe (fun d c => c.selfEvaluate d) (plainRefinements toyAuthorizer) toyAuthorizer := by
+  refine plain_partialEvaluationSafe toyAuthorizer _ ?_ ?_ toyAuthorizer_selfEvaluationAgrees
+  · intro a inner h
+    cases a with
+    | none => cases h
+    | some b => cases b <;> cases h
+  · intro a d m _ _
+    exact ⟨_, rfl⟩
+
+/-- It has a conditional decision, and the enforcement theorem says exactly when it admits. -/
+example : served toyAuthorizer none true = true := by decide
+example : served toyAuthorizer none false = false := by decide
+
+theorem toyAuthorizer_enforcement (a : Option Bool) (d : Bool) (hc : toyWorld.Consistent a d) :
+    served toyAuthorizer a d = decide (toyFull a d = .allow) :=
+  enforcement_exact toyAuthorizer toyAuthorizer_lawful a d hc trivial
+
+/-! ## An authorizer with conditions of all three effects, one of which errors -/
+
+def denyIfFalse : Condition Bool := { id := "example.com/deny-if-false" }
+def noOpinionErrors : Condition Bool := { id := "example.com/no-opinion-errors" }
+def allowAlways : Condition Bool := { id := "example.com/allow-always" }
+
+/-- What the strict authorizer means by its conditions. -/
+def strictInterpretation (d : Bool) (c : Condition Bool) : BooleanOrError :=
+  if c.id = "example.com/deny-if-false" then (if d then .false else .true)
+  else if c.id = "example.com/no-opinion-errors" then .error
+  else .true
+
+def strictFull : toyWorld.Attributes → toyWorld.ConditionsData → Decision :=
+  fun _ (d : Bool) => if d then .noOpinion else .deny
+
+/-- Denies when the data bit is not set. Otherwise its NoOpinion condition errors, which gives
+NoOpinion and shadows its Allow condition. -/
+def strictAuthorizer : Authorizer toyWorld where
+  authorize _ := .deny
+  conditionsAwareAuthorize _ := .conditionsMap ⟨[denyIfFalse], [noOpinionErrors], [allowAlways]⟩
+  evaluateConditions x d := match x with
+    | .conditionsMap m => m.evaluate (strictInterpretation d)
+    | x => x.failureDecision
+  interpretation := fun (d : Bool) => some (strictInterpretation d)
+
+theorem strictAuthorizer_lawful :
+    Lawful (fun _ _ => True) strictFull (plainRefinements strictAuthorizer) strictAuthorizer := by
+  refine lawful_of_plain _ strictFull strictAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro a; rfl
+  · intro a; rfl
+  · intro a inner h; cases h
+  · intro h; exact absurd rfl (h none _)
+  · intro a d decision _ h; cases h
+  · intro a d m _ h
+    injection h with h
+    subst h
+    exact ⟨_, rfl, by cases d <;> rfl⟩
+  · intro d f m h
+    injection h with h
+    subst h
+    rfl
+
+example : served strictAuthorizer none true = false := by decide
+
+/-! ## An authorizer that never has an opinion -/
+
+def noOpinionAuthorizer : Authorizer toyWorld where
+  authorize _ := .noOpinion
+  conditionsAwareAuthorize _ := .unconditional .noOpinion
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+theorem noOpinionAuthorizer_lawful :
+    Lawful (fun _ _ => True) (fun _ _ => Decision.noOpinion) (plainRefinements noOpinionAuthorizer)
+      noOpinionAuthorizer := by
+  refine lawful_of_plain _ _ noOpinionAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro a; rfl
+  · intro a; rfl
+  · intro a inner h; cases h
+  · intro _ _; rfl
+  · intro a d decision _ h; cases h; rfl
+  · intro a d m _ h; cases h
+  · intro d f m h; cases h
+
+/-! ## Unions -/
+
+def toyMember : UnionMember toyWorld :=
+  ⟨"toy", toyAuthorizer, fun _ _ => True, toyFull, plainRefinements toyAuthorizer⟩
+def strictMember : UnionMember toyWorld :=
+  ⟨"strict", strictAuthorizer, fun _ _ => True, strictFull, plainRefinements strictAuthorizer⟩
+def noOpinionMember : UnionMember toyWorld :=
+  ⟨"no-opinion", noOpinionAuthorizer, fun _ _ => True, fun _ _ => .noOpinion,
+    plainRefinements noOpinionAuthorizer⟩
+
+/-- Two members. -/
+def twoMembers : List (UnionMember toyWorld) := [toyMember, strictMember]
+
+theorem twoMembers_lawful :
+    Lawful (unionDomain twoMembers) (unionFull twoMembers) (unionRefinements twoMembers)
+      (unionOfMembers twoMembers) := by
+  refine union_lawful twoMembers (by decide) ?_
+  intro m hm
+  simp only [twoMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact toyAuthorizer_lawful
+  · exact strictAuthorizer_lawful
+
+/-- Without the data the union returns a union decision; it admits exactly when the data bit is set. -/
+example : ((unionOfMembers twoMembers).conditionsAwareAuthorize none).isUnconditional = false := by decide
+example : served (unionOfMembers twoMembers) none true = true := by decide
+example : served (unionOfMembers twoMembers) none false = false := by decide
+example : unionFull twoMembers none false = .deny := by decide
+
+theorem twoMembers_enforcement (a : Option Bool) (d : Bool) (hc : toyWorld.Consistent a d) :
+    served (unionOfMembers twoMembers) a d = decide (unionFull twoMembers a d = .allow) :=
+  union_enforcement_exact twoMembers (by decide) (by
+    intro m hm
+    simp only [twoMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+    rcases hm with rfl | rfl
+    · exact toyAuthorizer_lawful
+    · exact strictAuthorizer_lawful) a d hc ⟨trivial, trivial, trivial⟩
+
+/-- Three members, the middle one conditional. -/
+def threeMembers : List (UnionMember toyWorld) := [noOpinionMember, toyMember, strictMember]
+
+theorem threeMembers_lawful :
+    Lawful (unionDomain threeMembers) (unionFull threeMembers) (unionRefinements threeMembers)
+      (unionOfMembers threeMembers) := by
+  refine union_lawful threeMembers (by decide) ?_
+  intro m hm
+  simp only [threeMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl | rfl
+  · exact noOpinionAuthorizer_lawful
+  · exact toyAuthorizer_lawful
+  · exact strictAuthorizer_lawful
+
+example : served (unionOfMembers threeMembers) none true = true := by decide
+example : served (unionOfMembers threeMembers) none false = false := by decide
+
+/-- Evaluating the conditions that can evaluate themselves is safe for the union: `toy` has such a
+condition, the other two members have none. -/
+theorem threeMembers_selfEvaluationSafe :
+    PartialEvaluationSafe (fun d c => c.selfEvaluate d) (unionRefinements threeMembers)
+      (unionOfMembers threeMembers) := by
+  refine union_partialEvaluationSafe threeMembers _ (by decide) ?_ ?_
+  · intro m hm
+    simp only [threeMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+    rcases hm with rfl | rfl | rfl
+    · exact noOpinionAuthorizer_lawful.sound
+    · exact toyAuthorizer_lawful.sound
+    · exact strictAuthorizer_lawful.sound
+  · intro m hm
+    simp only [threeMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+    rcases hm with rfl | rfl | rfl
+    · refine plain_partialEvaluationSafe noOpinionAuthorizer _ (fun a inner h => by cases h)
+        (fun a d m _ h => by cases h) (fun a d m f _ h => by cases h)
+    · exact toyAuthorizer_selfEvaluationSafe
+    · refine plain_partialEvaluationSafe strictAuthorizer _ (fun a inner h => by cases h)
+        (fun a d m _ _ => ⟨_, rfl⟩) ?_
+      intro a d m f _ hcaa _ c hmem
+      injection hcaa with hcaa
+      subst hcaa
+      left
+      simp only [ConditionsMap.all, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff,
+        or_false] at hmem
+      rcases hmem with rfl | rfl | rfl <;> rfl
+
+/-- A union as a member of another union. -/
+def innerMember : UnionMember toyWorld :=
+  ⟨"inner", unionOfMembers twoMembers, unionDomain twoMembers, unionFull twoMembers,
+    unionRefinements twoMembers⟩
+
+def nestedMembers : List (UnionMember toyWorld) := [noOpinionMember, innerMember]
+
+theorem nestedMembers_lawful :
+    Lawful (unionDomain nestedMembers) (unionFull nestedMembers) (unionRefinements nestedMembers)
+      (unionOfMembers nestedMembers) := by
+  refine union_lawful nestedMembers (by decide) ?_
+  intro m hm
+  simp only [nestedMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact noOpinionAuthorizer_lawful
+  · exact twoMembers_lawful
+
+example : served (unionOfMembers nestedMembers) none true = true := by decide
+example : served (unionOfMembers nestedMembers) none false = false := by decide
+
+/-! ## A forwarding authorizer (a webhook without failures or serialization)
+
+Its `conditionsAwareAuthorize` and `evaluateConditions` are the remote authorizer's, as through a
+SubjectAccessReview and an AuthorizationConditionsReview. It is `Lawful` with the remote's `full`
+and the remote's refinements, whatever shape the remote's decisions have. -/
+
+def forwarding {W : World} (remote : Authorizer W) : Authorizer W where
+  authorize := remote.authorize
+  conditionsAwareAuthorize := remote.conditionsAwareAuthorize
+  evaluateConditions := remote.evaluateConditions
+  interpretation := remote.interpretation
+
+theorem forwarding_lawful {W : World} {Domain : W.Attributes → W.ConditionsData → Prop}
+    {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    {remote : Authorizer W} (h : Lawful Domain full refinements remote) :
+    Lawful Domain full refinements (forwarding remote) := h
+
+/-- In front of a union it returns union decisions, and it can be a member of a local union. -/
+def forwardingMember : UnionMember toyWorld :=
+  ⟨"webhook", forwarding (unionOfMembers twoMembers), unionDomain twoMembers, unionFull twoMembers,
+    unionRefinements twoMembers⟩
+
+theorem forwardingMembers_lawful :
+    Lawful (unionDomain [forwardingMember, noOpinionMember]) (unionFull [forwardingMember, noOpinionMember])
+      (unionRefinements [forwardingMember, noOpinionMember])
+      (unionOfMembers [forwardingMember, noOpinionMember]) := by
+  refine union_lawful _ (by decide) ?_
+  intro m hm
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact forwarding_lawful twoMembers_lawful
+  · exact noOpinionAuthorizer_lawful
+
+example : served (unionOfMembers [forwardingMember, noOpinionMember]) none true = true := by decide
+
+/-! ## Two members that read the same condition differently -/
+
+def check : Condition Bool := { id := "example.com/check" }
+
+/-- Reads `check` as "the data bit is set". -/
+def setAuthorizer : Authorizer toyWorld where
+  authorize _ := .noOpinion
+  conditionsAwareAuthorize _ := .conditionsMap ⟨[], [], [check]⟩
+  evaluateConditions x d := match x with
+    | .conditionsMap m => m.evaluate (fun _ => if d then .true else .false)
+    | x => x.failureDecision
+  interpretation := fun (d : Bool) => some (fun _ => if d then .true else .false)
+
+/-- Reads the same `check` as "the data bit is not set". -/
+def unsetAuthorizer : Authorizer toyWorld where
+  authorize _ := .noOpinion
+  conditionsAwareAuthorize _ := .conditionsMap ⟨[], [], [check]⟩
+  evaluateConditions x d := match x with
+    | .conditionsMap m => m.evaluate (fun _ => if d then .false else .true)
+    | x => x.failureDecision
+  interpretation := fun (d : Bool) => some (fun _ => if d then .false else .true)
+
+def setFull : toyWorld.Attributes → toyWorld.ConditionsData → Decision :=
+  fun _ (d : Bool) => if d then .allow else .noOpinion
+def unsetFull : toyWorld.Attributes → toyWorld.ConditionsData → Decision :=
+  fun _ (d : Bool) => if d then .noOpinion else .allow
+
+theorem setAuthorizer_lawful :
+    Lawful (fun _ _ => True) setFull (plainRefinements setAuthorizer) setAuthorizer := by
+  refine lawful_of_plain _ setFull setAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro a; rfl
+  · intro a; rfl
+  · intro a inner h; cases h
+  · intro h; exact absurd rfl (h none _)
+  · intro a d decision _ h; cases h
+  · intro a d m _ h
+    injection h with h
+    subst h
+    exact ⟨_, rfl, by cases d <;> rfl⟩
+  · intro d f m h
+    injection h with h
+    subst h
+    rfl
+
+theorem unsetAuthorizer_lawful :
+    Lawful (fun _ _ => True) unsetFull (plainRefinements unsetAuthorizer) unsetAuthorizer := by
+  refine lawful_of_plain _ unsetFull unsetAuthorizer ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro a; rfl
+  · intro a; rfl
+  · intro a inner h; cases h
+  · intro h; exact absurd rfl (h none _)
+  · intro a d decision _ h; cases h
+  · intro a d m _ h
+    injection h with h
+    subst h
+    exact ⟨_, rfl, by cases d <;> rfl⟩
+  · intro d f m h
+    injection h with h
+    subst h
+    rfl
+
+def differingMembers : List (UnionMember toyWorld) :=
+  [⟨"set", setAuthorizer, fun _ _ => True, setFull, plainRefinements setAuthorizer⟩,
+   ⟨"unset", unsetAuthorizer, fun _ _ => True, unsetFull, plainRefinements unsetAuthorizer⟩]
+
+theorem differingMembers_lawful :
+    Lawful (unionDomain differingMembers) (unionFull differingMembers) (unionRefinements differingMembers)
+      (unionOfMembers differingMembers) := by
+  refine union_lawful differingMembers (by decide) ?_
+  intro m hm
+  simp only [differingMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl
+  · exact setAuthorizer_lawful
+  · exact unsetAuthorizer_lawful
+
+/-- The union holds the same condition twice, once per member, and each child is evaluated by its
+own member: one of the two always allows. -/
+example : served (unionOfMembers differingMembers) none true = true := by decide
+example : served (unionOfMembers differingMembers) none false = true := by decide
+
+end K8sAuthz.Examples
