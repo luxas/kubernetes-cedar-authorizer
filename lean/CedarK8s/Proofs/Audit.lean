@@ -17,6 +17,7 @@ example : CedarAuthorizerSound := cedarAuthorizer_sound
 example : CedarAuthorizerLawful := cedarAuthorizer_lawful
 example : CedarAuthorizerGuarded := cedarAuthorizer_guarded
 example : StaticConditionResultAgrees := staticConditionResult_agrees
+example : CedarSelfEvaluationAgrees := cedar_selfEvaluationAgrees
 example : CedarPartialEvaluationSafe := cedarPartialEvaluationSafe
 example : CedarPartialEvaluationExact := cedar_partialEvaluation_exact
 example : CedarPartialEvaluationAllowSound := cedar_partialEvaluation_allowSound
@@ -25,6 +26,7 @@ example : ErroringDenyConditionIsDenyAtEvaluation := erroring_deny_condition_is_
 example : PartialEvaluationFailureIsDeny := partial_evaluation_failure_is_deny
 example : CedarEnforcementForward := cedar_enforcement_forward
 example : CedarEnforcementExact := cedar_enforcement_exact
+example : CedarUnionMemberIs := cedarUnionMember_is
 example : CedarUnionSound := cedar_union_sound
 example : CedarUnionLawful := cedar_union_lawful
 

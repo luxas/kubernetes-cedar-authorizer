@@ -58,11 +58,12 @@ noncomputable def tableCodec : ResidualCodec where
   encode r := @ite _ (r ∈ table) (Classical.propDecidable _) (some r.id) none
   decode s := table.find? (fun r => r.id == s)
   conditionId id := "kubernetes.cedarpolicy.com/p-" ++ id
-  decode_encode := by
+  roundTrip := by
     intro r s h
     by_cases hr : r ∈ table
-    · simp only [hr, if_true, Option.some.injEq] at h
+    · simp only [hr, ite_true, Option.some.injEq] at h
       subst h
+      refine ⟨r, ?_, sameResidualPolicy_refl r⟩
       simp only [table, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
     · simp [hr] at h
@@ -101,8 +102,8 @@ theorem static_of_table (conditionLimit : Nat) (r : Cedar.TPE.ResidualPolicy) (h
       staticResult r := by
   have henc : (toyConfiguration conditionLimit).codec.encode r = some r.id := by
     simp [toyConfiguration, tableCodec, h]
-  unfold staticConditionResult
-  rw [decodeCondition_conditionOf_some _ r r.id henc]
+  rw [staticConditionResult_conditionOf, henc]
+  rfl
 
 @[simp] theorem effect_beq_permit_forbid : (Effect.permit == Effect.forbid) = false := by decide
 @[simp] theorem effect_beq_forbid_permit : (Effect.forbid == Effect.permit) = false := by decide
@@ -349,13 +350,13 @@ theorem not_mem_table_permitUnencodable : permitUnencodable ∉ table := by deci
 
 @[simp] theorem static_forbidUnencodable (limit : Nat) :
     staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) forbidUnencodable) = .error := by
-  unfold staticConditionResult
-  rw [decodeCondition_conditionOf_none _ _ (by simp [toyConfiguration, tableCodec, not_mem_table_forbidUnencodable])]
+  rw [staticConditionResult_conditionOf]
+  simp [toyConfiguration, tableCodec, not_mem_table_forbidUnencodable]
 
 @[simp] theorem static_permitUnencodable (limit : Nat) :
     staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) permitUnencodable) = .error := by
-  unfold staticConditionResult
-  rw [decodeCondition_conditionOf_none _ _ (by simp [toyConfiguration, tableCodec, not_mem_table_permitUnencodable])]
+  rw [staticConditionResult_conditionOf]
+  simp [toyConfiguration, tableCodec, not_mem_table_permitUnencodable]
 
 /-- **A forbid that cannot be encoded denies**, although it is false on every data and a permit is true:
 off the domain the authorizer fails closed. -/
@@ -380,7 +381,7 @@ theorem condition_of_forbidOpenTrue :
     (conditionOf (toyConfiguration 128) forbidOpenTrue).evaluate = none := by
   have henc : ((toyConfiguration 128).codec.encode forbidOpenTrue).isSome = true :=
     table_encodable _ mem_table_forbidOpenTrue
-  obtain ⟨hid, hdescription, hevaluate, htype⟩ := conditionOf_carries_policy (toyConfiguration 128) forbidOpenTrue
+  obtain ⟨hid, hdescription, hevaluate, htype, _⟩ := conditionOf_carries_policy (toyConfiguration 128) forbidOpenTrue
   exact ⟨hdescription, hid, htype.mpr henc, hevaluate⟩
 
 /-- **The domain is inhabited**: without policies Cedar's partial evaluation succeeds with no residual

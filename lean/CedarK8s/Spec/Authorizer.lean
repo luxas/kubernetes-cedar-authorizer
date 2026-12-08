@@ -49,16 +49,33 @@ structure EntityBuilder where
   toPartial : Attributes → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities
   toConcrete : ConditionsData → Cedar.Spec.Request × Cedar.Spec.Entities
 
+/-- Two residual policies mean the same to the authorizer: the same id and effect, the same answer
+of Cedar's partial evaluation (`true`, `false`, `error`, or still open), and the same outcome on every
+concrete request. What a text form does not carry, such as the type annotations of a residual, is not
+compared. -/
+def SameResidualPolicy (residualPolicy decoded : Cedar.TPE.ResidualPolicy) : Prop :=
+  decoded.id = residualPolicy.id ∧ decoded.effect = residualPolicy.effect ∧
+  decoded.satisfied = residualPolicy.satisfied ∧ decoded.isFalse = residualPolicy.isFalse ∧
+  decoded.hasError = residualPolicy.hasError ∧
+  ∀ req es, Adapter.evaluationOutcome (decoded.residual.evaluate req es) =
+    Adapter.evaluationOutcome (residualPolicy.residual.evaluate req es)
+
+/-- **Named hypothesis** about the text form: what is encoded decodes to a residual policy that means
+the same. Nothing is asked of a text that `encode` did not produce. -/
+def CodecRoundTrip (encode : Cedar.TPE.ResidualPolicy → Option String)
+    (decode : String → Option Cedar.TPE.ResidualPolicy) : Prop :=
+  ∀ residualPolicy text, encode residualPolicy = some text →
+    ∃ decoded, decode text = some decoded ∧ SameResidualPolicy residualPolicy decoded
+
 /-- The text form of a residual policy in a `Condition` (Cedar JSON policy format in Rust).
-`decode_encode` is a **named hypothesis**: what is encoded decodes to the same residual policy.
 `encode` is `none` for a residual it cannot carry: an error node inside it (T-4), a size over the
-limit of one condition. -/
+limit of one condition. `roundTrip` is the hypothesis `CodecRoundTrip`. -/
 structure ResidualCodec where
   encode : Cedar.TPE.ResidualPolicy → Option String
   decode : String → Option Cedar.TPE.ResidualPolicy
   /-- `kubernetes.cedarpolicy.com/p-<digest of the policy id>`; injectivity is a load-time check. -/
   conditionId : Cedar.Spec.PolicyID → String
-  decode_encode : ∀ residualPolicy text, encode residualPolicy = some text → decode text = some residualPolicy
+  roundTrip : CodecRoundTrip encode decode
 
 /-- Everything that configures the authorizer. `conditionLimit` is the greatest number of conditions
 of one `ConditionsMap` (128 in Kubernetes). -/
@@ -208,14 +225,18 @@ def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configu
 /-! ## Statements -/
 
 /-- **What a condition carries**: the condition id of the policy, the policy id as its description, and
-no in-process evaluator (it is evaluated only by `evaluateConditions`). -/
+no in-process evaluator (it is evaluated only by `evaluateConditions`). Its type says whether the
+residual policy was encodable; if it was not, the condition carries no text. -/
 abbrev ConditionOfCarriesPolicy : Prop :=
   ∀ (configuration : CedarConfiguration) (residualPolicy : Cedar.TPE.ResidualPolicy),
     (conditionOf configuration residualPolicy).id = configuration.codec.conditionId residualPolicy.id ∧
     (conditionOf configuration residualPolicy).description = residualPolicy.id ∧
     (conditionOf configuration residualPolicy).evaluate = none ∧
     ((conditionOf configuration residualPolicy).type = residualPolicyType ↔
-      (configuration.codec.encode residualPolicy).isSome = true)
+      (configuration.codec.encode residualPolicy).isSome = true) ∧
+    (configuration.codec.encode residualPolicy = none →
+      (conditionOf configuration residualPolicy).type = unencodableResidualPolicyType ∧
+      (conditionOf configuration residualPolicy).condition = "")
 
 /-- **`full` is never more permissive than Cedar's `isAuthorized`**: an Allow of `full` is an Allow
 of Cedar, and a Deny of Cedar that comes from a satisfied `forbid` is a Deny of `full`. -/
@@ -257,6 +278,11 @@ of conditions mean the same. -/
 abbrev StaticConditionResultAgrees : Prop :=
   ∀ configuration : CedarConfiguration,
     AgreesWithInterpretation (fun _ => staticConditionResult configuration) (cedarAuthorizer configuration)
+
+/-- **The law for a condition's own evaluate function** holds: no condition the authorizer issues
+carries one, so there is nothing that could disagree with the interpretation. -/
+abbrev CedarSelfEvaluationAgrees : Prop :=
+  ∀ configuration : CedarConfiguration, SelfEvaluationAgrees (cedarAuthorizer configuration)
 
 /-- **Partial evaluation of a decision the authorizer issued is safe** (`PartialEvaluationSafe`). -/
 abbrev CedarPartialEvaluationSafe : Prop :=
@@ -345,6 +371,16 @@ noncomputable def cedarUnionMember (name : String) : UnionMember (cedarWorld con
   Domain := Domain configuration
   full := full configuration
   refinements := plainRefinements (cedarAuthorizer configuration)
+
+/-- **The union member is the Cedar authorizer under the given name**, judged by the `full`, `Domain`
+and refinements of this file. -/
+abbrev CedarUnionMemberIs : Prop :=
+  ∀ (configuration : CedarConfiguration) (name : String),
+    (cedarUnionMember configuration name).authorizerName = name ∧
+    (cedarUnionMember configuration name).namedAuthorizer = ⟨name, cedarAuthorizer configuration⟩ ∧
+    (cedarUnionMember configuration name).Domain = Domain configuration ∧
+    (cedarUnionMember configuration name).full = full configuration ∧
+    (cedarUnionMember configuration name).refinements = plainRefinements (cedarAuthorizer configuration)
 
 /-- **A union with a Cedar member is `Sound`**, when its other members are and the names are valid. -/
 abbrev CedarUnionSound : Prop :=

@@ -46,6 +46,8 @@ permit (principal, action == Action::"create", resource) when { resource.public 
 // false for size 0, true for size 1, an overflow error from size 2
 forbid (principal, action == Action::"create", resource) when { 0 < resource.size * 4611686018427387904 };
 forbid (principal, action == Action::"create", resource) when { resource.namespace == "kube-system" };
+// false for size 0 and above, an underflow error below 0: a permit that errors
+permit (principal, action == Action::"create", resource) when { 0 < resource.size - 9223372036854775807 - 1 };
 ``` -/
 def policies : List Policy := [
   ⟨"permit-public", .permit, .principalScope .any, .actionScope (.eq createAction), .resourceScope .any,
@@ -54,7 +56,20 @@ def policies : List Policy := [
     [⟨.when, .binaryApp .less (.lit (.int 0))
       (.binaryApp .mul (.getAttr (.var .resource) "size") (.lit (.int 4611686018427387904)))⟩]⟩,
   ⟨"forbid-kube-system", .forbid, .principalScope .any, .actionScope (.eq createAction), .resourceScope .any,
-    [⟨.when, .binaryApp .eq (.getAttr (.var .resource) "namespace") (.lit (.string "kube-system"))⟩]⟩ ]
+    [⟨.when, .binaryApp .eq (.getAttr (.var .resource) "namespace") (.lit (.string "kube-system"))⟩]⟩,
+  ⟨"permit-underflow", .permit, .principalScope .any, .actionScope (.eq createAction), .resourceScope .any,
+    [⟨.when, .binaryApp .less (.lit (.int 0))
+      (.binaryApp .sub (.binaryApp .sub (.getAttr (.var .resource) "size") (.lit (.int 9223372036854775807)))
+        (.lit (.int 1)))⟩]⟩ ]
+
+/-- The policies and one more that does not typecheck (`resource.missing`): Cedar's partial evaluation
+fails for every request. -/
+def policiesWithIllTyped : List Policy :=
+  policies ++ [⟨"permit-ill-typed", .permit, .principalScope .any, .actionScope (.eq createAction), .resourceScope .any,
+    [⟨.when, .getAttr (.var .resource) "missing"⟩]⟩]
+
+/-- The `permit` policies alone. -/
+def permitPolicies : List Policy := policies.filter (fun policy => policy.effect == .permit)
 
 /-- What is known when the request is authorized: the namespace, and the object only if `object` is set
 (`none` is a create whose body is not known yet). -/
@@ -94,34 +109,38 @@ def tableCodec (table : List ResidualPolicy) : ResidualCodec where
   encode r := if table.find? (fun t => textOf t == textOf r) = some r then some (textOf r) else none
   decode text := table.find? (fun t => textOf t == text)
   conditionId id := "kubernetes.cedarpolicy.com/p-" ++ id
-  decode_encode := by
+  roundTrip := by
     intro r text h
+    simp only at h
     split at h
     · rename_i hfound
       cases h
-      exact hfound
+      exact ⟨r, hfound, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
     · cases h
 
 /-- The attributes the checks use. -/
 def unknownObject (ns : String) : Attributes := ⟨ns, none⟩
 def knownObject (ns : String) (size : Int64) («public» : Bool) : Attributes := ⟨ns, some (size, «public»)⟩
 
-def residualsOf (a : Attributes) : List ResidualPolicy :=
-  match Adapter.residualPolicies schema policies (builder.toPartial a).1 (builder.toPartial a).2 with
+def residualsOf (policyList : List Policy) (a : Attributes) : List ResidualPolicy :=
+  match Adapter.residualPolicies schema policyList (builder.toPartial a).1 (builder.toPartial a).2 with
   | .ok residualPolicies => residualPolicies
   | .error _ => []
 
 /-- Every residual policy Cedar produces for the attributes below is in the table. -/
-def table : List ResidualPolicy :=
+def table (policyList : List Policy) : List ResidualPolicy :=
   [unknownObject "default", unknownObject "kube-system", knownObject "default" 0 true,
-   knownObject "default" 0 false, knownObject "default" 2 true].flatMap residualsOf
+   knownObject "default" 0 false, knownObject "default" 2 true, knownObject "default" (-1) true,
+   knownObject "default" (-1) false].flatMap (residualsOf policyList)
 
-def configuration (conditionLimit : Nat := 128) : CedarConfiguration where
+def configurationWith (policyList : List Policy) (conditionLimit : Nat) : CedarConfiguration where
   schema := schema
-  policies := policies
+  policies := policyList
   builder := builder
-  codec := tableCodec table
+  codec := tableCodec (table policyList)
   conditionLimit := conditionLimit
+
+def configuration (conditionLimit : Nat := 128) : CedarConfiguration := configurationWith policies conditionLimit
 
 /-- `Consistent`, computed. -/
 def consistent (a : Attributes) (d : ConditionsData) : Bool :=
@@ -132,7 +151,7 @@ def consistent (a : Attributes) (d : ConditionsData) : Bool :=
 
 theorem consistent_iff (a : Attributes) (d : ConditionsData) (conditionLimit : Nat) :
     consistent a d = true ↔ (cedarWorld (configuration conditionLimit)).Consistent a d := by
-  unfold consistent cedarWorld configuration
+  unfold consistent cedarWorld configuration configurationWith
   simp only
   split <;> simp_all
 
@@ -195,8 +214,9 @@ def cedarOn (d : ConditionsData) : Cedar.Spec.Decision :=
 
 /-! ## The decision issued: Allow, Deny, NoOpinion, a `ConditionsMap` -/
 
--- the object is unknown: the two policies about it stay conditions; the namespace forbid is false and gone
-#guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"
+-- the object is unknown: the three policies about it stay conditions; the namespace forbid is false and gone
+#guard shape (issued (unknownObject "default")) =
+  "ConditionsMap(deny=[forbid-large], allow=[permit-public, permit-underflow])"
 -- a forbid that is true on what is known: Deny, whatever is unknown
 #guard shape (issued (unknownObject "kube-system")) = "Deny"
 -- everything known: a permit is true and no forbid
@@ -205,8 +225,55 @@ def cedarOn (d : ConditionsData) : Cedar.Spec.Decision :=
 #guard shape (issued (knownObject "default" 0 false)) = "NoOpinion"
 -- **a forbid that errors at authorization time** (overflow): Deny, although a permit is true
 #guard shape (issued (knownObject "default" 2 true)) = "Deny"
--- over the limit of conditions: fails closed to Deny, since a forbid is open
-#guard shape (issued (unknownObject "default") 1) = "Deny"
+-- **a permit that errors at authorization time** never allows; next to a true permit it takes nothing away
+#guard shape (issued (knownObject "default" (-1) false)) = "NoOpinion"
+#guard shape (issued (knownObject "default" (-1) true)) = "Allow"
+-- the limit of conditions: three conditions fit a limit of three; over it the decision fails closed to Deny,
+-- since a forbid is open
+#guard shape (issued (unknownObject "default") 3) =
+  "ConditionsMap(deny=[forbid-large], allow=[permit-public, permit-underflow])"
+#guard shape (issued (unknownObject "default") 2) = "Deny"
+-- over the limit with only `permit` policies: NoOpinion, the failure decision of a map without Deny conditions
+#guard shape (conditionsAwareAuthorize (configurationWith permitPolicies 128) (unknownObject "default")) =
+  "ConditionsMap(deny=[], allow=[permit-public, permit-underflow])"
+#guard shape (conditionsAwareAuthorize (configurationWith permitPolicies 1) (unknownObject "default")) = "NoOpinion"
+-- **Cedar's partial evaluation fails** (a policy does not typecheck): Deny, for a request that is otherwise allowed
+#guard (Adapter.residualPolicies schema policiesWithIllTyped (builder.toPartial (knownObject "default" 0 true)).1
+  (builder.toPartial (knownObject "default" 0 true)).2).toOption.isNone
+#guard shape (conditionsAwareAuthorize (configurationWith policiesWithIllTyped 128) (knownObject "default" 0 true)) = "Deny"
+-- a residual policy that is `false` takes no place in the map
+#guard (conditionsMapOfResiduals (configuration) (residualsOf policies (knownObject "default" 0 false))).all.length = 0
+
+/-! ## What the conditions carry -/
+
+#guard residualPolicyType = "kubernetes.cedarpolicy.com/residual-policy"
+#guard unencodableResidualPolicyType = "kubernetes.cedarpolicy.com/unencodable-residual-policy"
+
+/-- The conditions of the map issued when the object is unknown. -/
+def issuedConditions : List (Condition ConditionsData) :=
+  match issued (unknownObject "default") with
+  | .conditionsMap m => m.all
+  | _ => []
+
+#guard issuedConditions.map (·.id) = ["kubernetes.cedarpolicy.com/p-forbid-large",
+  "kubernetes.cedarpolicy.com/p-permit-public", "kubernetes.cedarpolicy.com/p-permit-underflow"]
+#guard issuedConditions.map (·.description) = ["forbid-large", "permit-public", "permit-underflow"]
+#guard issuedConditions.all (fun c => c.type == residualPolicyType && c.evaluate.isNone && c.condition != "")
+
+/-- A residual policy that is not in the table: the codec cannot carry it. -/
+def unencodable : ResidualPolicy := ⟨"not-in-the-table", .forbid, .error (.bool .anyBool)⟩
+
+#guard (conditionOf (configuration) unencodable).type = unencodableResidualPolicyType
+#guard (conditionOf (configuration) unencodable).condition = ""
+#guard (conditionOf (configuration) unencodable).evaluate.isNone
+-- a condition that is no residual policy this authorizer can decode means `error`, in both functions
+#guard conditionOutcome (configuration) ⟨"default", 0, true⟩ (conditionOf (configuration) unencodable) = .error
+#guard staticConditionResult (configuration) (conditionOf (configuration) unencodable) = .error
+#guard conditionOutcome (configuration) ⟨"default", 0, true⟩ { id := "other", type := "example.com/other" } = .error
+#guard staticConditionResult (configuration) { id := "other", type := "example.com/other" } = .error
+-- the text of an issued condition under another type is not read
+#guard issuedConditions.all (fun c =>
+  conditionOutcome (configuration) ⟨"default", 0, true⟩ { c with type := "example.com/other" } == .error)
 
 /-! ## Evaluating the conditions of the `ConditionsMap`, against `full` and against Cedar -/
 
@@ -215,6 +282,14 @@ def cedarOn (d : ConditionsData) : Cedar.Spec.Decision :=
 #guard evaluated (unknownObject "default") ⟨"default", 0, false⟩ = .noOpinion
 -- **a forbid that errors when its condition is evaluated**: Deny
 #guard evaluated (unknownObject "default") ⟨"default", 2, true⟩ = .deny
+-- **a permit that errors when its condition is evaluated** never allows, and takes nothing from a true permit
+#guard evaluated (unknownObject "default") ⟨"default", -1, false⟩ = .noOpinion
+#guard evaluated (unknownObject "default") ⟨"default", -1, true⟩ = .allow
+-- a decision that is not a map is not evaluated: it fails closed, never to Allow
+#guard evaluateConditions (configuration) (.unconditional .allow) ⟨"default", 0, true⟩ = .noOpinion
+#guard evaluateConditions (configuration) (.unconditional .deny) ⟨"default", 0, true⟩ = .deny
+#guard evaluateConditions (configuration) (.union [("cedar", issued (unknownObject "default"))])
+  ⟨"default", 0, true⟩ = .deny
 
 -- `full` on the same data
 #guard fullOn ⟨"default", 0, true⟩ = .allow
@@ -222,6 +297,8 @@ def cedarOn (d : ConditionsData) : Cedar.Spec.Decision :=
 #guard fullOn ⟨"default", 0, false⟩ = .noOpinion
 #guard fullOn ⟨"default", 2, true⟩ = .deny
 #guard fullOn ⟨"kube-system", 0, true⟩ = .deny
+#guard fullOn ⟨"default", -1, false⟩ = .noOpinion
+#guard fullOn ⟨"default", -1, true⟩ = .allow
 
 -- Cedar's `isAuthorized` skips the erroring forbid and allows; `full` and the authorizer deny
 #guard cedarOn ⟨"default", 2, true⟩ = .allow
@@ -236,6 +313,8 @@ def cedarOn (d : ConditionsData) : Cedar.Spec.Decision :=
 #guard inDomain 128 (knownObject "default" 0 true)
 #guard inDomain 128 (knownObject "default" 0 false)
 #guard inDomain 128 (knownObject "default" 2 true)
-#guard !inDomain 1 (unknownObject "default")
+#guard inDomain 128 (knownObject "default" (-1) false)
+#guard inDomain 3 (unknownObject "default")
+#guard !inDomain 2 (unknownObject "default")
 
 end CedarK8s.Examples.EndToEnd

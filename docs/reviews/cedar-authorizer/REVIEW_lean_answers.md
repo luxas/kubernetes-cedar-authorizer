@@ -15,3 +15,26 @@ Reports: `REVIEW_lean_statements_1.md`, `REVIEW_lean_mutations_1.md` (round 1, o
 | N2 uniqueness of condition ids, per-condition size limit not modelled | Kept as load-time checks (PLAN.md 3.2); listed with the hypotheses in the report. The size limit is part of `encode = none`. |
 | N3 nested error nodes over-deny | By design (user: a forbid that cannot be encoded fails closed to Deny). |
 | N4, N5 | No change. N5 is answered by `Examples/EndToEnd.lean`. |
+
+## Round 2
+
+Reports: `REVIEW_lean_statements_2.md`, `REVIEW_lean_mutations_2.md` (on c6dd661).
+
+| Finding | Answer |
+|---|---|
+| Statements 2, finding 1: `decode_encode` demands exact structural equality of the residual, which the Cedar JSON format cannot give (no type annotations), and is a structure field, not a named definition | Fixed. New definitions `SameResidualPolicy` and `CodecRoundTrip` in `Spec/Authorizer.lean`; the field is `roundTrip : CodecRoundTrip encode decode`. Proofs go through `decodeCondition_conditionOf_some` (existence of a decoded policy that means the same), `staticResult_of_same` and the new `staticConditionResult_conditionOf`. |
+| Statements 2, note: no `#guard` for the failure of Cedar's partial evaluation and for an unencodable residual | See the mutation table below. |
+| Mutations 2: 62 mutants, 59 killed by the proofs, 32 by the evaluated checks, 3 survive both | All three survivors answered, and the evaluated checks extended so that `Examples/EndToEnd.lean` judges more by itself. |
+| S1 `residualPolicyType` changed | `#guard` on both type constants. |
+| S2 an unencodable condition carries text | New conjunct of `ConditionOfCarriesPolicy` (no text, and the unencodable type), and `#guard`s. |
+| S8 `cedarUnionMember` under another name | New statement `CedarUnionMemberIs` (name, authorizer, `Domain`, `full`, refinements), proof `cedarUnionMember_is`. |
+| Survivors of the evaluated checks only: M4, S39, O6 (undecodable condition) | `#guard`s: an unencodable residual policy, a condition of another type, and the text of an issued condition under another type all mean `error`, in `conditionOutcome` and in `staticConditionResult`. |
+| M6, S38 (failure of partial evaluation) | `policiesWithIllTyped`: `#guard` that Cedar's partial evaluation fails and that the decision is Deny. |
+| M9 (erroring permit counts as satisfied) | New policy `permit-underflow`; `#guard`s at authorization time, at evaluation time and for `full`. |
+| M18, S44 (non-map decision evaluated) | `#guard`s: unconditional Allow, unconditional Deny and a union fail closed. |
+| M20, S37 (limit comparison) | `#guard`s at the limit exactly (3) and one below. |
+| O1, O7 (false residuals kept) | `#guard` that a map of false residuals is empty. |
+| O3, O8, O12, S3, S41 (fields of a condition) | `#guard`s on id, description, type, text and the absent evaluate function of issued conditions. |
+| O5 (over the limit: always Deny) | `permitPolicies`: `#guard` that an allow-only map over the limit is NoOpinion. |
+| M12, S47 (`interpretation`), O10 (`authorize`), S31 (`partiallyEvaluated`) | Not computable or statement-only; killed by the proofs (`cedarAuthorizer_sound`, `cedar_partialEvaluation_exact`). No evaluated check added. |
+| O2, S34, S43 (behaviour-preserving, killed only by proofs) | Equivalent mutants; no change. |

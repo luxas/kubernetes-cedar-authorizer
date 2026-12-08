@@ -251,3 +251,18 @@ Section 3's hand-written case split is replaced by the spec's own partial evalua
 * `Domain` is smaller: partial evaluation succeeds, every residual that is not `false` encodes, and the map fits
   the limit.
 * The TPE-failure Deny stays (nothing is known about which forbid it hides).
+
+## 10. After review round 2, and the next spec change (2026-12-08)
+
+* **Codec hypothesis** (review 2, finding 1): `ResidualCodec.decode_encode` (exact equality of the decoded
+  residual, which the Cedar JSON format cannot give: it carries no type annotations) is replaced by the named
+  definition `CodecRoundTrip`: what is encoded decodes to a residual policy that is `SameResidualPolicy` (same id,
+  effect, answer of partial evaluation, and outcome on every concrete request). The mentions of `decode_encode`
+  in sections 3, 5 and 8 above are superseded by this.
+* **`Sound` gets a clause `selfEvaluationAgrees`** on `2-lean-union-proofs` (10d4800, read-only for this branch;
+  `docs/reviews/lean-spec-update/SPEC_CHANGES.md` there). The Cedar authorizer satisfies it with what it has: no
+  condition it issues carries an evaluate function. Proved already on this branch as the statement
+  `CedarSelfEvaluationAgrees` (`cedar_selfEvaluationAgrees`, from `issued_condition_evaluate_none`). At the rebase
+  onto that branch: add `cedar_selfEvaluationAgrees configuration` as the fifth component of the anonymous
+  constructor in `cedarAuthorizer_sound`. `lawful_of_plain` is not used here, so its new premise changes nothing.
+  No new hypothesis is needed.

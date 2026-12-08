@@ -30,10 +30,10 @@ theorem erroring_forbid_is_deny_at_authorization : ErroringForbidIsDenyAtAuthori
     · exact Adapter.not_isFalse_of_satisfied r hs
   have hstatic : (staticConditionResult configuration (conditionOf configuration r)).isTrue = true ∨
       (staticConditionResult configuration (conditionOf configuration r)).isError = true := by
-    unfold staticConditionResult
-    cases henc : configuration.codec.encode r with
-    | some text => rw [decodeCondition_conditionOf_some configuration r text henc]; exact staticResult_fires r hfire
-    | none => rw [decodeCondition_conditionOf_none configuration r henc]; simp [ConditionEvaluationResult.isError]
+    rw [staticConditionResult_conditionOf]
+    split
+    · exact staticResult_fires r hfire
+    · simp [ConditionEvaluationResult.isError]
   have hearly := (ConditionsMap.partiallyEvaluate_decides_early (staticConditionResult configuration)
     (conditionsMapOfResiduals configuration rps)).1 (by
       simp only [conditionsMapOfResiduals, List.any_eq_true, List.mem_map, List.mem_filter, Bool.or_eq_true,
@@ -77,6 +77,9 @@ theorem cedar_enforcement_exact : CedarEnforcementExact := by
   intro configuration Request attributesOf conditionsDataOf hconsistent request hdomain
   exact enforcement_exact (cedarAuthorizer configuration) (cedarAuthorizer_lawful configuration) _ _
     (hconsistent request) hdomain
+
+theorem cedarUnionMember_is : CedarUnionMemberIs :=
+  fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem cedar_union_sound : CedarUnionSound := by
   intro configuration name others hnames hothers

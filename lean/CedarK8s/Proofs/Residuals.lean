@@ -22,10 +22,20 @@ def residualOutcome (d : (cedarWorld configuration).ConditionsData) (r : Cedar.T
   Adapter.evaluationOutcome (r.residual.evaluate (configuration.builder.toConcrete d).1
     (configuration.builder.toConcrete d).2)
 
+theorem sameResidualPolicy_refl (r : Cedar.TPE.ResidualPolicy) : SameResidualPolicy r r :=
+  ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
+
 theorem decodeCondition_conditionOf_some (r : Cedar.TPE.ResidualPolicy) (text : String)
     (h : configuration.codec.encode r = some text) :
-    decodeCondition configuration (conditionOf configuration r) = some r := by
-  simp [conditionOf, h, decodeCondition, configuration.codec.decode_encode r text h]
+    ∃ decoded, decodeCondition configuration (conditionOf configuration r) = some decoded ∧
+      SameResidualPolicy r decoded := by
+  obtain ⟨decoded, hdecode, hsame⟩ := configuration.codec.roundTrip r text h
+  exact ⟨decoded, by simp [conditionOf, h, decodeCondition, hdecode], hsame⟩
+
+theorem staticResult_of_same {r decoded : Cedar.TPE.ResidualPolicy} (h : SameResidualPolicy r decoded) :
+    staticResult decoded = staticResult r := by
+  obtain ⟨_, _, h1, h2, h3, _⟩ := h
+  simp [staticResult, h1, h2, h3]
 
 theorem decodeCondition_conditionOf_none (r : Cedar.TPE.ResidualPolicy)
     (h : configuration.codec.encode r = none) :
@@ -38,8 +48,21 @@ theorem conditionOutcome_conditionOf (d : (cedarWorld configuration).ConditionsD
     conditionOutcome configuration d (conditionOf configuration r) =
       if (configuration.codec.encode r).isSome then residualOutcome configuration d r else .error := by
   cases h : configuration.codec.encode r with
-  | some text => simp [conditionOutcome, decodeCondition_conditionOf_some configuration r text h, residualOutcome]
+  | some text =>
+    obtain ⟨decoded, hdecode, hsame⟩ := decodeCondition_conditionOf_some configuration r text h
+    simp [conditionOutcome, hdecode, residualOutcome, hsame.2.2.2.2.2]
   | none => simp [conditionOutcome, decodeCondition_conditionOf_none configuration r h]
+
+/-- What partial evaluation decided about the condition of a residual policy: what Cedar decided about
+the residual if it was encodable, an error if not. -/
+theorem staticConditionResult_conditionOf (r : Cedar.TPE.ResidualPolicy) :
+    staticConditionResult configuration (conditionOf configuration r) =
+      if (configuration.codec.encode r).isSome then staticResult r else .error := by
+  cases h : configuration.codec.encode r with
+  | some text =>
+    obtain ⟨decoded, hdecode, hsame⟩ := decodeCondition_conditionOf_some configuration r text h
+    simp [staticConditionResult, hdecode, staticResult_of_same hsame]
+  | none => simp [staticConditionResult, decodeCondition_conditionOf_none configuration r h]
 
 /-- Fires/true of the interpretation of a condition imply the same of the residual; the other
 direction holds for an encodable one. -/

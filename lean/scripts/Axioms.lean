@@ -335,6 +335,7 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.cedarAuthorizer_lawful
 #print axioms CedarK8s.cedarAuthorizer_guarded
 #print axioms CedarK8s.staticConditionResult_agrees
+#print axioms CedarK8s.cedar_selfEvaluationAgrees
 #print axioms CedarK8s.cedarPartialEvaluationSafe
 #print axioms CedarK8s.cedar_partialEvaluation_exact
 #print axioms CedarK8s.cedar_partialEvaluation_allowSound
@@ -343,6 +344,7 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.partial_evaluation_failure_is_deny
 #print axioms CedarK8s.cedar_enforcement_forward
 #print axioms CedarK8s.cedar_enforcement_exact
+#print axioms CedarK8s.cedarUnionMember_is
 #print axioms CedarK8s.cedar_union_sound
 #print axioms CedarK8s.cedar_union_lawful
 -- examples (non-vacuity)
