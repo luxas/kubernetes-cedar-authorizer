@@ -192,7 +192,7 @@ when {{ principal.username == "{u(cid)}" && resource has name && resource.name l
 
 cid = "cedar-vap-runs-before-conditions-enforcer"
 add("conditional", cid, "a ValidatingAdmissionPolicy rejects before the Cedar conditions are sent for evaluation",
-    [K8S + "vap_ordering_test.go:44", K8S + "vap_ordering_test.go:127"],
+    [K8S + "vap_ordering_test.go:123", K8S + "vap_ordering_test.go:137"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && resource has name && resource.name like "vap-*" }};''',
@@ -456,7 +456,11 @@ permit(principal is k8s::User, action == k8s::Action::"unsafe-delete-ignore-read
 when {{ principal.username == "{u(cid)}" }};
 permit(principal is k8s::User, action == k8s::Action::"delete", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.disposable }};''',
-    [{"verb": "delete", **CM, "name": "cedar-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
+    [{"title": "dryRun=All", "verb": "delete", **CM, "name": "cedar-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True, "dryRun": ["All"]},
+      "expect": {"outcome": "forbidden", "message_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"]},
+      "expect_inactive": {"outcome": "forbidden", "message_not_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"]},
+      "after": [{"resource": "configmaps", "name": "cedar-unsafe-1", "exists": True}]},
+     {"verb": "delete", **CM, "name": "cedar-unsafe-1", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
       "expect": {"outcome": "forbidden", "message_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"]},
       "expect_inactive": {"outcome": "forbidden", "message_not_contains": ["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"]},
       "after": [{"resource": "configmaps", "name": "cedar-unsafe-1", "exists": True}]}],
@@ -468,7 +472,9 @@ add("fixtures", cid, "with an unconditional Allow the same delete passes the gua
     f'''
 permit(principal is k8s::User, action in [k8s::Action::"unsafe-delete-ignore-read-errors", k8s::Action::"delete"], resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" }};''',
-    [{"verb": "delete", **CM, "name": "cedar-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
+    [{"title": "dryRun=All", "verb": "delete", **CM, "name": "cedar-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True, "dryRun": ["All"]},
+      "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "cedar-unsafe-2", "exists": True}]},
+     {"verb": "delete", **CM, "name": "cedar-unsafe-2", "options": {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True},
       "expect": {"outcome": "status-409"}, "after": [{"resource": "configmaps", "name": "cedar-unsafe-2", "exists": True}]}],
     setup=[admin_create("cedar-unsafe-2")])
 
@@ -741,6 +747,8 @@ skip("skip-k8s-unsafe-delete-unreadable", "unsafe delete of an unreadable (corru
      "needs a corrupt object written straight into etcd; the kind harness has no etcd client for the test (kind's etcd is reachable only with the control plane's client certificates inside the node). The guard is covered on readable objects by cedar-unsafe-delete-conditional-is-refused")
 skip("skip-k8s-update-to-create-allow", "update-to-create conditional allow by label (and the two sibling cases)", [CT + "662", CT + "717", CT + "768"],
      "commented out at the tag (TODO(luxas): update/patch to create conditions); the v1.38 behaviour (conditional create is denied) is pinned by cedar-update-to-create-conditional-create-is-denied")
+skip("skip-legacy-admin-get", "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace", [AUTHZ + "'admin can't do anything on the get verb ...'"],
+     READ + "; the write part of the same policies is cedar-legacy-admin-writes")
 skip("skip-legacy-namespace-label-create", "serviceaccount can create pods in its own namespace, if the namespace has the label", [AUTHZ + "case 4"],
      "needs the namespace object (resource.namespaceMetadata), which v1.38 does not send (D-5); the namespace part is in cedar-legacy-serviceaccount-own-namespace")
 for n, title in ((1, "anonymous user can get openapi v2"), (2, "anonymous user can get openapi v3"), (3, "anonymous user cannot get other paths"), (4, "anonymous user cannot get any path")):

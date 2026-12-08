@@ -859,8 +859,8 @@
    "id": "cedar-vap-runs-before-conditions-enforcer",
    "title": "a ValidatingAdmissionPolicy rejects before the Cedar conditions are sent for evaluation",
    "source": [
-    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:44",
-    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:127"
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:123",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:137"
    ],
    "status": "pending-on-webhook",
    "setup": [
