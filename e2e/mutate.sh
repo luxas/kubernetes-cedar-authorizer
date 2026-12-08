@@ -61,9 +61,14 @@ pids+=("$!")
 "$copies/validator/validate.sh" > "$out/validator.log" 2>&1; echo "exit $?" >> "$out/validator.log"
 for p in "${pids[@]}"; do wait "$p"; done
 
-verdict() {  # name, log: a mutation is KILLED when its run reports a failure
-  if grep -qE '^FAIL|failed$|[1-9][0-9]* failed' "$2"; then echo "KILLED   $1  ($(grep -c '^FAIL' "$2") FAIL lines; $(grep -m1 '^SUMMARY\|^validated' "$2" | cut -c1-160))"
-  else echo "SURVIVED $1  ($2)"; fi
+verdict() {  # name, log: KILLED when cases failed, ERROR when the run did not get to the cases
+  if grep -q '^ERROR bring-up failed' "$2" || ! grep -qE '^SUMMARY|^validated' "$2"; then
+    echo "ERROR    $1  (the run did not complete: $2)"
+  elif grep -qE '"cases_failed": [1-9]|"run_checks_failed": [1-9]|: [0-9]+ ok, [1-9][0-9]* failed' "$2"; then
+    echo "KILLED   $1  ($(grep -c '^FAIL' "$2") FAIL lines; $(grep -m1 -oE '"cases_run": [0-9]+, "cases_passed": [0-9]+, "cases_failed": [0-9]+|validated .*' "$2"))"
+  else
+    echo "SURVIVED $1  ($2)"
+  fi
 }
 for m in flip standin-cond standin-sar cedar-table validator; do verdict "$m" "$out/$m.log"; done | tee "$out/verdicts.txt"
 echo "logs in $out"
