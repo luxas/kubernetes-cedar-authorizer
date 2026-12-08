@@ -20,8 +20,10 @@ theorem staticResult_fires (r : Cedar.TPE.ResidualPolicy) (h : r.hasError = true
     simp [hs, hf, he, ConditionEvaluationResult.isError]
 
 theorem erroring_forbid_is_deny_at_authorization : ErroringForbidIsDenyAtAuthorization := by
-  intro configuration a rps hrps ⟨r, hr, hef, hfire⟩
+  intro configuration a partialInput rps hpartial hrps ⟨r, hr, hef, hfire⟩
   unfold conditionsAwareAuthorize
+  rw [hpartial]
+  simp only
   rw [hrps]
   simp only
   have hfalse : r.isFalse = false := by
@@ -54,9 +56,31 @@ theorem erroring_deny_condition_is_deny_at_evaluation : ErroringDenyConditionIsD
   simp [this]
 
 theorem partial_evaluation_failure_is_deny : PartialEvaluationFailureIsDeny := by
-  intro configuration a error h
+  intro configuration a partialInput error hpartial h
   unfold conditionsAwareAuthorize
+  rw [hpartial]
+  simp only
   rw [h]
+
+theorem out_of_scope_is_noOpinion : OutOfScopeIsNoOpinion := by
+  intro configuration a hpartial
+  unfold conditionsAwareAuthorize
+  rw [hpartial]
+
+theorem unbuildable_data_fails_closed : UnbuildableDataFailsClosed := by
+  intro configuration x d hconcrete
+  cases x with
+  | unconditional decision => rfl
+  | union inner => rfl
+  | conditionsMap m =>
+    have herror : ∀ c, conditionOutcome configuration d c = .error := by
+      intro c; simp [conditionOutcome, hconcrete]
+    show m.evaluate (conditionOutcome configuration d) = _
+    obtain ⟨denyConditions, noOpinionConditions, allowConditions⟩ := m
+    simp only [ConditionsMap.evaluate, herror, ConditionsAwareDecision.failureDecision,
+      ConditionsAwareDecision.possibleDecisions, ConditionsMap.possibleDecisions]
+    cases denyConditions <;> cases noOpinionConditions <;>
+      simp [BooleanOrError.isTrue, BooleanOrError.isError]
 
 theorem cedar_partialEvaluation_exact : CedarPartialEvaluationExact := by
   intro configuration a d hc hD

@@ -26,6 +26,20 @@ with the interpretation (`conditionOutcome`) wherever it answers
 (`staticConditionResult_agrees`). A condition that cannot be decoded, or was never encodable
 (error node, size), means `error` in both, so an unencodable `forbid` denies and an unencodable
 `permit` never allows.
+
+## What the data does not say
+
+The data conditions are evaluated against (`AuthorizationConditionsReview`) carries the admission
+operation, not the verb. So the concrete request the builder derives from it has a placeholder action
+(`EntityBuilder.toConcrete`), and everything that speaks of "the concrete request" puts the action of
+the attributes back (`Adapter.withAction`): `Consistent`, `full`. Conditions are evaluated with the
+placeholder. That is the same, because a residual policy that reads the action is not encodable
+(`encodeResidualPolicy`), and one that does not read it evaluates the same under every action
+(`Adapter.evaluate_withAction`).
+
+The builder can also say no: `toPartial a = none` is a request outside what the schema describes
+(a read, a resource the schema does not have), for which the authorizer has no opinion;
+`toConcrete d = none` is data it cannot turn into a request, for which every condition is an error.
 -/
 
 namespace CedarK8s
@@ -33,21 +47,27 @@ namespace CedarK8s
 open K8sAuthz
 
 /-- What the Cedar authorizer needs from the Kubernetes side, and nothing else: the **trusted gap**
-of PLAN.md 3.3 (the object-JSON-to-record converter and the entity builder). `toPartial` is
-`attrsToPartial` (what is known at authorization time), `toConcrete` is `dataToConcrete` (what the
-`AuthorizationConditionsReview` carries).
+of PLAN.md 3.3 (the object-JSON-to-record converter and the entity builder).
 
-Nothing is assumed about the two functions in the structure. What the theorems need of them is the
-premise `Consistent a d` (`cedarWorld`): the concrete request and entities are valid for the schema
-and refine the partial ones. That the builder produces such pairs for real requests is the **named
-hypothesis** `K8sAuthz.ConsistencyEstablished (cedarWorld configuration)`; the request-level
-statements `CedarEnforcementForward` and `CedarEnforcementExact` take it explicitly.
+* `toPartial` is `attrsToPartial`: what is known at authorization time. `none`: the request is outside
+  what the schema describes (not a write, a resource the schema does not have). The authorizer then has
+  no opinion, and the theorems say nothing about the request (`Consistent` is false).
+* `toConcrete` is `dataToConcrete`: what the `AuthorizationConditionsReview` carries. The data does not
+  say the verb, so the request it returns has a **placeholder action**. `none`: the data cannot be
+  turned into a request and entities; every condition is then an error.
+
+Nothing else is assumed about the two functions in the structure. What the theorems need of them is
+the premise `Consistent a d` (`cedarWorld`): both succeed, and the concrete request, with the action of
+the attributes, and the entities are valid for the schema and refine the partial ones. That the builder
+produces such pairs for real requests is the **named hypothesis**
+`K8sAuthz.ConsistencyEstablished (cedarWorld configuration)`; the request-level statements
+`CedarEnforcementForward` and `CedarEnforcementExact` take it explicitly.
 `Examples/EndToEnd.lean` evaluates it on a concrete schema and builder. -/
 structure EntityBuilder where
   Attributes : Type
   ConditionsData : Type
-  toPartial : Attributes → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities
-  toConcrete : ConditionsData → Cedar.Spec.Request × Cedar.Spec.Entities
+  toPartial : Attributes → Option (Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
+  toConcrete : ConditionsData → Option (Cedar.Spec.Request × Cedar.Spec.Entities)
 
 /-- Two residual policies mean the same to the authorizer: the same id and effect, the same answer
 of Cedar's partial evaluation (`true`, `false`, `error`, or still open), and the same outcome on every
@@ -88,15 +108,19 @@ structure CedarConfiguration where
 
 variable (configuration : CedarConfiguration)
 
-/-- `Consistent a d`: Cedar's own checked relation between the concrete request and entities of `d`
-and the partial ones of `a`. It implies `RequestAndEntitiesRefine` and is what Cedar's theorems take. -/
+/-- `Consistent a d`: the builder succeeds on both, and Cedar's own checked relation holds between the
+concrete request (with the action of the attributes) and entities of `d` and the partial ones of `a`.
+It implies `RequestAndEntitiesRefine` and is what Cedar's theorems take. -/
 def cedarWorld : World where
   Attributes := configuration.builder.Attributes
   ConditionsData := configuration.builder.ConditionsData
   Consistent a d :=
-    Adapter.isValidAndConsistent configuration.schema
-      (configuration.builder.toConcrete d).1 (configuration.builder.toConcrete d).2
-      (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .ok ()
+    match configuration.builder.toPartial a, configuration.builder.toConcrete d with
+    | some partialInput, some concreteInput =>
+      Adapter.isValidAndConsistent configuration.schema
+        (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2
+        partialInput.1 partialInput.2 = .ok ()
+    | _, _ => False
 
 /-- Condition type of an encoded residual policy. -/
 def residualPolicyType : String := "kubernetes.cedarpolicy.com/residual-policy"
@@ -104,9 +128,14 @@ def residualPolicyType : String := "kubernetes.cedarpolicy.com/residual-policy"
 /-- Condition type of a residual policy that could not be encoded; it carries no text. -/
 def unencodableResidualPolicyType : String := "kubernetes.cedarpolicy.com/unencodable-residual-policy"
 
+/-- The text of a residual policy, if it can be a condition: it does not read the action (conditions are
+evaluated with a placeholder action) and the codec can carry it. -/
+def encodeResidualPolicy (residualPolicy : Cedar.TPE.ResidualPolicy) : Option String :=
+  if Adapter.mentionsAction residualPolicy.residual then none else configuration.codec.encode residualPolicy
+
 /-- The condition of a residual policy: self-contained (no in-process evaluator). -/
 def conditionOf (residualPolicy : Cedar.TPE.ResidualPolicy) : Condition (cedarWorld configuration).ConditionsData :=
-  match configuration.codec.encode residualPolicy with
+  match encodeResidualPolicy configuration residualPolicy with
   | some text =>
     { id := configuration.codec.conditionId residualPolicy.id, type := residualPolicyType,
       condition := text, description := residualPolicy.id }
@@ -119,14 +148,14 @@ def decodeCondition (c : Condition (cedarWorld configuration).ConditionsData) : 
   if c.type = residualPolicyType then configuration.codec.decode c.condition else none
 
 /-- **The interpretation of a condition** for concrete data: the residual policy evaluated on the
-concrete request and entities (`true`, `false`, or an error); `error` if the condition carries none. -/
+concrete request (with its placeholder action) and entities: `true`, `false`, or an error. It is an
+error if the condition carries no residual policy, or if the data cannot be built. -/
 def conditionOutcome (d : (cedarWorld configuration).ConditionsData)
     (c : Condition (cedarWorld configuration).ConditionsData) : BooleanOrError :=
-  match decodeCondition configuration c with
-  | some residualPolicy =>
-    Adapter.evaluationOutcome (residualPolicy.residual.evaluate
-      (configuration.builder.toConcrete d).1 (configuration.builder.toConcrete d).2)
-  | none => .error
+  match configuration.builder.toConcrete d, decodeCondition configuration c with
+  | some concreteInput, some residualPolicy =>
+    Adapter.evaluationOutcome (residualPolicy.residual.evaluate concreteInput.1 concreteInput.2)
+  | _, _ => .error
 
 /-- What Cedar's partial evaluation has already decided about a residual policy. -/
 def staticResult (residualPolicy : Cedar.TPE.ResidualPolicy) : ConditionEvaluationResult :=
@@ -165,14 +194,17 @@ def issueFromResiduals (residualPolicies : List Cedar.TPE.ResidualPolicy) :
   limitConditions configuration
     ((conditionsMapOfResiduals configuration residualPolicies).partiallyEvaluate (staticConditionResult configuration))
 
-/-- Partially evaluate the policies, then the conditions: the decision the authorizer issues. A
-failure of Cedar's partial evaluation is a Deny: it is not known which `forbid` it hides. -/
+/-- Partially evaluate the policies, then the conditions: the decision the authorizer issues. A request
+out of scope gets no opinion. A failure of Cedar's partial evaluation is a Deny: it is not known which
+`forbid` it hides. -/
 def conditionsAwareAuthorize (a : (cedarWorld configuration).Attributes) :
     ConditionsAwareDecision (cedarWorld configuration).ConditionsData :=
-  match Adapter.residualPolicies configuration.schema configuration.policies
-      (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 with
-  | .error _ => .unconditional .deny
-  | .ok residualPolicies => issueFromResiduals configuration residualPolicies
+  match configuration.builder.toPartial a with
+  | none => .unconditional .noOpinion
+  | some partialInput =>
+    match Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 with
+    | .error _ => .unconditional .deny
+    | .ok residualPolicies => issueFromResiduals configuration residualPolicies
 
 /-- Evaluate the conditions of a decision on concrete data: a map is folded under the interpretation
 (a Deny condition that is true or errors denies); anything else is no decision of this authorizer
@@ -209,19 +241,26 @@ def fullDecision (policies : List Cedar.Spec.Policy) (req : Cedar.Spec.Request) 
   else if policies.any (fun p => p.effect == .permit && (policyOutcome p req es).isTrue) then .allow
   else .noOpinion
 
-/-- `full` of the authorizer: `fullDecision` of its policies on the concrete request and entities of the data. -/
+/-- `full` of the authorizer: `fullDecision` of its policies on the concrete request of the data, with the
+action of the attributes, and the entities of the data. Where the builder says no (outside `Consistent`)
+it is NoOpinion. -/
 def full (a : (cedarWorld configuration).Attributes) (d : (cedarWorld configuration).ConditionsData) : Decision :=
-  fullDecision configuration.policies (configuration.builder.toConcrete d).1 (configuration.builder.toConcrete d).2
+  match configuration.builder.toPartial a, configuration.builder.toConcrete d with
+  | some partialInput, some concreteInput =>
+    fullDecision configuration.policies (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2
+  | _, _ => .noOpinion
 
-/-- **`Domain`**: Cedar's partial evaluation succeeds, every residual policy that is neither `false` nor
-exactly `error` is encodable (also one that is `true`: its condition is in the map), and the conditions
-fit the limit. A residual that is exactly `error` needs no encoding: its condition means `error` either
-way. Off the domain the authorizer fails closed. -/
+/-- **`Domain`**: the request is in scope, Cedar's partial evaluation succeeds, every residual policy that
+is neither `false` nor exactly `error` is encodable (also one that is `true`: its condition is in the
+map), and the conditions fit the limit. A residual that is exactly `error` needs no encoding: its
+condition means `error` either way. Off the domain the authorizer fails closed. -/
 def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configuration).ConditionsData) : Prop :=
-  ∃ residualPolicies,
-    Adapter.residualPolicies configuration.schema configuration.policies
-      (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .ok residualPolicies ∧
-    (∀ r ∈ residualPolicies, r.isFalse = false → r.hasError = true ∨ (configuration.codec.encode r).isSome = true) ∧
+  ∃ partialInput residualPolicies,
+    configuration.builder.toPartial a = some partialInput ∧
+    Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 =
+      .ok residualPolicies ∧
+    (∀ r ∈ residualPolicies, r.isFalse = false →
+      r.hasError = true ∨ (encodeResidualPolicy configuration r).isSome = true) ∧
     (conditionsMapOfResiduals configuration residualPolicies).all.length ≤ configuration.conditionLimit
 
 /-! ## Statements -/
@@ -235,8 +274,8 @@ abbrev ConditionOfCarriesPolicy : Prop :=
     (conditionOf configuration residualPolicy).description = residualPolicy.id ∧
     (conditionOf configuration residualPolicy).evaluate = none ∧
     ((conditionOf configuration residualPolicy).type = residualPolicyType ↔
-      (configuration.codec.encode residualPolicy).isSome = true) ∧
-    (configuration.codec.encode residualPolicy = none →
+      (encodeResidualPolicy configuration residualPolicy).isSome = true) ∧
+    (encodeResidualPolicy configuration residualPolicy = none →
       (conditionOf configuration residualPolicy).type = unencodableResidualPolicyType ∧
       (conditionOf configuration residualPolicy).condition = "")
 
@@ -323,9 +362,11 @@ abbrev CedarPartialEvaluationAllowSound : Prop :=
 whatever else is undecided: the authorizer fails closed at authorization time. -/
 abbrev ErroringForbidIsDenyAtAuthorization : Prop :=
   ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes)
+    (partialInput : Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
     (residualPolicies : List Cedar.TPE.ResidualPolicy),
-    Adapter.residualPolicies configuration.schema configuration.policies
-      (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .ok residualPolicies →
+    configuration.builder.toPartial a = some partialInput →
+    Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 =
+      .ok residualPolicies →
     (∃ r ∈ residualPolicies, r.effect = .forbid ∧ (r.hasError = true ∨ r.satisfied = true)) →
     conditionsAwareAuthorize configuration a = .unconditional .deny
 
@@ -339,10 +380,39 @@ abbrev ErroringDenyConditionIsDenyAtEvaluation : Prop :=
 
 /-- **A failure of Cedar's partial evaluation is a Deny.** -/
 abbrev PartialEvaluationFailureIsDeny : Prop :=
-  ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes) (error : Cedar.TPE.Error),
-    Adapter.residualPolicies configuration.schema configuration.policies
-      (configuration.builder.toPartial a).1 (configuration.builder.toPartial a).2 = .error error →
+  ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes)
+    (partialInput : Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities) (error : Cedar.TPE.Error),
+    configuration.builder.toPartial a = some partialInput →
+    Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 =
+      .error error →
     conditionsAwareAuthorize configuration a = .unconditional .deny
+
+/-- **A request out of scope gets no opinion**, and nothing else: no conditions, no Deny. -/
+abbrev OutOfScopeIsNoOpinion : Prop :=
+  ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes),
+    configuration.builder.toPartial a = none →
+    conditionsAwareAuthorize configuration a = .unconditional .noOpinion
+
+/-- **Data that cannot be built fails closed**: every decision evaluates to its failure decision, which
+is Deny if it has a Deny condition and never Allow. -/
+abbrev UnbuildableDataFailsClosed : Prop :=
+  ∀ (configuration : CedarConfiguration) (x : ConditionsAwareDecision (cedarWorld configuration).ConditionsData)
+    (d : (cedarWorld configuration).ConditionsData),
+    configuration.builder.toConcrete d = none →
+    evaluateConditions configuration x d = x.failureDecision
+
+/-- **Conditions do not depend on the action**: the interpretation of the condition of a residual policy
+is what the residual evaluates to on the concrete request with any action put in place of the
+placeholder, if the residual policy is encodable. -/
+abbrev ConditionOutcomeIndependentOfAction : Prop :=
+  ∀ (configuration : CedarConfiguration) (d : (cedarWorld configuration).ConditionsData)
+    (concreteInput : Cedar.Spec.Request × Cedar.Spec.Entities) (action : Cedar.Spec.EntityUID)
+    (residualPolicy : Cedar.TPE.ResidualPolicy),
+    configuration.builder.toConcrete d = some concreteInput →
+    (encodeResidualPolicy configuration residualPolicy).isSome = true →
+    conditionOutcome configuration d (conditionOf configuration residualPolicy) =
+      Adapter.evaluationOutcome
+        (residualPolicy.residual.evaluate (Adapter.withAction concreteInput.1 action) concreteInput.2)
 
 /-- **Whatever the API server admits, the policies allow** (Kubernetes semantics), for every request, if
 the builder establishes consistency: also where the authorizer fails closed. `served` is the spec's

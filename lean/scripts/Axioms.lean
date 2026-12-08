@@ -342,6 +342,9 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.erroring_forbid_is_deny_at_authorization
 #print axioms CedarK8s.erroring_deny_condition_is_deny_at_evaluation
 #print axioms CedarK8s.partial_evaluation_failure_is_deny
+#print axioms CedarK8s.out_of_scope_is_noOpinion
+#print axioms CedarK8s.unbuildable_data_fails_closed
+#print axioms CedarK8s.conditionOutcome_independent_of_action
 #print axioms CedarK8s.cedar_enforcement_forward
 #print axioms CedarK8s.cedar_enforcement_exact
 #print axioms CedarK8s.cedarUnionMember_is
@@ -351,7 +354,10 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.Examples.EndToEnd.consistent_iff
 #print axioms CedarK8s.Examples.EndToEnd.domain_of_inDomain
 #print axioms CedarK8s.Examples.toyConfiguration_conditionLimit
+#print axioms CedarK8s.Examples.table_does_not_mention_action
+#print axioms CedarK8s.Examples.table_encoded
 #print axioms CedarK8s.Examples.table_encodable
+#print axioms CedarK8s.Examples.toyConcrete
 #print axioms CedarK8s.Examples.static_of_table
 #print axioms CedarK8s.Examples.effect_beq_permit_forbid
 #print axioms CedarK8s.Examples.effect_beq_forbid_permit

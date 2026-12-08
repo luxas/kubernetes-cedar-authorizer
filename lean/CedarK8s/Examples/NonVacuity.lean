@@ -72,8 +72,8 @@ noncomputable def tableCodec : ResidualCodec where
 def toyBuilder : EntityBuilder where
   Attributes := Unit
   ConditionsData := Unit
-  toPartial _ := (default, default)
-  toConcrete _ := (default, default)
+  toPartial _ := some (default, default)
+  toConcrete _ := some (default, default)
 
 noncomputable def toyConfiguration (conditionLimit : Nat) : CedarConfiguration where
   schema := default
@@ -91,18 +91,33 @@ abbrev toyData (limit : Nat) : (cedarWorld (toyConfiguration limit)).ConditionsD
 noncomputable def issued (rps : List Cedar.TPE.ResidualPolicy) (conditionLimit : Nat := 128) :=
   issueFromResiduals (toyConfiguration conditionLimit) rps
 
--- Every residual policy of the table is encodable.
+/-- No residual policy of the table reads the action. -/
+theorem table_does_not_mention_action (r : Cedar.TPE.ResidualPolicy) (h : r ∈ table) :
+    Adapter.mentionsAction r.residual = false := by
+  simp only [table, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [Adapter.mentionsAction, forbidTrue, forbidFalse, forbidError, forbidOpenTrue, forbidOpenFalse,
+      forbidOpenError, permitTrue, permitFalse, permitError, permitOpenTrue, permitOpenError,
+      trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
+
+/-- Every residual policy of the table is encodable, under its id. -/
+theorem table_encoded (conditionLimit : Nat) (r : Cedar.TPE.ResidualPolicy) (h : r ∈ table) :
+    encodeResidualPolicy (toyConfiguration conditionLimit) r = some r.id := by
+  simp [encodeResidualPolicy, table_does_not_mention_action r h, toyConfiguration, tableCodec, h]
+
 theorem table_encodable (r : Cedar.TPE.ResidualPolicy) (h : r ∈ table) :
-    ((toyConfiguration 128).codec.encode r).isSome = true := by
-  simp [toyConfiguration, tableCodec, h]
+    (encodeResidualPolicy (toyConfiguration 128) r).isSome = true := by
+  simp [table_encoded 128 r h]
+
+/-- The concrete request and entities of the toy data. -/
+theorem toyConcrete (limit : Nat) :
+    (toyConfiguration limit).builder.toConcrete (toyData limit) = some (default, default) := rfl
 
 /-- What the partial evaluation of the condition of a table entry decided. -/
 theorem static_of_table (conditionLimit : Nat) (r : Cedar.TPE.ResidualPolicy) (h : r ∈ table) :
     staticConditionResult (toyConfiguration conditionLimit) (conditionOf (toyConfiguration conditionLimit) r) =
       staticResult r := by
-  have henc : (toyConfiguration conditionLimit).codec.encode r = some r.id := by
-    simp [toyConfiguration, tableCodec, h]
-  rw [staticConditionResult_conditionOf, henc]
+  rw [staticConditionResult_conditionOf, table_encoded conditionLimit r h]
   rfl
 
 @[simp] theorem effect_beq_permit_forbid : (Effect.permit == Effect.forbid) = false := by decide
@@ -121,8 +136,9 @@ theorem mem_table_forbidTrue : forbidTrue ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidTrue (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidTrue) = .true := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidTrue])]
-  simp [residualOutcome, forbidTrue, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidTrue]
+  simp [residualOutcome, forbidTrue, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_forbidFalse : forbidFalse ∈ table := by simp [table]
@@ -136,8 +152,9 @@ theorem mem_table_forbidFalse : forbidFalse ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidFalse (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidFalse) = .false := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidFalse])]
-  simp [residualOutcome, forbidFalse, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidFalse]
+  simp [residualOutcome, forbidFalse, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_forbidError : forbidError ∈ table := by simp [table]
@@ -151,8 +168,9 @@ theorem mem_table_forbidError : forbidError ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidError (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidError) = .error := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidError])]
-  simp [residualOutcome, forbidError, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidError]
+  simp [residualOutcome, forbidError, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_forbidOpenTrue : forbidOpenTrue ∈ table := by simp [table]
@@ -166,8 +184,9 @@ theorem mem_table_forbidOpenTrue : forbidOpenTrue ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidOpenTrue (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidOpenTrue) = .true := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidOpenTrue])]
-  simp [residualOutcome, forbidOpenTrue, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidOpenTrue]
+  simp [residualOutcome, forbidOpenTrue, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_forbidOpenFalse : forbidOpenFalse ∈ table := by simp [table]
@@ -181,8 +200,9 @@ theorem mem_table_forbidOpenFalse : forbidOpenFalse ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidOpenFalse (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidOpenFalse) = .false := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidOpenFalse])]
-  simp [residualOutcome, forbidOpenFalse, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidOpenFalse]
+  simp [residualOutcome, forbidOpenFalse, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_forbidOpenError : forbidOpenError ∈ table := by simp [table]
@@ -196,8 +216,9 @@ theorem mem_table_forbidOpenError : forbidOpenError ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_forbidOpenError (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) forbidOpenError) = .error := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_forbidOpenError])]
-  simp [residualOutcome, forbidOpenError, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_forbidOpenError]
+  simp [residualOutcome, forbidOpenError, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_permitTrue : permitTrue ∈ table := by simp [table]
@@ -211,8 +232,9 @@ theorem mem_table_permitTrue : permitTrue ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_permitTrue (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) permitTrue) = .true := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_permitTrue])]
-  simp [residualOutcome, permitTrue, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_permitTrue]
+  simp [residualOutcome, permitTrue, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_permitFalse : permitFalse ∈ table := by simp [table]
@@ -226,8 +248,9 @@ theorem mem_table_permitFalse : permitFalse ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_permitFalse (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) permitFalse) = .false := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_permitFalse])]
-  simp [residualOutcome, permitFalse, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_permitFalse]
+  simp [residualOutcome, permitFalse, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_permitError : permitError ∈ table := by simp [table]
@@ -241,8 +264,9 @@ theorem mem_table_permitError : permitError ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_permitError (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) permitError) = .error := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_permitError])]
-  simp [residualOutcome, permitError, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_permitError]
+  simp [residualOutcome, permitError, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_permitOpenTrue : permitOpenTrue ∈ table := by simp [table]
@@ -256,8 +280,9 @@ theorem mem_table_permitOpenTrue : permitOpenTrue ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_permitOpenTrue (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) permitOpenTrue) = .true := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_permitOpenTrue])]
-  simp [residualOutcome, permitOpenTrue, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_permitOpenTrue]
+  simp [residualOutcome, permitOpenTrue, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 theorem mem_table_permitOpenError : permitOpenError ∈ table := by simp [table]
@@ -271,8 +296,9 @@ theorem mem_table_permitOpenError : permitOpenError ∈ table := by simp [table]
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse, Cedar.Spec.Residual.isError, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 @[simp] theorem outcome_permitOpenError (limit : Nat) :
     conditionOutcome (toyConfiguration limit) (toyData limit) (conditionOf (toyConfiguration limit) permitOpenError) = .error := by
-  rw [conditionOutcome_conditionOf, if_pos (by simp [toyConfiguration, tableCodec, mem_table_permitOpenError])]
-  simp [residualOutcome, permitOpenError, toyConfiguration, toyBuilder, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
+  rw [conditionOutcome_conditionOf (toyConfiguration limit) (toyConcrete limit) default,
+    table_encoded limit _ mem_table_permitOpenError]
+  simp [residualOutcome, permitOpenError, Adapter.withAction, Cedar.Spec.Residual.evaluate, Cedar.Spec.apply₁,
     Adapter.evaluationOutcome, trueResidual, falseResidual, errorResidual, openTrue, openFalse, openError]
 
 /-- **Allow**: no forbid is open and a permit is true. -/
@@ -351,12 +377,12 @@ theorem not_mem_table_permitUnencodable : permitUnencodable ∉ table := by deci
 @[simp] theorem static_forbidUnencodable (limit : Nat) :
     staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) forbidUnencodable) = .error := by
   rw [staticConditionResult_conditionOf]
-  simp [toyConfiguration, tableCodec, not_mem_table_forbidUnencodable]
+  simp [encodeResidualPolicy, toyConfiguration, tableCodec, not_mem_table_forbidUnencodable]
 
 @[simp] theorem static_permitUnencodable (limit : Nat) :
     staticConditionResult (toyConfiguration limit) (conditionOf (toyConfiguration limit) permitUnencodable) = .error := by
   rw [staticConditionResult_conditionOf]
-  simp [toyConfiguration, tableCodec, not_mem_table_permitUnencodable]
+  simp [encodeResidualPolicy, toyConfiguration, tableCodec, not_mem_table_permitUnencodable]
 
 /-- **A forbid that cannot be encoded denies**, although it is false on every data and a permit is true:
 off the domain the authorizer fails closed. -/
@@ -379,7 +405,7 @@ theorem condition_of_forbidOpenTrue :
     (conditionOf (toyConfiguration 128) forbidOpenTrue).id = "kubernetes.cedarpolicy.com/p-forbidOpenTrue" ∧
     (conditionOf (toyConfiguration 128) forbidOpenTrue).type = "kubernetes.cedarpolicy.com/residual-policy" ∧
     (conditionOf (toyConfiguration 128) forbidOpenTrue).evaluate = none := by
-  have henc : ((toyConfiguration 128).codec.encode forbidOpenTrue).isSome = true :=
+  have henc : (encodeResidualPolicy (toyConfiguration 128) forbidOpenTrue).isSome = true :=
     table_encodable _ mem_table_forbidOpenTrue
   obtain ⟨hid, hdescription, hevaluate, htype, _⟩ := conditionOf_carries_policy (toyConfiguration 128) forbidOpenTrue
   exact ⟨hdescription, hid, htype.mpr henc, hevaluate⟩
@@ -387,6 +413,6 @@ theorem condition_of_forbidOpenTrue :
 /-- **The domain is inhabited**: without policies Cedar's partial evaluation succeeds with no residual
 policy, every one of which is trivially encodable, within the limit. -/
 theorem domain_inhabited : Domain (toyConfiguration 128) () () :=
-  ⟨[], rfl, by simp, by simp [conditionsMapOfResiduals, ConditionsMap.all]⟩
+  ⟨(default, default), [], rfl, rfl, by simp, by simp [conditionsMapOfResiduals, ConditionsMap.all]⟩
 
 end CedarK8s.Examples

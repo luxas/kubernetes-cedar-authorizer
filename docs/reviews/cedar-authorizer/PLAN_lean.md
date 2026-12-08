@@ -266,3 +266,30 @@ Section 3's hand-written case split is replaced by the spec's own partial evalua
   onto that branch: add `cedar_selfEvaluationAgrees configuration` as the fifth component of the anonymous
   constructor in `cedarAuthorizer_sound`. `lawful_of_plain` is not used here, so its new premise changes nothing.
   No new hypothesis is needed.
+
+## 11. Amendment found while planning the Rust stage (2026-12-08)
+
+Checking the Lean model against what the Rust side can do at `evaluateConditions` time showed three places
+where the model, as reviewed in round 3, could not be met by any implementation, or left a Rust branch without
+a Lean counterpart. All three are in `lean/CedarK8s` only.
+
+1. **The data does not say the verb.** `AuthorizationConditionsReview` carries the admission operation, not the
+   verb, so the concrete request of `toConcrete d` cannot have the action of the attributes. With `Consistent`
+   defined as Cedar's `isValidAndConsistent` on that request, which compares the actions, `Consistent` would be
+   false on every real request and the theorems vacuous in deployment. Now: `toConcrete` returns a request with
+   a **placeholder action**; `Consistent` and `full` put the action of the attributes back
+   (`Adapter.withAction`); conditions are evaluated with the placeholder. The bridge is proved, not assumed:
+   `Adapter.mentionsAction` (a residual reads the action), `Adapter.evaluate_withAction` (one that does not
+   evaluates the same under every action), `encodeResidualPolicy` (a residual policy that reads the action is not
+   encodable), statement `ConditionOutcomeIndependentOfAction`. Cedar's partial evaluation substitutes the action
+   into every policy, so its residuals do not read it; that is checked by evaluation in `Examples/EndToEnd.lean`
+   and enforced by `encodeResidualPolicy` either way. This is PLAN.md D-13, restated.
+2. **Out of scope.** `toPartial : Attributes → Option _`. `none` is a request the schema does not describe (a
+   read, a resource it does not have): the authorizer has no opinion (`OutOfScopeIsNoOpinion`), `Consistent` is
+   false and the theorems say nothing about it. Without this the Rust authorizer would have to answer Deny for
+   every resource outside its schema.
+3. **Data that cannot be built.** `toConcrete : ConditionsData → Option _`. `none` makes every condition an error,
+   so every decision evaluates to its failure decision (`UnbuildableDataFailsClosed`).
+
+`Domain` now also says the request is in scope. Statements: 22 (three new). The proofs thread the builder's
+answers through (`builder_of_consistent`); `full_eq_fullOfResiduals` is unchanged in substance.

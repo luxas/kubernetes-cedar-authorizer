@@ -97,4 +97,67 @@ theorem not_isFalse_of_satisfied (rp : Cedar.TPE.ResidualPolicy) (h : rp.satisfi
     Cedar.Spec.Residual.isTrue, Cedar.Spec.Residual.isFalse] at h ⊢
   split at h <;> simp_all
 
+/-- The request with another action. -/
+def withAction (req : Cedar.Spec.Request) (action : Cedar.Spec.EntityUID) : Cedar.Spec.Request :=
+  { req with action := action }
+
+/-- The residual reads the action of the request. Cedar's partial evaluation substitutes the action of
+the partial request into every policy, so its residuals do not. -/
+def mentionsAction : Cedar.Spec.Residual → Bool
+  | .val _ _ => false
+  | .var v _ => v == .action
+  | .ite c x y _ => mentionsAction c || mentionsAction x || mentionsAction y
+  | .and x y _ => mentionsAction x || mentionsAction y
+  | .or x y _ => mentionsAction x || mentionsAction y
+  | .unaryApp _ e _ => mentionsAction e
+  | .binaryApp _ x y _ => mentionsAction x || mentionsAction y
+  | .getAttr e _ _ => mentionsAction e
+  | .hasAttr e _ _ => mentionsAction e
+  | .extHasAttr e _ _ _ => mentionsAction e
+  | .set xs _ => xs.attach.any (fun x => mentionsAction x.val)
+  | .record axs _ => axs.attach₂.any (fun ax => mentionsAction ax.val.snd)
+  | .call _ xs _ => xs.attach.any (fun x => mentionsAction x.val)
+  | .error _ => false
+termination_by r => sizeOf r
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (have := List.sizeOf_lt_of_mem x.property; omega)
+
+/-- **A residual that does not read the action evaluates the same under every action.** -/
+theorem evaluate_withAction (r : Cedar.Spec.Residual) (req : Cedar.Spec.Request) (es : Cedar.Spec.Entities)
+    (action : Cedar.Spec.EntityUID) (h : mentionsAction r = false) :
+    r.evaluate (withAction req action) es = r.evaluate req es := by
+  unfold withAction
+  fun_induction Cedar.Spec.Residual.evaluate r req es
+  case case14 xs ty ih =>
+    simp only [mentionsAction, List.any_eq_false] at h
+    simp only [Cedar.Spec.Residual.evaluate]
+    rw [List.mapM₁_eq_mapM (fun x => Cedar.Spec.Residual.evaluate x { req with action := action } es),
+      List.mapM₁_eq_mapM (fun x => Cedar.Spec.Residual.evaluate x req es)]
+    rw [List.mapM_congr (fun x hx => ih x hx (by simpa using h ⟨x, hx⟩ (by simp)))]
+  case case15 axs ty ih =>
+    simp only [mentionsAction, List.any_eq_false] at h
+    simp only [Cedar.Spec.Residual.evaluate]
+    rw [List.mapM₂_eq_mapM
+        (fun x => Cedar.Spec.bindAttr x.fst (Cedar.Spec.Residual.evaluate x.snd { req with action := action } es)),
+      List.mapM₂_eq_mapM (fun x => Cedar.Spec.bindAttr x.fst (Cedar.Spec.Residual.evaluate x.snd req es))]
+    have hcongr : ∀ ax ∈ axs,
+        Cedar.Spec.bindAttr ax.fst (Cedar.Spec.Residual.evaluate ax.snd { req with action := action } es) =
+          Cedar.Spec.bindAttr ax.fst (Cedar.Spec.Residual.evaluate ax.snd req es) := by
+      intro ax hax
+      have hsize : sizeOf ax.snd < 1 + sizeOf axs := List.sizeOf_snd_lt_sizeOf_list hax
+      have hno : mentionsAction ax.snd = false := by
+        simpa using h ⟨ax, hsize⟩ (List.mem_attach₂_iff.mpr hax)
+      rw [ih ax.fst ax.snd hsize hno]
+    rw [List.mapM_congr hcongr]
+  case case16 xfn xs ty ih =>
+    simp only [mentionsAction, List.any_eq_false] at h
+    simp only [Cedar.Spec.Residual.evaluate]
+    rw [List.mapM₁_eq_mapM (fun x => Cedar.Spec.Residual.evaluate x { req with action := action } es),
+      List.mapM₁_eq_mapM (fun x => Cedar.Spec.Residual.evaluate x req es)]
+    rw [List.mapM_congr (fun x hx => ih x hx (by simpa using h ⟨x, hx⟩ (by simp)))]
+  all_goals simp_all [Cedar.Spec.Residual.evaluate, mentionsAction]
+
 end CedarK8s.Adapter

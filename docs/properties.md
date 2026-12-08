@@ -191,6 +191,8 @@ denies; an erroring `permit` never allows.
 | `FullNotMorePermissiveThanIsAuthorized`, `FullEqIsAuthorizedWithoutErroringForbid` | `full` against Cedar's `isAuthorized`: never more permissive; the same Allow and the same forbid-Deny when no `forbid` errors | Cedar `allowed_iff_explicitly_permitted_and_not_denied`, `explicitly_forbidden_iff_satisfying_forbid` |
 | `ErroringForbidIsDenyAtAuthorization`, `ErroringDenyConditionIsDenyAtEvaluation`, `PartialEvaluationFailureIsDeny` | fail closed in each phase | `ConditionsMap.partiallyEvaluate_decides_early`, `ConditionsMap.evaluate` |
 | `CedarEnforcementForward`, `CedarEnforcementExact` | what the API server admits is what the policies allow, given `ConsistencyEstablished` | `enforcement_forward`, `enforcement_exact` |
+| `ConditionOutcomeIndependentOfAction` | a condition means the same under every action: the data carries a placeholder action (D-18) | `Adapter.evaluate_withAction`; an encodable residual policy does not read the action |
+| `OutOfScopeIsNoOpinion`, `UnbuildableDataFailsClosed` | what the authorizer does where the entity builder answers `none` (D-19) | by definition; `ConditionsMap.evaluate` |
 | `CedarUnionMemberIs`, `CedarUnionSound`, `CedarUnionLawful` | a union with a Cedar member | `union_sound`, `union_lawful` |
 | `ConditionOfCarriesPolicy` | condition id, description, type, no evaluate function | by definition |
 

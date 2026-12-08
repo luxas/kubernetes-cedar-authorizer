@@ -49,3 +49,10 @@ Reports: `REVIEW_lean_statements_3.md`, `REVIEW_lean_mutations_3.md` (on 445550c
 | Mutations 3: 60 real mutants and 2 controls; the proofs kill 57, the evaluated checks 41; no wrong authorizer survives both | One survivor of both, O27: `Adapter.reauthorize` was dead code (left from the stage 0 skeleton). Deleted. M20 and O2 (the two type constants) survive the proofs and are killed by the `#guard`s, as intended. |
 | Mutations 3, note: the evaluated checks do not cover the union member, `interpretation`, `partiallyEvaluated`, `authorize` | Those are not computable (`cedarAuthorizer` is noncomputable through its classical `interpretation`) or are statements; the proofs kill each. No change. |
 | Mutations 3, note: the `id`, `effect` and `isFalse` clauses of `SameResidualPolicy` are not shown necessary | `isFalse` is read by `staticResult_of_same`. `id` and `effect` are kept on purpose: a decoded policy with another effect or id is not the same policy, and the Rust decoder checks both. |
+
+## After round 3: amendment (reviewed in round 4)
+
+Found by the author while planning the Rust stage, not by a reviewer: see `PLAN_lean.md` section 11. The data
+does not carry the verb (placeholder action, `ConditionOutcomeIndependentOfAction`), a request can be out of
+scope (`OutOfScopeIsNoOpinion`), data may be unbuildable (`UnbuildableDataFailsClosed`). Round 4 reviews and
+mutates this amendment: `REVIEW_lean_statements_4.md`, `REVIEW_lean_mutations_4.md`.

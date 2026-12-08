@@ -723,6 +723,12 @@ cover reason/error text (currently only decision, with error-ness handled by A-7
 - **D-16 `conditionsAwareAuthorize` is the spec's partial evaluation** of the map of residual policies with what Cedar's
   partial evaluation decided, limited to the condition limit; an undecodable condition is `error` in the interpretation.
 - **D-17 `Consistent` is Cedar's `isValidAndConsistent = ok ()`**, not bare `RequestAndEntitiesRefine`.
+- **D-18 The data carries a placeholder action** (D-13 restated for the new spec). `Consistent` and `full` put
+  the action of the attributes into the concrete request; conditions are evaluated with the placeholder; a
+  residual policy that reads the action is not encodable. Proved: `ConditionOutcomeIndependentOfAction`.
+- **D-19 Out of scope is NoOpinion; unbuildable data fails closed.** The entity builder may answer `none` for
+  attributes (the request is outside what the schema describes: no opinion, no claim) and for data (every
+  condition is an error: the failure decision).
 
 ## 9. Follow-ups (explicitly not in this plan)
 

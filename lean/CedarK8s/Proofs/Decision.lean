@@ -39,12 +39,18 @@ theorem limitConditions_good (x : ConditionsAwareDecision (cedarWorld configurat
     · exact ConditionsAwareDecision.good_unconditional _
   · exact h
 
+theorem issueFromResiduals_good (rps : List Cedar.TPE.ResidualPolicy) :
+    (issueFromResiduals configuration rps).good = true :=
+  limitConditions_good _ (partiallyEvaluate_good _ _)
+
 theorem conditionsAwareAuthorize_good (a : (cedarWorld configuration).Attributes) :
     (conditionsAwareAuthorize configuration a).good = true := by
   unfold conditionsAwareAuthorize
   split
   · exact ConditionsAwareDecision.good_unconditional _
-  · exact limitConditions_good _ (partiallyEvaluate_good _ _)
+  · split
+    · exact ConditionsAwareDecision.good_unconditional _
+    · exact issueFromResiduals_good _
 
 theorem partiallyEvaluate_ne_union {ConditionsData : Type}
     (r : Condition ConditionsData → ConditionEvaluationResult) (m : ConditionsMap ConditionsData) (inner) :
@@ -72,7 +78,9 @@ theorem conditionsAwareAuthorize_ne_union (a : (cedarWorld configuration).Attrib
   unfold conditionsAwareAuthorize
   split
   · intro h; cases h
-  · exact limitConditions_ne_union _ _ (partiallyEvaluate_ne_union _ _ _)
+  · split
+    · intro h; cases h
+    · exact limitConditions_ne_union _ _ (partiallyEvaluate_ne_union _ _ _)
 
 /-- What the issued decision is, in terms of `full`, for every shape it can take. -/
 structure IssuedFaithful (f : Decision) (fn : Condition (cedarWorld configuration).ConditionsData → BooleanOrError)
@@ -88,50 +96,79 @@ structure IssuedExact (f : Decision) (fn : Condition (cedarWorld configuration).
 
 theorem faithful_deny (f : Decision) : Faithful f .deny := ⟨fun h => (by cases h), fun _ => rfl⟩
 
-/-- A map that partial evaluation refined has the meaning of the map of residuals. -/
-theorem partiallyEvaluate_cases (d : (cedarWorld configuration).ConditionsData)
+/-- A map that partial evaluation refined has the meaning of the map of residuals, for data that can be
+built. -/
+theorem partiallyEvaluate_cases {d : (cedarWorld configuration).ConditionsData}
+    {concreteInput : Cedar.Spec.Request × Cedar.Spec.Entities}
+    (hconcrete : configuration.builder.toConcrete d = some concreteInput)
     (rps : List Cedar.TPE.ResidualPolicy) :
     (conditionsMapOfResiduals configuration rps).partiallyEvaluate (staticConditionResult configuration) =
       .unconditional ((conditionsMapOfResiduals configuration rps).evaluate (conditionOutcome configuration d)) ∨
     ∃ refined, (conditionsMapOfResiduals configuration rps).partiallyEvaluate (staticConditionResult configuration) =
         .conditionsMap refined ∧
       refined.Refines (conditionOutcome configuration d) (conditionsMapOfResiduals configuration rps) :=
-  ConditionsMap.partiallyEvaluate_refines _ _ _ (fun c _ => staticConditionResult_agreesOn configuration d c)
+  ConditionsMap.partiallyEvaluate_refines _ _ _ (fun c _ => staticConditionResult_agreesOn configuration hconcrete c)
+
+/-- The shape of what partial evaluation returns, whatever the data: unconditional, or a map whose
+conditions are conditions of the map of residuals. -/
+theorem partiallyEvaluate_shape (rps : List Cedar.TPE.ResidualPolicy) :
+    (∃ decision, (conditionsMapOfResiduals configuration rps).partiallyEvaluate (staticConditionResult configuration) =
+      .unconditional decision) ∨
+    ∃ refined, (conditionsMapOfResiduals configuration rps).partiallyEvaluate (staticConditionResult configuration) =
+        .conditionsMap refined ∧
+      refined.Refines (staticAsInterpretation configuration) (conditionsMapOfResiduals configuration rps) := by
+  rcases ConditionsMap.partiallyEvaluate_refines (staticConditionResult configuration)
+    (staticAsInterpretation configuration) (conditionsMapOfResiduals configuration rps)
+    (fun c _ => staticConditionResult_agreesOn_static configuration c) with h | h
+  · exact Or.inl ⟨_, h⟩
+  · exact Or.inr h
+
+/-- The decision issued for a list of residual policies is faithful to `f`, if the map of residuals is. -/
+theorem issueFromResiduals_faithful {d : (cedarWorld configuration).ConditionsData}
+    {concreteInput : Cedar.Spec.Request × Cedar.Spec.Entities}
+    (hconcrete : configuration.builder.toConcrete d = some concreteInput)
+    (rps : List Cedar.TPE.ResidualPolicy) (f : Decision)
+    (hv : Faithful f ((conditionsMapOfResiduals configuration rps).evaluate (conditionOutcome configuration d))) :
+    IssuedFaithful f (conditionOutcome configuration d) (issueFromResiduals configuration rps) := by
+  unfold issueFromResiduals
+  rcases partiallyEvaluate_cases hconcrete rps with h | ⟨refined, h, hr⟩
+  · rw [h]
+    refine ⟨fun decision hd => ?_, fun m hm => ?_⟩
+    · unfold limitConditions at hd; cases hd; exact hv
+    · unfold limitConditions at hm; cases hm
+  · rw [h]
+    unfold limitConditions
+    by_cases hlen : refined.all.length ≤ configuration.conditionLimit
+    · simp only [hlen, ite_true]
+      refine ⟨fun decision hd => (by cases hd), fun m hm => ?_⟩
+      cases hm
+      exact ⟨hr.2.2.2.1, hr.2.2.2.2 ▸ hv⟩
+    · simp only [hlen, ite_false]
+      refine ⟨fun decision hd => ?_, fun m hm => (by cases hm)⟩
+      cases hd
+      refine ⟨fun hallow => ?_, fun hdeny => ?_⟩
+      · exact absurd hallow (ConditionsAwareDecision.failureDecision_ne_allow _)
+      · have hdv : refined.evaluate (conditionOutcome configuration d) = .deny := hr.2.2.2.2 ▸ hv.2 hdeny
+        have hposs := ConditionsMap.evaluate_mem_possibleDecisions (conditionOutcome configuration d) refined
+        rw [hdv] at hposs
+        simp [ConditionsAwareDecision.failureDecision, ConditionsAwareDecision.possibleDecisions,
+          DecisionSet.has] at hposs ⊢
+        simp [hposs]
 
 theorem issued_faithful {a : (cedarWorld configuration).Attributes} {d : (cedarWorld configuration).ConditionsData}
     (hc : (cedarWorld configuration).Consistent a d) :
     IssuedFaithful (full configuration a d) (conditionOutcome configuration d) (conditionsAwareAuthorize configuration a) := by
+  obtain ⟨partialInput, concreteInput, hpartial, hconcrete, hvalid⟩ := builder_of_consistent configuration hc
   unfold conditionsAwareAuthorize
+  rw [hpartial]
+  simp only
   split
   · exact ⟨fun decision h => by (cases h; exact faithful_deny _), fun m h => by (cases h)⟩
   · rename_i rps hrps
-    have hfull := full_eq_fullOfResiduals configuration hc hrps
-    have hv := map_faithful d rps
+    have hfull := full_eq_fullOfResiduals configuration hpartial hconcrete hvalid hrps
+    have hv := map_faithful hconcrete partialInput.1.action rps
     rw [← hfull] at hv
-    unfold issueFromResiduals
-    rcases partiallyEvaluate_cases d rps with h | ⟨refined, h, hr⟩
-    · rw [h]
-      refine ⟨fun decision hd => ?_, fun m hm => ?_⟩
-      · unfold limitConditions at hd; cases hd; exact hv
-      · unfold limitConditions at hm; cases hm
-    · rw [h]
-      unfold limitConditions
-      by_cases hlen : refined.all.length ≤ configuration.conditionLimit
-      · simp only [hlen, ite_true]
-        refine ⟨fun decision hd => (by cases hd), fun m hm => ?_⟩
-        cases hm
-        exact ⟨hr.2.2.2.1, hr.2.2.2.2 ▸ hv⟩
-      · simp only [hlen, ite_false]
-        refine ⟨fun decision hd => ?_, fun m hm => (by cases hm)⟩
-        cases hd
-        refine ⟨fun hallow => ?_, fun hdeny => ?_⟩
-        · exact absurd hallow (ConditionsAwareDecision.failureDecision_ne_allow _)
-        · have hdv : refined.evaluate (conditionOutcome configuration d) = .deny := hr.2.2.2.2 ▸ hv.2 hdeny
-          have hposs := ConditionsMap.evaluate_mem_possibleDecisions (conditionOutcome configuration d) refined
-          rw [hdv] at hposs
-          simp [ConditionsAwareDecision.failureDecision, ConditionsAwareDecision.possibleDecisions,
-            DecisionSet.has] at hposs ⊢
-          simp [hposs]
+    exact issueFromResiduals_faithful hconcrete rps _ hv
 
 theorem refined_all_length_le {m refined : ConditionsMap (cedarWorld configuration).ConditionsData}
     {fn : Condition (cedarWorld configuration).ConditionsData → BooleanOrError} (h : refined.Refines fn m) :
@@ -144,15 +181,20 @@ theorem refined_all_length_le {m refined : ConditionsMap (cedarWorld configurati
 theorem issued_exact {a : (cedarWorld configuration).Attributes} {d : (cedarWorld configuration).ConditionsData}
     (hc : (cedarWorld configuration).Consistent a d) (hD : Domain configuration a d) :
     IssuedExact (full configuration a d) (conditionOutcome configuration d) (conditionsAwareAuthorize configuration a) := by
-  obtain ⟨rps0, hrps0, henc, hfit⟩ := hD
+  obtain ⟨partialInput, concreteInput, hpartial, hconcrete, hvalid⟩ := builder_of_consistent configuration hc
+  obtain ⟨partialInput', rps0, hpartial', hrps0, henc, hfit⟩ := hD
+  rw [hpartial] at hpartial'
+  cases hpartial'
   unfold conditionsAwareAuthorize
+  rw [hpartial]
+  simp only
   rw [hrps0]
   simp only
-  have hfull := full_eq_fullOfResiduals configuration hc hrps0
-  have hv := map_exact d rps0 henc
+  have hfull := full_eq_fullOfResiduals configuration hpartial hconcrete hvalid hrps0
+  have hv := map_exact hconcrete partialInput.1.action rps0 henc
   rw [← hfull] at hv
   unfold issueFromResiduals
-  rcases partiallyEvaluate_cases d rps0 with h | ⟨refined, h, hr⟩
+  rcases partiallyEvaluate_cases hconcrete rps0 with h | ⟨refined, h, hr⟩
   · rw [h]
     refine ⟨fun decision hd => ?_, fun m hm => ?_⟩
     · unfold limitConditions at hd; cases hd; exact hv
