@@ -133,6 +133,17 @@ mod tests {
         assert_eq!(ConditionsAwareDecision::of_conditions_map(map(0, 1)), ConditionsAwareDecision::ConditionsMap(map(0, 1)));
     }
 
+    /// Blind review 4: N25.
+    #[test]
+    fn a_union_of_one_unconditional_child_has_that_childs_possible_decisions() {
+        let allow = ConditionsAwareDecision::Union(vec![("a".into(), ConditionsAwareDecision::Unconditional(Decision::Allow))]);
+        assert!(allow.possible_decisions().allow && !allow.possible_decisions().deny);
+        assert_eq!(allow.failure_decision(), Decision::NoOpinion);
+        let deny = ConditionsAwareDecision::Union(vec![("a".into(), ConditionsAwareDecision::Unconditional(Decision::Deny))]);
+        assert!(deny.possible_decisions().deny && !deny.possible_decisions().allow);
+        assert_eq!(deny.failure_decision(), Decision::Deny);
+    }
+
     #[test]
     fn union_possible_decisions() {
         let union = ConditionsAwareDecision::Union(vec![

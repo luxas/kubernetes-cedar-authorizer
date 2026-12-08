@@ -1,0 +1,57 @@
+//! The case of the name of a create, and the check that `request` and `stored` are optional: tests for two
+//! mutants that survived blind review 4 of the Rust stage (N64, N60). Written by the reviewer.
+
+use kca_core::authorizer::CedarConfiguration;
+use kca_core::cedar_adapter::{Policies, Schema};
+use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+use kca_core::decision::Decision;
+use kca_core::kubernetes::{Attributes, ConditionsData, KubernetesEntityBuilder, ResourceType, UserInfo};
+use serde_json::json;
+
+fn schema(request: &str, stored: &str) -> String {   // `request`/`stored` are "?" (optional) or "" (required)
+    format!(r#"
+namespace k8s {{
+  entity User = {{ name: String, groups: Set<String> }};
+  entity ServiceAccount = {{ name: String, groups: Set<String>, namespace: String, saName: String }};
+  entity Node = {{ name: String, groups: Set<String>, nodeName: String }};
+  action "create", "update", "delete" appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
+  action "patch" in ["update"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
+  action "deletecollection" in ["delete"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
+}}
+namespace core {{
+  entity ConfigMap = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request{request}: {{ x?: String }}, stored{stored}: {{ x?: String }} }};
+}}
+"#)
+}
+fn resource_types() -> Vec<ResourceType> {
+    vec![ResourceType { api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), entity_type: "core::ConfigMap".into() }]
+}
+
+#[test]
+fn a_schema_with_a_required_request_or_stored_is_rejected() {
+    assert!(KubernetesEntityBuilder::new(&schema("?", "?"), resource_types()).is_ok());
+    assert!(KubernetesEntityBuilder::new(&schema("", "?"), resource_types()).is_err());
+    assert!(KubernetesEntityBuilder::new(&schema("?", ""), resource_types()).is_err());
+}
+
+#[test]
+fn the_name_of_a_create_keeps_its_case() {
+    let schema_text = schema("?", "?");
+    let policies = [("f", r#"forbid (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has name && resource.name == "Admin" };"#)];
+    let configuration = CedarConfiguration {
+        schema: Schema::parse(&schema_text).unwrap(),
+        policies: Policies::parse(&policies).unwrap(),
+        builder: KubernetesEntityBuilder::new(&schema_text, resource_types()).unwrap(),
+        condition_limit: 128,
+    };
+    let alice = UserInfo { username: "alice".into(), uid: String::new(), groups: vec![] };
+    let attributes = Attributes { user: alice.clone(), verb: "create".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "".into(), namespace: "ns".into() };
+    let issued = configuration.conditions_aware_authorize(&attributes);
+    assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)));
+    let conditions_data = ConditionsData {
+        user_info: alice, request_kind_group: "".into(), request_kind_version: "v1".into(), request_resource_group: "".into(),
+        request_resource: "configmaps".into(), request_sub_resource: "".into(), name: "".into(), namespace: "ns".into(),
+        operation: "CREATE".into(), object: json!({"apiVersion": "v1", "metadata": {"name": "Admin"}}), old_object: serde_json::Value::Null,
+    };
+    assert_eq!(configuration.evaluate_conditions(&issued, &conditions_data), Decision::Deny);
+}

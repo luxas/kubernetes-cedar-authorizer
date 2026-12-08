@@ -32,3 +32,12 @@ Report: `REVIEW_rust_round_3.md` (review and mutations, on f08dab7, the same cod
 |---|---|
 | No code defect; equivalence table SAME throughout; counterexample hunt (namespace create, 20 hostile texts, 36 rows of `static_result` against Cedar's classification, floats): nothing | - |
 | 113 mutants, 90 killed, 23 survived: 12 equivalent or unreachable, 5 harmless, 6 test gaps (T1: G5, G6, G8; T2: H9; T3: C10; T4: C11), and T5 offered for E1, D1 | All six gaps and both T5 cases now have the reviewer's test (names spelled out): `service_account_and_node_principals_carry_groups_and_names`, `strings_of_the_object_are_converted_unchanged`, `a_long_from_a_float_is_an_error`, `set_of_long_and_set_of_records_resolve_from_the_schema`, `a_schema_in_the_global_namespace_resolves`, `decision_set_union_keeps_no_opinion_of_either_side`. Re-run with the eight mutants spelled independently, in a scratch worktree: all killed. |
+
+## Round 4
+
+Report: `REVIEW_rust_round_4.md` (72 new mutants, on 3d9c664).
+
+| Finding | Answer |
+|---|---|
+| No code defect; no Rust branch differs from Lean; 24192 generated cases (18 policy bodies x effects x set sizes x data, `i64::MIN`/`MAX`) all equal `full` | - |
+| 72 mutants, 60 killed, 12 survived: 4 equivalent, 5 harmless, 3 test gaps: N64 (the concrete name of a create lowercased: a forbid on `resource.name == "Admin"` lost), N60 (the check that `stored` is optional), N25 (union possible decisions, a path this authorizer never issues) | The reviewer's tests are committed: `the_name_of_a_create_keeps_its_case` and `a_schema_with_a_required_request_or_stored_is_rejected` (`tests/kubernetes_builder_name_and_schema.rs`), `a_union_of_one_unconditional_child_has_that_childs_possible_decisions` (unit). Re-run with the three mutants spelled independently, in a scratch worktree: all killed. |
