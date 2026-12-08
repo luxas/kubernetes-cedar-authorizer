@@ -50,10 +50,26 @@ Later the same day:
 Still to do, not part of the planned commit series:
 - [ ] GO-1: fix the Allow phase of Go `partiallyEvaluateConditionsMapInternal` (errored Allow conditions count as unevaluated); GO-1a update the pinned test; GO-1b add a test for the error-retention case; GO-1c re-vendor `lean/mirror`. Details in `FOLLOWUPS.md`.
 - [x] GO-2: decided, no Go change. Deciding early stays; the error-count difference is recorded as a Lean counterexample (plan decision 18).
-- [ ] Bridge the mirror's union handler (`lean/mirror/union/union.lean`: `New`, `Authorize`, `ConditionsAwareAuthorize`, `EvaluateConditions`) to the spec `union`. User, F-7: stage 5 keeping only today's bridge theorems "is ok, but note in a work log that this is still to do".
+- [x] Bridge the mirror's union handler (`lean/mirror/union/union.lean`: `New`, `Authorize`, `ConditionsAwareAuthorize`, `EvaluateConditions`) to the spec `union`. User, F-7: stage 5 keeping only today's bridge theorems "is ok, but note in a work log that this is still to do". Done on `2-lean-union-proofs` (follow-on, below): `lean/K8sAuthz/BridgeUnion.lean`.
 - [ ] Bridge the webhook (`lean/mirror/webhook`) to the spec, and prove `webhook_lawful` from a `Lawful` remote authorizer (user, F-15; FU-8).
 - [ ] Bridge the enforcer and filter (`lean/mirror/conditionsenforcer`, `lean/mirror/filters`) to `Spec/Enforcement.lean`.
 - [ ] Replace or complement the hand-written mirror with golean output and re-prove the bridge against the reference semantics.
 - [ ] Walkthrough of the Lean spec: pieces 3 to 11 not presented yet (order in `REVIEW_FEEDBACK.md`, walkthrough log).
 
+## 2026-12-08, follow-on (`2-lean-union-proofs`, PR #9)
 
+Six parts, on a new branch cut from `2-lean-interface` at `e4778d8` (reports and briefs under `followon/`):
+
+1. Blind review of the update (plan conformance, Go equivalence, mutation and non-vacuity), answered and re-reviewed.
+2. Holistic audit, report only (`followon/part2-audit.md`).
+3. Conformance against the Go code and the KEP, item by item (`followon/part3-conformance.md`): one spec defect (SD-1, a condition's own `Evaluate` asked first; added as `effectiveConditionEvaluationResult`), five Go defects (GO-1, GO-4 to GO-7), four KEP text defects (KEP-1 to KEP-4), gaps recorded as FU-20.
+4. Proofs: the missing planned theorems (`SoundOfPlain`, `LawfulOfPlainOn`, `unaware`, `servedWith`, decision-level P-25, P-28, P-31); the mirror union handler equal to the spec union under translation (`BridgeUnion.lean`, with converses, counterexamples and instances of three members with a conditional middle member); the Go-port theorems restated on the new spec (`BridgeUnionTheorems.lean`, related to the mirror's, not the same); spec changes listed in `SPEC_CHANGES.md`.
+5. Blind review of part 4 (bridge, spec, mutations), answered, then re-reviews in rounds 2 to 5 that also re-checked part 1 and hardened `scripts/check.sh` (environment audit over all modules, build-log rule, text step on `scripts/code_only.py`, kernel replay `lean/scripts/KernelReplay.lean`, attacks `mutations/check-attacks.sh`).
+
+Still to do after the follow-on:
+- [ ] Webhook bridge and `webhook_lawful` (FU-8, FU-10); enforcer and filter bridges to `Spec/Enforcement.lean`; `Bridge.mirrorWorld` with a real consistency relation (FU-23).
+- [ ] GO-1 Go fix (still open above); GO-4 to GO-7 and KEP-1 to KEP-4 to raise upstream (`FOLLOWUPS.md`).
+- [ ] FU-9 and FU-19: largely answered by `LawfulOfPlainOn` (a domain-restricted recipe); close or narrow them.
+- [ ] FU-20 (KEP duties not specified), FU-24 (instances conditional on opaque mirror facts), FU-25 to FU-30.
+- [ ] Cedar statements C-1 to C-9 (`PLAN.md`), built by the `3-lean-cedar` work on top of this branch.
+- [ ] golean mirror (above).
