@@ -1,4 +1,4 @@
-import CedarK8s.Proofs.Audit
+import CedarK8s.Spec
 
 /-!
 # `CedarK8s.Examples.EndToEnd`: the authorizer run on a real schema, with Cedar's partial evaluation
@@ -7,7 +7,8 @@ A schema, three policies and a builder for "create a Secret". Every check below 
 **evaluates** the definitions of `CedarK8s/Spec` and Cedar's own `isValidAndConsistent`, partial
 evaluation and evaluator, and the build fails if a result differs. These are tests by evaluation, not
 kernel proofs: Cedar's functions are defined by well-founded recursion, which the kernel does not
-unfold on closed terms (`Examples/NonVacuity.lean` has the kernel-checked part).
+unfold on closed terms (`Examples/NonVacuity.lean` has the kernel-checked part). The file imports
+only `CedarK8s/Spec`, so the checks judge the definitions by themselves, whatever the proofs say.
 
 What they show, on requests where **`Consistent` holds** (so the theorems are not vacuous here):
 the authorizer issues Allow, Deny, NoOpinion and a `ConditionsMap`; a `forbid` that errors gives Deny
