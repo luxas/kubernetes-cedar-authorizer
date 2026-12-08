@@ -1,0 +1,59 @@
+// The Kubernetes-flavoured schema of the stage 1 spike (spike/src/model.rs), without the placeholder action:
+// conditions are evaluated with an action that is in no schema (PLAN.md D-18).
+namespace meta {
+  // R-9 variant A: map[string]string as a record with declared keys.
+  type Labels = { owner?: String, tier?: String };
+  type ObjectMeta = {
+    name?: String, generateName?: String, namespace?: String,
+    labels?: Labels, finalizers?: Set<String>
+  };
+}
+namespace k8s {
+  entity User = { name: String, groups: Set<String> };
+  entity ServiceAccount = { name: String, groups: Set<String>, namespace: String, saName: String };
+  entity Node = { name: String, groups: Set<String>, nodeName: String };
+  action "create", "update", "delete" appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    context: {}
+  };
+  action "patch" in ["update"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    context: {}
+  };
+  action "deletecollection" in ["delete"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    context: {}
+  };
+}
+namespace core {
+  type ConfigMapObj = { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, data?: { mode?: String } };
+  type PodObj = { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { nodeName?: String } };
+  entity ConfigMap = {
+    apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
+    request?: ConfigMapObj, stored?: ConfigMapObj
+  };
+  entity Pod = {
+    apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
+    request?: PodObj, stored?: PodObj
+  };
+  // create on a subresource: request is the kind of the subresource body, no stored object (S-10).
+  entity PodExec = {
+    apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
+    request?: { apiVersion?: String, kind?: String, container?: String, command?: Set<String>, stdin?: Bool, stdout?: Bool }
+  };
+  entity ServiceAccountToken = {
+    apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
+    request?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta,
+                spec?: { audiences?: Set<String>, expirationSeconds?: Long } }
+  };
+}
+namespace example {
+  entity Widget = {
+    apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
+    request?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } },
+    stored?:  { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } }
+  };
+}

@@ -1,0 +1,272 @@
+//! Schema-directed conversion of Kubernetes object JSON to Cedar attribute JSON.
+//!
+//! No Lean counterpart: this is the **trusted gap** of PLAN.md 3.3 (the object-JSON-to-record
+//! converter). The Lean theorems take its result as given (`EntityBuilder.toConcrete`) and ask only
+//! that it is consistent with what was known at authorization time (`ConsistencyEstablished`).
+//! Ported from `spike/src/convert.rs` (stage 1, R-8 and R-13).
+//!
+//! The types are read from the Cedar schema itself, so the converter and the schema cannot drift.
+//! Object fields the schema does not declare are dropped: policies cannot see them. A declared field
+//! of the wrong JSON type is an error, and the caller fails closed.
+
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+
+/// A type of the Cedar schema, as far as object conversion needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SchemaType {
+    String,
+    Long,
+    Boolean,
+    Set(Box<SchemaType>),
+    /// Attributes with their type and whether they are required; `open` records keep undeclared fields.
+    Record { attributes: Vec<(String, SchemaType, bool)>, open: bool },
+}
+
+/// A field that could not be converted: wrong JSON type, or a missing required attribute.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ObjectConversionError(pub String);
+
+impl std::fmt::Display for ObjectConversionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// The common types and entity shapes of a schema in Cedar's JSON schema format.
+pub struct SchemaTypes {
+    /// fully qualified common type name -> schema JSON node
+    common_types: HashMap<String, Value>,
+    /// fully qualified entity type name -> shape node
+    entity_shapes: HashMap<String, Value>,
+}
+
+impl SchemaTypes {
+    pub fn from_schema_json(schema_json: &Value) -> SchemaTypes {
+        let mut common_types = HashMap::new();
+        let mut entity_shapes = HashMap::new();
+        for (namespace, body) in schema_json.as_object().into_iter().flatten() {
+            let qualified =
+                |name: &str| if namespace.is_empty() { name.to_string() } else { format!("{namespace}::{name}") };
+            for (name, node) in body.get("commonTypes").and_then(Value::as_object).into_iter().flatten() {
+                common_types.insert(qualified(name), node.clone());
+            }
+            for (name, node) in body.get("entityTypes").and_then(Value::as_object).into_iter().flatten() {
+                entity_shapes.insert(qualified(name), node["shape"].clone());
+            }
+        }
+        SchemaTypes { common_types, entity_shapes }
+    }
+
+    fn resolve(&self, node: &Value, namespace: &str) -> Result<SchemaType, ObjectConversionError> {
+        let type_name =
+            node["type"].as_str().ok_or_else(|| ObjectConversionError(format!("untyped schema node {node}")))?;
+        match type_name {
+            "String" => Ok(SchemaType::String),
+            "Long" => Ok(SchemaType::Long),
+            "Boolean" | "Bool" => Ok(SchemaType::Boolean),
+            "Set" => Ok(SchemaType::Set(Box::new(self.resolve(&node["element"], namespace)?))),
+            "Record" => {
+                let mut attributes = Vec::new();
+                for (name, attribute) in node["attributes"].as_object().into_iter().flatten() {
+                    let required = attribute.get("required").and_then(Value::as_bool).unwrap_or(true);
+                    attributes.push((name.clone(), self.resolve(attribute, namespace)?, required));
+                }
+                Ok(SchemaType::Record { attributes, open: node["additionalAttributes"].as_bool().unwrap_or(false) })
+            }
+            "EntityOrCommon" | "Entity" | "CommonType" => {
+                let name = node["name"].as_str().ok_or_else(|| ObjectConversionError("type without a name".into()))?;
+                match name {
+                    "String" => return Ok(SchemaType::String),
+                    "Long" => return Ok(SchemaType::Long),
+                    "Bool" | "Boolean" => return Ok(SchemaType::Boolean),
+                    _ => {}
+                }
+                let local = if namespace.is_empty() { name.to_string() } else { format!("{namespace}::{name}") };
+                let (qualified_name, common_type) = if let Some(common_type) = self.common_types.get(&local) {
+                    (local, common_type)
+                } else if let Some(common_type) = self.common_types.get(name) {
+                    (name.to_string(), common_type)
+                } else {
+                    return Err(ObjectConversionError(format!("cannot resolve type {name}")));
+                };
+                let common_namespace = qualified_name.rsplit_once("::").map(|(prefix, _)| prefix).unwrap_or("");
+                self.resolve(common_type, common_namespace)
+            }
+            other => Err(ObjectConversionError(format!("unsupported schema type {other}"))),
+        }
+    }
+
+    /// The record type of the attributes of an entity type (fully qualified, such as `core::ConfigMap`).
+    pub fn entity_shape(&self, entity_type: &str) -> Result<SchemaType, ObjectConversionError> {
+        let shape = self
+            .entity_shapes
+            .get(entity_type)
+            .ok_or_else(|| ObjectConversionError(format!("no entity type {entity_type}")))?;
+        let namespace = entity_type.rsplit_once("::").map(|(prefix, _)| prefix).unwrap_or("");
+        self.resolve(shape, namespace)
+    }
+
+    /// The type of one attribute of an entity type; `None` if the entity type does not declare it.
+    pub fn attribute_type(&self, entity_type: &str, attribute: &str) -> Option<SchemaType> {
+        match self.entity_shape(entity_type).ok()? {
+            SchemaType::Record { attributes, .. } => {
+                attributes.into_iter().find(|(name, _, _)| name == attribute).map(|(_, schema_type, _)| schema_type)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A set of `{key, value}` records: how a `map[string]string` is typed when no key is declared.
+fn is_key_value_pair(schema_type: &SchemaType) -> bool {
+    matches!(schema_type, SchemaType::Record { attributes, open: false }
+        if attributes.len() == 2
+            && attributes.iter().any(|(name, _, _)| name == "key")
+            && attributes.iter().any(|(name, _, _)| name == "value"))
+}
+
+/// Convert `object` to the Cedar JSON value of type `schema_type`. `Ok(None)` means "omit the
+/// attribute" (JSON null). Undeclared fields of records are dropped, and their paths are added to
+/// `dropped`, unless the record is open.
+pub fn convert_object(
+    schema_type: &SchemaType,
+    object: &Value,
+    path: &str,
+    dropped: &mut Vec<String>,
+) -> Result<Option<Value>, ObjectConversionError> {
+    if object.is_null() {
+        return Ok(None);
+    }
+    let mismatch = |expected: &str| ObjectConversionError(format!("{path}: expected {expected}, got {object}"));
+    match schema_type {
+        SchemaType::String => match (object.as_str(), object.as_i64()) {
+            (Some(string), _) => Ok(Some(json!(string))),
+            // int-or-string fields
+            (None, Some(number)) => Ok(Some(json!(number.to_string()))),
+            _ => Err(mismatch("string")),
+        },
+        SchemaType::Boolean => object.as_bool().map(|boolean| Some(json!(boolean))).ok_or_else(|| mismatch("bool")),
+        SchemaType::Long => object.as_i64().map(|number| Some(json!(number))).ok_or_else(|| mismatch("integer")),
+        SchemaType::Set(element) if object.is_object() && is_key_value_pair(element) => {
+            let mut pairs = Vec::new();
+            for (key, value) in object.as_object().into_iter().flatten() {
+                // a null map value carries no information: skip the pair
+                match convert_object(&SchemaType::String, value, &format!("{path}[{key}]"), dropped)? {
+                    Some(converted) => pairs.push(json!({"key": key, "value": converted})),
+                    None => dropped.push(format!("{path}[{key}] (null)")),
+                }
+            }
+            Ok(Some(Value::Array(pairs)))
+        }
+        SchemaType::Set(element) => {
+            let array = object.as_array().ok_or_else(|| mismatch("array"))?;
+            let mut elements = Vec::new();
+            for (index, item) in array.iter().enumerate() {
+                match convert_object(element, item, &format!("{path}[{index}]"), dropped)? {
+                    Some(converted) => elements.push(converted),
+                    None => return Err(mismatch("non-null set element")),
+                }
+            }
+            Ok(Some(Value::Array(elements)))
+        }
+        SchemaType::Record { attributes, open } => {
+            let fields = object.as_object().ok_or_else(|| mismatch("object"))?;
+            let mut record = Map::new();
+            for (name, value) in fields {
+                match attributes.iter().find(|(attribute, _, _)| attribute == name) {
+                    Some((_, attribute_type, _)) => {
+                        if let Some(converted) = convert_object(attribute_type, value, &format!("{path}.{name}"), dropped)? {
+                            record.insert(name.clone(), converted);
+                        }
+                    }
+                    None if *open => {
+                        record.insert(name.clone(), value.clone());
+                    }
+                    None => dropped.push(format!("{path}.{name}")),
+                }
+            }
+            for (name, _, required) in attributes {
+                if *required && !record.contains_key(name) {
+                    return Err(ObjectConversionError(format!("{path}: missing required attribute {name}")));
+                }
+            }
+            Ok(Some(Value::Object(record)))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(attributes: Vec<(&str, SchemaType, bool)>) -> SchemaType {
+        SchemaType::Record {
+            attributes: attributes.into_iter().map(|(name, schema_type, required)| (name.to_string(), schema_type, required)).collect(),
+            open: false,
+        }
+    }
+
+    #[test]
+    fn undeclared_fields_are_dropped_and_recorded() {
+        let schema_type = record(vec![("name", SchemaType::String, false), ("replicas", SchemaType::Long, false)]);
+        let mut dropped = Vec::new();
+        let converted =
+            convert_object(&schema_type, &json!({"name": "a", "replicas": 3, "status": {"x": 1}}), "request", &mut dropped)
+                .unwrap();
+        assert_eq!(converted, Some(json!({"name": "a", "replicas": 3})));
+        assert_eq!(dropped, ["request.status"]);
+    }
+
+    #[test]
+    fn a_declared_field_of_the_wrong_type_is_an_error() {
+        let schema_type = record(vec![("replicas", SchemaType::Long, false)]);
+        let mut dropped = Vec::new();
+        assert!(convert_object(&schema_type, &json!({"replicas": "three"}), "request", &mut dropped).is_err());
+        assert!(convert_object(&schema_type, &json!([1]), "request", &mut dropped).is_err());
+        assert!(convert_object(&SchemaType::Boolean, &json!(1), "request", &mut dropped).is_err());
+    }
+
+    #[test]
+    fn a_missing_required_attribute_is_an_error_and_null_is_omitted() {
+        let schema_type = record(vec![("name", SchemaType::String, true), ("note", SchemaType::String, false)]);
+        let mut dropped = Vec::new();
+        assert!(convert_object(&schema_type, &json!({"note": "x"}), "request", &mut dropped).is_err());
+        assert_eq!(
+            convert_object(&schema_type, &json!({"name": "a", "note": null}), "request", &mut dropped).unwrap(),
+            Some(json!({"name": "a"}))
+        );
+        assert_eq!(convert_object(&schema_type, &Value::Null, "request", &mut dropped).unwrap(), None);
+    }
+
+    #[test]
+    fn sets_strings_and_key_value_pairs() {
+        let mut dropped = Vec::new();
+        let strings = SchemaType::Set(Box::new(SchemaType::String));
+        assert_eq!(convert_object(&strings, &json!(["a", 80]), "ports", &mut dropped).unwrap(), Some(json!(["a", "80"])));
+        assert!(convert_object(&strings, &json!(["a", null]), "ports", &mut dropped).is_err());
+        let pairs = SchemaType::Set(Box::new(record(vec![("key", SchemaType::String, true), ("value", SchemaType::String, true)])));
+        assert_eq!(
+            convert_object(&pairs, &json!({"owner": "alice"}), "labels", &mut dropped).unwrap(),
+            Some(json!([{"key": "owner", "value": "alice"}]))
+        );
+    }
+
+    #[test]
+    fn schema_types_resolve_common_types_across_namespaces() {
+        let schema_json = json!({
+            "meta": {"commonTypes": {"Labels": {"type": "Record", "attributes": {"owner": {"type": "EntityOrCommon", "name": "String", "required": false}}}}},
+            "core": {"entityTypes": {"ConfigMap": {"shape": {"type": "Record", "attributes": {
+                "name": {"type": "EntityOrCommon", "name": "String", "required": false},
+                "labels": {"type": "EntityOrCommon", "name": "meta::Labels", "required": false}}}}}}
+        });
+        let schema_types = SchemaTypes::from_schema_json(&schema_json);
+        assert_eq!(schema_types.attribute_type("core::ConfigMap", "name"), Some(SchemaType::String));
+        assert_eq!(
+            schema_types.attribute_type("core::ConfigMap", "labels"),
+            Some(record(vec![("owner", SchemaType::String, false)]))
+        );
+        assert_eq!(schema_types.attribute_type("core::ConfigMap", "missing"), None);
+        assert!(schema_types.entity_shape("core::Secret").is_err());
+    }
+}

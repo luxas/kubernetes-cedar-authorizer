@@ -1,0 +1,255 @@
+//! The entity builder for Kubernetes write requests: attributes to a partial request, admission data
+//! to a concrete request.
+//!
+//! Lean: an instance of `EntityBuilder` (`CedarK8s/Spec/Authorizer.lean`). The functions themselves
+//! have no Lean counterpart: they are the **trusted gap** of PLAN.md 3.3. What the theorems need of
+//! them is `Consistent`: for a real request, the concrete request and entities built from the
+//! admission data, with the action of the verb, are valid for the schema and agree with the partial
+//! ones built from the attributes (`K8sAuthz.ConsistencyEstablished`). `tests/kubernetes_shapes.rs`
+//! checks that on the shape corpus. Ported from `spike/src/engine.rs` (stage 1).
+//!
+//! What is known when (PLAN.md 1.3):
+//!
+//! | attribute of the resource entity | create | update, patch | delete | deletecollection |
+//! |---|---|---|---|---|
+//! | `apiGroup`, `resource`, `subresource`, `namespace` | value | value | value | value |
+//! | `name` | unknown without a subresource, else value | value | value | unknown |
+//! | `request` (new object) | present | present | absent | absent |
+//! | `stored` (old object) | absent | unknown | unknown | unknown |
+
+use crate::authorizer::{EntityBuilder, ToPartial};
+use crate::cedar_adapter::{AdapterError, ConcreteInput, PartialInput, Schema, Uid};
+use crate::object_converter::{convert_object, SchemaTypes};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+/// The id of the resource entity of every request: one fixed reserved id per resource type, never a
+/// valid Kubernetes name (PLAN.md D-11). Policies cannot name it.
+pub const RESERVED_RESOURCE_ID: &str = "@conditional-request";
+
+/// The entity type of actions; the action id is the verb.
+pub const ACTION_ENTITY_TYPE: &str = "k8s::Action";
+
+/// The verbs of write requests. Every other verb is out of scope.
+pub const WRITE_VERBS: [&str; 5] = ["create", "update", "patch", "delete", "deletecollection"];
+
+/// Go `user.Info`, as far as policies see it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct UserInfo {
+    pub username: String,
+    pub uid: String,
+    pub groups: Vec<String>,
+}
+
+/// Go `authorizer.Attributes` of a resource request.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Attributes {
+    pub user: UserInfo,
+    pub verb: String,
+    pub api_group: String,
+    pub resource: String,
+    pub subresource: String,
+    pub name: String,
+    pub namespace: String,
+}
+
+/// What an `AuthorizationConditionsReview` carries: the fields of the `AdmissionRequest` the builder
+/// reads. It has the admission operation, not the verb.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConditionsData {
+    pub user_info: UserInfo,
+    /// `requestKind`: the group and version `object` and `oldObject` are in.
+    pub request_kind_group: String,
+    pub request_kind_version: String,
+    /// `requestResource` and `requestSubResource`: what the request was made against.
+    pub request_resource_group: String,
+    pub request_resource: String,
+    pub request_sub_resource: String,
+    pub name: String,
+    pub namespace: String,
+    pub operation: String,
+    /// `object`, JSON null if there is none.
+    pub object: Value,
+    /// `oldObject`, JSON null if there is none.
+    pub old_object: Value,
+}
+
+/// Which resources the schema describes, and with which entity type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResourceType {
+    pub api_group: String,
+    pub resource: String,
+    pub subresource: String,
+    /// Fully qualified entity type name, such as `core::ConfigMap`.
+    pub entity_type: String,
+}
+
+/// The entity builder for Kubernetes write requests.
+pub struct KubernetesEntityBuilder {
+    schema: Schema,
+    schema_types: SchemaTypes,
+    resource_types: Vec<ResourceType>,
+}
+
+/// The principal of a user: entity type from the username prefix, id from the uid or, if there is
+/// none, a digest of the username (PLAN.md D-12: deterministic, the same in both phases).
+struct Principal {
+    uid: Uid,
+    attributes: Value,
+}
+
+fn principal_of(user: &UserInfo) -> Principal {
+    let id = if user.uid.is_empty() {
+        Sha256::digest(user.username.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+    } else {
+        user.uid.clone()
+    };
+    if let Some(rest) = user.username.strip_prefix("system:serviceaccount:") {
+        let (namespace, name) = rest.split_once(':').unwrap_or(("", rest));
+        Principal {
+            uid: Uid::new("k8s::ServiceAccount", &id),
+            attributes: json!({"name": user.username, "groups": user.groups, "namespace": namespace, "saName": name}),
+        }
+    } else if let Some(node_name) = user.username.strip_prefix("system:node:") {
+        Principal {
+            uid: Uid::new("k8s::Node", &id),
+            attributes: json!({"name": user.username, "groups": user.groups, "nodeName": node_name}),
+        }
+    } else {
+        Principal { uid: Uid::new("k8s::User", &id), attributes: json!({"name": user.username, "groups": user.groups}) }
+    }
+}
+
+fn entity(uid: &Uid, attributes: Value) -> Value {
+    json!({"uid": {"type": uid.entity_type, "id": uid.id}, "attrs": attributes, "parents": []})
+}
+
+fn partial_marker(state: &str) -> Value {
+    json!({"__extn": {"fn": "partial", "arg": state}})
+}
+
+impl KubernetesEntityBuilder {
+    /// `cedarschema_text` is the schema in Cedar schema syntax; `resource_types` says which resources
+    /// it describes.
+    pub fn new(cedarschema_text: &str, resource_types: Vec<ResourceType>) -> Result<KubernetesEntityBuilder, AdapterError> {
+        Ok(KubernetesEntityBuilder {
+            schema: Schema::parse(cedarschema_text)?,
+            schema_types: SchemaTypes::from_schema_json(&Schema::to_json(cedarschema_text)?),
+            resource_types,
+        })
+    }
+
+    fn entity_type_of(&self, api_group: &str, resource: &str, subresource: &str) -> Option<&str> {
+        self.resource_types
+            .iter()
+            .find(|t| t.api_group == api_group && t.resource == resource && t.subresource == subresource)
+            .map(|t| t.entity_type.as_str())
+    }
+
+    fn declares(&self, entity_type: &str, attribute: &str) -> bool {
+        self.schema_types.attribute_type(entity_type, attribute).is_some()
+    }
+
+    fn build_partial(&self, attributes: &Attributes, entity_type: &str) -> Result<PartialInput, AdapterError> {
+        let principal = principal_of(&attributes.user);
+        let verb = attributes.verb.as_str();
+        let name_known = match verb {
+            // the name of a create without a subresource is in the body, which is not known yet
+            "create" => !attributes.subresource.is_empty() && !attributes.name.is_empty(),
+            "deletecollection" => false,
+            _ => !attributes.name.is_empty(),
+        };
+        let writes_object = matches!(verb, "create" | "update" | "patch");
+        let mut resource = json!({"apiGroup": attributes.api_group, "resource": attributes.resource});
+        let fields = resource.as_object_mut().expect("an object");
+        if !attributes.subresource.is_empty() {
+            fields.insert("subresource".into(), json!(attributes.subresource));
+        }
+        if !attributes.namespace.is_empty() {
+            fields.insert("namespace".into(), json!(attributes.namespace));
+        }
+        fields.insert("name".into(), if name_known { json!(attributes.name) } else { partial_marker("unknown") });
+        if self.declares(entity_type, "request") {
+            fields.insert("request".into(), partial_marker(if writes_object { "present" } else { "absent" }));
+        }
+        if self.declares(entity_type, "stored") {
+            fields.insert("stored".into(), partial_marker(if verb == "create" { "absent" } else { "unknown" }));
+        }
+        let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
+        let entities = json!([entity(&principal.uid, principal.attributes), entity(&resource_uid, resource)]);
+        PartialInput::new(&self.schema, &principal.uid, &Uid::new(ACTION_ENTITY_TYPE, verb), &resource_uid, entities)
+    }
+
+    fn build_concrete(&self, data: &ConditionsData) -> Result<ConcreteInput, AdapterError> {
+        let entity_type = self
+            .entity_type_of(&data.request_resource_group, &data.request_resource, &data.request_sub_resource)
+            .ok_or_else(|| AdapterError("the resource is out of scope".into()))?;
+        let principal = principal_of(&data.user_info);
+        let mut resource = json!({"apiGroup": data.request_resource_group, "resource": data.request_resource});
+        let fields = resource.as_object_mut().expect("an object");
+        if !data.request_sub_resource.is_empty() {
+            fields.insert("subresource".into(), json!(data.request_sub_resource));
+        }
+        if !data.namespace.is_empty() {
+            fields.insert("namespace".into(), json!(data.namespace));
+        }
+        // the name of a create without a subresource is in the object: the admission request's is empty
+        let name = if data.operation == "CREATE" && data.request_sub_resource.is_empty() {
+            data.object["metadata"]["name"].as_str().unwrap_or("")
+        } else {
+            data.name.as_str()
+        };
+        if !name.is_empty() {
+            fields.insert("name".into(), json!(name));
+        }
+        // `object` and `oldObject` are in the request version (`requestKind`), not the storage version
+        let api_version = if data.request_kind_group.is_empty() {
+            data.request_kind_version.clone()
+        } else {
+            format!("{}/{}", data.request_kind_group, data.request_kind_version)
+        };
+        for (object, attribute) in [(&data.object, "request"), (&data.old_object, "stored")] {
+            if object.is_null() {
+                continue;
+            }
+            if object["apiVersion"].as_str() != Some(api_version.as_str()) {
+                return Err(AdapterError(format!("{attribute}: apiVersion is not {api_version}")));
+            }
+            // an entity type that does not declare the attribute cannot show the object to policies
+            let Some(schema_type) = self.schema_types.attribute_type(entity_type, attribute) else { continue };
+            let mut dropped = Vec::new();
+            let converted =
+                convert_object(&schema_type, object, attribute, &mut dropped).map_err(|error| AdapterError(error.0))?;
+            if let Some(converted) = converted {
+                fields.insert(attribute.to_string(), converted);
+            }
+        }
+        let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
+        let entities = json!([entity(&principal.uid, principal.attributes), entity(&resource_uid, resource)]);
+        ConcreteInput::new(&self.schema, &principal.uid, &resource_uid, entities)
+    }
+}
+
+impl EntityBuilder for KubernetesEntityBuilder {
+    type Attributes = Attributes;
+    type ConditionsData = ConditionsData;
+
+    /// Out of scope: a verb that is no write, or a resource the schema does not describe.
+    fn to_partial(&self, attributes: &Attributes) -> ToPartial {
+        if !WRITE_VERBS.contains(&attributes.verb.as_str()) {
+            return ToPartial::OutOfScope;
+        }
+        let Some(entity_type) = self.entity_type_of(&attributes.api_group, &attributes.resource, &attributes.subresource)
+        else {
+            return ToPartial::OutOfScope;
+        };
+        match self.build_partial(attributes, entity_type) {
+            Ok(partial_input) => ToPartial::Built(partial_input),
+            Err(error) => ToPartial::Failed(error.0),
+        }
+    }
+
+    fn to_concrete(&self, conditions_data: &ConditionsData) -> Option<ConcreteInput> {
+        self.build_concrete(conditions_data).ok()
+    }
+}

@@ -245,3 +245,20 @@ fetches and builds Cedar; `scripts/check.sh` already runs `lake build` first, so
 (c) `import Lean` for `Lean.Json`; `Decision` has no `ToString`, map it by hand. (d) Print `Int64` with `.toInt`:
 interpolating it printed `-0.0001` for -1. (e) Use only computable functions (`issued`, `evaluated`, `fullOn`,
 `cedarOn`, `consistent`, `inDomain`, `shape`); `cedarAuthorizer` is `noncomputable`.
+
+## 8. As built
+
+* Modules as in section 1. `Condition` has no `evaluate` field. `decode` accepts only the shape `encode`
+  produces (any principal, action and resource; one `when`; no `error` node; no `action` variable), so a text
+  that is no residual policy is `None` and the condition an error.
+* `static_result` reads the JSON body (`{"Value": true}`, `{"Value": false}`, anything else is open), which is
+  Lean's `staticResult` on the decoded residual; its `error` answer cannot occur, since an `error` residual has no
+  text. `tests/lean_vectors.rs` shows the issued decisions equal Lean's on 432 attributes x limits x policy sets.
+* One `PolicySet` per condition and per original policy (`evaluate_one_policy`): errors, then reason, else false.
+* The vectors come from a configuration whose table codec carries the residuals of the whole grid
+  (`vectorConfiguration`), so every grid point is in the domain as far as encoding goes and all vectors are compared.
+  The Cedar `isAuthorized` column of the draft is not generated: Rust has no use for it.
+* Not built: a load-time check that condition ids (24 hex digits of SHA-256) do not collide. It belongs to the
+  policy store (stage 5c); `Policies::parse` already rejects duplicate policy ids.
+* Not built: serde types for SubjectAccessReview and AuthorizationConditionsReview (5a/5c). The Kubernetes
+  builder takes plain structs; the tests fill them from the JSON of the shape corpus.
