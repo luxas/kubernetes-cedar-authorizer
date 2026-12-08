@@ -388,7 +388,11 @@ def main():
     total_reviews = None
     runner = None
     try:
-        up()  # inside the try, so that a failed bring-up still deletes the cluster
+        try:
+            up()  # inside the outer try, so that a failed bring-up still deletes the cluster
+        except Exception as e:
+            print(f"ERROR bring-up failed, no case ran: {e}"[:4000])
+            return 5
         api = Api(cl.kubeconfig, args.workdir)
         global_setup(api)
         runner = Runner(cl, api, args.profile, counters)
