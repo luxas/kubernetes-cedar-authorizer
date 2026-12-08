@@ -204,13 +204,19 @@ modules as there are files, and as many statements as `Proofs/Audit.lean` has li
 open Lean Elab Command in
 /-- Walks the compiled environment. For every declaration of a `K8sAuthz` or `CedarK8s` module:
 it is not an `axiom`, and it depends on no axiom other than `propext`, `Classical.choice` and
-`Quot.sound`. For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
+`Quot.sound`. For every declaration of the mirror (`lean/mirror`, roots `authorizer`, `union`,
+`webhook`, `encoding`, `filters`, `conditionsenforcer`, `cel`): the same, except for the mirror's
+two named axioms about the CEL evaluator (`cel.oAuthor`, `cel.P_76_O3_builtin_agrees_with_author`,
+see `lean/mirror/STATUS.md`). For the modules under `K8sAuthz.Spec`: they import only `K8sAuthz.Spec` modules;
 they contain no proof (no theorem, and no definition or instance whose type is a proposition)
 apart from the fields of the `Prop` structures; and every statement in them (a definition of type
 `Prop` without parameters) is the type of a theorem outside `K8sAuthz.Spec`. -/
 elab "#audit_own_declarations" : command => do
   let env ← getEnv
   let standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
+  let mirrorRoots : Array Name := #[`authorizer, `union, `webhook, `encoding, `filters, `conditionsenforcer, `cel]
+  let mirrorAxioms : Array Name := #[`cel.oAuthor, `cel.P_76_O3_builtin_agrees_with_author]
+  let mut mirrorAudited : Nat := 0
   let mut audited : Nat := 0
   let mut statements : Nat := 0
   let mut violations : Array String := #[]
@@ -221,6 +227,15 @@ elab "#audit_own_declarations" : command => do
   for (name, info) in env.constants.map₁.toList do
     let some index := env.getModuleIdxFor? name | continue
     let module := env.header.moduleNames[index.toNat]!
+    if mirrorRoots.contains module.getRoot then
+      mirrorAudited := mirrorAudited + 1
+      if let .axiomInfo _ := info then
+        unless mirrorAxioms.contains name do
+          violations := violations.push s!"{name} is an axiom, declared in the mirror module {module}"
+      for dependency in ← liftCoreM (collectAxioms name) do
+        unless standard.contains dependency || mirrorAxioms.contains dependency do
+          violations := violations.push s!"{name} (mirror) depends on the axiom {dependency}"
+      continue
     unless module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s do continue
     audited := audited + 1
     if let .axiomInfo _ := info then
@@ -249,15 +264,17 @@ elab "#audit_own_declarations" : command => do
               violations := violations.push s!"statement {name} is not the type of any theorem"
   let mut specModules : Nat := 0
   let mut ownModules : Nat := 0
+  let mut mirrorModules : Nat := 0
   for index in [0:env.header.moduleNames.size] do
     let module := env.header.moduleNames[index]!
     if module.getRoot == `K8sAuthz || module.getRoot == `CedarK8s then ownModules := ownModules + 1
+    if mirrorRoots.contains module.getRoot then mirrorModules := mirrorModules + 1
     if (`K8sAuthz.Spec).isPrefixOf module then
       specModules := specModules + 1
       for imported in env.header.moduleData[index]!.imports do
         unless (`K8sAuthz.Spec).isPrefixOf imported.module || imported.module == `Init do
           violations := violations.push s!"{module} imports {imported.module}"
-  logInfo m!"environment audit: {audited} declarations in {ownModules} modules of K8sAuthz and CedarK8s, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
+  logInfo m!"environment audit: {audited} declarations in {ownModules} modules of K8sAuthz and CedarK8s, {mirrorAudited} declarations in {mirrorModules} modules of the mirror, {specModules} modules under K8sAuthz.Spec, {statements} statements, {violations.size} violations"
   for violation in violations do
     logError m!"environment audit violation: {violation}"
 
