@@ -1,0 +1,140 @@
+// Hand-written Cedar schema for the kind end-to-end cases. PROVISIONAL.
+//
+// The write schema generator is a stage 3 deliverable (PLAN.md stage 1 "Schema generator for
+// writes") and D-14 (map typing) is still open, so this file fixes only what the cases need, in the
+// shape PLAN.md 1.3 and the stage 1 spike (spike/src/model.rs) describe:
+//   - one entity type per (resource, subresource); `name` and `namespace` optional (`name` is
+//     unknown on create and deletecollection, D-9);
+//   - `request` (the new object) and `stored` (the old object) optional records (T-8), in a
+//     versioned wrapper with one optional record per API version (`requestKind` selects it);
+//   - labels as a record with declared keys (D-14, recommended option);
+//   - no entity-typed attributes besides principal and resource (D-12);
+//   - `patch` in the action group `update`, `deletecollection` in `delete` (D-13).
+// When the real webhook generates its own schema from discovery and OpenAPI, it may ignore this
+// file (it is passed as CEDAR_SCHEMA_FILE); the policies under policies/ then have to follow the
+// generated type names. The expected outcomes of the cases do not depend on the schema.
+
+namespace meta {
+  type Labels = {
+    "owner"?: String, "tier"?: String, "restricted"?: String, "review"?: String,
+    "disposable"?: String, "batch"?: String, "sensitive"?: String, "protected-label"?: String
+  };
+  type ObjectMeta = {
+    "name"?: String, "generateName"?: String, "namespace"?: String,
+    "labels"?: Labels, "finalizers"?: Set<String>
+  };
+  type Extra = { "mfa-authenticated"?: Set<String> };
+}
+
+namespace k8s {
+  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
+  entity ServiceAccount = {
+    "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra,
+    "serviceAccountNamespace": String, "serviceAccountName": String
+  };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
+
+  action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
+               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget,
+               authorization::SubjectAccessReview, authorization::SelfSubjectAccessReview],
+    context: {}
+  };
+  action "patch" in ["update"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
+               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget],
+    context: {}
+  };
+  action "deletecollection" in ["delete"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment,
+               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget],
+    context: {}
+  };
+}
+
+namespace core {
+  type ConfigMapV1 = { "metadata"?: meta::ObjectMeta, "data"?: { "approved"?: String, "mode"?: String } };
+  type VersionedConfigMap = { "v1"?: ConfigMapV1 };
+  entity ConfigMap = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedConfigMap, "stored"?: VersionedConfigMap
+  };
+
+  type SecretV1 = { "metadata"?: meta::ObjectMeta, "type"?: String };
+  type VersionedSecret = { "v1"?: SecretV1 };
+  entity Secret = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedSecret, "stored"?: VersionedSecret
+  };
+
+  type PersistentVolumeClaimV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "storageClassName"?: String } };
+  type VersionedPersistentVolumeClaim = { "v1"?: PersistentVolumeClaimV1 };
+  entity PersistentVolumeClaim = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedPersistentVolumeClaim, "stored"?: VersionedPersistentVolumeClaim
+  };
+}
+
+namespace apps {
+  type DeploymentV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
+  type VersionedDeployment = { "v1"?: DeploymentV1 };
+  entity Deployment = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedDeployment, "stored"?: VersionedDeployment
+  };
+  // deployments/scale: the request body is an autoscaling/v1 Scale, not a Deployment.
+  type ScaleV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
+  type VersionedScale = { "v1"?: ScaleV1 };
+  entity DeploymentScale = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedScale, "stored"?: VersionedScale
+  };
+}
+
+namespace coordination {
+  type LeaseV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "holderIdentity"?: String } };
+  type VersionedLease = { "v1"?: LeaseV1 };
+  entity Lease = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedLease, "stored"?: VersionedLease
+  };
+}
+
+namespace autoscaling {
+  type MetricTarget = { "type"?: String, "averageUtilization"?: Long };
+  type Metric = { "type"?: String, "resource"?: { "name"?: String, "target"?: MetricTarget } };
+  type HorizontalPodAutoscalerV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "targetCPUUtilizationPercentage"?: Long } };
+  // Cedar has no loops over lists (spike R-9), so the v2 cases constrain the first metric only;
+  // the generator decides how lists are exposed (D-14).
+  type HorizontalPodAutoscalerV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "firstMetric"?: Metric } };
+  type VersionedHorizontalPodAutoscaler = { "v1"?: HorizontalPodAutoscalerV1, "v2"?: HorizontalPodAutoscalerV2 };
+  entity HorizontalPodAutoscaler = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedHorizontalPodAutoscaler, "stored"?: VersionedHorizontalPodAutoscaler
+  };
+}
+
+namespace example {
+  type ScalableWidgetV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
+  type ScalableWidgetV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: { "max"?: Long } } };
+  type VersionedScalableWidget = { "v1"?: ScalableWidgetV1, "v2"?: ScalableWidgetV2 };
+  entity ScalableWidget = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedScalableWidget, "stored"?: VersionedScalableWidget
+  };
+}
+
+namespace authorization {
+  type SubjectAccessReviewV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "user"?: String } };
+  type VersionedSubjectAccessReview = { "v1"?: SubjectAccessReviewV1 };
+  entity SubjectAccessReview = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedSubjectAccessReview
+  };
+  entity SelfSubjectAccessReview = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String
+  };
+}
