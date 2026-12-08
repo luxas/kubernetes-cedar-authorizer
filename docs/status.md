@@ -9,11 +9,11 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 537 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 584 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 24 |
-| K8sAuthz theorems / examples | 172 / 3 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 19 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 29 |
+| K8sAuthz theorems / examples | 219 / 3 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 32 |
 | K8sAuthz headline theorems audited (standard axioms only) | 32 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |

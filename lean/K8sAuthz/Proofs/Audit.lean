@@ -1,4 +1,4 @@
-import K8sAuthz.Proofs.Authorizer
+import K8sAuthz.Proofs.Enforcement
 
 /-!
 # `K8sAuthz.Proofs.Audit`: every statement in `K8sAuthz/Spec` has a proof
@@ -37,5 +37,24 @@ example : ConditionsMapMeansFold := @conditionsMap_means_fold
 example : PlainPartialEvaluationSafe := @plain_partialEvaluationSafe
 example : EffectiveResultIsInterpretation := @effectiveResult_eq_interpretation
 example : LawfulOfEmptyConsistent := @lawful_of_empty_consistent
+
+-- Spec/Union.lean
+example : UnionSound := @union_sound
+example : UnionLawful := @union_lawful
+example : UnionPartialEvaluationSafe := @union_partialEvaluationSafe
+example : FirstNonNoOpinionNotMorePermissive := firstNonNoOpinion_notMorePermissive
+example : FirstNonNoOpinionAllowSound := firstNonNoOpinion_allowSound
+example : FailClosedToNoOpinionIsFailOpen := fail_closed_to_noOpinion_is_fail_open
+
+-- Spec/Enforcement.lean
+example : EnforcementForward := @enforcement_forward
+example : EnforcementExact := @enforcement_exact
+example : UnionEnforcementForward := @union_enforcement_forward
+example : UnionEnforcementExact := @union_enforcement_exact
+example : UnawareFailClosed := @unaware_fail_closed
+example : UnawareAllowIsFull := @unaware_allow_is_full
+
+-- Spec/Hypotheses.lean
+example : FailClosedIsDenyOfSound := @failClosedIsDeny_of_sound
 
 end K8sAuthz

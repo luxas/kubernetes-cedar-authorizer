@@ -1,0 +1,92 @@
+import K8sAuthz.Spec.Hypotheses
+import K8sAuthz.Proofs.Union
+
+/-! # Proofs for `K8sAuthz.Spec.Enforcement` and `K8sAuthz.Spec.Hypotheses` -/
+
+namespace K8sAuthz
+
+open ConditionsAwareDecision
+
+variable {W : World}
+
+/-- Only an unconditional Allow folds down to Allow. -/
+theorem ConditionsAwareDecision.unconditional_allow_of_foldDown {ConditionsData : Type}
+    {x : ConditionsAwareDecision ConditionsData} (h : x.foldDown = .allow) : x = .unconditional .allow := by
+  cases x with
+  | unconditional y => simp only [foldDown] at h; rw [h]
+  | conditionsMap m => exact absurd h (failureDecision_ne_allow _)
+  | union l => exact absurd h (failureDecision_ne_allow _)
+
+theorem enforcement_forward : EnforcementForward := by
+  intro W full refinements A hS a d hc h
+  have hi := hS.issued a d hc
+  unfold served at h
+  by_cases hp : (A.conditionsAwareAuthorize a).possibleDecisions.has .allow = false
+  · simp [hp] at h
+  · have hp' : (A.conditionsAwareAuthorize a).possibleDecisions.has .allow = true := by simpa using hp
+    simp only [hp', Bool.true_eq_false, ite_false] at h
+    cases hu : (A.conditionsAwareAuthorize a).isUnconditional with
+    | true =>
+      simp only [hu, ite_true, beq_iff_eq] at h
+      have hx := unconditional_allow_of_foldDown h
+      rw [hx] at hi
+      exact hS.allowSoundUnconditional a d hc hi
+    | false =>
+      simp only [hu, Bool.false_eq_true, ite_false, beq_iff_eq] at h
+      exact (guard_sound A hS).allowSoundEvaluate a d hc _ hi hu h
+
+theorem enforcement_exact : EnforcementExact := by
+  intro W Domain full refinements A hL a d hc hD
+  have hi := hL.sound.issued a d hc
+  have hmem := hL.fullPossible a d hc hD _ hi
+  unfold served
+  by_cases hp : (A.conditionsAwareAuthorize a).possibleDecisions.has .allow = false
+  · have : full a d ≠ .allow := fun e => by rw [e, hp] at hmem; cases hmem
+    simp [hp, this]
+  · have hp' : (A.conditionsAwareAuthorize a).possibleDecisions.has .allow = true := by simpa using hp
+    simp only [hp', Bool.true_eq_false, ite_false]
+    cases hu : (A.conditionsAwareAuthorize a).isUnconditional with
+    | true =>
+      cases hx : A.conditionsAwareAuthorize a with
+      | unconditional y =>
+        rw [hx] at hi
+        have := hL.exactUnconditional a d hc hD y hi
+        simp only [ite_true, foldDown]
+        rw [this]
+        cases full a d <;> rfl
+      | conditionsMap m => rw [hx] at hu; simp [isUnconditional] at hu
+      | union l => rw [hx] at hu; simp [isUnconditional] at hu
+    | false =>
+      simp only [Bool.false_eq_true, ite_false]
+      rw [guard_inert A hL a d hc hD _ hi hu, hL.exactEvaluate a d hc hD _ hi hu]
+      cases full a d <;> rfl
+
+theorem union_enforcement_forward : UnionEnforcementForward := by
+  intro W members hnames hS a d hc h
+  exact enforcement_forward _ (union_sound members hnames hS) a d hc h
+
+theorem union_enforcement_exact : UnionEnforcementExact := by
+  intro W members hnames hL a d hc hD
+  exact enforcement_exact _ (union_lawful members hnames hL) a d hc hD
+
+theorem unaware_fail_closed : UnawareFailClosed := by
+  intro W full refinements A hS a h
+  have h2 := (hS.authorizeNotMorePermissive a).1
+  rw [h] at h2
+  have : (A.conditionsAwareAuthorize a).foldDown = .allow := by
+    revert h2
+    cases (A.conditionsAwareAuthorize a).foldDown <;> decide
+  exact unconditional_allow_of_foldDown this
+
+theorem unaware_allow_is_full : UnawareAllowIsFull := by
+  intro W full refinements A hS a d hc h
+  have hi := hS.issued a d hc
+  rw [unaware_fail_closed A hS a h] at hi
+  exact hS.allowSoundUnconditional a d hc hi
+
+theorem failClosedIsDeny_of_sound : FailClosedIsDenyOfSound := by
+  intro W full refinements A hS a d hc hf
+  obtain ⟨_, h2, h3⟩ := hS.denyFaithful a d hc hf _ (hS.issued a d hc)
+  exact ⟨h2, h3⟩
+
+end K8sAuthz
