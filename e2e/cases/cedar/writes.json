@@ -353,7 +353,7 @@
      }
     }
    ],
-   "depends_on": "PLAN.md D-2",
+   "depends_on": "PLAN.md D-2, 3.2/D-10",
    "policies": [
     "cedar-forbid-error-at-authorization-is-deny.cedar"
    ]

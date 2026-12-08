@@ -295,43 +295,13 @@
    "steps": []
   },
   {
-   "id": "skip-legacy-impersonate-1",
-   "title": "oidc-front-proxy group members can impersonate users with the oidc: prefix",
-   "source": [
-    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc-front-proxy group members can impersonate users with the oidc: prefix'"
-   ],
-   "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
-   "steps": []
-  },
-  {
-   "id": "skip-legacy-impersonate-2",
-   "title": "... cannot impersonate users without the oidc: prefix",
-   "source": [
-    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate users without the oidc: prefix'"
-   ],
-   "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
-   "steps": []
-  },
-  {
-   "id": "skip-legacy-impersonate-3",
-   "title": "... cannot impersonate groups with the oidc: prefix",
-   "source": [
-    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate groups with the oidc: prefix'"
-   ],
-   "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
-   "steps": []
-  },
-  {
    "id": "skip-legacy-impersonate-4",
    "title": "... can constrained impersonate users with the oidc: prefix",
    "source": [
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate users with the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
    "steps": []
   },
   {
@@ -341,7 +311,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot constrained impersonate users without the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
    "steps": []
   },
   {
@@ -351,7 +321,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
    "steps": []
   },
   {
@@ -383,16 +353,6 @@
    ],
    "status": "skipped",
    "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
-   "steps": []
-  },
-  {
-   "id": "skip-legacy-getting-started-prefix-impersonation",
-   "title": "prefix matching for impersonation",
-   "source": [
-    "docs/legacy/GETTING_STARTED.md:665"
-   ],
-   "status": "skipped",
-   "reason": "impersonate: as skip-legacy-impersonate-1",
    "steps": []
   },
   {

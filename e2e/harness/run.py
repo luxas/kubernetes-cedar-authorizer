@@ -346,7 +346,8 @@ def main():
     ap.add_argument("--profile", choices=["active", "gate-off", "enforcer-off"], default="active")
     ap.add_argument("--cases", help="case directory (default cases/<mode>)")
     ap.add_argument("--only", action="append", default=[], help="run only these case ids")
-    ap.add_argument("--workdir", default=os.path.join(os.environ.get("KIROCREW_SCRATCH") or tempfile.gettempdir(), "kca-e2e"))
+    ap.add_argument("--workdir", default=None, help="default: $KIROCREW_SCRATCH/kca-e2e, else a new mktemp directory")
+    ap.epilog = "A kind cluster named $CLUSTER_NAME (default kca-e2e) is deleted before and after the run."
     ap.add_argument("--keep-cluster", action="store_true")
     ap.add_argument("--report", help="write a JSON report here")
     args = ap.parse_args()
@@ -366,7 +367,10 @@ def main():
         todo = [c for c in todo if c["status"] == "run"]
     # In cedar mode with --webhook-image the pending-on-webhook cases run.
 
-    os.makedirs(args.workdir, exist_ok=True)
+    if args.workdir is None:
+        scratch = os.environ.get("KIROCREW_SCRATCH")
+        args.workdir = os.path.join(scratch, "kca-e2e") if scratch else tempfile.mkdtemp(prefix="kca-e2e-")
+    os.makedirs(args.workdir, mode=0o700, exist_ok=True)
     cluster_dir = os.path.join(args.workdir, "cluster")
     extra_env = dict(kv.split("=", 1) for kv in args.webhook_env)
     standin_image = build_standin(args.workdir)

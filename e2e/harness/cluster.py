@@ -155,6 +155,7 @@ class Cluster:
         self.webhook_args = webhook_args or []
         self.extra_env = extra_env or {}
         self.fixture_image = fixture_image
+        self.counter_base = {}
         self.kubeconfig = os.path.join(workdir, "kubeconfig.json")
         # kind writes the cluster's credentials to $KUBECONFIG; keep them in the work directory so
         # that the user's ~/.kube/config (and its current-context) is never touched.
@@ -225,7 +226,12 @@ class Cluster:
     PARKED = "/root/cedar-authorizer-webhook.json"
 
     def webhook_down(self, timeout=120):
-        """Stop the webhook (the kubelet removes the static pod when its manifest goes away)."""
+        """Stop the webhook (the kubelet removes the static pod when its manifest goes away).
+        Its review counters restart from zero, so they are carried over first."""
+        c = self.counters()
+        if c and "conditionsReviewsByUser" in c:
+            for k, v in c["conditionsReviewsByUser"].items():
+                self.counter_base[k] = self.counter_base.get(k, 0) + v
         sh("docker", "exec", self.node, "mv", self.MANIFEST, self.PARKED)
         end = time.time() + timeout
         while time.time() < end:
@@ -248,8 +254,15 @@ class Cluster:
                   "--cert=/etc/kubernetes/pki/etcd/server.crt", "--key=/etc/kubernetes/pki/etcd/server.key", *args)
 
     def counters(self):
+        """The webhook's counters plus those of its earlier processes in this run."""
         out = self.node_curl("/debug/counters")
-        return json.loads(out) if out else None
+        if not out:
+            return None
+        c = json.loads(out)
+        if "conditionsReviewsByUser" in c:
+            for k, v in self.counter_base.items():
+                c["conditionsReviewsByUser"][k] = c["conditionsReviewsByUser"].get(k, 0) + v
+        return c
 
     def down(self):
         sh("kind", "delete", "cluster", "--name", self.name, check=False, env=self.kind_env)
