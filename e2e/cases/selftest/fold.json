@@ -191,6 +191,472 @@
    ]
   },
   {
+   "id": "st-review-endpoints-conditional-allow",
+   "title": "SubjectAccessReview, SelfSubjectAccessReview and LocalSubjectAccessReview for conditional-allow: conditions-aware client gets Conditional, classic client gets NoOpinion",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1210 'conditional allow' (all three endpoints x conditional-client/unconditional-client)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "name-prefix:safe-"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    }
+   ]
+  },
+  {
+   "id": "st-review-endpoints-unconditional-allow",
+   "title": "SubjectAccessReview, SelfSubjectAccessReview and LocalSubjectAccessReview for unconditional-allow: conditions-aware client gets Allow, classic client gets Allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1221 'unconditional allow' (all three endpoints x conditional-client/unconditional-client)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Allow",
+      "reason": "ok"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "expect_inactive": {
+      "decision": "Allow"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Allow"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "expect_inactive": {
+      "decision": "Allow"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Allow"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "expect_inactive": {
+      "decision": "Allow"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Allow"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    }
+   ]
+  },
+  {
+   "id": "st-review-endpoints-unconditional-deny",
+   "title": "SubjectAccessReview, SelfSubjectAccessReview and LocalSubjectAccessReview for unconditional-deny: conditions-aware client gets Deny, classic client gets Deny",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1236 'unconditional deny' (all three endpoints x conditional-client/unconditional-client)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Deny",
+      "reason": "no"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    }
+   ]
+  },
+  {
+   "id": "st-review-endpoints-conditional-deny",
+   "title": "SubjectAccessReview, SelfSubjectAccessReview and LocalSubjectAccessReview for conditional-deny: conditions-aware client gets Conditional, classic client gets Deny",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1251 'conditional deny' (all three endpoints x conditional-client/unconditional-client)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "label:sensitive=yes"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "SubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     },
+     "endpoint": "LocalSubjectAccessReview"
+    }
+   ]
+  },
+  {
    "id": "st-fold-down-get-with-deny-condition-is-forbidden",
    "title": "a conditional decision for a non-admission verb (get) folds down: Deny condition gives 403 even without RBAC",
    "source": [

@@ -171,7 +171,9 @@ func (s *server) sar(w http.ResponseWriter, in map[string]any) {
 	version := str(path(in, "spec", "resourceAttributes", "version"))
 	log.Printf("subject access review user=%q verb=%q version=%q resource=%q", user, verb, version, str(path(in, "spec", "resourceAttributes", "resource")))
 	decision := unconditional("NoOpinion", "stand-in: no rule")
-	if r := s.find(user, verb, version); r != nil {
+	// selfsubjectaccessreviews are left to RBAC (every authenticated user may create them), so that a
+	// user can ask about its own permissions whatever its rules say.
+	if r := s.find(user, verb, version); r != nil && str(path(in, "spec", "resourceAttributes", "resource")) != "selfsubjectaccessreviews" {
 		if r.Behavior == "http500" {
 			http.Error(w, "stand-in: injected failure", http.StatusInternalServerError)
 			return
