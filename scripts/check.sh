@@ -63,13 +63,45 @@ leaks=$(grep -rlE '^import +Cedar\.(TPE|Thm\.TPE)' lean --include='*.lean' --exc
 cleaks=$(grep -rlE 'cedar_policy' crates/core --include='*.rs' | grep -v '^crates/core/src/cedar_adapter.rs$' || true)
 [ -z "$cleaks" ] || { echo "cedar_policy named outside cedar_adapter.rs: $cleaks"; fail=1; }
 
+echo "== spec layout (statements in Spec/, proofs in Proofs/, examples outside)"
+layout_out=$(python3 - <<'PY'
+import re, pathlib
+spec = pathlib.Path("lean/K8sAuthz/Spec")
+bad, statements = [], []
+for p in sorted(spec.rglob("*.lean")) + [pathlib.Path("lean/K8sAuthz/Spec.lean")]:
+    if not p.exists(): continue
+    for n, line in enumerate(p.read_text().split("\n"), 1):
+        m = re.match(r"^import\s+(\S+)", line)
+        if m and not m.group(1).startswith("K8sAuthz.Spec."):
+            bad.append(f"{p}:{n}: Spec may import only K8sAuthz.Spec.* (found {m.group(1)})")
+        if re.match(r"^\s*(@\[[^\]]*\]\s*)?(private |protected )?(theorem|lemma)\s", line):
+            bad.append(f"{p}:{n}: no theorem or lemma under Spec/ (state a Prop, prove it under Proofs/)")
+        m = re.match(r"^abbrev\s+([A-Za-z0-9_.']+)\s*:\s*Prop\s*:=", line)
+        if m: statements.append(m.group(1))
+audit = pathlib.Path("lean/K8sAuthz/Proofs/Audit.lean")
+audit_text = audit.read_text() if audit.exists() else ""
+audited = re.findall(r"^example\s*:\s*([A-Za-z0-9_.']+)\s*:=", audit_text, flags=re.M)
+for s in statements:
+    if not any(a == s or a.endswith("." + s) for a in audited):
+        bad.append(f"statement {s} has no line in lean/K8sAuthz/Proofs/Audit.lean")
+if len(statements) != len(audited):
+    bad.append(f"{len(statements)} statements under Spec/ but {len(audited)} lines in Proofs/Audit.lean")
+print(f"statements: {len(statements)}, audited: {len(audited)}")
+print("\n".join(bad))
+PY
+)
+echo "$layout_out" | head -1
+spec_statements=$(echo "$layout_out" | head -1 | sed -E 's/statements: ([0-9]+),.*/\1/')
+layout_bad=$(echo "$layout_out" | tail -n +2 | grep -v '^$' || true)
+[ -z "$layout_bad" ] || { echo "$layout_bad"; fail=1; }
+
 mods=$(find lean/mirror -name '*.lean' | wc -l)
 thms=$(grep -rhE '^theorem ' lean/mirror --include='*.lean' | wc -l)
 thms_all=$(grep -rhE '^(@\[[^]]*\] )?(private |protected )?(theorem|lemma) ' lean/mirror lean/K8sAuthz lean/CedarK8s --include='*.lean' | wc -l)
 axs=$(grep -rhE '^axiom ' lean/mirror --include='*.lean' | wc -l)
 own_mods=$(find lean/K8sAuthz lean/CedarK8s -name '*.lean' | wc -l)
 k8s_thms=$(grep -rhE '^(@\[[^]]*\] )?(private |protected )?(theorem|lemma) ' lean/K8sAuthz --include='*.lean' | wc -l)
-k8s_ex=$(grep -rhE '^example' lean/K8sAuthz --include='*.lean' | wc -l)
+k8s_ex=$(grep -rhE '^example' lean/K8sAuthz --include='*.lean' --exclude=Audit.lean | wc -l)
 if [ $fail -eq 0 ]; then verdict=PASS; else verdict=FAIL; fi
 
 cat > docs/status.md <<EOT
@@ -88,6 +120,7 @@ Verdict: **$verdict**
 | Mirror axiom declarations | $axs (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | $own_mods |
 | K8sAuthz theorems / examples | $k8s_thms / $k8s_ex |
+| Statements under \`lean/K8sAuthz/Spec/\`, each with a proof in \`Proofs/Audit.lean\` | ${spec_statements:-0} |
 | K8sAuthz headline theorems audited (standard axioms only) | $k8s_ax |
 | \`sorry\` outside comments | $sorry_n |
 | Rust tests passed / ignored / failed | ${rust_pass:-0} / ${rust_ign:-0} / ${rust_fail:-0} |
