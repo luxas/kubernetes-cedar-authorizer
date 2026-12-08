@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # poc/golean/run.sh -- reproduce the whole PoC from a clean state.
 #
-#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff all; default all)
+#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof all; default all)
 #
 # Needs: git, python3 >= 3.11, curl, gcc, elan (lean v4.35.0 is installed by elan on first use), network.
 # Everything is written under $WORK (default: poc/golean/.work, git-ignored) and poc/golean/results/.
@@ -43,7 +43,16 @@ setup() {
   { go version; lean --version; gcc --version | head -1; python3 --version; } >> "$RES/versions.txt" 2>&1
   [ -d "$G/deps/go/src" ] || { log "setup-deps (go source at the pin, full clone)"; ( cd "$G" && timed scripts/setup-deps --only go ); }
   [ -x "$G/.tmp/nativefrontend" ] || { log "build nativefrontend"; ( cd "$G" && timed env GO111MODULE=off go build -o .tmp/nativefrontend ./tools/nativefrontend ); }
-  [ -x "$G/.lake/build/bin/golean" ] || { log "lake build golean"; ( cd "$G" && timed lake build golean ) > "$WORK/lakebuild.log" 2>&1 || { tail -20 "$WORK/lakebuild.log"; exit 1; }; tail -3 "$WORK/lakebuild.log"; }
+  if [ ! -x "$G/.lake/build/bin/golean" ]; then
+    log "lake build golean (about 11 min cold on 24 cores)"
+    ( cd "$G" && timed lake build golean ) > "$WORK/lakebuild.log" 2>&1 || true
+    if [ ! -x "$G/.lake/build/bin/golean" ] && grep -q "cannot find -luv" "$WORK/lakebuild.log"; then
+      # With LEAN_CC=gcc the link step lacks the toolchain's lib dir (libc++, libgmp, libuv are static there).
+      log "relink golean with gcc -L<toolchain>/lib"
+      ( cd "$G" && gcc -o .lake/build/bin/golean @.lake/build/bin/golean.rsp -L"$(lean --print-prefix)/lib" )  # cwd=$G so elan picks v4.35.0
+    fi
+    [ -x "$G/.lake/build/bin/golean" ] || { tail -20 "$WORK/lakebuild.log"; exit 1; }
+  fi
   [ -x "$MATCHFILES" ] || ( cd "$HERE/tools/matchfiles" && GO111MODULE=off go build -o "$MATCHFILES" . )
   if [ ! -d "$WORK/k8s/vendor" ]; then
     log "export K8s sources at $K8S_REV (read-only git archive)"; mkdir -p "$WORK/k8s"
@@ -80,7 +89,7 @@ k8s() {
   printf 'target\ttier\tstaged_pkgs\tresult\tfirst_diagnostic\twire_bytes\tfrontend_s\n' > "$M"
   row() { # name pkg tier stubargs...
     local n=$1 p=$2 tier=$3; shift 3
-    local o="$WORK/st/$n.json" t0=$SECONDS msg rc=0 np
+    local o="$WORK/st/$n.$tier.json" t0=$SECONDS msg rc=0 np
     rm -f "$o"
     stage "$n.$tier" "$p" "$@" > "$WORK/st/$n.$tier.stage.txt"
     np=$(sed -n 's/^staged \([0-9]*\) packages.*/\1/p' "$WORK/st/$n.$tier.stage.txt")
@@ -92,6 +101,7 @@ k8s() {
   # tier "asis": only import-path rewriting + gc file selection; tier "stub": + the 3 stubs in stubs/
   row authorizer       $A asis
   row authorizer       $A stub --stub "$S"
+  row authorizer       $A stubw --stub "$S" --fmt-w-to-v
   row authorizer_iface $A stub --stub "$S" --only interfaces.go
   row union            k8s.io/apiserver/pkg/authorization/union stub --stub "$S"
   row webhook          k8s.io/apiserver/plugin/pkg/authorizer/webhook stub --stub "$S"
@@ -100,30 +110,46 @@ k8s() {
   row conditionsenforcer k8s.io/apiserver/pkg/admission/plugin/authorizer/conditionsenforcer stub --stub "$S"
   column -t -s$'\t' "$M" | cut -c1-260
   # per-declaration picture of every wire that was written
-  for n in authorizer union; do
-    [ -s "$WORK/st/$n.json" ] && python3 "$HERE/wirestats.py" "$WORK/st/$n.json" > "$RES/wirestats-$n.txt" && head -1 "$RES/wirestats-$n.txt"
+  for n in authorizer.stub authorizer.stubw union.stub; do
+    if [ -s "$WORK/st/$n.json" ]; then python3 "$HERE/wirestats.py" "$WORK/st/$n.json" > "$RES/wirestats-$n.txt"; head -1 "$RES/wirestats-$n.txt"; fi
   done
   # the static, whole-picture diagnostic of the authorizer closure WITHOUT stubs (type-checks the real closure)
   ( cd "$G" && timeout 600 scripts/lower-diagnose "$WORK/st/authorizer.stub" ) > "$RES/lower-diagnose-authorizer-stub.txt" 2>&1 || true
 }
 
-diffcheck() {
-  log "differential: lowered authorizer (golean interpreter) vs go run (go1.26.5), same staged source"
-  local st="$WORK/st/authorizer.diff"
-  stage authorizer.diff k8s.io/apiserver/pkg/authorization/authorizer --stub "$HERE/stubs" >/dev/null
+# one differential variant: NAME [extra stage.py args]
+diffvariant() {
+  local n=$1; shift
+  local st="$WORK/st/authorizer.$n"
+  stage "authorizer.$n" k8s.io/apiserver/pkg/authorization/authorizer --stub "$HERE/stubs" "$@" >/dev/null
   cp "$HERE/drivers/authorizer_drive.go" "$st/"
-  oracle "$st" "$HERE/drivers/authorizer_main.go.txt" "$RES/diff-go.txt"
-  fe "$st" "$WORK/auth-driver.json"
-  python3 "$HERE/wirestats.py" "$WORK/auth-driver.json" > "$RES/wirestats-authorizer-driver.txt"
-  python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/auth-driver.json" "$RES/diff-go.txt" | tee "$RES/diff-summary.txt"
+  oracle "$st" "$HERE/drivers/authorizer_main.go.txt" "$RES/diff-$n-go.txt"
+  fe "$st" "$WORK/auth-$n.json"
+  python3 "$HERE/wirestats.py" "$WORK/auth-$n.json" > "$RES/wirestats-authorizer-$n.txt"
+  head -1 "$RES/wirestats-authorizer-$n.txt"
+  python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/auth-$n.json" "$RES/diff-$n-go.txt" | tee "$RES/diff-$n-summary.txt"
+}
+
+diffcheck() {
+  log "differential: lowered authorizer (golean interpreter) vs go run (go1.26.5), same staged source on both sides"
+  log "variant A: stubs only (real source otherwise unchanged)"; diffvariant stubonly
+  log "variant B: + fmt.Errorf %w -> %v in the authorizer package (golean's fmt has no %w)"; diffvariant wtov --fmt-w-to-v
+}
+
+# a kernel-checked (native_decide) statement about the lowered code, see proof/PocProof.lean.in
+proof() {
+  log "proof surface: native_decide theorem over the lowered authorizer (variant B wire)"
+  local d="$WORK/proof"; mkdir -p "$d"; cp "$WORK/auth-wtov.json" "$d/wire.json"
+  sed 's#WIRE#wire.json#;s#THEFN#DriveMap#g;s#THEARG#5#g;s#THEWANT#261#' "$HERE/proof/PocProof.lean.in" > "$d/PocProof.lean"
+  ( cd "$G" && timed lake env lean "$d/PocProof.lean" ) 2>&1 | tee "$RES/proof-output.txt"
 }
 
 main() {
   local phases=("$@"); [ ${#phases[@]} -eq 0 ] && phases=(all)
   for p in "${phases[@]}"; do
     case $p in
-      setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;;
-      all) setup; smoke; k8s; diffcheck;;
+      setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;;
+      all) setup; smoke; k8s; diffcheck; proof;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done
