@@ -71,3 +71,15 @@ elab "go_program " n:ident path:str : command => do
   logInfo m!"{name}: closed GoCore.Program term with {prog.funcs.size} funcs, {prog.methods.size} methods, {prog.typeDefs.size} types (from {path.getString})"
 
 end Poc
+
+open Lean Elab Tactic Meta in
+/-- `kernel_rfl` closes a goal `a = b` with `Eq.refl a` WITHOUT asking the elaborator whether the
+two sides are definitionally equal. The check is done by the Lean kernel when the theorem is
+added to the environment, which is where the interpreter is evaluated. If the sides are not
+equal the theorem is rejected with a kernel error. -/
+elab "kernel_rfl" : tactic => do
+  let g ← getMainGoal
+  let t ← instantiateMVars (← g.getType)
+  let some (α, a, _) := t.eq? | throwError "kernel_rfl: the goal is not an equality"
+  let u ← getLevel α
+  g.assign (mkApp2 (mkConst ``Eq.refl [u]) α a)

@@ -1,6 +1,18 @@
 {
   "roots": [
-    {"package": "k8s.io/apiserver/pkg/authorization/authorizer", "names": ["ConditionsAwareDecisionFromParts"]}
+    {
+      "package": "k8s.io/apiserver/pkg/authorization/authorizer",
+      "names": [
+        "ConditionsAwareDecisionFromParts",
+        "ConditionsAwareDecision.IsAllow",
+        "ConditionsAwareDecision.IsNoOpinion",
+        "ConditionsAwareDecision.IsDeny",
+        "ConditionsAwareDecision.IsConditionsMap",
+        "ConditionsAwareDecision.IsUnion",
+        "ConditionsAwareDecision.Reason",
+        "ConditionsAwareDecision.Error"
+      ]
+    }
   ],
   "iterators": true,
   "errorfWtoV": false,
