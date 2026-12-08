@@ -159,6 +159,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Bridge.evaluate_toConditionsMap
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap
 #print axioms K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal
+#print axioms K8sAuthz.Bridge.error_evaluate_toConditionsMap
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors

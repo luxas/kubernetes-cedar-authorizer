@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 703 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 705 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 26 |
-| K8sAuthz theorems / examples | 338 / 75 |
+| K8sAuthz theorems / examples | 340 / 75 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
-| K8sAuthz headline theorems audited (standard axioms only) | 191 |
+| K8sAuthz headline theorems audited (standard axioms only) | 192 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -190,6 +190,7 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.Bridge.error_evaluate_toConditionsMap' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
@@ -278,5 +279,5 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1547 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+environment audit: 1555 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
 ```

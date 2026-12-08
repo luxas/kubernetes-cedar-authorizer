@@ -619,4 +619,26 @@ theorem partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_no
       (toConditionsAwareDecision d).partiallyEvaluate (toMaybeEvaluateConditionFunc p) :=
   partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision hw (noAllowErrorWithUnevaluatable_of_noError hp d)
 
+/-- For a total oracle, the function the specification's partial evaluation is given is the one
+its full evaluation is given, read as a `ConditionEvaluationResult`. -/
+theorem toMaybeEvaluateConditionFunc_of_total {o : authorizer.MaybeEvaluateConditionFunc} (ho : o.Total) :
+    toMaybeEvaluateConditionFunc o = fun c => (toEvaluateConditionFunc o c).toConditionEvaluationResult := by
+  funext c
+  simp only [toMaybeEvaluateConditionFunc, toEvaluateConditionFunc]
+  have := ho (fromCondition c)
+  revert this
+  cases o (fromCondition c) <;> intro h <;> first | rfl | exact absurd rfl h
+
+/-- **T9.** For a well-formed map and a total oracle, the mirror reports an error next to the
+result of evaluating the whole map exactly when the specification's `ConditionsMap.evaluateErrorCount`
+is not zero. With `evaluate_toConditionsMap` (the decision) this bridges full evaluation of a map,
+decision and error presence. -/
+theorem error_evaluate_toConditionsMap {m : authorizer.ConditionsMap} (hm : m.WF)
+    {o : authorizer.MaybeEvaluateConditionFunc} (ho : o.Total) :
+    (authorizer.partiallyEvaluateConditionsMapInternal m o).Error.isSome =
+      decide (0 < (toConditionsMap m).evaluateErrorCount (toEvaluateConditionFunc o)) := by
+  have hp : ¬ AllowErrorWithUnevaluatable m o := fun h => h.2.2.2.2 (authorizer.unevOf_total ho _)
+  rw [error_partiallyEvaluateConditionsMapInternal hm hp, toMaybeEvaluateConditionFunc_of_total ho,
+    ConditionsMap.partiallyEvaluate_booleanOrError_errorCount]
+
 end K8sAuthz.Bridge

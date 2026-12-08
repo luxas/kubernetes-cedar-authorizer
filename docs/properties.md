@@ -106,7 +106,8 @@ The reference `ConditionsMap.partiallyEvaluate` differs from today's Go in the A
 `toConditionsAwareDecision` translates a mirror decision to the spec's (reason and error text are
 dropped, names are kept). Proved over the mirror's types: `possibleDecisions`,
 `containsUnconditionalAllowOrDeny`, `failureDecision`, `isUnconditional` and `good` correspond; the
-mirror's full evaluation of a map is `ConditionsMap.evaluate`; the mirror's partial evaluation of a
+mirror's full evaluation of a map is `ConditionsMap.evaluate`, and it reports an error exactly when
+`ConditionsMap.evaluateErrorCount` is not zero (`Bridge.error_evaluate_toConditionsMap`, total oracle); the mirror's partial evaluation of a
 map translates to the spec's exactly when the map and the oracle are not in the case
 `Bridge.AllowErrorWithUnevaluatable` (finding GO-1): the Allow conditions are reached, none is
 true, one errors and another is unevaluatable. Outside it the two are equal
