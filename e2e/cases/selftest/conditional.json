@@ -1,0 +1,1063 @@
+{
+ "cases": [
+  {
+   "id": "st-conditional-allow-always-true",
+   "title": "conditional Allow whose condition is true: Conditional at authorization, allowed at admission",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:288 'conditional allow - condition evaluates to allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-ca-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-allow-by-name-prefix",
+   "title": "the name of a create is decided at admission: safe- is allowed, anything else forbidden",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:388 'cel allow by name pattern'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:414 'cel deny by name pattern mismatch'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "name-prefix:safe-"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "safe-st-name-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "unsafe-st-name-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-allow-by-data",
+   "title": "a condition on the request object's data",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:477 'cel allow by data content'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:506 'cel deny by data content missing'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "data:approved=yes"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-data-yes"
+      },
+      "data": {
+       "approved": "yes"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-data-no"
+      },
+      "data": {
+       "approved": "no"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-data-none"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-deny-overrides-allow",
+   "title": "a true Deny condition beats a true Allow condition",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:316 'conditional deny - condition evaluates to deny'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:439 'cel deny by label overrides allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "label:restricted=true"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-deny-label",
+       "labels": {
+        "restricted": "true"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-deny-label-ok",
+       "labels": {
+        "restricted": "no"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-deny-overrides-allow-and-noopinion",
+   "title": "Deny beats NoOpinion beats Allow when all three are true",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:576 'cel deny overrides allow and noopinion'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "true"
+      ],
+      "noOpinion": [
+       "true"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-all-true"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-noopinion-overrides-allow",
+   "title": "a true NoOpinion condition beats a true Allow condition: forbidden without RBAC",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:616 'cel noopinion overrides allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "noOpinion": [
+       "label:review=pending"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-pending",
+       "labels": {
+        "review": "pending"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-done",
+       "labels": {
+        "review": "done"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-noopinion-falls-through-to-rbac",
+   "title": "a map without Deny conditions followed by an RBAC Allow: allowed, and the union does not even send the conditions for evaluation",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:616 'cel noopinion overrides allow' (with RBAC)",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:349 'conditional no-opinion falls through to RBAC allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "noOpinion": [
+       "label:review=pending"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-conditional-noopinion-falls-through-to-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-conditional-noopinion-falls-through-to-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-conditional-noopinion-falls-through-to-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-conditional-noopinion-falls-through-to-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-rbac-pending",
+       "labels": {
+        "review": "pending"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-allow-no-match-falls-through-to-rbac",
+   "title": "an Allow-only map followed by an RBAC Allow is allowed without evaluation (every outcome of the map lets RBAC allow)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:414 'cel deny by name pattern mismatch' (with RBAC)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "name-prefix:safe-"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-conditional-allow-no-match-falls-through-to-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-conditional-allow-no-match-falls-through-to-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-conditional-allow-no-match-falls-through-to-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-conditional-allow-no-match-falls-through-to-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "unsafe-rbac-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "st-deny-condition-error-fails-closed-to-deny",
+   "title": "a Deny condition that errors is a Deny at admission, even when RBAC would allow",
+   "source": [
+    "task brief: a forbid or Deny condition that errors fails closed to Deny in both phases",
+    "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/evaluate.go:140 (errored Deny condition gives Deny)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "error"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-deny-condition-error-fails-closed-to-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-deny-condition-error-fails-closed-to-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-deny-condition-error-fails-closed-to-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-deny-condition-error-fails-closed-to-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-deny-err"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-allow-condition-error-never-allows",
+   "title": "an Allow condition that errors never allows (NoOpinion, RBAC absent: forbidden)",
+   "source": [
+    "task brief: an erroring permit never allows",
+    "k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "error"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-allow-err"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-allow-condition-error-falls-through-to-rbac",
+   "title": "an erroring Allow condition can at worst be NoOpinion, so RBAC allows (without evaluation)",
+   "source": [
+    "k8s evaluate.go:200 (errored Allow condition gives NoOpinion)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "error"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-allow-condition-error-falls-through-to-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-allow-condition-error-falls-through-to-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-allow-condition-error-falls-through-to-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-allow-condition-error-falls-through-to-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-allow-err-rbac"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "st-true-allow-condition-beats-error-condition",
+   "title": "a true Allow condition decides even when another Allow condition errors",
+   "source": [
+    "k8s evaluate.go:196 (the first true condition short-circuits)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "error",
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-true-beats-err"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-noopinion-condition-error-is-noopinion",
+   "title": "a NoOpinion condition that errors gives NoOpinion (not Allow, although an Allow condition is true)",
+   "source": [
+    "k8s evaluate.go:173 (errored NoOpinion condition gives NoOpinion)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "noOpinion": [
+       "error"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-err"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "noOpinion condition applied or errored"
+      ]
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-vap-runs-before-conditions-enforcer",
+   "title": "a ValidatingAdmissionPolicy rejects before the conditions are sent for evaluation",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:44 'policy rejects before conditions are evaluated'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:127 'conditions are evaluated after the policy admits'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "validatingadmissionpolicies",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+       "name": "st-vap"
+      },
+      "spec": {
+       "failurePolicy": "Fail",
+       "matchConstraints": {
+        "resourceRules": [
+         {
+          "apiGroups": [
+           ""
+          ],
+          "apiVersions": [
+           "v1"
+          ],
+          "operations": [
+           "CREATE"
+          ],
+          "resources": [
+           "configmaps"
+          ]
+         }
+        ]
+       },
+       "validations": [
+        {
+         "expression": "!object.metadata.name.startsWith('vap-denied-')",
+         "message": "rejected by the st-vap policy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "validatingadmissionpolicybindings",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+       "name": "st-vap"
+      },
+      "spec": {
+       "policyName": "st-vap",
+       "validationActions": [
+        "Deny"
+       ]
+      }
+     }
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-denied-probe"
+      }
+     },
+     "options": null,
+     "dry_run": true,
+     "until": {
+      "outcome": "status-422",
+      "message_contains": [
+       "rejected by the st-vap policy"
+      ]
+     },
+     "timeout": 60
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-denied-st-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-422",
+      "message_contains": [
+       "rejected by the st-vap policy"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "status-422"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-allowed-st-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "cleanup": [
+    {
+     "verb": "delete",
+     "resource": "validatingadmissionpolicybindings",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "name": "st-vap"
+    },
+    {
+     "verb": "delete",
+     "resource": "validatingadmissionpolicies",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "name": "st-vap"
+    }
+   ]
+  }
+ ]
+}

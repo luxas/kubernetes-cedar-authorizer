@@ -7,6 +7,7 @@
 """
 
 import argparse
+import base64
 import copy
 import glob
 import json
@@ -78,7 +79,7 @@ def standin_rules(cases):
     for c in cases:
         for r in c.get("standin", []):
             rule = {"user": c["user"]}
-            for k in ("verbs", "behavior", "acrBehavior"):
+            for k in ("verbs", "versions", "behavior", "acrBehavior"):
                 if k in r:
                     rule[k] = r[k]
             if "decision" in r:
@@ -95,6 +96,8 @@ class Runner:
         self.counters_available = counters_available
         self.assertions = 0
         self.steps = 0
+        with open(os.path.join(cluster.hostdir, "certs", "ca.crt"), "rb") as f:
+            self.ca_bundle = base64.b64encode(f.read()).decode()
 
     def check(self, cond, msg):
         self.assertions += 1
@@ -119,8 +122,22 @@ class Runner:
                 except Exception:
                     pass
 
+    def subst(self, obj):
+        """Replace ${CA_BUNDLE} (base64 of the test CA) in any string of the manifest."""
+        if isinstance(obj, str):
+            return obj.replace("${CA_BUNDLE}", self.ca_bundle)
+        if isinstance(obj, list):
+            return [self.subst(x) for x in obj]
+        if isinstance(obj, dict):
+            return {k: self.subst(v) for k, v in obj.items()}
+        return obj
+
     def expectation(self, s):
-        if self.profile != "active" and "expect_inactive" in s:
+        """expect_inactive applies when conditional authorization is not active (gate off, or the
+        AuthorizationConditionsEnforcer disabled). SubjectAccessReview answers only depend on the
+        feature gate, not on the admission plugin, so for "sar" steps it applies to gate-off only."""
+        inactive = self.profile == "gate-off" if s.get("type") == "sar" else self.profile != "active"
+        if inactive and "expect_inactive" in s:
             return s["expect_inactive"]
         return s.get("expect", {})
 
@@ -143,8 +160,12 @@ class Runner:
         grp = [] if who is None else groups
         api = self.api
         if verb == "create":
-            body = copy.deepcopy(s["body"])
-            return api.request("POST", resource_path(group, version, resource, namespace), body, who, grp)
+            body = self.subst(copy.deepcopy(s["body"]))
+            q = "?dryRun=All" if s.get("dry_run") else ""
+            return api.request("POST", resource_path(group, version, resource, namespace) + q, body, who, grp)
+        if verb == "update" and "create_if_missing" in s:
+            # PUT of an object that does not exist: the update becomes a create (update-to-create).
+            return api.request("PUT", resource_path(group, version, resource, namespace, name), copy.deepcopy(s["create_if_missing"]), who, grp)
         if verb == "update":
             cur = api.request("GET", resource_path(group, version, resource, namespace, name))
             if cur.status != 200:
@@ -177,9 +198,11 @@ class Runner:
             self.check(sub in r.message, f"message {r.message!r} does not contain {sub!r}")
         for sub in exp.get("message_not_contains", []):
             self.check(sub not in r.message, f"message {r.message!r} contains {sub!r}")
-        if "acr_reviews" in s and self.counters_available and self.profile == "active":
+        if "acr_reviews" in s and self.counters_available:
+            # Conditions are only sent for evaluation when something enforces them.
+            want = s["acr_reviews"] if self.profile == "active" else 0
             got = self.reviews(user) - before
-            self.check(got == s["acr_reviews"], f"expected {s['acr_reviews']} AuthorizationConditionsReviews, got {got}")
+            self.check(got == want, f"expected {want} AuthorizationConditionsReviews, got {got}")
         for a in s.get("after", []):
             g = self.api.request("GET", resource_path(a.get("group", ""), a.get("version", "v1"), a["resource"], a.get("namespace", ns), a["name"]))
             want = a["exists"]
@@ -290,9 +313,9 @@ def main():
     os.makedirs(args.workdir, exist_ok=True)
     cluster_dir = os.path.join(args.workdir, "cluster")
     extra_env = dict(kv.split("=", 1) for kv in args.webhook_env)
+    standin_image = build_standin(args.workdir)
     if args.mode == "selftest":
-        image = build_standin(args.workdir)
-        cl = Cluster(cluster_dir, args.profile, image, [], extra_env)
+        cl = Cluster(cluster_dir, args.profile, standin_image, [], extra_env, fixture_image=standin_image)
         cl.up(standin_rules=standin_rules(todo))
         counters = True
     else:
@@ -302,10 +325,12 @@ def main():
         for c in todo:
             for p in c.get("policies", []):
                 shutil.copy(os.path.join(E2E, "cases", "cedar", "policies", p), policies)
-        cl = Cluster(cluster_dir, args.profile, args.webhook_image, args.webhook_arg, extra_env)
+        cl = Cluster(cluster_dir, args.profile, args.webhook_image, args.webhook_arg, extra_env, fixture_image=standin_image)
         cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"))
         counters = args.webhook_counters
     results = []
+    total_reviews = None
+    runner = None
     try:
         api = Api(cl.kubeconfig, args.workdir)
         global_setup(api)
@@ -319,14 +344,21 @@ def main():
             except Fail as e:
                 results.append({"id": c["id"], "result": "FAIL", "error": str(e)})
                 print(f"FAIL {c['id']}: {e}")
+        c = cl.counters() if counters else None
+        total_reviews = sum((c or {}).get("conditionsReviewsByUser", {}).values()) if c else None
     finally:
         if not args.keep_cluster:
             cl.down()
+    if counters and total_reviews is not None:
+        # Whole-run check, as in the Kubernetes integration test: reviews happen if and only if active.
+        ok = total_reviews > 0 if args.profile == "active" else total_reviews == 0
+        print(f"{'PASS' if ok else 'FAIL'} run-total-conditions-reviews: {total_reviews} in profile {args.profile}")
+        results.append({"id": "run-total-conditions-reviews", "result": "PASS" if ok else "FAIL"})
     passed = sum(r["result"] == "PASS" for r in results)
     failed = len(results) - passed
     summary = {"mode": args.mode, "profile": args.profile, "cases_listed": len(cases), "cases_run": len(results),
                "passed": passed, "failed": failed, "skipped": len(skipped), "pending_on_webhook_not_run": 0,
-               "steps_run": runner.steps, "assertions": runner.assertions}
+               "steps_run": runner.steps if runner else 0, "assertions": runner.assertions if runner else 0}
     print("SUMMARY " + json.dumps(summary))
     if args.report:
         json.dump({"summary": summary, "results": results, "skipped": [{"id": c["id"], "reason": c["reason"]} for c in skipped]},

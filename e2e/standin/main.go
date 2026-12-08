@@ -17,9 +17,10 @@
 //	name-prefix:<p>   object.metadata.name (or the request name on DELETE) starts with p
 //	label:<k>=<v>     object label equals v; old-label:<k>=<v> reads oldObject
 //	data:<k>=<v>      object data[k] equals v; old-data:<k>=<v> reads oldObject
+//	field:<a.b.0.c>=<v>, field:<path><=<n>   a field of the object (old-field: of oldObject)
 //	operation:<OP>    the admission operation equals OP
 //
-// Anything else (including "error") evaluates to an error.
+// Conditions joined by " && " must all be true. Anything else (including "error") evaluates to an error.
 package main
 
 import (
@@ -29,15 +30,18 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 )
 
 type rule struct {
 	User string `json:"user"`
-	// Verbs the rule applies to at authorization time; empty means all verbs. Only configmaps and
-	// leases are decided, every other resource gets NoOpinion.
+	// Verbs the rule applies to at authorization time; empty means all verbs. A user without a
+	// matching rule gets NoOpinion.
 	Verbs []string `json:"verbs,omitempty"`
+	// Versions restricts the rule to SubjectAccessReviews for these API versions (empty means all).
+	Versions []string `json:"versions,omitempty"`
 	// Decision is the authorization-time decision in the v1 wire format (type plus payload).
 	Decision map[string]any `json:"decision"`
 	// Behavior "http500" makes the SubjectAccessReview call fail. ACRBehavior "http500" makes the
@@ -68,6 +72,12 @@ func main() {
 	}
 	s := &server{rules: cfg.Rules, acrs: map[string]int{}}
 	mux := http.NewServeMux()
+	if os.Getenv("STANDIN_MODE") == "convert" {
+		mux.HandleFunc("/convert", convert)
+		mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
+		log.Fatal((&http.Server{Addr: getenv("LISTEN_ADDR", "127.0.0.1:8444"), Handler: mux}).ListenAndServeTLS(
+			getenv("TLS_CERT_PATH", "/kca/certs/server.crt"), getenv("TLS_KEY_PATH", "/kca/certs/server.key")))
+	}
 	mux.HandleFunc("/authorize", s.review)
 	mux.HandleFunc("/conditionsreview", s.review)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
@@ -126,19 +136,22 @@ func path(m any, keys ...string) any {
 
 func str(v any) string { s, _ := v.(string); return s }
 
-func (s *server) find(user, verb string) *rule {
+func contains(l []string, v string) bool {
+	for _, x := range l {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// find returns the first rule of the user that matches; verb and version "" match every rule.
+func (s *server) find(user, verb, version string) *rule {
 	for i := range s.rules {
 		r := &s.rules[i]
-		if r.User != user {
-			continue
-		}
-		if len(r.Verbs) == 0 || verb == "" {
+		if r.User == user && (verb == "" || len(r.Verbs) == 0 || contains(r.Verbs, verb)) &&
+			(version == "" || len(r.Versions) == 0 || contains(r.Versions, version)) {
 			return r
-		}
-		for _, v := range r.Verbs {
-			if v == verb {
-				return r
-			}
 		}
 	}
 	return nil
@@ -155,16 +168,15 @@ func (s *server) sar(w http.ResponseWriter, in map[string]any) {
 	s.mu.Unlock()
 	user := str(path(in, "spec", "user"))
 	verb := str(path(in, "spec", "resourceAttributes", "verb"))
-	res := str(path(in, "spec", "resourceAttributes", "resource"))
+	version := str(path(in, "spec", "resourceAttributes", "version"))
+	log.Printf("subject access review user=%q verb=%q version=%q resource=%q", user, verb, version, str(path(in, "spec", "resourceAttributes", "resource")))
 	decision := unconditional("NoOpinion", "stand-in: no rule")
-	if res == "configmaps" || res == "leases" {
-		if r := s.find(user, verb); r != nil {
-			if r.Behavior == "http500" {
-				http.Error(w, "stand-in: injected failure", http.StatusInternalServerError)
-				return
-			}
-			decision = r.Decision
+	if r := s.find(user, verb, version); r != nil {
+		if r.Behavior == "http500" {
+			http.Error(w, "stand-in: injected failure", http.StatusInternalServerError)
+			return
 		}
+		decision = r.Decision
 	}
 	// The attributes the apiserver sent are echoed in the reason, so the harness can pin that the
 	// name of a create is unknown at authorization time.
@@ -205,7 +217,7 @@ func (s *server) acr(w http.ResponseWriter, in map[string]any) {
 	s.mu.Lock()
 	s.acrs[user]++
 	s.mu.Unlock()
-	if r := s.find(user, ""); r != nil && r.ACRBehavior == "http500" {
+	if r := s.find(user, "", ""); r != nil && r.ACRBehavior == "http500" {
 		http.Error(w, "stand-in: injected failure", http.StatusInternalServerError)
 		return
 	} else if r != nil && r.ACRBehavior == "malformed" {
@@ -213,6 +225,7 @@ func (s *server) acr(w http.ResponseWriter, in map[string]any) {
 		return
 	}
 	cm, _ := path(in, "request", "decision", "conditionsMap").(map[string]any)
+	log.Printf("conditions review user=%q operation=%v object.apiVersion=%v decision=%v", user, adm["operation"], path(adm, "object", "apiVersion"), path(in, "request", "decision"))
 	in["response"] = map[string]any{"uid": str(adm["uid"]), "decision": evaluate(cm, adm)}
 	reply(w, in)
 }
@@ -255,6 +268,14 @@ func evaluate(cm, adm map[string]any) map[string]any {
 }
 
 func evalCondition(cond string, adm map[string]any) (bool, error) {
+	if parts := strings.Split(cond, " && "); len(parts) > 1 {
+		for _, p := range parts {
+			if v, err := evalCondition(p, adm); err != nil || !v {
+				return false, err
+			}
+		}
+		return true, nil
+	}
 	op, arg, _ := strings.Cut(cond, ":")
 	// kv compares one key of the labels (field "labels") or data of the object or oldObject.
 	kv := func(which, field string) (bool, error) {
@@ -291,8 +312,95 @@ func evalCondition(cond string, adm map[string]any) (bool, error) {
 		return kv("object", "data")
 	case "old-data":
 		return kv("oldObject", "data")
+	case "field":
+		return fieldCondition("object", arg, adm)
+	case "old-field":
+		return fieldCondition("oldObject", arg, adm)
 	case "operation":
 		return str(adm["operation"]) == arg, nil
 	}
 	return false, fmt.Errorf("unsupported condition %q", cond)
+}
+
+// fieldCondition evaluates "<dotted.path>=<v>" or "<dotted.path><=<n>" on the object or oldObject.
+// Path elements that are numbers index into lists. A missing field evaluates to false.
+func fieldCondition(which, arg string, adm map[string]any) (bool, error) {
+	op := "="
+	p, v, ok := strings.Cut(arg, "<=")
+	if ok {
+		op = "<="
+	} else if p, v, ok = strings.Cut(arg, "="); !ok {
+		return false, fmt.Errorf("bad field condition %q", arg)
+	}
+	var cur any = adm[which]
+	if cur == nil {
+		return false, fmt.Errorf("no %s in admission request", which)
+	}
+	for _, k := range strings.Split(p, ".") {
+		switch c := cur.(type) {
+		case map[string]any:
+			cur = c[k]
+		case []any:
+			i, err := strconv.Atoi(k)
+			if err != nil || i < 0 || i >= len(c) {
+				return false, nil
+			}
+			cur = c[i]
+		default:
+			return false, nil
+		}
+	}
+	if cur == nil {
+		return false, nil
+	}
+	if op == "<=" {
+		f, ok := cur.(float64)
+		limit, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return false, err
+		}
+		return ok && f <= limit, nil
+	}
+	return fmt.Sprint(cur) == v, nil
+}
+
+// convert serves the CRD conversion fixture (ScalableWidget, example.com): v1 has spec.replicas as
+// an integer, v2 has spec.replicas.max. It is a fixture of the harness, not part of any webhook.
+func convert(w http.ResponseWriter, r *http.Request) {
+	var in map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	req, _ := in["request"].(map[string]any)
+	desired := str(req["desiredAPIVersion"])
+	var out []any
+	status := map[string]any{"status": "Success"}
+	objs, _ := req["objects"].([]any)
+	for _, o := range objs {
+		obj, _ := o.(map[string]any)
+		spec, _ := obj["spec"].(map[string]any)
+		cur := str(obj["apiVersion"])
+		switch {
+		case cur == desired:
+		case cur == "example.com/v1" && desired == "example.com/v2":
+			if n, ok := spec["replicas"]; ok {
+				spec["replicas"] = map[string]any{"max": n}
+			}
+		case cur == "example.com/v2" && desired == "example.com/v1":
+			if m, ok := spec["replicas"].(map[string]any); ok {
+				if n, ok := m["max"]; ok {
+					spec["replicas"] = n
+				} else {
+					delete(spec, "replicas")
+				}
+			}
+		default:
+			status = map[string]any{"status": "Failed", "message": "unsupported conversion " + cur + " -> " + desired}
+		}
+		obj["apiVersion"] = desired
+		out = append(out, obj)
+	}
+	in["response"] = map[string]any{"uid": str(req["uid"]), "result": status, "convertedObjects": out}
+	reply(w, in)
 }
