@@ -670,6 +670,40 @@
      },
      "resource": "scalablewidgets",
      "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "st-w-u1"
+      },
+      "spec": {
+       "replicas": 5
+      }
+     },
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "example.com/v2",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "st-w-u2"
+      },
+      "spec": {
+       "replicas": {
+        "max": 5
+       }
+      }
+     },
+     "resource": "scalablewidgets",
+     "group": "example.com"
     }
    ],
    "steps": [
@@ -766,7 +800,7 @@
     {
      "verb": "update",
      "version": "v1",
-     "name": "st-w-v1-ok",
+     "name": "st-w-u1",
      "merge": {
       "spec": {
        "replicas": 6
@@ -785,7 +819,7 @@
     {
      "verb": "update",
      "version": "v1",
-     "name": "st-w-v1-ok",
+     "name": "st-w-u1",
      "merge": {
       "spec": {
        "replicas": 16
@@ -801,7 +835,7 @@
     {
      "verb": "update",
      "version": "v2",
-     "name": "st-w-v2-ok",
+     "name": "st-w-u2",
      "merge": {
       "spec": {
        "replicas": {
@@ -822,7 +856,7 @@
     {
      "verb": "update",
      "version": "v2",
-     "name": "st-w-v2-ok",
+     "name": "st-w-u2",
      "merge": {
       "spec": {
        "replicas": {

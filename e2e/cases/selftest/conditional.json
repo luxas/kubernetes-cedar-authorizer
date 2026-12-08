@@ -893,6 +893,9 @@
        "noOpinion condition applied or errored"
       ]
      },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
      "acr_reviews": 1
     }
    ]
@@ -1017,7 +1020,7 @@
       ]
      },
      "expect_inactive": {
-      "outcome": "status-422"
+      "outcome": "forbidden"
      },
      "acr_reviews": 0
     },

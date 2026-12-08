@@ -210,12 +210,12 @@ conditional.append(case(
     "st-noopinion-condition-error-is-noopinion", "a NoOpinion condition that errors gives NoOpinion (not Allow, although an Allow condition is true)",
     ["k8s evaluate.go:173 (errored NoOpinion condition gives NoOpinion)"],
     [{"decision": cmap(allow=["true"], noop=["error"])}],
-    [create("st-noop-err", "forbidden", acr=1, msg=["noOpinion condition applied or errored"])]))
+    [create("st-noop-err", "forbidden", acr=1, msg=["noOpinion condition applied or errored"], inactive="forbidden")]))
 conditional.append(case(
     "st-vap-runs-before-conditions-enforcer", "a ValidatingAdmissionPolicy rejects before the conditions are sent for evaluation",
     [K8S + "vap_ordering_test.go:44 'policy rejects before conditions are evaluated'", K8S + "vap_ordering_test.go:127 'conditions are evaluated after the policy admits'"],
     [{"decision": cmap(allow=["true"])}],
-    [create("vap-denied-st-1", "status-422", acr=0, msg=["rejected by the st-vap policy"], inactive="status-422"),
+    [create("vap-denied-st-1", "status-422", acr=0, msg=["rejected by the st-vap policy"], inactive="forbidden"),
      create("vap-allowed-st-1", "allowed", acr=1, inactive="forbidden")],
     setup=[
         {"verb": "create", "resource": "validatingadmissionpolicies", "group": "admissionregistration.k8s.io", "version": "v1", "cluster_scoped": True,
@@ -237,7 +237,8 @@ verbs.append(case(
     [CT + "534 'cel operation-aware deny update'"],
     [{"decision": cmap(allow=["operation:CREATE"], deny=["operation:UPDATE"])}],
     [create("st-op-1", "allowed", inactive="forbidden", acr=1),
-     {"verb": "update", **CM, "name": "st-op-1", "merge": {"data": {"k": "v"}}, "expect": {"outcome": "forbidden"}, "acr_reviews": 1}]))
+     {"verb": "update", **CM, "name": "st-op-2", "merge": {"data": {"k": "v"}}, "expect": {"outcome": "forbidden"}, "acr_reviews": 1}],
+    setup=[admin_create("st-op-2")]))
 verbs.append(case(
     "st-update-checks-stored-object", "update: a condition on the stored object (oldObject), decided at admission",
     ["task brief: a condition on the stored object is decided at admission", K8S + "hpa_conversion_test.go:151 'hpa v1 cpu utilization - update allowed' (old object)"],
@@ -461,16 +462,18 @@ fixtures.append(case(
      dict(verb="create", version="v1", body=widget("st-w-v1-bad", "v1", 15), expect={"outcome": "forbidden"}, acr_reviews=1, **W),
      dict(verb="create", version="v2", body=widget("st-w-v2-ok", "v2", 5), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **W),
      dict(verb="create", version="v2", body=widget("st-w-v2-bad", "v2", 15), expect={"outcome": "forbidden"}, acr_reviews=1, **W),
-     dict(verb="update", version="v1", name="st-w-v1-ok", merge={"spec": {"replicas": 6}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **W),
-     dict(verb="update", version="v1", name="st-w-v1-ok", merge={"spec": {"replicas": 16}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W),
-     dict(verb="update", version="v2", name="st-w-v2-ok", merge={"spec": {"replicas": {"max": 6}}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **W),
-     dict(verb="update", version="v2", name="st-w-v2-ok", merge={"spec": {"replicas": {"max": 16}}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W),
+     dict(verb="update", version="v1", name="st-w-u1", merge={"spec": {"replicas": 6}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **W),
+     dict(verb="update", version="v1", name="st-w-u1", merge={"spec": {"replicas": 16}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W),
+     dict(verb="update", version="v2", name="st-w-u2", merge={"spec": {"replicas": {"max": 6}}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **W),
+     dict(verb="update", version="v2", name="st-w-u2", merge={"spec": {"replicas": {"max": 16}}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W),
      dict(verb="update", version="v1", name="st-w-badold", merge={"spec": {"replicas": 5}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W),
      dict(verb="update", version="v2", name="st-w-badold", merge={"spec": {"replicas": {"max": 5}}}, expect={"outcome": "forbidden"}, acr_reviews=1, **W)],
     setup=[{"verb": "create", "resource": "customresourcedefinitions", "group": "apiextensions.k8s.io", "version": "v1", "cluster_scoped": True, "body": CRD, "ignore_conflict": True},
            {"type": "wait", "verb": "create", "resource": "scalablewidgets", "group": "example.com", "version": "v1", "dry_run": True,
             "body": widget("st-w-probe", "v1", 1), "until": {"outcome": "allowed"}, "timeout": 90},
-           {"verb": "create", "version": "v1", "body": widget("st-w-badold", "v1", 50), **W}]))
+           {"verb": "create", "version": "v1", "body": widget("st-w-badold", "v1", 50), **W},
+           {"verb": "create", "version": "v1", "body": widget("st-w-u1", "v1", 5), **W},
+           {"verb": "create", "version": "v2", "body": widget("st-w-u2", "v2", 5), **W}]))
 
 fixtures.append(case(
     "st-unsafe-delete-conditional-is-refused", "delete with ignoreStoreReadErrorWithClusterBreakingPotential is refused when the delete is only conditionally authorized",

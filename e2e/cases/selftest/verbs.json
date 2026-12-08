@@ -20,6 +20,19 @@
      }
     }
    ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-op-2"
+      }
+     }
+    }
+   ],
    "steps": [
     {
      "verb": "create",
@@ -42,7 +55,7 @@
     {
      "verb": "update",
      "resource": "configmaps",
-     "name": "st-op-1",
+     "name": "st-op-2",
      "merge": {
       "data": {
        "k": "v"
