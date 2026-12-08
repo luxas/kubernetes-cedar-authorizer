@@ -25,9 +25,6 @@ abbrev residualPolicies := @Cedar.TPE.isAuthorized.evaluatePolicies
 /-- Cedar's check that a concrete request and entities are valid for the schema and refine the partial ones. -/
 abbrev isValidAndConsistent := @Cedar.TPE.isValidAndConsistent
 
-/-- Re-authorize a residual response against concrete data. -/
-abbrev reauthorize := @Cedar.TPE.Response.reauthorize
-
 /-- What a Cedar evaluation result means to Kubernetes: `true`, `false` (any other value) or an error. -/
 def evaluationOutcome : Cedar.Spec.Result Cedar.Spec.Value → K8sAuthz.BooleanOrError
   | .ok (.prim (.bool true)) => .true

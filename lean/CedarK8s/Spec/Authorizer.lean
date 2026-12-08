@@ -209,12 +209,14 @@ def fullDecision (policies : List Cedar.Spec.Policy) (req : Cedar.Spec.Request) 
   else if policies.any (fun p => p.effect == .permit && (policyOutcome p req es).isTrue) then .allow
   else .noOpinion
 
+/-- `full` of the authorizer: `fullDecision` of its policies on the concrete request and entities of the data. -/
 def full (a : (cedarWorld configuration).Attributes) (d : (cedarWorld configuration).ConditionsData) : Decision :=
   fullDecision configuration.policies (configuration.builder.toConcrete d).1 (configuration.builder.toConcrete d).2
 
-/-- **`Domain`**: Cedar's partial evaluation succeeds, every residual policy that is still open is
-encodable, and the conditions fit the limit. A residual that is exactly `error` needs no encoding: its
-condition means `error` either way. Off the domain the authorizer fails closed. -/
+/-- **`Domain`**: Cedar's partial evaluation succeeds, every residual policy that is neither `false` nor
+exactly `error` is encodable (also one that is `true`: its condition is in the map), and the conditions
+fit the limit. A residual that is exactly `error` needs no encoding: its condition means `error` either
+way. Off the domain the authorizer fails closed. -/
 def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configuration).ConditionsData) : Prop :=
   ∃ residualPolicies,
     Adapter.residualPolicies configuration.schema configuration.policies

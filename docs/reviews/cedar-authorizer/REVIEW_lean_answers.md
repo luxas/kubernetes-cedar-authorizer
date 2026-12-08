@@ -38,3 +38,14 @@ Reports: `REVIEW_lean_statements_2.md`, `REVIEW_lean_mutations_2.md` (on c6dd661
 | O5 (over the limit: always Deny) | `permitPolicies`: `#guard` that an allow-only map over the limit is NoOpinion. |
 | M12, S47 (`interpretation`), O10 (`authorize`), S31 (`partiallyEvaluated`) | Not computable or statement-only; killed by the proofs (`cedarAuthorizer_sound`, `cedar_partialEvaluation_exact`). No evaluated check added. |
 | O2, S34, S43 (behaviour-preserving, killed only by proofs) | Equivalent mutants; no change. |
+
+## Round 3
+
+Reports: `REVIEW_lean_statements_3.md`, `REVIEW_lean_mutations_3.md` (on 445550c).
+
+| Finding | Answer |
+|---|---|
+| Statements 3: NO ACTIONABLE FINDINGS | Two docstring notes taken anyway: `Domain` now says "neither `false` nor exactly `error`", and `full` has a docstring. The other notes (unused `id`/`effect` clauses of `SameResidualPolicy`, `CedarUnionMemberIs` as a pin, unique condition ids not modelled in the shared spec, the real JSON codec) stand as recorded; the last two are in the report's hypotheses and risks. |
+| Mutations 3: 60 real mutants and 2 controls; the proofs kill 57, the evaluated checks 41; no wrong authorizer survives both | One survivor of both, O27: `Adapter.reauthorize` was dead code (left from the stage 0 skeleton). Deleted. M20 and O2 (the two type constants) survive the proofs and are killed by the `#guard`s, as intended. |
+| Mutations 3, note: the evaluated checks do not cover the union member, `interpretation`, `partiallyEvaluated`, `authorize` | Those are not computable (`cedarAuthorizer` is noncomputable through its classical `interpretation`) or are statements; the proofs kill each. No change. |
+| Mutations 3, note: the `id`, `effect` and `isFalse` clauses of `SameResidualPolicy` are not shown necessary | `isFalse` is read by `staticResult_of_same`. `id` and `effect` are kept on purpose: a decoded policy with another effect or id is not the same policy, and the Rust decoder checks both. |
