@@ -2,6 +2,6 @@
 permit(principal is k8s::User, action in [k8s::Action::"create", k8s::Action::"update"], resource is autoscaling::HorizontalPodAutoscaler)
 when { principal.username == "e2e-cedar-hpa-version-specific-policies" &&
   (if resource has request.v1 then (resource.request.v1 has spec.targetCPUUtilizationPercentage && resource.request.v1.spec.targetCPUUtilizationPercentage <= 80) else true) &&
-  (if resource has request.v2 then (resource.request.v2 has spec.firstMetric.resource.target.averageUtilization && resource.request.v2.spec.firstMetric.resource.target.averageUtilization <= 80) else true) &&
+  (if resource has request.v2 then (resource.request.v2 has spec.maxReplicas && resource.request.v2.spec.maxReplicas <= 10) else true) &&
   (if resource has stored.v1 then (resource.stored.v1 has spec.targetCPUUtilizationPercentage && resource.stored.v1.spec.targetCPUUtilizationPercentage <= 80) else true) &&
-  (if resource has stored.v2 then (resource.stored.v2 has spec.firstMetric.resource.target.averageUtilization && resource.stored.v2.spec.firstMetric.resource.target.averageUtilization <= 80) else true) };
+  (if resource has stored.v2 then (resource.stored.v2 has spec.maxReplicas && resource.stored.v2.spec.maxReplicas <= 10) else true) };

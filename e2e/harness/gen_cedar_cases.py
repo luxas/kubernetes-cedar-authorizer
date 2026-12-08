@@ -169,7 +169,7 @@ when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replica
 
 cid = "cedar-permit-error-at-admission-never-allows"
 add("conditional", cid, "a permit whose residual errors at admission never allows",
-    ["task brief: an erroring permit never allows", "k8s evaluate.go:200"],
+    ["task brief: an erroring permit never allows", "k8s evaluate.go:183"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is example::ScalableWidget)
 when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replicas && resource.request.v1.spec.replicas * 4611686018427387904 > 0 }};''',
@@ -413,34 +413,37 @@ def hpa_v1(name, pct):
             "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": "d"}, "maxReplicas": 10, "targetCPUUtilizationPercentage": pct}}
 
 
-def hpa_v2(name, pct):
+def hpa_v2(name, pct, max_replicas=10):
     return {"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler", "metadata": {"name": name},
-            "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": "d"}, "maxReplicas": 10,
+            "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": "d"}, "maxReplicas": max_replicas,
                      "metrics": [{"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": pct}}}]}}
 
 
 cid = "cedar-hpa-version-specific-policies"
-add("fixtures", cid, "HPA v1 and v2: the policy reads the request object in the request's version; create and update (old and new) are bounded at 80%",
+add("fixtures", cid, "HPA v1 and v2: the policy reads the object in the request's version (v1: CPU target <= 80%, v2: maxReplicas <= 10), on create and update (old and new)",
     [K8S + "hpa_conversion_test.go:39", K8S + "hpa_conversion_test.go:62", K8S + "hpa_conversion_test.go:84", K8S + "hpa_conversion_test.go:118",
      K8S + "hpa_conversion_test.go:151", K8S + "hpa_conversion_test.go:181", K8S + "hpa_conversion_test.go:210", K8S + "hpa_conversion_test.go:251"],
     f'''
 permit(principal is k8s::User, action in [k8s::Action::"create", k8s::Action::"update"], resource is autoscaling::HorizontalPodAutoscaler)
 when {{ principal.username == "{u(cid)}" &&
   (if resource has request.v1 then (resource.request.v1 has spec.targetCPUUtilizationPercentage && resource.request.v1.spec.targetCPUUtilizationPercentage <= 80) else true) &&
-  (if resource has request.v2 then (resource.request.v2 has spec.firstMetric.resource.target.averageUtilization && resource.request.v2.spec.firstMetric.resource.target.averageUtilization <= 80) else true) &&
+  (if resource has request.v2 then (resource.request.v2 has spec.maxReplicas && resource.request.v2.spec.maxReplicas <= 10) else true) &&
   (if resource has stored.v1 then (resource.stored.v1 has spec.targetCPUUtilizationPercentage && resource.stored.v1.spec.targetCPUUtilizationPercentage <= 80) else true) &&
-  (if resource has stored.v2 then (resource.stored.v2 has spec.firstMetric.resource.target.averageUtilization && resource.stored.v2.spec.firstMetric.resource.target.averageUtilization <= 80) else true) }};''',
+  (if resource has stored.v2 then (resource.stored.v2 has spec.maxReplicas && resource.stored.v2.spec.maxReplicas <= 10) else true) }};''',
     [dict(verb="create", version="v1", body=hpa_v1("cedar-hpa-v1-ok", 80), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **HPA),
      dict(verb="create", version="v1", body=hpa_v1("cedar-hpa-v1-bad", 90), expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
-     dict(verb="create", version="v2", body=hpa_v2("cedar-hpa-v2-ok", 80), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **HPA),
-     dict(verb="create", version="v2", body=hpa_v2("cedar-hpa-v2-bad", 90), expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
+     dict(verb="create", version="v2", body=hpa_v2("cedar-hpa-v2-ok", 90, 10), expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1,
+          title="v2: the v1 CPU rule does not apply (90%), maxReplicas 10 is fine", **HPA),
+     dict(verb="create", version="v2", body=hpa_v2("cedar-hpa-v2-bad", 50, 20), expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
      dict(verb="update", version="v1", name="cedar-hpau-ok", merge={"spec": {"maxReplicas": 11}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **HPA),
      dict(verb="update", version="v1", name="cedar-hpau-ok", merge={"spec": {"targetCPUUtilizationPercentage": 90}}, expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
      dict(verb="update", version="v1", name="cedar-hpau-badold", merge={"spec": {"targetCPUUtilizationPercentage": 70}}, expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
-     dict(verb="update", version="v2", name="cedar-hpau-ok2", merge={"spec": {"maxReplicas": 11}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **HPA)],
+     dict(verb="update", version="v2", name="cedar-hpau-ok2", merge={"spec": {"maxReplicas": 9}}, expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **HPA),
+     dict(verb="update", version="v2", name="cedar-hpau-ok2", merge={"spec": {"maxReplicas": 11}}, expect={"outcome": "forbidden"}, acr_reviews=1, **HPA),
+     dict(verb="update", version="v2", name="cedar-hpau-badold2", merge={"spec": {"maxReplicas": 5}}, expect={"outcome": "forbidden"}, acr_reviews=1, title="v2 stored object over the bound", **HPA)],
     setup=[dict(verb="create", version="v1", body=hpa_v1("cedar-hpau-ok", 70), **HPA), dict(verb="create", version="v1", body=hpa_v1("cedar-hpau-badold", 90), **HPA),
-           dict(verb="create", version="v2", body=hpa_v2("cedar-hpau-ok2", 70), **HPA)],
-    note="the v2 policy reads `firstMetric`, a schema stand-in for spec.metrics[0] (Cedar has no loops over lists; D-14)")
+           dict(verb="create", version="v2", body=hpa_v2("cedar-hpau-ok2", 70), **HPA), dict(verb="create", version="v2", body=hpa_v2("cedar-hpau-badold2", 70, 20), **HPA)],
+    note="the v2 rule bounds spec.maxReplicas, not the CPU target inside spec.metrics: Cedar has no loops over lists (spike R-9, D-14); see skip-k8s-hpa-v2-metrics-list")
 
 W = dict(resource="scalablewidgets", group="example.com")
 CRD = {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition", "metadata": {"name": "scalablewidgets.example.com"},
@@ -851,6 +854,8 @@ skip("skip-k8s-cel-variants-in-process", "variant in-process-eval-only of every 
      [CT + "1702-1730 celConditionalAuthorizerVariants", CT + "1713"], CEL + "; Cedar conditions have their own type and always go to the webhook (the using-webhook-only variant is the one adapted)")
 skip("skip-k8s-cel-variants-fallback", "variant if-in-process-fails-call-webhook of every celConditionalAuthorizerVariants case (in-tree CEL fails, the webhook evaluates)",
      [CT + "1702-1730 celConditionalAuthorizerVariants", CT + "1718"], CEL + "; needs conditions of the built-in CEL type")
+skip("skip-k8s-hpa-v2-metrics-list", "hpa v2 cpu utilization: the condition iterates spec.metrics (metrics.exists(...))", [K8S + "hpa_conversion_test.go:84", K8S + "hpa_conversion_test.go:299-325 hpaCPUUtilizationDecision"],
+     "Cedar has no loops over lists (spike R-9; list typing is D-14, open); the version-selection part is adapted in cedar-hpa-version-specific-policies with a scalar v2 field")
 skip("skip-k8s-cel-compound-authorization-allow", "cel authorizer compound authorization - allow", [CT + "839"], CEL + "; the condition calls the CEL authorizer() library, evaluated in-process only")
 skip("skip-k8s-cel-compound-authorization-deny", "cel authorizer compound authorization - deny", [CT + "857"], CEL + "; in-process only")
 skip("skip-k8s-cel-namespaceobject-positive", "cel namespaceObject - positive match", [CT + "877"], CEL + "; namespaceObject exists only in the in-process CEL evaluator, AdmissionRequest has no namespace object, and D-5 excludes it")
