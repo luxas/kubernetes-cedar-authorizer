@@ -62,6 +62,22 @@
    ],
    "steps": [
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow",
+      "reason_contains": [
+       "cedar: "
+      ]
+     }
+    },
+    {
      "verb": "create",
      "resource": "configmaps",
      "body": {
