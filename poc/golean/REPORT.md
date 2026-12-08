@@ -91,7 +91,7 @@ Measured wall times on this box (24 cores, AL2 glibc 2.26, other jobs running co
 git clone golean 6 s; go1.26.5 download+unpack ~3 s; `setup-deps` (full Go clone) 27 s; frontend build 6 s;
 **`lake build golean` 14 min cold** (10.5 min in an earlier uncontended run); then the whole pipeline (`run.sh all`, both parts), with the build
 cached, took 5 min 59 s in the final run. Part 2 alone: `isolate` 11 s, `isodiff` 1 min 40 s, `theorem` about 1 min 25 s with a fresh kernel check (22 s) and the three mutation builds, `isoprobe` about 35 s.
-Part 3: `coreeq` about 6 min (320 s of it the kernel check, largest process 28.4 GB), `coremut` about 45 min (8 full
+Part 3: `coreeq` about 6 min (320 s of it the kernel check, largest process 28.4 GB), `coremut` about 40 min (8 full
 kernel checks, one at a time because of memory). Part 3 was run on its own, after the `all` run above.
 Getting-started (README: `array-len-cap`) reproduced: frontend 0.06 s, run 0.06 s, value 6 (`results/getting-started.txt`).
 
