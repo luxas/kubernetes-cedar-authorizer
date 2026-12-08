@@ -5,10 +5,10 @@ import authorizer.evaluate_properties
 # `K8sAuthz.Bridge`: the spec core instantiated with the mirror's real types
 
 `K8sAuthz.Spec` is proved over a generic condition-map type `M`. Here `M` is the mirror's
-`authorizer.ConditionsMap` and `toCAD` translates a mirror `ConditionsAwareDecision` into the
-spec's decision shape (`CAD ConditionsMap`). Reason/error strings are dropped; names are kept.
+`authorizer.ConditionsMap` and `toConditionsAwareDecision` translates a mirror `ConditionsAwareDecision` into the
+spec's decision shape (`K8sAuthz.ConditionsAwareDecision ConditionsMap`). Reason/error strings are dropped; names are kept.
 
-Bridge facts (no new axioms, no `sorry`): `pd_cua_toCAD`: the spec's `pd` and `cua` are the
+Bridge facts (no new axioms, no `sorry`): `info_toConditionsAwareDecision`: the spec's `possibleDecisions` and `containsUnconditionalAllowOrDeny` are the
 mirror's `PossibleDecisions` and `ContainsUnconditionalAllowOrDeny` for every decision.
 -/
 
@@ -16,149 +16,147 @@ namespace K8sAuthz.Bridge
 
 open authorizer K8sAuthz
 
-abbrev CM := authorizer.ConditionsMap
-
-def toDec : authorizer.Decision → Dec
+def toDecision : authorizer.Decision → K8sAuthz.Decision
   | .Deny => .deny
   | .Allow => .allow
-  | .NoOpinion => .noOp
+  | .NoOpinion => .noOpinion
 
-def toDS (s : DecisionSet) : DS := ⟨s.allow, s.deny, s.noOpinion⟩
+def toDecisionSet (s : authorizer.DecisionSet) : K8sAuthz.DecisionSet := ⟨s.allow, s.deny, s.noOpinion⟩
 
 mutual
-def toCAD : ConditionsAwareDecision → CAD CM
-  | .deny _ _ => .un .deny
-  | .allow _ _ => .un .allow
-  | .noOpinion _ _ => .un .noOp
-  | .conditionsMap m => .cond (!m.denyConditions.isEmpty) (!m.allowConditions.isEmpty) m
-  | .union l => toCADList l
-def toCADList : List (String × ConditionsAwareDecision) → CAD CM
-  | [] => .unil
-  | (n, c) :: r => .ucons n (toCAD c) (toCADList r)
+def toConditionsAwareDecision : authorizer.ConditionsAwareDecision → K8sAuthz.ConditionsAwareDecision ConditionsMap
+  | .deny _ _ => .unconditional .deny
+  | .allow _ _ => .unconditional .allow
+  | .noOpinion _ _ => .unconditional .noOpinion
+  | .conditionsMap m => .conditionsMap (!m.denyConditions.isEmpty) (!m.allowConditions.isEmpty) m
+  | .union l => toConditionsAwareDecisionList l
+def toConditionsAwareDecisionList : List (String × authorizer.ConditionsAwareDecision) → K8sAuthz.ConditionsAwareDecision ConditionsMap
+  | [] => .emptyUnion
+  | (n, c) :: r => .unionCons n (toConditionsAwareDecision c) (toConditionsAwareDecisionList r)
 end
 
-theorem toDS_has (s : DecisionSet) (y : authorizer.Decision) :
-    (toDS s).has (toDec y) = s.Has y := by
+theorem toDecisionSet_has (s : authorizer.DecisionSet) (y : authorizer.Decision) :
+    (toDecisionSet s).has (toDecision y) = s.Has y := by
   cases y <;> rfl
 
-theorem isList_toCADList (l : List (String × ConditionsAwareDecision)) :
-    isList (toCADList l) = true := by
+theorem isList_toConditionsAwareDecisionList (l : List (String × authorizer.ConditionsAwareDecision)) :
+    isList (toConditionsAwareDecisionList l) = true := by
   induction l with
   | nil => rfl
-  | cons p r ih => obtain ⟨n, c⟩ := p; simp [toCADList, isList, ih]
+  | cons p r ih => obtain ⟨n, c⟩ := p; simp [toConditionsAwareDecisionList, isList, ih]
 
-theorem sub_cua_list (l : List (String × ConditionsAwareDecision))
-    (h : ∀ x ∈ l, pd (toCAD x.2) = toDS x.2.PossibleDecisions ∧
-          cua (toCAD x.2) = x.2.ContainsUnconditionalAllowOrDeny) :
-    (info (toCADList l)).sub = toDS (ConditionsAwareDecision.PossibleDecisions.subPD l) ∧
-    (info (toCADList l)).cua = ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go l := by
+theorem info_toConditionsAwareDecisionList (l : List (String × authorizer.ConditionsAwareDecision))
+    (h : ∀ x ∈ l, possibleDecisions (toConditionsAwareDecision x.2) = toDecisionSet x.2.PossibleDecisions ∧
+          containsUnconditionalAllowOrDeny (toConditionsAwareDecision x.2) = x.2.ContainsUnconditionalAllowOrDeny) :
+    (info (toConditionsAwareDecisionList l)).childrenPossibleDecisions = toDecisionSet (authorizer.ConditionsAwareDecision.PossibleDecisions.subPD l) ∧
+    (info (toConditionsAwareDecisionList l)).containsUnconditionalAllowOrDeny = authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go l := by
   induction l with
   | nil =>
-    simp [toCADList, info, toDS, DS.empty, ConditionsAwareDecision.PossibleDecisions.subPD,
-      DecisionSet.empty, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go]
+    simp [toConditionsAwareDecisionList, info, toDecisionSet, K8sAuthz.DecisionSet.empty, authorizer.ConditionsAwareDecision.PossibleDecisions.subPD,
+      authorizer.DecisionSet.empty, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go]
   | cons p r ihr =>
     obtain ⟨n, c⟩ := p
     have hc := h (n, c) (by simp)
     have hr := ihr (fun x hx => h x (by simp [hx]))
-    have e1 : (info (toCAD c)).pd = toDS c.PossibleDecisions := hc.1
-    have e2 : (info (toCAD c)).cua = c.ContainsUnconditionalAllowOrDeny := hc.2
-    simp only [toCADList, info, hr.1, hr.2, ConditionsAwareDecision.PossibleDecisions.subPD,
-      ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go, e1, e2]
-    simp [DS.union, toDS, DecisionSet.union]
+    have e1 : (info (toConditionsAwareDecision c)).possibleDecisions = toDecisionSet c.PossibleDecisions := hc.1
+    have e2 : (info (toConditionsAwareDecision c)).containsUnconditionalAllowOrDeny = c.ContainsUnconditionalAllowOrDeny := hc.2
+    simp only [toConditionsAwareDecisionList, info, hr.1, hr.2, authorizer.ConditionsAwareDecision.PossibleDecisions.subPD,
+      authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go, e1, e2]
+    simp [K8sAuthz.DecisionSet.union, toDecisionSet, authorizer.DecisionSet.union]
 
-/-- The spec's `pd` and `cua` are the mirror's `PossibleDecisions` and
+/-- The spec's `possibleDecisions` and `containsUnconditionalAllowOrDeny` are the mirror's `PossibleDecisions` and
 `ContainsUnconditionalAllowOrDeny`, for every decision. -/
-theorem pd_cua_toCAD (d : ConditionsAwareDecision) :
-    pd (toCAD d) = toDS d.PossibleDecisions ∧ cua (toCAD d) = d.ContainsUnconditionalAllowOrDeny := by
+theorem info_toConditionsAwareDecision (d : authorizer.ConditionsAwareDecision) :
+    possibleDecisions (toConditionsAwareDecision d) = toDecisionSet d.PossibleDecisions ∧ containsUnconditionalAllowOrDeny (toConditionsAwareDecision d) = d.ContainsUnconditionalAllowOrDeny := by
   induction d using authorizer.CAD_induct with
-  | hdeny r e => simp [toCAD, pd, cua, info, toDS, DS.one, ConditionsAwareDecision.PossibleDecisions,
-      DecisionSet.singleton, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
-  | hallow r e => simp [toCAD, pd, cua, info, toDS, DS.one, ConditionsAwareDecision.PossibleDecisions,
-      DecisionSet.singleton, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
-  | hnoOp r e => simp [toCAD, pd, cua, info, toDS, DS.one, ConditionsAwareDecision.PossibleDecisions,
-      DecisionSet.singleton, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
+  | hdeny r e => simp [toConditionsAwareDecision, possibleDecisions, containsUnconditionalAllowOrDeny, info, toDecisionSet, DecisionSet.singleton, authorizer.ConditionsAwareDecision.PossibleDecisions,
+      authorizer.DecisionSet.singleton, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
+  | hallow r e => simp [toConditionsAwareDecision, possibleDecisions, containsUnconditionalAllowOrDeny, info, toDecisionSet, DecisionSet.singleton, authorizer.ConditionsAwareDecision.PossibleDecisions,
+      authorizer.DecisionSet.singleton, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
+  | hnoOp r e => simp [toConditionsAwareDecision, possibleDecisions, containsUnconditionalAllowOrDeny, info, toDecisionSet, DecisionSet.singleton, authorizer.ConditionsAwareDecision.PossibleDecisions,
+      authorizer.DecisionSet.singleton, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
   | hmap m =>
-    refine ⟨?_, by simp [toCAD, cua, info, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]⟩
-    simp only [toCAD, pd, info, toDS, ConditionsAwareDecision.PossibleDecisions,
-      authorizer.ConditionsMap.PossibleDecisions, DecisionSet.singleton, DecisionSet.Insert]
+    refine ⟨?_, by simp [toConditionsAwareDecision, containsUnconditionalAllowOrDeny, info, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]⟩
+    simp only [toConditionsAwareDecision, possibleDecisions, info, toDecisionSet, authorizer.ConditionsAwareDecision.PossibleDecisions,
+      authorizer.ConditionsMap.PossibleDecisions, authorizer.DecisionSet.singleton, authorizer.DecisionSet.Insert]
     cases h1 : m.allowConditions <;> cases h2 : m.denyConditions <;> simp
   | hunion l ih =>
-    have hk := sub_cua_list l ih
+    have hk := info_toConditionsAwareDecisionList l ih
     refine ⟨?_, ?_⟩
-    · show pd (toCADList l) = _
+    · show possibleDecisions (toConditionsAwareDecisionList l) = _
       cases l with
       | nil => rfl
       | cons p r =>
         obtain ⟨n, c⟩ := p
         have hk' := hk
-        simp only [toCADList, info] at hk' ⊢
-        simp only [pd, info, hk'.1, hk'.2, ConditionsAwareDecision.PossibleDecisions]
-        cases hg : ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go ((n, c) :: r) <;>
-          simp [toDS, DS.union, DecisionSet.union, DecisionSet.singleton, DecisionSet.Delete, hg]
-    · simp only [toCAD, cua, ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
+        simp only [toConditionsAwareDecisionList, info] at hk' ⊢
+        simp only [possibleDecisions, info, hk'.1, hk'.2, authorizer.ConditionsAwareDecision.PossibleDecisions]
+        cases hg : authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny.go ((n, c) :: r) <;>
+          simp [toDecisionSet, K8sAuthz.DecisionSet.union, authorizer.DecisionSet.union, authorizer.DecisionSet.singleton, authorizer.DecisionSet.Delete, hg]
+    · simp only [toConditionsAwareDecision, containsUnconditionalAllowOrDeny, authorizer.ConditionsAwareDecision.ContainsUnconditionalAllowOrDeny]
       exact hk.2
 
-theorem FD_toCAD (d : ConditionsAwareDecision) : FD (toCAD d) = toDec d.FailureDecision := by
-  unfold FD ConditionsAwareDecision.FailureDecision
-  rw [(pd_cua_toCAD d).1]
-  by_cases hd : d.PossibleDecisions.deny = true <;> simp [toDS, DecisionSet.Has, hd, toDec]
+theorem failureDecision_toConditionsAwareDecision (d : authorizer.ConditionsAwareDecision) : failureDecision (toConditionsAwareDecision d) = toDecision d.FailureDecision := by
+  unfold failureDecision authorizer.ConditionsAwareDecision.FailureDecision
+  rw [(info_toConditionsAwareDecision d).1]
+  by_cases hd : d.PossibleDecisions.deny = true <;> simp [toDecisionSet, authorizer.DecisionSet.Has, hd, toDecision]
 
-theorem isUn_toCADList (l : List (String × ConditionsAwareDecision)) : isUn (toCADList l) = false := by
+theorem isUnconditional_toConditionsAwareDecisionList (l : List (String × authorizer.ConditionsAwareDecision)) : isUnconditional (toConditionsAwareDecisionList l) = false := by
   cases l with
   | nil => rfl
   | cons p r => rfl
 
-theorem isUn_toCAD (d : ConditionsAwareDecision) : isUn (toCAD d) = d.IsUnconditional := by
+theorem isUnconditional_toConditionsAwareDecision (d : authorizer.ConditionsAwareDecision) : isUnconditional (toConditionsAwareDecision d) = d.IsUnconditional := by
   cases d with
-  | union l => simpa [toCAD, ConditionsAwareDecision.IsUnconditional, ConditionsAwareDecision.IsAllow,
-      ConditionsAwareDecision.IsDeny, ConditionsAwareDecision.IsNoOpinion] using isUn_toCADList l
+  | union l => simpa [toConditionsAwareDecision, authorizer.ConditionsAwareDecision.IsUnconditional, authorizer.ConditionsAwareDecision.IsAllow,
+      authorizer.ConditionsAwareDecision.IsDeny, authorizer.ConditionsAwareDecision.IsNoOpinion] using isUnconditional_toConditionsAwareDecisionList l
   | _ => rfl
 
-theorem wf_toCADList (l : List (String × ConditionsAwareDecision))
-    (h : ∀ x ∈ l, wf (toCAD x.2) = true) : wf (toCADList l) = true := by
+theorem wellFormed_toConditionsAwareDecisionList (l : List (String × authorizer.ConditionsAwareDecision))
+    (h : ∀ x ∈ l, wellFormed (toConditionsAwareDecision x.2) = true) : wellFormed (toConditionsAwareDecisionList l) = true := by
   induction l with
   | nil => rfl
   | cons p r ih =>
     obtain ⟨n, c⟩ := p
-    simp [toCADList, wf, isList_toCADList, h (n, c) (by simp), ih (fun x hx => h x (by simp [hx]))]
+    simp [toConditionsAwareDecisionList, wellFormed, isList_toConditionsAwareDecisionList, h (n, c) (by simp), ih (fun x hx => h x (by simp [hx]))]
 
-/-- Mirror `WF` gives the spec's `wf`. -/
-theorem wf_toCAD {d : ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d) :
-    wf (toCAD d) = true := by
+/-- Mirror `wellFormed` gives the spec's `wellFormed`. -/
+theorem wellFormed_toConditionsAwareDecision {d : authorizer.ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d) :
+    wellFormed (toConditionsAwareDecision d) = true := by
   induction hw with
   | deny => rfl
   | allow => rfl
   | noOpinion => rfl
   | conditionsMap m hm =>
     obtain ⟨_, _, h3, _⟩ := hm
-    simp only [toCAD, wf]
+    simp only [toConditionsAwareDecision, wellFormed]
     rcases h3 with h | h <;> simp [h, List.isEmpty_iff]
   | union l _ _ _ hc _ _ ih =>
-    exact wf_toCADList l (fun x hx => ih x hx)
+    exact wellFormed_toConditionsAwareDecisionList l (fun x hx => ih x hx)
 
-/-- Mirror `WF` gives the spec's `good` (uses P-6). -/
-theorem good_toCAD {d : ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d) :
-    good (toCAD d) = true := by
-  have hwf := wf_toCAD hw
+/-- Mirror `wellFormed` gives the spec's `good` (uses P-6). -/
+theorem good_toConditionsAwareDecision {d : authorizer.ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d) :
+    good (toConditionsAwareDecision d) = true := by
+  have hwf := wellFormed_toConditionsAwareDecision hw
   unfold good
-  rw [hwf, Bool.true_and, isUn_toCAD]
+  rw [hwf, Bool.true_and, isUnconditional_toConditionsAwareDecision]
   cases hu : d.IsUnconditional with
   | true => rfl
   | false =>
     have hna : d.IsAllow = false := by
-      cases d <;> simp_all [ConditionsAwareDecision.IsUnconditional, ConditionsAwareDecision.IsAllow,
-        ConditionsAwareDecision.IsDeny, ConditionsAwareDecision.IsNoOpinion]
+      cases d <;> simp_all [authorizer.ConditionsAwareDecision.IsUnconditional, authorizer.ConditionsAwareDecision.IsAllow,
+        authorizer.ConditionsAwareDecision.IsDeny, authorizer.ConditionsAwareDecision.IsNoOpinion]
     have h := authorizer.ConditionsAwareDecision.P_6_failureDecision_mem_WF hw hna
-    rw [FD_toCAD, (pd_cua_toCAD d).1]
-    simpa [toDS_has] using h
+    rw [failureDecision_toConditionsAwareDecision, (info_toConditionsAwareDecision d).1]
+    simpa [toDecisionSet_has] using h
 
 /-- The oracle on condition maps induced by an oracle on conditions. -/
-def mapOracle (o : MaybeEvaluateConditionFunc) : CM → Dec :=
-  fun m => toDec (refSem o (.conditionsMap m))
+def mapOracle (o : MaybeEvaluateConditionFunc) : ConditionsMap → K8sAuthz.Decision :=
+  fun m => toDecision (refSem o (.conditionsMap m))
 
-theorem sem_toCADList (o : MaybeEvaluateConditionFunc) (l : List (String × ConditionsAwareDecision))
-    (h : ∀ x ∈ l, sem (mapOracle o) (toCAD x.2) = toDec (refSem o x.2)) :
-    sem (mapOracle o) (toCADList l) = toDec (refSem.seq o l) := by
+theorem referenceSemantics_toConditionsAwareDecisionList (o : MaybeEvaluateConditionFunc) (l : List (String × authorizer.ConditionsAwareDecision))
+    (h : ∀ x ∈ l, referenceSemantics (mapOracle o) (toConditionsAwareDecision x.2) = toDecision (refSem o x.2)) :
+    referenceSemantics (mapOracle o) (toConditionsAwareDecisionList l) = toDecision (refSem.seq o l) := by
   induction l with
   | nil => rfl
   | cons p r ih =>
@@ -166,29 +164,29 @@ theorem sem_toCADList (o : MaybeEvaluateConditionFunc) (l : List (String × Cond
     have hc := h (n, c) (by simp)
     have hr := ih (fun x hx => h x (by simp [hx]))
     rw [authorizer.refSem_seq_cons]
-    simp only [toCADList, sem, hc, hr]
-    cases hx : refSem o c <;> simp [toDec]
+    simp only [toConditionsAwareDecisionList, referenceSemantics, hc, hr]
+    cases hx : refSem o c <;> simp [toDecision]
 
 /-- The spec's reference fold is the mirror's `refSem` for a total oracle. -/
-theorem sem_toCAD {o : MaybeEvaluateConditionFunc} (ho : o.Total) (d : ConditionsAwareDecision) :
-    sem (mapOracle o) (toCAD d) = toDec (refSem o d) := by
+theorem referenceSemantics_toConditionsAwareDecision {o : MaybeEvaluateConditionFunc} (ho : o.Total) (d : authorizer.ConditionsAwareDecision) :
+    referenceSemantics (mapOracle o) (toConditionsAwareDecision d) = toDecision (refSem o d) := by
   induction d using authorizer.CAD_induct with
   | hdeny r e => rfl
   | hallow r e => rfl
   | hnoOp r e => rfl
   | hmap m =>
     have hmem := authorizer.P_37_refSem_mem_PD ho (.conditionsMap m)
-    have hp := (pd_cua_toCAD (.conditionsMap m)).1
-    have hp2 := toDS_has (ConditionsAwareDecision.conditionsMap m).PossibleDecisions (refSem o (.conditionsMap m))
+    have hp := (info_toConditionsAwareDecision (.conditionsMap m)).1
+    have hp2 := toDecisionSet_has (authorizer.ConditionsAwareDecision.conditionsMap m).PossibleDecisions (refSem o (.conditionsMap m))
     rw [← hp, hmem] at hp2
-    simp only [toCAD, sem, mapOracle]
+    simp only [toConditionsAwareDecision, referenceSemantics, mapOracle]
     revert hp2
     generalize refSem o (.conditionsMap m) = r
     intro hp2
-    simp only [toCAD, pd, info] at hp2
-    cases r <;> simp_all [toDec, clamp, DS.has]
+    simp only [toConditionsAwareDecision, possibleDecisions, info] at hp2
+    cases r <;> simp_all [toDecision, clamp, K8sAuthz.DecisionSet.has]
   | hunion l ih =>
     rw [authorizer.refSem_union]
-    exact sem_toCADList o l ih
+    exact referenceSemantics_toConditionsAwareDecisionList o l ih
 
 end K8sAuthz.Bridge

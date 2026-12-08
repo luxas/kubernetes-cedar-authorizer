@@ -243,7 +243,7 @@ cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "99a88
 # if you keep touching core internals (not recommended):
 # cedar-policy-core = { git = "https://github.com/cedar-policy/cedar.git", rev = "99a88d53…", features = ["tpe"] }
 ```
-`tpe` in `cedar-policy` enables `cedar-policy-core/tpe`; the CLI feature `tpe` additionally enables `partial-eval`. A git `rev` that is a PR head SHA is fetchable by Cargo from the upstream repo. Pin the same commit for `cedar-policy-symcc` if you keep using it (all crates share the workspace version `4.15.0`).
+`tpe` in `cedar-policy` enables `cedar-policy-core/tpe`; the CLI feature `tpe` additionally enables `partial-evaluateConditions`. A git `rev` that is a PR head SHA is fetchable by Cargo from the upstream repo. Pin the same commit for `cedar-policy-symcc` if you keep using it (all crates share the workspace version `4.15.0`).
 
 ---
 

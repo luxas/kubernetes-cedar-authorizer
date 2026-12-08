@@ -11,35 +11,35 @@ Status values: **proved** (Lean theorem, no `sorry`, standard axioms only), **br
 
 Architecture. The core is proved once over a generic condition-map type `M`
 (`Spec/Core.lean`, `Spec/Authorizer.lean`, `Spec/Chain.lean`, ...). `Bridge.lean` and
-`BridgePeval.lean` instantiate `M := authorizer.ConditionsMap` and translate the mirror's
-`ConditionsAwareDecision` with `toCAD`.
+`BridgePartialEvaluation.lean` instantiate `M := authorizer.ConditionsMap` and translate the mirror's
+`ConditionsAwareDecision` with `toConditionsAwareDecision`.
 
 ## Contract clauses (PLAN 3.1)
 
 | Clause | Statement | Lean | KEP property | Status |
 |---|---|---|---|---|
-| S1 | `good (caa a)` | `Sound.S1`; chain: `chain_L1`; mirror WF gives `good`: `Bridge.good_toCAD` | P-6, P-44 (child WF), P-4 | proved; bridged |
-| S2 | authorize is no more permissive than the fold-down, a Deny is preserved | `Sound.S2`, `firstNo_S2`, chain in `chain_sound` | P-84, P-10, P-49 | proved |
-| S3 | `sem = Allow` implies `full = Allow` | `Sound.S3`; `Sound.S3e` for evaluation of refinements | P-44, P-52 | proved (also for chains: `chain_sound`) |
+| S1 | `good (conditionsAwareAuthorize a)` | `Sound.S1`; chain: `chain_L1`; mirror wellFormed gives `good`: `Bridge.good_toConditionsAwareDecision` | P-6, P-44 (child wellFormed), P-4 | proved; bridged |
+| S2 | authorize is no more permissive than the fold-down, a Deny is preserved | `Sound.S2`, `firstNonNoOpinion_S2`, chain in `chain_sound` | P-84, P-10, P-49 | proved |
+| S3 | `referenceSemantics = Allow` implies `full = Allow` | `Sound.S3`; `Sound.S3e` for evaluation of refinements | P-44, P-52 | proved (also for chains: `chain_sound`) |
 | S4 | Deny-faithful: `full = Deny` is visible in the decision and in evaluation | `Sound.S4`, `Sound.S4e`, `chain_deny_of_deny_faithful` | P-20, P-K1 | proved |
-| L2 | `authorize = FoldDown caa` on the domain | `Lawful.L2`; chain: `chain_foldDown`, `chain_lawful` | P-41, P-10 | proved |
-| L3 | agreement `full = sem (truth d) caa` | `Lawful.L3`, `chain_L3`; mirror form `Bridge.sem_toCAD`, `sem_mem` | P-37, P-K9, P-18, P-28 | proved; bridged |
-| L4 | refinement, conditional input only: `eval x d = full` | `Lawful.L4`, `chain_L4`, `natural_L4` | P-27, P-K9 | proved |
+| L2 | `authorize = FoldDown conditionsAwareAuthorize` on the domain | `Lawful.L2`; chain: `chain_foldDown`, `chain_lawful` | P-41, P-10 | proved |
+| L3 | agreement `full = referenceSemantics (truth d) conditionsAwareAuthorize` | `Lawful.L3`, `chain_L3`; mirror form `Bridge.referenceSemantics_toConditionsAwareDecision`, `referenceSemantics_mem` | P-37, P-K9, P-18, P-28 | proved; bridged |
+| L4 | refinement, conditional input only: `evaluateConditions x d = full` | `Lawful.L4`, `chain_L4`, `natural_L4` | P-27, P-K9 | proved |
 | L5, L7 | derived from L3 (removed) | `enforcement_exact` uses L3 | P-4 | proved (derived) |
 | L6 | `evaluateConditions` reads nothing but `(x, d)` (snapshot-stable) | `Hypotheses.EvalSnapshotIndependent` | P-72, P-K3 | hypothesis (Rust review obligation) |
-| G1 | conditional `good x`: result in `PD x`; unconditional: `FD x` | `Guarded.G1c`, `Guarded.G1u`, `guard_guarded` | P-44, P-52 | proved |
-| G2 | `eval = Allow` implies `Allow ∈ PD x` | `Guarded.G2`, `guard_guarded` | P-44, P-66 | proved |
-| Dom | domain of exactness (limits, builder, error nodes) | `Lawful Dom`; chain domain `DA ∧ DB` (`chain_lawful`), `domN` | C-1 (stage 3) | proved (abstract); Cedar `Dom` is stage 3 |
-| NamesOk | member names non-empty, distinct, DNS-1123 | `namesOk`, `NamesOkN`; `Bridge`: names of a WF union | P-34, P-42, P-46 | hypothesis of `chain_lawful` |
+| G1 | conditional `good x`: result in `PossibleDecisions x`; unconditional: `failureDecision x` | `Guarded.G1c`, `Guarded.G1u`, `guard_guarded` | P-44, P-52 | proved |
+| G2 | `evaluateConditions = Allow` implies `Allow ∈ PossibleDecisions x` | `Guarded.G2`, `guard_guarded` | P-44, P-66 | proved |
+| Dom | domain of exactness (limits, builder, error nodes) | `Lawful Domain`; chain domain `Domain A ∧ Domain B` (`chain_lawful`), `chainOfMembersDomain` | C-1 (stage 3) | proved (abstract); Cedar `Domain` is stage 3 |
+| NamesAreValid | member names non-empty, distinct, DNS-1123 | `namesAreValid`, `MemberNamesAreValid`; `Bridge`: names of a wellFormed union | P-34, P-42, P-46 | hypothesis of `chain_lawful` |
 
 ## Theorems on top (PLAN A-n)
 
 | ID | Lean | KEP property | Status |
 |---|---|---|---|
-| A-1 `chain_lawful` | `chain_lawful` (two members), `chainN_lawful` (n members, nested), `chain_sound`, `chain_L1..L4` | P-30, P-33, P-38, P-41, P-44, P-45, P-46 | proved. Flat n-member union (names compared across all members) not mechanised: see "Unfinished" |
+| A-1 `chain_lawful` | `chain_lawful` (two members), `chainOfMembers_lawful` (n members, nested), `chain_sound`, `chain_L1..L4` | P-30, P-33, P-38, P-41, P-44, P-45, P-46 | proved. Flat n-member union (names compared across all members) not mechanised: see "Unfinished" |
 | A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful` | P-44, P-52, P-66 | proved |
-| A-3 | `refines_sem` (`Refines` preserves `wf` and `sem`), `Bridge.peval_is_refinement`, `Bridge.pmap_refines`, `refinement_closed` (transitivity only) | P-25, P-27, P-28, P-31, P-37 | proved; bridged to the mirror's `PartiallyEvaluateConditionsAwareDecision` under `WF d`, total `o`, `p ⊑ o`, error-free `p` |
-| A-4 | `enforcement_exact` (both directions, `Lawful`), `enforcement_forward` (`Sound` alone), `chain_enforcement_exact`, `chain_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Dom a d`, enforcer present (P-68), evaluator = issuer (P-72), committed = validated object, `deletecollection` per object, update-to-create secondary check, later plugins can still reject |
+| A-3 | `refines_referenceSemantics` (`Refines` preserves `wellFormed` and `referenceSemantics`), `Bridge.partiallyEvaluateConditionsAwareDecision_is_refinement`, `Bridge.partiallyEvaluateConditionsMapInternal_refines`, `refinement_closed` (transitivity only) | P-25, P-27, P-28, P-31, P-37 | proved; bridged to the mirror's `PartiallyEvaluateConditionsAwareDecision` under `wellFormed d`, total `o`, `p ⊑ o`, error-free `p` |
+| A-4 | `enforcement_exact` (both directions, `Lawful`), `enforcement_forward` (`Sound` alone), `chain_enforcement_exact`, `chain_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Domain a d`, enforcer present (P-68), evaluator = issuer (P-72), committed = validated object, `deletecollection` per object, update-to-create secondary check, later plugins can still reject |
 | A-5 `consistency_established` | `Hypotheses.ConsistencyEstablished` | P-K9, P-65 | hypothesis (Go conformance corpus, stage 3 exit criterion) |
 | A-6 `unaware_fail_closed` | `unaware_fail_closed`, `unaware_allow_is_full` | P-49, P-84, P-10 | proved |
 | A-7 `status_agreement` | `Hypotheses.StatusAgreement` | P-47, P-69 | hypothesis (mirror-level; the mirror filter and enforcer already prove P-66, P-69) |
@@ -52,17 +52,17 @@ Architecture. The core is proved once over a generic condition-map type `M`
 |---|---|---|
 | `plan_lawful_guarded_clash`, `A0_not_both` | the first draft's `Lawful` and `Guarded` contradict each other | proved (counterexample) |
 | `L4_literal_false` | L4 with "any oracle agreeing at the root" is false for a truthful evaluator | proved |
-| `G1_needs_good` | G1 "for all x" fails: a WF union with `PD = {Allow}` has `FD = NoOpinion ∉ PD` | proved |
+| `G1_needs_good` | G1 "for all x" fails: a wellFormed union with `PossibleDecisions = {Allow}` has `failureDecision = NoOpinion ∉ PossibleDecisions` | proved |
 | `chain_needs_valid_names` | with an empty member name `Authorize = Allow` but the fold-down is not | proved |
-| `chain_needs_good_members` | with a non-`good` member the chain's `authorize` and `caa` disagree | proved |
-| `union_eval_unconditional_is_FD` | the shipped union returns `FD` for unconditional input, so L4 at unconditional input is false | proved |
+| `chain_needs_good_members` | with a non-`good` member the chain's `authorize` and `conditionsAwareAuthorize` disagree | proved |
+| `union_eval_unconditional_is_failureDecision` | the shipped union returns `failureDecision` for unconditional input, so L4 at unconditional input is false | proved |
 | `fail_closed_to_noOp_is_fail_open` | a member failing closed to NoOpinion where `full = Deny` is fail-open | proved |
 | `lawful_of_empty_consistent` | with empty `Consistent` everything holds (vacuity guard) | proved |
 
 ## Mirror theorems (`lean/mirror`) and their relation
 
-Corollaries of the new layer (restated, over real types): P-37 (`sem_toCAD` plus `sem_mem`),
-P-27, P-28, P-25 (`peval_is_refinement` composes them with `refines_sem`). Go-specific, stay in
+Corollaries of the new layer (restated, over real types): P-37 (`referenceSemantics_toConditionsAwareDecision` plus `referenceSemantics_mem`),
+P-27, P-28, P-25 (`partiallyEvaluateConditionsAwareDecision_is_refinement` composes them with `refines_referenceSemantics`). Go-specific, stay in
 the mirror: P-34/P-42 (name validation), P-47 (error propagation), P-49/P-52 (webhook shape), P-53
 (UID correlation), P-67..P-72 (enforcer and filter composition), P-61, P-80, P-81 (feature gate,
 version skew), the whole of J (CEL evaluator).
@@ -70,14 +70,14 @@ version skew), the whole of J (CEL evaluator).
 ## Not bridged to the mirror (stage 2)
 
 The mirror's `unionAuthzHandler`, webhook authorizer and enforcer are not shown equal to the
-spec's `chain2`, a webhook `Authorizer` instance, or `served`. The bridge covers decisions
-(`toCAD`, `pd`, `cua`, `FD`, `isUn`, `wf`, `good`, `sem`) and the partial evaluator (A-3).
+spec's `chainOfTwo`, a webhook `Authorizer` instance, or `served`. The bridge covers decisions
+(`toConditionsAwareDecision`, `possibleDecisions`, `containsUnconditionalAllowOrDeny`, `failureDecision`, `isUnconditional`, `wellFormed`, `good`, `referenceSemantics`) and the partial evaluator (A-3).
 
 ## Unfinished
 
-- Flat n-member union: `chainN` nests two-member unions with a fixed inner name, so distinctness
-  of member names across all members is not part of `NamesOkN`.
-- Chain domain is the conjunction `DA ∧ DB`; the weaker `DA ∧ (full_A = NoOpinion → DB)` is not
+- Flat n-member union: `chainOfMembers` nests two-member unions with a fixed inner name, so distinctness
+  of member names across all members is not part of `MemberNamesAreValid`.
+- Chain domain is the conjunction `Domain A ∧ Domain B`; the weaker `Domain A ∧ (full_A = NoOpinion → Domain B)` is not
   proved.
 - Error nil-ness and reason text (M3 of review A) are projected away; A-7 is a hypothesis.
 - Cedar instantiation (C-1..C-9) is stage 3.

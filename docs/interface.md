@@ -41,16 +41,16 @@ Lean: `Sound` (S1-S4), `Lawful` (L2-L4), `chain_sound_of_deny_faithful`,
 
 State on `EvaluateConditions`: the decision passed in is either the decision returned by this
 authorizer's `ConditionsAwareAuthorize` or a refinement of it (a webhook may send back a decision
-with some conditions already evaluated, per the ACR "Request" section of the KEP); the
+with some conditions already evaluated, per the AuthorizationConditionsReview "Request" section of the KEP); the
 authorizer must not expect to get back exactly what it issued. For an unconditional input the
 authorizer returns `FailureDecision(x)` (or `Deny` with `ErrorConditionEvaluationNotSupported`
 for an authorizer without condition support), as the shipped union and webhook already do.
 
 Why: the first draft required `EvaluateConditions(x) = full` for unconditional `x` as well. That
 contradicts the guard clause and is false for the shipped union
-(`union_eval_unconditional_is_FD`, `plan_lawful_guarded_clash`).
+(`union_eval_unconditional_is_failureDecision`, `plan_lawful_guarded_clash`).
 
-Lean: `Lawful.L4` (conditional refinements only), `Guarded.G1u`, `peval_is_refinement`
+Lean: `Lawful.L4` (conditional refinements only), `Guarded.G1u`, `partiallyEvaluateConditionsAwareDecision_is_refinement`
 (the mirror's partial evaluator produces refinements).
 
 ## Change 3: define `Consistent(Attributes, ConditionsData)` and require the enforcer to honour it
@@ -101,8 +101,8 @@ needs L3), `guard_sound`, `guard_lawful`.
 `Authorize` (ignores names) may return `Allow` while `FoldDown(ConditionsAwareAuthorize)` is
 `NoOpinion`. Check `IsDNS1123Subdomain` in `New` so a misconfiguration fails at startup.
 
-Lean: `chain_needs_valid_names` (negative), `NamesOk` is a hypothesis of `chain_lawful`
-(`namesOk`, `NamesOkN`).
+Lean: `chain_needs_valid_names` (negative), `NamesAreValid` is a hypothesis of `chain_lawful`
+(`namesAreValid`, `MemberNamesAreValid`).
 
 ## KEP delta (kep.md, "Authorizer requirements" and the union section)
 
@@ -112,8 +112,8 @@ Lean: `chain_needs_valid_names` (negative), `NamesOk` is a hypothesis of `chain_
    becomes a theorem with explicit hypotheses: every member satisfies Change 1, member names are
    non-empty, DNS-1123 and distinct, and every member decision is `good`. Then the union is itself
    such an authorizer with `full_chain = first non-NoOpinion of the members' full` (Lean:
-   `chain_lawful`, `chainN_lawful`).
-3. ACR section: add that the webhook may send a refined decision and that the evaluation of an
+   `chain_lawful`, `chainOfMembers_lawful`).
+3. AuthorizationConditionsReview section: add that the webhook may send a refined decision and that the evaluation of an
    unconditional decision is not required to equal the full-data decision.
 4. Failure section: a failing remote member must not fail open. For a webhook this means
    `failurePolicy: Deny` for an authorizer that can issue Deny conditions, or the stated hypothesis
