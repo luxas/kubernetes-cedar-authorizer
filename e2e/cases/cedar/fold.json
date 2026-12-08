@@ -763,10 +763,7 @@
      },
      "handled": "conditional",
      "expect": {
-      "decision": "Conditional",
-      "members": {
-       "cedar": "ConditionsMap"
-      }
+      "decision": "Allow"
      },
      "expect_inactive": {
       "decision": "Allow"

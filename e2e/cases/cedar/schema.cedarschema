@@ -41,6 +41,12 @@ namespace k8s {
                authorization::SubjectAccessReview, authorization::SelfSubjectAccessReview],
     context: {}
   };
+  // impersonate: SubjectAccessReview for (group "", resource users|groups, name = the impersonated name).
+  action "impersonate" appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [authentication::ImpersonatedUser, authentication::ImpersonatedGroup],
+    context: {}
+  };
   action "patch" in ["update"] appliesTo {
     principal: [User, ServiceAccount, Node],
     resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
@@ -153,4 +159,9 @@ namespace authorization {
   entity SelfSubjectAccessReview = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String
   };
+}
+
+namespace authentication {
+  entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String };
+  entity ImpersonatedGroup = { "apiGroup": String, "resource": String, "name"?: String };
 }

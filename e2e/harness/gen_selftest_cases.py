@@ -99,7 +99,7 @@ conditional.append(case(
     "st-conditional-allow-no-match-falls-through-to-rbac", "an Allow-only map followed by an RBAC Allow is allowed without evaluation (every outcome of the map lets RBAC allow)",
     [CT + "414 'cel deny by name pattern mismatch' (with RBAC)"],
     [{"decision": cmap(allow=["name-prefix:safe-"])}],
-    [create("unsafe-rbac-1", "allowed", acr=0, inactive="allowed")],
+    [sar("create", "Allow", inactive="Allow"), create("unsafe-rbac-1", "allowed", acr=0, inactive="allowed")],
     setup=rbac("st-conditional-allow-no-match-falls-through-to-rbac", user("st-conditional-allow-no-match-falls-through-to-rbac"), ["create"], ["configmaps"])))
 conditional.append(case(
     "st-deny-condition-error-fails-closed-to-deny", "a Deny condition that errors is a Deny at admission, even when RBAC would allow",
@@ -314,7 +314,9 @@ for tag, dmap, with_rbac, outcome, src in (
         cid, f"create SubjectAccessReview is excluded from admission, so the conditional decision folds down ({tag}): {outcome}",
         [CT + f"{src} 'fold to {tag.replace('-', ' ')}'"],
         [{"decision": dmap}],
-        [dict(SARCREATE, expect={"outcome": outcome}, acr_reviews=0)],
+        [sar("create", "Allow" if tag == "noopinion-with-rbac" else "Conditional", inactive={"deny-no-rbac": "Deny", "deny-with-rbac": "Deny", "noopinion-no-rbac": "NoOpinion", "noopinion-with-rbac": "Allow"}[tag],
+             members=None if tag == "noopinion-with-rbac" else MEMBER, resource="subjectaccessreviews", group="authorization.k8s.io") | {"cluster_scoped": True},
+         dict(SARCREATE, expect={"outcome": outcome}, acr_reviews=0)],
         setup=(rbac(cid, user(cid), ["create"], ["subjectaccessreviews"], group="authorization.k8s.io", cluster=True) if with_rbac else None),
         cleanup=([{"verb": "delete", "resource": "clusterrolebindings", "group": "rbac.authorization.k8s.io", "version": "v1", "cluster_scoped": True, "name": "rbac-" + cid},
                   {"verb": "delete", "resource": "clusterroles", "group": "rbac.authorization.k8s.io", "version": "v1", "cluster_scoped": True, "name": "rbac-" + cid}] if with_rbac else None)))

@@ -93,7 +93,7 @@ when {{ principal.username == "{u(cid)}" }};
 forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && 9223372036854775807 + 1 > 0 }};''',
     [sar("create", "Deny"), create("cedar-forbid-err-1", "forbidden")],
-    setup=rbac(cid, u(cid), ["create"], ["configmaps"]), depends_on="PLAN.md D-2")
+    setup=rbac(cid, u(cid), ["create"], ["configmaps"]), depends_on="PLAN.md D-2, 3.2/D-10")
 
 cid = "cedar-permit-error-never-allows"
 add("writes", cid, "a permit whose condition errors (Long overflow) never allows: NoOpinion, so only RBAC can allow",
@@ -165,7 +165,7 @@ when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replica
      dict(verb="create", group="example.com", resource="scalablewidgets", version="v1",
           body={"apiVersion": "example.com/v1", "kind": "ScalableWidget", "metadata": {"name": "cedar-ferr-2"}, "spec": {"replicas": 4}},
           expect={"outcome": "forbidden"}, acr_reviews=1, title="replicas 4: the forbid overflows")],
-    setup=rbac(cid, u(cid), ["create"], ["scalablewidgets"], group="example.com"), depends_on="PLAN.md D-2", needs_fixture="scalablewidgets CRD (cedar-crd-version-specific-policies setup)")
+    setup=rbac(cid, u(cid), ["create"], ["scalablewidgets"], group="example.com"), depends_on="PLAN.md D-2, 3.2/D-10", needs_fixture="scalablewidgets CRD (cedar-crd-version-specific-policies setup)")
 
 cid = "cedar-permit-error-at-admission-never-allows"
 add("conditional", cid, "a permit whose residual errors at admission never allows",
@@ -186,8 +186,9 @@ add("conditional", cid, "a permit residual followed by an RBAC Allow: allowed, a
     [CT + "349 'conditional no-opinion falls through to RBAC allow'", CT + "414 (with RBAC)"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
-when {{ principal.username == "{u(cid)}" && resource has name && resource.name like "safe-*" }};''',
-    [sar("create", "Conditional", inactive="Allow", members={"cedar": "ConditionsMap", "rbac": "Allow"}),
+when {{ ["{u(cid)}", "e2e-cedar-false-permit-without-rbac"].contains(principal.username) && resource has name && resource.name like "safe-*" }};''',
+    [sar("create", "Allow", inactive="Allow"),
+     sar("create", "Conditional", inactive="NoOpinion", members=MEMBER) | {"user": "e2e-cedar-false-permit-without-rbac", "title": "the same policy without RBAC is conditional"},
      create("unsafe-cedar-rbac", "allowed", acr=0, inactive="allowed")],
     setup=rbac(cid, u(cid), ["create"], ["configmaps"]))
 
@@ -393,8 +394,11 @@ for tag, effect, with_rbac, outcome, src in (("deny-no-rbac", "forbid", False, "
         f'''
 {effect}(principal is k8s::User, action == k8s::Action::"create", resource is authorization::SubjectAccessReview)
 when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.user && resource.request.v1.spec.user == "some-subject" }};''',
-        [sar("create", "Conditional", inactive=("Deny" if effect == "forbid" else ("Allow" if with_rbac else "NoOpinion")),
-             members={"cedar": "ConditionsMap"}, resource="subjectaccessreviews", group="authorization.k8s.io") | {"cluster_scoped": True},
+        # An Allow-only map before an RBAC Allow is answered Allow by the union (nothing it can give changes that).
+        [sar("create", "Allow" if (effect == "permit" and with_rbac) else "Conditional",
+             inactive=("Deny" if effect == "forbid" else ("Allow" if with_rbac else "NoOpinion")),
+             members=None if (effect == "permit" and with_rbac) else {"cedar": "ConditionsMap"},
+             resource="subjectaccessreviews", group="authorization.k8s.io") | {"cluster_scoped": True},
          dict(SARCREATE, expect={"outcome": outcome}, acr_reviews=0)],
         setup=(rbac(cid, u(cid), ["create"], ["subjectaccessreviews"], group="authorization.k8s.io", cluster=True) if with_rbac else None),
         cleanup=([{"verb": "delete", "resource": "clusterrolebindings", "group": "rbac.authorization.k8s.io", "version": "v1", "cluster_scoped": True, "name": "rbac-" + cid},
@@ -827,6 +831,19 @@ when { principal.serviceAccountName == "foo-controller" && principal.serviceAcco
     setup=[{"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "foo-controller"}}},
            {"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "bar-controller"}}}])
 
+cid = "cedar-legacy-impersonate-oidc-prefix"
+add("legacy", cid, "impersonate: a proxy group may impersonate only users with the oidc: prefix; groups get no policy (SubjectAccessReview only, impersonation is not an admission write)",
+    [AUTHZ + "'oidc-front-proxy group members can impersonate users with the oidc: prefix'", AUTHZ + "'... cannot impersonate users without the oidc: prefix'",
+     AUTHZ + "'... cannot impersonate groups with the oidc: prefix'", GS + ":665 'Prefix matching'"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"impersonate", resource is authentication::ImpersonatedUser)
+when {{ principal.username == "{u(cid)}" && principal.groups.contains("oidc-front-proxy") && resource has name && resource.name like "oidc:*" }};''',
+    [sar("impersonate", "Allow", resource="users", name="oidc:user-1") | {"cluster_scoped": True},
+     sar("impersonate", "NoOpinion", resource="users", name="user-1") | {"cluster_scoped": True},
+     sar("impersonate", "NoOpinion", resource="groups", name="oidc:group-1") | {"cluster_scoped": True},
+     sar("impersonate", "NoOpinion", resource="users", name="oidc:user-1") | {"cluster_scoped": True, "groups": [], "title": "without the proxy group"}],
+    groups=["oidc-front-proxy"])
+
 # ============================================================ skipped, with the reason
 READ = "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')"
 CEL = "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3)"
@@ -859,16 +876,14 @@ for n, title in ((1, "a node can only get its own node object"), (2, "a node can
                  (12, "contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match (clearancelevel omitted)"),
                  (13, "oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace")):
     skip(f"skip-legacy-read-{n}", title, [AUTHZ + f"'{title}'"], READ + " (label and field selectors)")
-for n, title in ((1, "oidc-front-proxy group members can impersonate users with the oidc: prefix"), (2, "... cannot impersonate users without the oidc: prefix"),
-                 (3, "... cannot impersonate groups with the oidc: prefix"), (4, "... can constrained impersonate users with the oidc: prefix"),
+for n, title in ((4, "... can constrained impersonate users with the oidc: prefix"),
                  (5, "... cannot constrained impersonate users without the oidc: prefix"), (6, "... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix")):
     skip(f"skip-legacy-impersonate-{n}", title, [AUTHZ + f"'{title}'"],
-         "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'")
+         "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix")
 skip("skip-legacy-getting-started-readers", "allowing two subjects to get, list and watch pods and deployments", [GS + ":258"], READ)
 skip("skip-legacy-getting-started-readonly-connect", "readonly Role vs pods/exec connect", [GS + ":438 (connect part)", GS + ":970 'Restricting a connect request'"],
      "CONNECT (pods/exec, nodes/proxy) needs a running pod or the kubelet proxy, and connect is dropped from the first schema build (PLAN.md section 4, src/schema/connect.rs)")
 skip("skip-legacy-getting-started-node-agent", "using principal data for restricting authorized resources (node agent gets its node)", [GS + ":596"], READ)
-skip("skip-legacy-getting-started-prefix-impersonation", "prefix matching for impersonation", [GS + ":665"], "impersonate: as skip-legacy-impersonate-1")
 skip("skip-legacy-getting-started-namespace-metadata", "utilizing namespace metadata for write requests (DRA adminAccess)", [GS + ":1085"],
      "needs the namespace object (D-5) and loops over a list (pseudo-code in the guide)")
 skip("skip-legacy-getting-started-selectors", "label and field selectors for reads", [GS + ":1148"], READ)

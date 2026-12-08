@@ -598,7 +598,7 @@
      "title": "replicas 4: the forbid overflows"
     }
    ],
-   "depends_on": "PLAN.md D-2",
+   "depends_on": "PLAN.md D-2, 3.2/D-10",
    "policies": [
     "cedar-forbid-error-at-admission-is-deny.cedar"
    ]
@@ -842,15 +842,32 @@
      },
      "handled": "conditional",
      "expect": {
-      "decision": "Conditional",
-      "members": {
-       "cedar": "ConditionsMap",
-       "rbac": "Allow"
-      }
+      "decision": "Allow"
      },
      "expect_inactive": {
       "decision": "Allow"
      }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "user": "e2e-cedar-false-permit-without-rbac",
+     "title": "the same policy without RBAC is conditional"
     },
     {
      "verb": "create",

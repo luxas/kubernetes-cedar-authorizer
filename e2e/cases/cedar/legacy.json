@@ -1312,6 +1312,87 @@
    "policies": [
     "cedar-legacy-secret-name-on-create.cedar"
    ]
+  },
+  {
+   "id": "cedar-legacy-impersonate-oidc-prefix",
+   "title": "impersonate: a proxy group may impersonate only users with the oidc: prefix; groups get no policy (SubjectAccessReview only, impersonation is not an admission write)",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc-front-proxy group members can impersonate users with the oidc: prefix'",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate users without the oidc: prefix'",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate groups with the oidc: prefix'",
+    "docs/legacy/GETTING_STARTED.md:665 'Prefix matching'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "oidc:user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "groups",
+      "group": "",
+      "name": "oidc:group-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "oidc:user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true,
+     "groups": [],
+     "title": "without the proxy group"
+    }
+   ],
+   "groups": [
+    "oidc-front-proxy"
+   ],
+   "policies": [
+    "cedar-legacy-impersonate-oidc-prefix.cedar"
+   ]
   }
  ]
 }

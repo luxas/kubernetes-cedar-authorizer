@@ -50,9 +50,9 @@ class Api:
         for key, blob in (("ca", cluster["certificate-authority-data"]), ("crt", user["client-certificate-data"]),
                           ("key", user["client-key-data"])):
             path = os.path.join(tmpdir, f"api-{key}.pem")
-            with open(path, "wb") as f:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
                 f.write(base64.b64decode(blob))
-            os.chmod(path, 0o600)
             files[key] = path
         self.ctx = ssl.create_default_context(cafile=files["ca"])
         self.ctx.load_cert_chain(files["crt"], files["key"])

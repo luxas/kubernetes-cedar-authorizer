@@ -35,7 +35,7 @@ K8S = [
      ["cedar-no-policy-falls-through-to-rbac", "cedar-no-policy-without-rbac-is-forbidden"], ["st-noopinion-falls-through-to-rbac-allow", "st-noopinion-without-rbac-is-forbidden"]),
     (f"{CT}:288", "conditional allow - condition evaluates to allow", "permit residual on request data, true at admission", ["cedar-request-data-condition", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-always-true"]),
     (f"{CT}:316", "conditional deny - condition evaluates to deny", "forbid residual true at admission beats a permit", ["cedar-forbid-label-overrides-permit", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-deny-overrides-allow"]),
-    (f"{CT}:349", "conditional no-opinion falls through to RBAC allow", "permit residual false, RBAC allows (the union does not even evaluate)",
+    (f"{CT}:349", "conditional no-opinion falls through to RBAC allow", "Cedar has no NoOpinion effect: the related Allow-only map before an RBAC Allow (answered Allow, never evaluated); the original NoOpinion-only map is in the self-test",
      ["cedar-false-permit-with-rbac-is-allowed", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-noopinion-only-folds-to-noopinion", "st-conditional-noopinion-falls-through-to-rbac"]),
     (f"{CT}:388", "cel allow by name pattern", "`resource.name like \"safe-*\"` on create: name unknown, decided at admission", ["cedar-name-on-create-decided-at-admission", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-name-prefix"]),
     (f"{CT}:414", "cel deny by name pattern mismatch", "same policy, unsafe- name forbidden", ["cedar-name-on-create-decided-at-admission", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-name-prefix", "st-conditional-allow-no-match-falls-through-to-rbac"]),
@@ -123,9 +123,9 @@ LEGACY = [
         (1015, "contour cannot list secrets if confidential secrets could match", "read", ["skip-legacy-read-11"]),
         (1030, "contour cannot list secrets if confidential or supersecret could match", "read", ["skip-legacy-read-12"]),
         (1044, "oidc:foo can watch public secrets cluster-wide", "read", ["skip-legacy-read-13"]),
-        (1061, "oidc-front-proxy can impersonate users with the oidc: prefix", "impersonate", ["skip-legacy-impersonate-1"]),
-        (1070, "oidc-front-proxy cannot impersonate users without the prefix", "impersonate", ["skip-legacy-impersonate-2"]),
-        (1079, "oidc-front-proxy cannot impersonate groups with the prefix", "impersonate", ["skip-legacy-impersonate-3"]),
+        (1061, "oidc-front-proxy can impersonate users with the oidc: prefix", "impersonate SubjectAccessReview: Allow", ["cedar-legacy-impersonate-oidc-prefix"]),
+        (1070, "oidc-front-proxy cannot impersonate users without the prefix", "NoOpinion", ["cedar-legacy-impersonate-oidc-prefix"]),
+        (1079, "oidc-front-proxy cannot impersonate groups with the prefix", "NoOpinion (no group policy)", ["cedar-legacy-impersonate-oidc-prefix"]),
         (1088, "oidc-front-proxy can constrained impersonate users with the prefix", "constrained impersonate", ["skip-legacy-impersonate-4"]),
         (1097, "oidc-front-proxy cannot constrained impersonate users without the prefix", "constrained impersonate", ["skip-legacy-impersonate-5"]),
         (1106, "oidc-front-proxy can constrained impersonate groups when the user has the prefix", "constrained impersonate", ["skip-legacy-impersonate-6"]))
@@ -140,7 +140,7 @@ LEGACY = [
         (553, "principal UID or extra (MFA delete)", "Impersonate-Extra header", ["cedar-legacy-extra-mfa-delete", "cedar-legacy-extra-mfa-missing"]),
         (596, "principal data restricts resources (node agent gets its node)", "read", ["skip-legacy-getting-started-node-agent"]),
         (629, "ANDed principal constraints (oncall deletes)", "delete with two groups", ["cedar-legacy-anded-groups-delete"]),
-        (665, "prefix matching for impersonation", "impersonate", ["skip-legacy-getting-started-prefix-impersonation"]),
+        (665, "prefix matching for impersonation", "impersonate SubjectAccessReview", ["cedar-legacy-impersonate-oidc-prefix"]),
         (837, "only allowing a certain storage class (PVC create, update, delete)", "request and stored conditions", ["cedar-legacy-pvc-storage-class"]),
         (940, "restricting a subresource write (scale <= 50)", "Scale request object", ["cedar-legacy-scale-subresource-replicas"]),
         (970, "restricting a connect request (nodes/proxy)", "connect", ["skip-legacy-getting-started-readonly-connect"]),
@@ -265,6 +265,11 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "check":
         errors, cedar, st = check()
+        if not errors:
+            readme = open(os.path.join(E2E, "README.md")).read()
+            a, b = "<!-- INVENTORY:BEGIN (generated by harness/inventory.py update) -->", "<!-- INVENTORY:END -->"
+            if readme[readme.index(a) + len(a):readme.index(b)].strip() != markdown().strip():
+                errors.append("README.md inventory is stale: run harness/inventory.py update")
         print("\n".join(errors) or f"inventory ok: {len(K8S)} Kubernetes rows, {len(LEGACY)} repository rows, {len(cedar)} Cedar cases, {len(st)} self-test cases")
         return 1 if errors else 0
     md = markdown()
