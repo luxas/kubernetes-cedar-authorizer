@@ -55,4 +55,13 @@ Reports: `REVIEW_lean_statements_3.md`, `REVIEW_lean_mutations_3.md` (on 445550c
 Found by the author while planning the Rust stage, not by a reviewer: see `PLAN_lean.md` section 11. The data
 does not carry the verb (placeholder action, `ConditionOutcomeIndependentOfAction`), a request can be out of
 scope (`OutOfScopeIsNoOpinion`), data may be unbuildable (`UnbuildableDataFailsClosed`). Round 4 reviews and
-mutates this amendment: `REVIEW_lean_statements_4.md`, `REVIEW_lean_mutations_4.md`.
+mutates this amendment: `REVIEW_lean_statements_4.md` (statements and mutation table in one report).
+
+## Round 4
+
+Report: `REVIEW_lean_statements_4.md` (on 6135c89).
+
+| Finding | Answer |
+|---|---|
+| NO ACTIONABLE FINDINGS; 18 mutants, 16 killed by the proofs, 2 survive them | M9 (`full` where the builder says no) is an equivalent mutant: that branch is outside `Consistent`. M18 (`mentionsAction` of an `error` residual) is killed by a `#guard` only, and nothing depends on it. No change. |
+| Note: if the builder answers out of scope for a real write, an unscoped `forbid` does not deny it | That is what `ConsistencyEstablished` is for; recorded as a hypothesis and as a conformance obligation of the Rust entity builder (the shapes corpus). |
