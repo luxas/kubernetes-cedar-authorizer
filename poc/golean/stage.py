@@ -7,14 +7,20 @@ closure of its non-stdlib imports goes to OUTDIR/<path with dots in the first
 element replaced by '_'> (golean's frontend resolves only dotless local import
 paths).  Import strings are the ONLY text rewritten.
 --stub STUBDIR: a package found at STUBDIR/<rewritten path> replaces the real one (reported).
+--only f1.go,f2.go: for the root package keep only these files.
 --drop-file REL: skip a staged file, REL relative to OUTDIR (reported)."""
 import os, re, shutil, subprocess, sys
 MATCH = os.environ['MATCHFILES']  # built from tools/matchfiles (gc file selection, linux/amd64, go1.26)
 a = sys.argv[1:]; stub = None; drops = []
 while '--stub' in a: i = a.index('--stub'); stub = a[i+1]; del a[i:i+2]
+only = None
+while '--only' in a: i = a.index('--only'); only = a[i+1].split(','); del a[i:i+2]
 while '--drop-file' in a: i = a.index('--drop-file'); drops.append(a[i+1]); del a[i:i+2]
 tree, pkg, out = a
-if os.path.exists(out): shutil.rmtree(out)
+if os.path.exists(out):
+    # safety: only ever delete a directory this script staged itself
+    if not os.path.exists(os.path.join(out, '.deselected.txt')): sys.exit(f"refusing to delete {out}: not a staged dir")
+    shutil.rmtree(out)
 GO = os.environ.get('GOROOT_SRC', '')
 def nonstd(p): return '.' in p.split('/')[0]
 def rw(p):
@@ -51,6 +57,7 @@ while todo:
         if not f.endswith('.go') or f.endswith('_test.go'): continue
         if f not in sel: deselected.append(os.path.relpath(os.path.join(dst, f), out)); continue
         rel = os.path.relpath(os.path.join(dst, f), out)
+        if p == pkg and only and f not in only: continue
         if rel in drops: dropped.append(rel); continue
         t = open(os.path.join(d, f)).read()
         # gc already selected this file for linux/amd64 go1.26: drop its (now vacuous) constraint lines,
