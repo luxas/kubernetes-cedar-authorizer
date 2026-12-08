@@ -23,3 +23,12 @@ Reports: `REVIEW_rust_equivalence_2.md`, `REVIEW_rust_mutations_2.md` (on cf03d3
 | Equivalence 2, note 4: the map vectors compare the ids of `all()`, not each list | Taken: `lean_vectors.rs` also checks that each remaining condition stays in its own list. |
 | Equivalence 2, notes 1, 2, 5, 7: unlisted subresources are out of scope; no `extra` in the principal; description and condition-id limits; one ill-typed policy denies all | Recorded as limits in the report (operator configuration and the policy store, stage 5c). |
 | Mutations 2: 123 edits (54 of the brief, 67 own, 2 controls), 98 killed, 25 survived: 7 equivalent (B3, B4, B13, M18, M30, M47, N17), 7 harmless details, 9 gaps from 8 root causes (M2, M12, M13 = N1, M15, M23, M37, M50, N5), the 2 controls | All gaps are test gaps, not wrong code: the reviewer's probe tests pass on the unmutated code. They are committed as `tests/kubernetes_builder_details.rs` (18 tests, full names), which also cover the harmless details M8, M19, M22, M25/N15, M29, N14. Re-run in a scratch worktree with the eight gap mutants spelled independently from their descriptions: all killed (M2 `an_update_without_a_name_has_an_unknown_name`, M12 `a_delete_has_no_request_object`, N1 `a_create_has_no_stored_object`, M15 `a_resource_of_another_api_group_is_out_of_scope`, M23 `a_null_map_value_is_dropped`, M37 `a_condition_id_has_24_hex_digits`, M50 `a_failure_of_the_kubernetes_builder_is_deny`, N5 `a_create_without_a_name_has_no_name_attribute`). |
+
+## Round 3
+
+Report: `REVIEW_rust_round_3.md` (review and mutations, on f08dab7, the same code as cdfd8f7 before the rebase onto 7f5df1a).
+
+| Finding | Answer |
+|---|---|
+| No code defect; equivalence table SAME throughout; counterexample hunt (namespace create, 20 hostile texts, 36 rows of `static_result` against Cedar's classification, floats): nothing | - |
+| 113 mutants, 90 killed, 23 survived: 12 equivalent or unreachable, 5 harmless, 6 test gaps (T1: G5, G6, G8; T2: H9; T3: C10; T4: C11), and T5 offered for E1, D1 | All six gaps and both T5 cases now have the reviewer's test (names spelled out): `service_account_and_node_principals_carry_groups_and_names`, `strings_of_the_object_are_converted_unchanged`, `a_long_from_a_float_is_an_error`, `set_of_long_and_set_of_records_resolve_from_the_schema`, `a_schema_in_the_global_namespace_resolves`, `decision_set_union_keeps_no_opinion_of_either_side`. Re-run with the eight mutants spelled independently, in a scratch worktree: all killed. |

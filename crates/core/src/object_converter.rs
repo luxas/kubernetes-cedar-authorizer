@@ -273,6 +273,39 @@ mod tests {
         assert!(schema_types.attribute_type("core::Secret", "name").is_err());
     }
 
+    /// Mutation check 3: C10.
+    #[test]
+    fn a_long_from_a_float_is_an_error() {
+        for value in [json!(1.5), json!(3.0), json!(1e3)] {
+            assert!(convert_object(&SchemaType::Long, &value, "p", &mut vec![]).is_err(), "{value}");
+        }
+    }
+
+    /// Mutation check 3: C11.
+    #[test]
+    fn set_of_long_and_set_of_records_resolve_from_the_schema() {
+        let schema_json = json!({"ns": {"entityTypes": {"E": {"shape": {"type": "Record", "attributes": {
+            "ports": {"type": "Set", "element": {"type": "EntityOrCommon", "name": "Long"}, "required": false},
+            "labels": {"type": "Set", "element": {"type": "Record", "attributes": {
+                "key": {"type": "EntityOrCommon", "name": "String"}, "value": {"type": "EntityOrCommon", "name": "String"}}}, "required": false}}}}}}});
+        let schema_types = SchemaTypes::from_schema_json(&schema_json);
+        let ports = schema_types.attribute_type("ns::E", "ports").unwrap().unwrap();
+        assert_eq!(ports, SchemaType::Set(Box::new(SchemaType::Long)));
+        assert_eq!(convert_object(&ports, &json!([80, 443]), "p", &mut vec![]).unwrap(), Some(json!([80, 443])));
+        let labels = schema_types.attribute_type("ns::E", "labels").unwrap().unwrap();
+        assert_eq!(convert_object(&labels, &json!({"a": "b"}), "l", &mut vec![]).unwrap(), Some(json!([{"key": "a", "value": "b"}])));
+    }
+
+    /// Mutation check 3: E1.
+    #[test]
+    fn a_schema_in_the_global_namespace_resolves() {
+        let schema_json = json!({"": {"commonTypes": {"C": {"type": "Record", "attributes": {"a": {"type": "EntityOrCommon", "name": "String"}}}},
+            "entityTypes": {"E": {"shape": {"type": "Record", "attributes": {"c": {"type": "EntityOrCommon", "name": "C", "required": false}}}}}}});
+        let schema_types = SchemaTypes::from_schema_json(&schema_json);
+        assert!(schema_types.entity_shape("E").is_ok());
+        assert!(schema_types.attribute_type("E", "c").unwrap().is_some());
+    }
+
     #[test]
     fn a_shape_with_a_type_the_converter_cannot_resolve_is_an_error_not_undeclared() {
         // an entity-typed attribute and an extension type: neither can be converted from object JSON

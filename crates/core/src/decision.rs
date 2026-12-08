@@ -117,6 +117,14 @@ mod tests {
         assert!(both.has(Decision::Allow) && both.has(Decision::Deny) && !both.has(Decision::NoOpinion));
     }
 
+    /// Mutation check 3: D1.
+    #[test]
+    fn decision_set_union_keeps_no_opinion_of_either_side() {
+        let union = DecisionSet::singleton(Decision::NoOpinion).union(&DecisionSet::singleton(Decision::Allow));
+        assert!(union.has(Decision::NoOpinion) && union.has(Decision::Allow));
+        assert!(DecisionSet::singleton(Decision::Allow).union(&DecisionSet::singleton(Decision::NoOpinion)).has(Decision::NoOpinion));
+    }
+
     #[test]
     fn boolean_or_error_to_condition_evaluation_result() {
         assert_eq!(BooleanOrError::True.to_condition_evaluation_result(), ConditionEvaluationResult::True);

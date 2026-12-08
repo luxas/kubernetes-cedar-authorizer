@@ -161,3 +161,15 @@ fn a_create_on_a_subresource_without_a_name_has_no_name() {
     assert_eq!(configuration.evaluate_conditions(&issued, &data("CREATE", "status", "", json!({"apiVersion":"v1","metadata":{"name":"o"}}))), Decision::NoOpinion);
 }
 
+
+/// Strings of the object are converted unchanged: no trimming (mutation check 3: H9).
+#[test]
+fn strings_of_the_object_are_converted_unchanged() {
+    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has x && resource.request.x == " padded " };"#)]);
+    let issued = configuration.conditions_aware_authorize(&request("update", "", "cm"));
+    assert!(is_map(&issued));
+    let conditions_data = data("UPDATE", "", "cm", json!({"apiVersion": "v1", "x": " padded "}));
+    assert_eq!(configuration.evaluate_conditions(&issued, &conditions_data), Decision::Allow);
+    let trimmed = data("UPDATE", "", "cm", json!({"apiVersion": "v1", "x": "padded"}));
+    assert_eq!(configuration.evaluate_conditions(&issued, &trimmed), Decision::NoOpinion);
+}

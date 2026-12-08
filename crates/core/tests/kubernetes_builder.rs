@@ -169,3 +169,20 @@ fn configuration_for_solo() -> CedarConfiguration<KubernetesEntityBuilder> {
         r#"permit (principal is k8s::ServiceAccount, action == k8s::Action::"update", resource) when { principal.namespace == "" && principal.saName == "solo" };"#,
     )])
 }
+
+/// Service accounts and nodes carry the username as `name` and their groups (mutation check 3: G5, G6, G8).
+#[test]
+fn service_account_and_node_principals_carry_groups_and_names() {
+    let configuration = configuration(&[
+        ("permit", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap);"#),
+        ("forbid-service-account", r#"forbid (principal is k8s::ServiceAccount, action, resource) when { principal.groups.contains("system:serviceaccounts") && principal.name == "system:serviceaccount:ns:b" };"#),
+        ("forbid-node", r#"forbid (principal is k8s::Node, action, resource) when { principal.groups.contains("system:nodes") && principal.name == "system:node:n1" && principal.nodeName == "n1" };"#),
+    ]);
+    let service_account =
+        UserInfo { username: "system:serviceaccount:ns:b".into(), uid: "u1".into(), groups: vec!["system:serviceaccounts".into()] };
+    assert_eq!(configuration.authorize(&request("update", "", "cm", service_account)), Decision::Deny);
+    let node = UserInfo { username: "system:node:n1".into(), uid: "u2".into(), groups: vec!["system:nodes".into()] };
+    assert_eq!(configuration.authorize(&request("update", "", "cm", node)), Decision::Deny);
+    let other = UserInfo { username: "system:node:n2".into(), uid: "u3".into(), groups: vec!["system:nodes".into()] };
+    assert_eq!(configuration.authorize(&request("update", "", "cm", other)), Decision::Allow);
+}
