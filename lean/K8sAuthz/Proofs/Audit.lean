@@ -1,4 +1,4 @@
-import K8sAuthz.Proofs.Evaluate
+import K8sAuthz.Proofs.Authorizer
 
 /-!
 # `K8sAuthz.Proofs.Audit`: every statement in `K8sAuthz/Spec` has a proof
@@ -26,5 +26,16 @@ example : ConditionsMap.PartiallyEvaluateDecidesEarly := @ConditionsMap.partiall
 example : ConditionsMap.PartiallyEvaluateDoesNotPreserveErrorCount :=
   ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 example : ConditionsMap.PartiallyEvaluateBooleanOrError := @ConditionsMap.partiallyEvaluate_booleanOrError
+
+-- Spec/Authorizer.lean
+example : GuardGuarded := @guard_guarded
+example : GuardInert := @guard_inert
+example : GuardSound := @guard_sound
+example : GuardLawful := @guard_lawful
+example : LawfulOfPlain := @lawful_of_plain
+example : ConditionsMapMeansFold := @conditionsMap_means_fold
+example : PlainPartialEvaluationSafe := @plain_partialEvaluationSafe
+example : EffectiveResultIsInterpretation := @effectiveResult_eq_interpretation
+example : LawfulOfEmptyConsistent := @lawful_of_empty_consistent
 
 end K8sAuthz
