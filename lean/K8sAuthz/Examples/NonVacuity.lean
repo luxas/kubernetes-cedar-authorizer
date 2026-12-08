@@ -5,8 +5,8 @@ import K8sAuthz.Proofs.Enforcement
 
 Toy authorizers that satisfy `Lawful`, so the theorems of `K8sAuthz/Spec` are not vacuous:
 authorizers with real conditions (one that evaluates itself, one that errors), unions of two and
-three members, a nested union, a forwarding authorizer in front of a union, and two members that
-read the same condition differently.
+three members, a nested union, a forwarding authorizer in front of a union, two members that
+read the same condition differently, and an authorizer that is exact only on a domain.
 
 Nothing under `K8sAuthz/Spec` imports this directory.
 -/
@@ -272,6 +272,30 @@ theorem threeMembers_selfEvaluationSafe :
         or_false] at hmem
       rcases hmem with rfl | rfl | rfl <;> rfl
 
+/-- So `Lawful` and the safe function together say what evaluating the partially evaluated
+decision gives: the union's `full`. -/
+theorem threeMembers_partialEvaluationExact (a : Option Bool) (d : Bool) (hc : toyWorld.Consistent a d) :
+    (∀ decision,
+      ((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate (fun c => c.selfEvaluate d) =
+        .unconditional decision → decision = unionFull threeMembers a d) ∧
+    ((((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate
+        (fun c => c.selfEvaluate d)).isUnconditional = false →
+      (unionOfMembers threeMembers).evaluateConditions
+        (((unionOfMembers threeMembers).conditionsAwareAuthorize a).partiallyEvaluate (fun c => c.selfEvaluate d)) d =
+        unionFull threeMembers a d) :=
+  partialEvaluation_exact (unionOfMembers threeMembers) (fun d c => c.selfEvaluate d) threeMembers_lawful
+    threeMembers_selfEvaluationSafe a d hc ⟨trivial, trivial, trivial, trivial⟩
+
+/-- With the data bit set, partial evaluation of the union's decision leaves an unconditional
+Allow: the `toy` child evaluates itself to Allow and the builder collapses the union. With the bit
+unset the `strict` child stays conditional. -/
+example : (((unionOfMembers threeMembers).conditionsAwareAuthorize none).partiallyEvaluate
+    (fun c => c.selfEvaluate true)).foldDown = .allow := by decide
+example : (((unionOfMembers threeMembers).conditionsAwareAuthorize none).partiallyEvaluate
+    (fun c => c.selfEvaluate true)).isUnconditional = true := by decide
+example : (((unionOfMembers threeMembers).conditionsAwareAuthorize none).partiallyEvaluate
+    (fun c => c.selfEvaluate false)).isUnconditional = false := by decide
+
 /-- A union as a member of another union. -/
 def innerMember : UnionMember toyWorld :=
   ⟨"inner", unionOfMembers twoMembers, unionDomain twoMembers, unionFull twoMembers,
@@ -406,5 +430,104 @@ theorem differingMembers_lawful :
 own member: one of the two always allows. -/
 example : served (unionOfMembers differingMembers) none true = true := by decide
 example : served (unionOfMembers differingMembers) none false = true := by decide
+
+/-! ## Sound on every request, exact only on a domain -/
+
+/-- Like `toyAuthorizer` when it knows the data bit. When it does not, it fails closed with an
+unconditional NoOpinion instead of returning a condition, as a webhook does when the remote call
+fails. -/
+def failsClosedAuthorizer : Authorizer toyWorld where
+  authorize a := match a with
+    | some true => .allow
+    | _ => .noOpinion
+  conditionsAwareAuthorize a := match a with
+    | some true => .unconditional .allow
+    | _ => .unconditional .noOpinion
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+/-- It is `Lawful` for `toyFull` on the requests where it knows the data bit (a domain that is not
+everything), and therefore `Sound` on every consistent request, also where it fails closed. -/
+theorem failsClosedAuthorizer_lawful :
+    Lawful (fun a _ => a ≠ none) toyFull (plainRefinements failsClosedAuthorizer) failsClosedAuthorizer := by
+  have hrefinements : ∀ a d x, plainRefinements failsClosedAuthorizer a d x →
+      x = failsClosedAuthorizer.conditionsAwareAuthorize a := by
+    intro a d x hx
+    cases a with
+    | none => exact hx
+    | some b => cases b <;> exact hx
+  have hgood : ∀ a, (failsClosedAuthorizer.conditionsAwareAuthorize a).good = true := by
+    intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  have hunconditional : ∀ a, (failsClosedAuthorizer.conditionsAwareAuthorize a).isUnconditional = true := by
+    intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  have hdata : ∀ (b d : Bool), toyWorld.Consistent (some b) d → b = d := by
+    intro b d hc
+    rcases hc with hc | hc
+    · cases hc
+    · exact Option.some.inj hc
+  refine ⟨⟨hgood, ?_, ?_, fun _ _ => rfl, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+  · intro a d _
+    cases a with
+    | none => exact rfl
+    | some b => cases b <;> exact rfl
+  · intro a d _ x hx
+    rw [hrefinements a d x hx]
+    exact hgood a
+  · intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  · intro a d hc hx
+    have h := hrefinements a d _ hx
+    cases a with
+    | none => cases h
+    | some b =>
+      have hd := hdata b d hc
+      subst hd
+      cases b
+      · cases h
+      · rfl
+  · intro a d _ x hx hu
+    rw [hrefinements a d x hx, hunconditional a] at hu
+    cases hu
+  · intro a d _ hfull
+    cases d <;> cases hfull
+  · intro a d _ _
+    cases a with
+    | none => rfl
+    | some b => cases b <;> rfl
+  · intro a d hc hD x hx
+    rw [hrefinements a d x hx]
+    cases a with
+    | none => exact absurd rfl hD
+    | some b =>
+      have hd := hdata b d hc
+      subst hd
+      cases b <;> decide
+  · intro a d hc hD decision hx
+    have h := hrefinements a d _ hx
+    cases a with
+    | none => exact absurd rfl hD
+    | some b =>
+      have hd := hdata b d hc
+      subst hd
+      cases b <;> cases h <;> rfl
+  · intro a d _ _ x hx hu
+    rw [hrefinements a d x hx, hunconditional a] at hu
+    cases hu
+
+/-- It is not exact outside that domain, whatever refinements it is judged with: without the data
+bit it answers NoOpinion where `toyFull` allows. So `Sound` is the weaker predicate. -/
+theorem failsClosedAuthorizer_not_lawful_everywhere (refinements : Refinements toyWorld) :
+    ¬ Lawful (fun _ _ => True) toyFull refinements failsClosedAuthorizer := by
+  intro h
+  have hissued := h.sound.issued none true (Or.inl rfl)
+  exact absurd (h.exactUnconditional none true (Or.inl rfl) trivial .noOpinion hissued) (by decide)
 
 end K8sAuthz.Examples

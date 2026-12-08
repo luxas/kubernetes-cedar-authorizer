@@ -296,7 +296,9 @@ authorizer that issues no map of its own (a union). The predicates take three re
 is the folded-down decision), `fullPossible` (`full` is a possible decision of every refinement),
 `exactUnconditional`, `exactEvaluate` (a conditional refinement evaluates to `full`).
 
-**`Guarded A`** and `guard` are the clamp the union and the enforcer apply.
+**`Guarded A`** and `guard` are the clamp the union applies; the enforcer's clamp returns Deny instead of the failure decision, which is the same for whether a request is served.
+
+**`refinements` is part of the claim.** `Sound` and `Lawful` say nothing about a decision outside the set (`lawful_of_issued_only`). What they say about a partially evaluated decision needs `PartialEvaluationSafe` for the same set: `partialEvaluation_exact`, `partialEvaluation_allowSound`.
 
 **Where refinements come from.** An authorizer that defines its own conditions gets them from its
 interpretation (`plainRefinements`): the meaning of its map, and every `ConditionsMap.Refines` of
@@ -311,7 +313,7 @@ lawfulness of the authorizers they are built on.
 |---|---|
 | A-1 | `union_sound`, `union_lawful`: a union of `Sound` (`Lawful`) members with valid names, of any length, is `Sound` (`Lawful`) |
 | A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful` |
-| A-3 | `ConditionsMap.partiallyEvaluate_refines`: partial evaluation of a map with a function that agrees with the issuer is a refinement, with no premise about errors. `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`: a function applied across authorizers is safe if it agrees with each member's interpretation. `ConditionsMap.partiallyEvaluate_decides_early`; `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` (the price of deciding early); `ConditionsMap.partiallyEvaluate_booleanOrError` |
+| A-3 | `ConditionsMap.partiallyEvaluate_refines`: partial evaluation of a map with a function that agrees with the issuer is a refinement, with no premise about errors. `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`, `unionOfPlain_partialEvaluationSafe`: a function applied across authorizers is safe if it agrees with each member's interpretation. `partialEvaluation_exact`: for a `Lawful` authorizer and a safe function, evaluating the partially evaluated decision gives `full`. `ConditionsMap.partiallyEvaluate_decides_early`; `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` (the price of deciding early); `ConditionsMap.partiallyEvaluate_booleanOrError` |
 | A-4 | `enforcement_exact`, per admission invocation: the enforcer admits iff `full a d = Allow`, for a `Lawful` authorizer on `Consistent a d` and `Domain a d`. `enforcement_forward` needs only `Sound`. Both for unions |
 | A-5 | `ConsistencyEstablished`: a Go-side conformance property, a named hypothesis |
 | A-6 | `unaware_fail_closed`, `unaware_allow_is_full` |
@@ -557,15 +559,15 @@ reverted; blind reviewers get a sharp central question and a full environment pr
 ### Stage 2: strengthened interface in Lean (parallel with stage 1)
 - Start from `docs/reviews/sketch/ReviewASketch.lean` (compiles, no `sorry`, toy decision type) and
   rebuild it over the vendored mirror's real types (`ConditionsAwareDecision`, `ConditionsMap`,
-  `DecisionSet`, the union builder) in `lean/K8sAuthz/Spec/`: `World` (with `truth`), `Authorizer`,
+  `DecisionSet`, the union builder) in `lean/K8sAuthz/Spec/`: `World`, `Authorizer`,
   `good`, `Refines`, `Sound`, `Lawful Domain full`, `Guarded`, `guard`, then A-1..A-9. Lift useful
   proofs from `lean-test-2` (`evaluate_eq_ideal`) only where they still apply (its contract was
   one-sided on `authorize` and Deny-on-unconditional).
 - Re-derive the mirror's end-to-end theorems from `Lawful` where possible; record which mirror
   theorems become corollaries and which stay Go-specific.
 - Non-vacuity as compiled `example`s (A-8) and the negative theorems the review found
-  (`chain_needs_valid_names`, `chain_needs_good_members`, `G1_needs_good`,
-  `fail_closed_to_noOp_is_fail_open`, `L4_literal_false`, `plan_lawful_guarded_clash`).
+  (`union_needs_valid_names`, `union_needs_good_members`, `union_needs_denyFaithful`,
+  `good_needs_more_than_wellFormed`, `fail_closed_to_noOpinion_is_fail_open`).
 - Write `docs/interface.md` (proposed Go doc changes 1-6 and the KEP delta).
 - Exit: 0 `sorry`; axioms listed; every A-n has a theorem or an explicit hypothesis entry;
   `lake build` and `scripts/check.sh` pass; a blind review asks "is `Lawful` too strong for any

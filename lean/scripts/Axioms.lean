@@ -16,15 +16,19 @@ may additionally list the named axioms/opaques of the Go model (see mirror/STATU
 #print axioms authorizer.P_27_counterexample
 #print axioms webhook.P_49_legacy_conditional_not_allow
 
-/-! K8sAuthz headline theorems: must not list `sorryAx`. Statements are in `lean/K8sAuthz/Spec`,
+/-! K8sAuthz theorems: must not list `sorryAx`. `scripts/check.sh` checks that every proof named in
+`Proofs/Audit.lean` and every theorem under `Examples/` has a line here. Statements are in `lean/K8sAuthz/Spec`,
 proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 
 -- what a condition and a map mean; partial evaluation
 #print axioms K8sAuthz.ConditionsMap.evaluate_mem_possibleDecisions
+#print axioms K8sAuthz.ConditionsMap.refines_refl
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_refines
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_decides_early
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError
+#print axioms K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow
+#print axioms K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 #print axioms K8sAuthz.ConditionsAwareDecision.good_buildUnion
 #print axioms K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion
 -- the contract
@@ -37,10 +41,14 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.plain_partialEvaluationSafe
 #print axioms K8sAuthz.effectiveResult_eq_interpretation
 #print axioms K8sAuthz.lawful_of_empty_consistent
+#print axioms K8sAuthz.lawful_of_issued_only
+#print axioms K8sAuthz.partialEvaluation_exact
+#print axioms K8sAuthz.partialEvaluation_allowSound
 -- the union
 #print axioms K8sAuthz.union_sound
 #print axioms K8sAuthz.union_lawful
 #print axioms K8sAuthz.union_partialEvaluationSafe
+#print axioms K8sAuthz.unionOfPlain_partialEvaluationSafe
 #print axioms K8sAuthz.firstNonNoOpinion_notMorePermissive
 #print axioms K8sAuthz.firstNonNoOpinion_allowSound
 #print axioms K8sAuthz.fail_closed_to_noOpinion_is_fail_open
@@ -55,24 +63,40 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 -- non-vacuity
 #print axioms K8sAuthz.Examples.toyWorld_consistent_nontrivial
 #print axioms K8sAuthz.Examples.toyAuthorizer_lawful
+#print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees
 #print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.toyAuthorizer_enforcement
 #print axioms K8sAuthz.Examples.strictAuthorizer_lawful
+#print axioms K8sAuthz.Examples.noOpinionAuthorizer_lawful
 #print axioms K8sAuthz.Examples.twoMembers_lawful
+#print axioms K8sAuthz.Examples.twoMembers_enforcement
 #print axioms K8sAuthz.Examples.threeMembers_lawful
 #print axioms K8sAuthz.Examples.threeMembers_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.threeMembers_partialEvaluationExact
 #print axioms K8sAuthz.Examples.nestedMembers_lawful
+#print axioms K8sAuthz.Examples.forwarding_lawful
 #print axioms K8sAuthz.Examples.forwardingMembers_lawful
+#print axioms K8sAuthz.Examples.setAuthorizer_lawful
+#print axioms K8sAuthz.Examples.unsetAuthorizer_lawful
 #print axioms K8sAuthz.Examples.differingMembers_lawful
+#print axioms K8sAuthz.Examples.failsClosedAuthorizer_lawful
+#print axioms K8sAuthz.Examples.failsClosedAuthorizer_not_lawful_everywhere
 -- counterexamples
 #print axioms K8sAuthz.Examples.good_needs_more_than_wellFormed
 #print axioms K8sAuthz.Examples.union_needs_valid_names
 #print axioms K8sAuthz.Examples.union_needs_good_members
 #print axioms K8sAuthz.Examples.union_evaluateConditions_unconditional_is_failureDecision
 #print axioms K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member
+#print axioms K8sAuthz.Examples.union_needs_denyFaithful
 -- bridge to the Go mirror
 #print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.isUnconditional_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.wellFormed_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.good_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.evaluate_toConditionsMap
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap
+#print axioms K8sAuthz.Bridge.error_partiallyEvaluateConditionsMapInternal
 #print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
+#print axioms K8sAuthz.Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
 #print axioms K8sAuthz.Bridge.partiallyEvaluate_diverges_with_errors

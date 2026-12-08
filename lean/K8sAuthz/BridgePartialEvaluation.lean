@@ -7,11 +7,15 @@ The mirror's `partiallyEvaluateConditionsMapInternal` and `PartiallyEvaluateCond
 (Go `evaluate.go`) are compared with `K8sAuthz.ConditionsMap.partiallyEvaluate` and
 `K8sAuthz.ConditionsAwareDecision.partiallyEvaluate`, through the translation of `K8sAuthz.Bridge`.
 
-When the oracle returns no error, the translation of the mirror's result is exactly the
-specification's result: for a well-formed map, and for a well-formed decision. With errors the two
-differ in the Allow effect (finding GO-1): the mirror decides NoOpinion on an errored Allow condition
-while another Allow condition is still unevaluatable, the specification keeps a conditions map. A
-witness with two valid Allow conditions is proved.
+The translation of the mirror's result is exactly the specification's result, for a well-formed
+map and for a well-formed decision, and for every oracle except in one case: an Allow condition
+errors while another Allow condition of the same map is unevaluatable. There the two differ
+(finding GO-1): the mirror, as today's Go, decides NoOpinion, the specification keeps a conditions
+map. A witness with two valid Allow conditions is proved. Errors of Deny and NoOpinion conditions
+are inside the equality: both sides decide at once.
+
+The mirror keeps whether an error is reported, not how many. Outside the excepted case it reports
+one exactly when the specification's error count is not zero.
 -/
 
 namespace K8sAuthz.Bridge
@@ -42,7 +46,7 @@ theorem any_isUnevaluatable_eq (conditions : List authorizer.Condition) (p : aut
 
 theorem filter_toCondition_unevaluatable (conditions : List authorizer.Condition)
     (p : authorizer.MaybeEvaluateConditionFunc) :
-    (conditions.map toCondition).filter (fun c => (toMaybeEvaluateConditionFn p c).isUnevaluatable) =
+    (conditions.map toCondition).filter (fun c => (toMaybeEvaluateConditionFunc p c).isUnevaluatable) =
       (authorizer.unevOf conditions p).map toCondition := by
   rw [List.filter_map]
   simp [Function.comp_def, isUnevaluatable_toConditionEvaluationResult, authorizer.unevOf]
@@ -59,7 +63,7 @@ theorem fst_ite {α β : Type} (condition : Prop) [Decidable condition] (a b : �
 analysis of the proof needs. -/
 theorem partiallyEvaluate_toConditionsMap_unfold (m : authorizer.ConditionsMap)
     (p : authorizer.MaybeEvaluateConditionFunc) :
-    (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFn p) =
+    (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFunc p) =
       if authorizer.anyT m.denyConditions p = true then .unconditional .deny
       else if authorizer.anyE m.denyConditions p = true then .unconditional .deny
       else if (!(authorizer.unevOf m.denyConditions p).isEmpty) = true then
@@ -73,10 +77,10 @@ theorem partiallyEvaluate_toConditionsMap_unfold (m : authorizer.ConditionsMap)
       else if authorizer.anyT m.allowConditions p = true then .unconditional .allow
       else if (!(authorizer.unevOf m.allowConditions p).isEmpty) = true then
         .ofConditionsMap ⟨[], [], (m.allowConditions.map toCondition).filter (fun c =>
-          (toMaybeEvaluateConditionFn p c).isUnevaluatable || (toMaybeEvaluateConditionFn p c).isError)⟩
+          (toMaybeEvaluateConditionFunc p c).isUnevaluatable || (toMaybeEvaluateConditionFunc p c).isError)⟩
       else .unconditional .noOpinion := by
   simp only [ConditionsMap.partiallyEvaluate, ConditionsMap.partiallyEvaluateWithErrorCount, toConditionsMap,
-    List.any_map, Function.comp_def, toMaybeEvaluateConditionFn_toCondition, isTrue_toConditionEvaluationResult,
+    List.any_map, Function.comp_def, toMaybeEvaluateConditionFunc_toCondition, isTrue_toConditionEvaluationResult,
     isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_anyT,
     any_isError_eq_anyE, any_isUnevaluatable_eq, filter_toCondition_unevaluatable, fst_ite]
 
@@ -100,43 +104,56 @@ theorem ofConditionsMap_toConditionsMap_noOpinionOnly {N : List authorizer.Condi
   simp [ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed]
 
 theorem filter_unevaluatable_or_error (conditions : List authorizer.Condition)
-    (p : authorizer.MaybeEvaluateConditionFunc) (hp : ∀ c, (p c).IsError = false) :
+    (p : authorizer.MaybeEvaluateConditionFunc) (hp : authorizer.anyE conditions p = false) :
     (conditions.map toCondition).filter (fun c =>
-      (toMaybeEvaluateConditionFn p c).isUnevaluatable || (toMaybeEvaluateConditionFn p c).isError) =
+      (toMaybeEvaluateConditionFunc p c).isUnevaluatable || (toMaybeEvaluateConditionFunc p c).isError) =
       (authorizer.unevOf conditions p).map toCondition := by
   rw [List.filter_map]
-  simp [Function.comp_def, isUnevaluatable_toConditionEvaluationResult, isError_toConditionEvaluationResult,
-    authorizer.unevOf, hp]
+  simp only [authorizer.unevOf]
+  congr 1
+  apply List.filter_congr
+  intro c hc
+  have hnoError : (p c).IsError = false := by
+    simp only [authorizer.anyE, List.any_eq_false] at hp
+    simpa using hp c hc
+  simp [isUnevaluatable_toConditionEvaluationResult, isError_toConditionEvaluationResult, hnoError]
 
-/-- **T5.** For a well-formed map and an oracle that returns no error, the translation of the mirror's
-`partiallyEvaluateConditionsMapInternal` is the specification's `ConditionsMap.partiallyEvaluate`. -/
+/-- **T5.** For a well-formed map, the translation of the mirror's
+`partiallyEvaluateConditionsMapInternal` is the specification's `ConditionsMap.partiallyEvaluate`,
+for every oracle except in one case: an Allow condition errors while another Allow condition of
+the same map is unevaluatable. Errors of Deny and NoOpinion conditions are covered: both sides
+decide at once. In the excepted case the two differ (`partiallyEvaluate_diverges_with_errors`). -/
 theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.ConditionsMap}
-    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc} (hp : ∀ c, (p c).IsError = false) :
+    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc}
+    (hp : authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) :
     toConditionsAwareDecision (authorizer.partiallyEvaluateConditionsMapInternal m p) =
-      (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFn p) := by
+      (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   obtain ⟨D, N, A⟩ := m
   rw [partiallyEvaluate_toConditionsMap_unfold]
-  have noE := fun L => @authorizer.anyE_eq_false_of_noErr L p hp
   have hlen : N.length ≤ authorizer.MaxConditionsPerMap := by
     have := hm.2.1; simp [authorizer.ConditionsMap.Length] at this; omega
-  rcases authorizer.pmap_cases D N A p with ⟨h, r, h'⟩ | ⟨-, h, e, h'⟩ | ⟨h1, h2, h3, h'⟩ | ⟨hD, h, r, h'⟩
-    | ⟨-, -, h, e, h'⟩ | ⟨hD, h1, h2, h3, h'⟩ | ⟨hD, hN, h, r, h'⟩ | ⟨-, -, -, h, e, h'⟩
+  rcases authorizer.pmap_cases D N A p with ⟨h, r, h'⟩ | ⟨h1, h, e, h'⟩ | ⟨h1, h2, h3, h'⟩ | ⟨hD, h, r, h'⟩
+    | ⟨hD, h1, h, e, h'⟩ | ⟨hD, h1, h2, h3, h'⟩ | ⟨hD, hN, h, r, h'⟩ | ⟨hD, hN, h1, h, e, h'⟩
     | ⟨hD, hN, h1, h2, h3, h'⟩ | ⟨hD, hN, hA, h'⟩
   · simp only [authorizer.pmap] at h'
     rw [h', h]; rfl
-  · simp [noE] at h
+  · simp only [authorizer.pmap] at h'
+    rw [h', h1, h]; rfl
   · simp only [authorizer.pmap] at h'
     rw [h', authorizer.mkMap_sub hm (authorizer.unevOf_sublist D p) (List.Sublist.refl _) (List.Sublist.refl _)
       (Or.inl h3)]
     have hne : (!(authorizer.unevOf D p).isEmpty) = true := by cases hx : authorizer.unevOf D p <;> simp_all
-    simp only [h1, h2, noE, hne]
+    simp only [h1, h2, hne]
     simp [ofConditionsMap_toConditionsMap_of_deny h3, toConditionsMap]
     rfl
   · simp only [authorizer.pmap] at h'
     obtain ⟨d1, d2, d3⟩ := hD
     rw [h']
     simp [d1, d2, d3, h]; rfl
-  · simp [noE] at h
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    rw [h']
+    simp [d1, d2, d3, h1, h]; rfl
   · simp only [authorizer.pmap] at h'
     obtain ⟨d1, d2, d3⟩ := hD
     have hne : (!(authorizer.unevOf N p).isEmpty) = true := by cases hx : authorizer.unevOf N p <;> simp_all
@@ -158,7 +175,12 @@ theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.C
     obtain ⟨n1, n2, n3⟩ := hN
     rw [h']
     simp [d1, d2, d3, n1, n2, n3, h]; rfl
-  · simp [noE] at h
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    obtain ⟨n1, n2, n3⟩ := hN
+    have hnone : authorizer.unevOf A p = [] := hp h
+    rw [h']
+    simp [d1, d2, d3, n1, n2, n3, h1, hnone]; rfl
   · simp only [authorizer.pmap] at h'
     obtain ⟨d1, d2, d3⟩ := hD
     obtain ⟨n1, n2, n3⟩ := hN
@@ -167,7 +189,7 @@ theorem partiallyEvaluateConditionsMapInternal_toConditionsMap {m : authorizer.C
       (Or.inr h3)]
     have key := ofConditionsMap_toConditionsMap_of_allow (D := []) (N := []) h3
     simp only [List.map_nil] at key
-    simp only [d1, d2, d3, n1, n2, n3, h1, hne, filter_unevaluatable_or_error _ p hp, key]
+    simp only [d1, d2, d3, n1, n2, n3, h1, hne, filter_unevaluatable_or_error _ p h2, key]
     simp [toConditionsMap]
     rfl
   · simp only [authorizer.pmap] at h'
@@ -186,7 +208,7 @@ theorem partiallyEvaluate_diverges_with_errors (a1 a2 : authorizer.Condition) (e
     (h1 : a1.valid = true) (h2 : a2.valid = true) (hid : a1.ID ≠ a2.ID) :
     ∃ (m : authorizer.ConditionsMap) (p : authorizer.MaybeEvaluateConditionFunc), m.WF ∧
       toConditionsAwareDecision (authorizer.partiallyEvaluateConditionsMapInternal m p) ≠
-        (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFn p) := by
+        (toConditionsMap m).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   have hne : a2 ≠ a1 := fun h => hid (by rw [h])
   have hne' : a1 ≠ a2 := fun h => hne h.symm
   refine ⟨⟨[], [], [a1, a2]⟩, authorizer.cexP a1 a2 e, ?_, ?_⟩
@@ -203,6 +225,121 @@ theorem partiallyEvaluate_diverges_with_errors (a1 a2 : authorizer.Condition) (e
       authorizer.ConditionEvaluationResult.IsUnevaluatable, toConditionsAwareDecision,
       ConditionsAwareDecision.ofConditionsMap, ConditionsMap.wellFormed, toConditionEvaluationResult,
       ConditionEvaluationResult.isError, ConditionEvaluationResult.isUnevaluatable]
+
+/-! ### Whether an error is reported -/
+
+theorem snd_ite {α β : Type} (condition : Prop) [Decidable condition] (a b : α × β) :
+    (if condition then a else b).2 = if condition then a.2 else b.2 := by
+  split <;> rfl
+
+theorem countP_isError_pos (conditions : List authorizer.Condition) (p : authorizer.MaybeEvaluateConditionFunc) :
+    decide (0 < (conditions.map toCondition).countP (fun c => (toMaybeEvaluateConditionFunc p c).isError)) =
+      authorizer.anyE conditions p := by
+  rw [List.countP_map]
+  by_cases h : authorizer.anyE conditions p = true
+  · rw [h, decide_eq_true_eq, List.countP_pos_iff]
+    simpa [authorizer.anyE, isError_toConditionEvaluationResult] using h
+  · have h' : authorizer.anyE conditions p = false := by simpa using h
+    rw [h', decide_eq_false_iff_not, Nat.not_lt, Nat.le_zero, List.countP_eq_zero]
+    simpa [authorizer.anyE, isError_toConditionEvaluationResult] using h'
+
+/-- Whether the specification's partial evaluation of a translated map reports an error, in the
+form the case analysis of the proof needs. -/
+theorem errorCount_toConditionsMap_unfold (m : authorizer.ConditionsMap)
+    (p : authorizer.MaybeEvaluateConditionFunc) :
+    decide (0 < ((toConditionsMap m).partiallyEvaluateWithErrorCount (toMaybeEvaluateConditionFunc p)).2) =
+      if authorizer.anyT m.denyConditions p = true then false
+      else if authorizer.anyE m.denyConditions p = true then true
+      else if (!(authorizer.unevOf m.denyConditions p).isEmpty) = true then false
+      else if authorizer.anyT m.noOpinionConditions p = true then false
+      else if authorizer.anyE m.noOpinionConditions p = true then true
+      else if (!(authorizer.unevOf m.noOpinionConditions p).isEmpty) = true then false
+      else if authorizer.anyT m.allowConditions p = true then false
+      else if (!(authorizer.unevOf m.allowConditions p).isEmpty) = true then false
+      else authorizer.anyE m.allowConditions p := by
+  simp only [ConditionsMap.partiallyEvaluateWithErrorCount, toConditionsMap,
+    List.any_map, Function.comp_def, toMaybeEvaluateConditionFunc_toCondition, isTrue_toConditionEvaluationResult,
+    isError_toConditionEvaluationResult, isUnevaluatable_toConditionEvaluationResult, any_isTrue_eq_anyT,
+    any_isError_eq_anyE, any_isUnevaluatable_eq, snd_ite]
+  repeat' split
+  all_goals first
+    | rfl
+    | (rw [← countP_isError_pos]; simp [toMaybeEvaluateConditionFunc])
+    | simp_all [← countP_isError_pos]
+
+/-- **T8.** For a well-formed map, the mirror reports an error next to the result of
+`partiallyEvaluateConditionsMapInternal` exactly when the specification's
+`ConditionsMap.partiallyEvaluateWithErrorCount` counts at least one, with the same exception as
+T5. The mirror keeps only whether there is an error (`utilerrors.NewAggregate`), not how many, so
+the number itself has no counterpart in the mirror. -/
+theorem error_partiallyEvaluateConditionsMapInternal {m : authorizer.ConditionsMap}
+    (hm : m.WF) {p : authorizer.MaybeEvaluateConditionFunc}
+    (hp : authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) :
+    (authorizer.partiallyEvaluateConditionsMapInternal m p).Error.isSome =
+      decide (0 < ((toConditionsMap m).partiallyEvaluateWithErrorCount (toMaybeEvaluateConditionFunc p)).2) := by
+  obtain ⟨D, N, A⟩ := m
+  rw [errorCount_toConditionsMap_unfold]
+  have hlen : N.length ≤ authorizer.MaxConditionsPerMap := by
+    have := hm.2.1; simp [authorizer.ConditionsMap.Length] at this; omega
+  rcases authorizer.pmap_cases D N A p with ⟨h, r, h'⟩ | ⟨h1, h, e, h'⟩ | ⟨h1, h2, h3, h'⟩ | ⟨hD, h, r, h'⟩
+    | ⟨hD, h1, h, e, h'⟩ | ⟨hD, h1, h2, h3, h'⟩ | ⟨hD, hN, h, r, h'⟩ | ⟨hD, hN, h1, h, e, h'⟩
+    | ⟨hD, hN, h1, h2, h3, h'⟩ | ⟨hD, hN, hA, h'⟩
+  · simp only [authorizer.pmap] at h'
+    rw [h', h]; rfl
+  · simp only [authorizer.pmap] at h'
+    rw [h', h1, h]; rfl
+  · simp only [authorizer.pmap] at h'
+    rw [h', authorizer.mkMap_sub hm (authorizer.unevOf_sublist D p) (List.Sublist.refl _) (List.Sublist.refl _)
+      (Or.inl h3)]
+    have hne : (!(authorizer.unevOf D p).isEmpty) = true := by cases hx : authorizer.unevOf D p <;> simp_all
+    simp only [h1, h2, hne]
+    rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    rw [h']
+    simp [d1, d2, d3, h]; rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    rw [h']
+    simp [d1, d2, d3, h1, h]; rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    have hne : (!(authorizer.unevOf N p).isEmpty) = true := by cases hx : authorizer.unevOf N p <;> simp_all
+    by_cases hA : A = []
+    · subst hA
+      rw [h', authorizer.P_14_mkMap_noOpinion_only_skips_validation _ h3
+        (Nat.le_trans (authorizer.unevOf_sublist N p).length_le hlen)]
+      simp [d1, d2, d3, h1, h2, hne]
+      rfl
+    · rw [h', authorizer.mkMap_sub hm (List.nil_sublist _) (authorizer.unevOf_sublist N p) (List.Sublist.refl _)
+        (Or.inr hA)]
+      simp [d1, d2, d3, h1, h2, hne]
+      rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    obtain ⟨n1, n2, n3⟩ := hN
+    rw [h']
+    simp [d1, d2, d3, n1, n2, n3, h]; rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    obtain ⟨n1, n2, n3⟩ := hN
+    have hnone : authorizer.unevOf A p = [] := hp h
+    rw [h']
+    simp [d1, d2, d3, n1, n2, n3, h1, hnone, h]; rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    obtain ⟨n1, n2, n3⟩ := hN
+    have hne : (!(authorizer.unevOf A p).isEmpty) = true := by cases hx : authorizer.unevOf A p <;> simp_all
+    rw [h', authorizer.mkMap_sub hm (List.nil_sublist _) (List.nil_sublist _) (authorizer.unevOf_sublist A p)
+      (Or.inr h3)]
+    simp [d1, d2, d3, n1, n2, n3, h1, hne]
+    rfl
+  · simp only [authorizer.pmap] at h'
+    obtain ⟨d1, d2, d3⟩ := hD
+    obtain ⟨n1, n2, n3⟩ := hN
+    obtain ⟨a1, a2, a3⟩ := hA
+    rw [h']
+    simp [d1, d2, d3, n1, n2, n3, a1, a2, a3]; rfl
 
 /-! ### Partial evaluation of a decision -/
 
@@ -241,21 +378,21 @@ theorem loopB_inner_of_contains (p : authorizer.MaybeEvaluateConditionFunc) :
 theorem loopB_inner (p : authorizer.MaybeEvaluateConditionFunc) :
     ∀ (l : List (String × authorizer.ConditionsAwareDecision)),
       (∀ x ∈ l, toConditionsAwareDecision (authorizer.peval x.2 p) =
-        (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFn p)) →
+        (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFunc p)) →
       ∀ (u : authorizer.ConditionsAwareDecisionUnion) (collectTail : Bool),
         u.containsUnconditionalAllowOrDeny = false →
         toConditionsAwareDecisionChildren (authorizer.loopB p l u collectTail).inner =
           toConditionsAwareDecisionChildren u.inner ++
             (if collectTail = true then
               ConditionsAwareDecision.addUntilUnconditionalAllowOrDeny (toConditionsAwareDecisionChildren l)
-            else ConditionsAwareDecision.partiallyEvaluateChildren (toMaybeEvaluateConditionFn p)
+            else ConditionsAwareDecision.partiallyEvaluateChildren (toMaybeEvaluateConditionFunc p)
               (toConditionsAwareDecisionChildren l))
   | [], _, u, collectTail, _ => by
     cases collectTail <;> simp [authorizer.loopB, toConditionsAwareDecisionChildren,
       ConditionsAwareDecision.addUntilUnconditionalAllowOrDeny, ConditionsAwareDecision.partiallyEvaluateChildren]
   | (name, child) :: rest, ih, u, collectTail, hu => by
     have ihRest : ∀ x ∈ rest, toConditionsAwareDecision (authorizer.peval x.2 p) =
-        (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFn p) :=
+        (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFunc p) :=
       fun x hx => ih x (by simp [hx])
     have ihChild := ih (name, child) (by simp)
     have hadd : ∀ d, (u.Add name d).inner = u.inner ++ [(name, d)] := by
@@ -269,24 +406,24 @@ theorem loopB_inner (p : authorizer.MaybeEvaluateConditionFunc) :
       have hunconditional := isUnconditional_toConditionsAwareDecision (authorizer.peval child p)
       rw [ihChild] at hcontains hunconditional
       by_cases hc : (authorizer.peval child p).ContainsUnconditionalAllowOrDeny = true
-      · have hc' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFn p)
+      · have hc' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFunc p)
             (toConditionsAwareDecision child)).containsUnconditionalAllowOrDeny = true := by rw [hcontains]; exact hc
         simp only [hc, hc', ↓reduceIte]
         rw [hadd, toConditionsAwareDecisionChildren_append]
         simp [toConditionsAwareDecisionChildren, ihChild]
       · have hc0 : (authorizer.peval child p).ContainsUnconditionalAllowOrDeny = false := by
           simpa using hc
-        have hc' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFn p)
+        have hc' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFunc p)
             (toConditionsAwareDecision child)).containsUnconditionalAllowOrDeny = false := by rw [hcontains]; exact hc0
         simp only [hc0, hc', Bool.false_eq_true, ↓reduceIte]
         have hu' : (u.Add name (authorizer.peval child p)).containsUnconditionalAllowOrDeny = false := by
           rw [hflag]; exact hc0
         rw [loopB_inner p rest ihRest _ _ hu', hadd, toConditionsAwareDecisionChildren_append]
         cases hx : (authorizer.peval child p).IsUnconditional
-        · have hx' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFn p)
+        · have hx' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFunc p)
               (toConditionsAwareDecision child)).isUnconditional = false := by rw [hunconditional]; exact hx
           simp [hx', toConditionsAwareDecisionChildren, ihChild, List.append_assoc]
-        · have hx' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFn p)
+        · have hx' : (ConditionsAwareDecision.partiallyEvaluate (toMaybeEvaluateConditionFunc p)
               (toConditionsAwareDecision child)).isUnconditional = true := by rw [hunconditional]; exact hx
           simp [hx', toConditionsAwareDecisionChildren, ihChild, List.append_assoc]
     · simp only [authorizer.loopB, ↓reduceIte, toConditionsAwareDecisionChildren,
@@ -310,14 +447,14 @@ theorem partiallyEvaluate_union_toConditionsAwareDecision (p : authorizer.MaybeE
     (hnames : ∀ x ∈ l, x.1.length ≠ 0 ∧ authorizer.IsDNS1123Subdomain x.1 = true)
     (hnodup : (l.map Prod.fst).Nodup)
     (ih : ∀ x ∈ l, toConditionsAwareDecision (authorizer.peval x.2 p) =
-      (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFn p)) :
+      (toConditionsAwareDecision x.2).partiallyEvaluate (toMaybeEvaluateConditionFunc p)) :
     toConditionsAwareDecision (authorizer.peval (.union l) p) =
-      (toConditionsAwareDecision (.union l)).partiallyEvaluate (toMaybeEvaluateConditionFn p) := by
+      (toConditionsAwareDecision (.union l)).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   have hempty : (({} : authorizer.ConditionsAwareDecisionUnion)).containsUnconditionalAllowOrDeny = false := rfl
   have hinner := loopB_inner p l ih {} false hempty
   simp only [Bool.false_eq_true, ↓reduceIte] at hinner
   have hinner' : toConditionsAwareDecisionChildren (authorizer.loopB p l {} false).inner =
-      ConditionsAwareDecision.partiallyEvaluateChildren (toMaybeEvaluateConditionFn p)
+      ConditionsAwareDecision.partiallyEvaluateChildren (toMaybeEvaluateConditionFunc p)
         (toConditionsAwareDecisionChildren l) := by
     rw [hinner]; rfl
   have herrs : (authorizer.loopB p l {} false).errs = [] :=
@@ -356,14 +493,46 @@ theorem partiallyEvaluate_union_toConditionsAwareDecision (p : authorizer.MaybeE
     simp only [hm]
     rfl
 
-/-- **T6.** For a well-formed decision and an oracle that returns no error, the translation of the
-mirror's `PartiallyEvaluateConditionsAwareDecision` is the specification's
-`ConditionsAwareDecision.partiallyEvaluate`. -/
+/-- No conditions map inside the decision has an Allow condition that errors under `p` while
+another of its Allow conditions is unevaluatable. This is the one case in which today's Go and the
+specification differ (finding GO-1). -/
+inductive NoAllowErrorWithUnevaluatable (p : authorizer.MaybeEvaluateConditionFunc) :
+    authorizer.ConditionsAwareDecision → Prop
+  | deny (reason : String) (error : Option authorizer.Err) : NoAllowErrorWithUnevaluatable p (.deny reason error)
+  | allow (reason : String) (error : Option authorizer.Err) : NoAllowErrorWithUnevaluatable p (.allow reason error)
+  | noOpinion (reason : String) (error : Option authorizer.Err) :
+      NoAllowErrorWithUnevaluatable p (.noOpinion reason error)
+  | conditionsMap (m : authorizer.ConditionsMap) :
+      (authorizer.anyE m.allowConditions p = true → authorizer.unevOf m.allowConditions p = []) →
+      NoAllowErrorWithUnevaluatable p (.conditionsMap m)
+  | union (inner : List (String × authorizer.ConditionsAwareDecision)) :
+      (∀ child ∈ inner, NoAllowErrorWithUnevaluatable p child.2) →
+      NoAllowErrorWithUnevaluatable p (.union inner)
+
+/-- An oracle that returns no error satisfies `NoAllowErrorWithUnevaluatable` on every decision. -/
+theorem noAllowErrorWithUnevaluatable_of_noError {p : authorizer.MaybeEvaluateConditionFunc}
+    (hp : ∀ c, (p c).IsError = false) (d : authorizer.ConditionsAwareDecision) :
+    NoAllowErrorWithUnevaluatable p d := by
+  induction d using authorizer.CAD_induct with
+  | hdeny r e => exact .deny r e
+  | hallow r e => exact .allow r e
+  | hnoOp r e => exact .noOpinion r e
+  | hmap m =>
+    refine .conditionsMap m (fun h => ?_)
+    rw [authorizer.anyE_eq_false_of_noErr hp] at h
+    cases h
+  | hunion l ih => exact .union l ih
+
+/-- **T6.** For a well-formed decision, the translation of the mirror's
+`PartiallyEvaluateConditionsAwareDecision` is the specification's
+`ConditionsAwareDecision.partiallyEvaluate`, for every oracle except where a map inside the
+decision has an Allow condition that errors while another of its Allow conditions is
+unevaluatable. -/
 theorem partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
     {d : authorizer.ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d)
-    {p : authorizer.MaybeEvaluateConditionFunc} (hp : ∀ c, (p c).IsError = false) :
+    {p : authorizer.MaybeEvaluateConditionFunc} (hp : NoAllowErrorWithUnevaluatable p d) :
     toConditionsAwareDecision (authorizer.PartiallyEvaluateConditionsAwareDecision d p) =
-      (toConditionsAwareDecision d).partiallyEvaluate (toMaybeEvaluateConditionFn p) := by
+      (toConditionsAwareDecision d).partiallyEvaluate (toMaybeEvaluateConditionFunc p) := by
   induction d using authorizer.CAD_induct with
   | hdeny r e => rfl
   | hallow r e => rfl
@@ -371,10 +540,22 @@ theorem partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision
   | hmap m =>
     cases hw with
     | conditionsMap _ hm =>
-      exact partiallyEvaluateConditionsMapInternal_toConditionsMap hm hp
+      cases hp with
+      | conditionsMap _ hallow => exact partiallyEvaluateConditionsMapInternal_toConditionsMap hm hallow
   | hunion l ih =>
     cases hw with
     | union _ _ hnames hnodup hchildren _ _ =>
-      exact partiallyEvaluate_union_toConditionsAwareDecision p l hnames hnodup (fun x hx => ih x hx (hchildren x hx))
+      cases hp with
+      | union _ hinner =>
+        exact partiallyEvaluate_union_toConditionsAwareDecision p l hnames hnodup
+          (fun x hx => ih x hx (hchildren x hx) (hinner x hx))
+
+/-- T6 for an oracle that returns no error. -/
+theorem partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision_of_noError
+    {d : authorizer.ConditionsAwareDecision} (hw : authorizer.ConditionsAwareDecision.WF d)
+    {p : authorizer.MaybeEvaluateConditionFunc} (hp : ∀ c, (p c).IsError = false) :
+    toConditionsAwareDecision (authorizer.PartiallyEvaluateConditionsAwareDecision d p) =
+      (toConditionsAwareDecision d).partiallyEvaluate (toMaybeEvaluateConditionFunc p) :=
+  partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision hw (noAllowErrorWithUnevaluatable_of_noError hp d)
 
 end K8sAuthz.Bridge

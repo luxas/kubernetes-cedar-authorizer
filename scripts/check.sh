@@ -49,12 +49,14 @@ echo "sorry: $sorry_n"
 
 echo "== axioms"
 ( cd lean && lake env lean scripts/Axioms.lean ) >"$LOG/axioms.log" 2>&1 || { fail=1; cat "$LOG/axioms.log"; }
-grep -q "reauthorize_is_sound' depends on axioms: \[propext, Classical.choice, Quot.sound\]" "$LOG/axioms.log" \
+# Lean wraps a long report over several lines; join them so that every axiom name is checked
+awk '/^ /{printf "%s", $0; next} {if (NR > 1) printf "\n"; printf "%s", $0} END{print ""}' "$LOG/axioms.log" >"$LOG/axioms.joined"
+grep -q "reauthorize_is_sound' depends on axioms: \[propext, Classical.choice, Quot.sound\]" "$LOG/axioms.joined" \
   || { echo "reauthorize_is_sound axioms unexpected"; fail=1; }
-grep -c "depends on axioms" "$LOG/axioms.log" | sed 's/^/axiom reports: /'
-if grep -E "^'K8sAuthz\." "$LOG/axioms.log" | grep -q sorryAx; then echo "sorryAx in a K8sAuthz headline theorem"; fail=1; fi
-k8s_ax=$(grep -cE "^'K8sAuthz\." "$LOG/axioms.log")
-k8s_nonstd=$(grep -E "^'K8sAuthz\." "$LOG/axioms.log" | grep "depends on axioms" | sed 's/.*axioms: //' | tr -d '[],' | tr ' ' '\n' | grep -vxE 'propext|Classical.choice|Quot.sound|' | wc -l)
+grep -c "depends on axioms" "$LOG/axioms.joined" | sed 's/^/axiom reports: /'
+if grep -E "^'K8sAuthz\." "$LOG/axioms.joined" | grep -q sorryAx; then echo "sorryAx in a K8sAuthz headline theorem"; fail=1; fi
+k8s_ax=$(grep -cE "^'K8sAuthz\." "$LOG/axioms.joined")
+k8s_nonstd=$(grep -E "^'K8sAuthz\." "$LOG/axioms.joined" | grep "depends on axioms" | sed 's/.*axioms: //' | tr -d '[],' | tr ' ' '\n' | grep -vxE 'propext|Classical.choice|Quot.sound|' | wc -l)
 [ "$k8s_nonstd" -eq 0 ] || { echo "K8sAuthz theorem with non-standard axioms"; fail=1; }
 
 echo "== Cedar import isolation"
@@ -63,29 +65,76 @@ leaks=$(grep -rlE '^import +Cedar\.(TPE|Thm\.TPE)' lean --include='*.lean' --exc
 cleaks=$(grep -rlE 'cedar_policy' crates/core --include='*.rs' | grep -v '^crates/core/src/cedar_adapter.rs$' || true)
 [ -z "$cleaks" ] || { echo "cedar_policy named outside cedar_adapter.rs: $cleaks"; fail=1; }
 
+# Not detectable here: a proof written as a `def` of a proposition, or a statement written as a
+# `def ... : Prop` (those are the predicates and hypotheses of the spec, on purpose).
 echo "== spec layout (statements in Spec/, proofs in Proofs/, examples outside)"
 layout_out=$(python3 - <<'PY'
 import re, pathlib
+
+def code_only(s):
+    """Blank out (nested) block comments, line comments and string literals; keep the line structure."""
+    out, depth, i, in_str = [], 0, 0, False
+    while i < len(s):
+        ch = s[i]
+        if in_str:
+            if ch == "\\": i += 2; continue
+            if ch == '"': in_str = False
+            i += 1; continue
+        if s.startswith("/-", i): depth += 1; i += 2; continue
+        if s.startswith("-/", i) and depth: depth -= 1; i += 2; continue
+        if depth:
+            if ch == "\n": out.append(ch)
+            i += 1; continue
+        if s.startswith("--", i):
+            while i < len(s) and s[i] != "\n": i += 1
+            continue
+        if ch == '"': in_str = True; i += 1; continue
+        out.append(ch); i += 1
+    return "".join(out)
+
 spec = pathlib.Path("lean/K8sAuthz/Spec")
 bad, statements = [], []
 for p in sorted(spec.rglob("*.lean")) + [pathlib.Path("lean/K8sAuthz/Spec.lean")]:
     if not p.exists(): continue
-    for n, line in enumerate(p.read_text().split("\n"), 1):
-        m = re.match(r"^import\s+(\S+)", line)
+    text = code_only(p.read_text())
+    for n, line in enumerate(text.split("\n"), 1):
+        m = re.match(r"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?(\S+)", line)
         if m and not m.group(1).startswith("K8sAuthz.Spec."):
             bad.append(f"{p}:{n}: Spec may import only K8sAuthz.Spec.* (found {m.group(1)})")
-        if re.match(r"^\s*(@\[[^\]]*\]\s*)?(private |protected )?(theorem|lemma)\s", line):
-            bad.append(f"{p}:{n}: no theorem or lemma under Spec/ (state a Prop, prove it under Proofs/)")
-        m = re.match(r"^abbrev\s+([A-Za-z0-9_.']+)\s*:\s*Prop\s*:=", line)
-        if m: statements.append(m.group(1))
+        # a proof or an assumption has no place under Spec/, whatever precedes the keyword on the line
+        m = re.search(r"(?<![A-Za-z0-9_.'])(theorem|lemma|example|axiom)(?![A-Za-z0-9_.'])", line)
+        if m:
+            bad.append(f"{p}:{n}: no {m.group(1)} under Spec/ (state a Prop, prove it under Proofs/)")
+    # a statement is `abbrev Name : Prop := ...`; the signature may span lines
+    for m in re.finditer(r"(?m)^([ \t]*)((?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable)\s+)*)abbrev\s+([^\s:(\[{]+)(.*?):=", text, flags=re.S):
+        indent, modifiers, name, signature = m.groups()
+        if not re.search(r":\s*Prop\s*$", signature): continue
+        n = text.count("\n", 0, m.start()) + 1
+        if signature.strip() != ": Prop" and not re.fullmatch(r":\s*Prop", signature.strip()):
+            bad.append(f"{p}:{n}: statement {name} takes parameters; quantify inside so that Proofs/Audit.lean can name it")
+        elif "private" in modifiers:
+            bad.append(f"{p}:{n}: statement {name} is private, so Proofs/Audit.lean cannot name it")
+        else:
+            statements.append(name)
 audit = pathlib.Path("lean/K8sAuthz/Proofs/Audit.lean")
-audit_text = audit.read_text() if audit.exists() else ""
-audited = re.findall(r"^example\s*:\s*([A-Za-z0-9_.']+)\s*:=", audit_text, flags=re.M)
+audit_text = code_only(audit.read_text()) if audit.exists() else ""
+audited = re.findall(r"^example\s*:\s*([A-Za-z0-9_.']+)\s*:=\s*@?([A-Za-z0-9_.']+)", audit_text, flags=re.M)
+audited_names = [a for a, _ in audited]
 for s in statements:
-    if not any(a == s or a.endswith("." + s) for a in audited):
+    if not any(a == s or a.endswith("." + s) for a in audited_names):
         bad.append(f"statement {s} has no line in lean/K8sAuthz/Proofs/Audit.lean")
 if len(statements) != len(audited):
     bad.append(f"{len(statements)} statements under Spec/ but {len(audited)} lines in Proofs/Audit.lean")
+# every audited proof and every theorem under Examples/ is in the axiom audit
+axioms_text = pathlib.Path("lean/scripts/Axioms.lean").read_text()
+printed = set(re.findall(r"^#print axioms (\S+)", axioms_text, flags=re.M))
+wanted = [f"K8sAuthz.{proof}" for _, proof in audited]
+for p in sorted(pathlib.Path("lean/K8sAuthz/Examples").rglob("*.lean")):
+    wanted += [f"K8sAuthz.Examples.{name}" for name in
+               re.findall(r"(?m)^(?:@\[[^\]]*\]\s*)?theorem\s+([^\s:(\[{]+)", code_only(p.read_text()))]
+for w in wanted:
+    if w not in printed:
+        bad.append(f"{w} has no '#print axioms' line in lean/scripts/Axioms.lean")
 print(f"statements: {len(statements)}, audited: {len(audited)}")
 print("\n".join(bad))
 PY

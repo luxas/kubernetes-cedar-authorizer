@@ -199,4 +199,43 @@ theorem lawful_of_empty_consistent : LawfulOfEmptyConsistent := by
     fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d), fun a d hc => absurd hc (hE a d),
     fun a d hc => absurd hc (hE a d)⟩
 
+theorem lawful_of_issued_only : LawfulOfIssuedOnly := by
+  intro W Domain full refinements A hL
+  have hS := hL.sound
+  refine ⟨⟨hS.issuedGood, fun _ _ _ => rfl, ?_, hS.interpretationNone, hS.authorizeNotMorePermissive, ?_, ?_, ?_⟩,
+    hL.authorizeFoldDown, ?_, ?_, ?_⟩
+  · intro a d _ x hx
+    subst hx
+    exact hS.issuedGood a
+  · intro a d hc hx
+    exact hS.allowSoundUnconditional a d hc (hx ▸ hS.issued a d hc)
+  · intro a d hc x hx
+    subst hx
+    exact hS.allowSoundEvaluate a d hc _ (hS.issued a d hc)
+  · intro a d hc hfull x hx
+    subst hx
+    exact hS.denyFaithful a d hc hfull _ (hS.issued a d hc)
+  · intro a d hc hD x hx
+    subst hx
+    exact hL.fullPossible a d hc hD _ (hS.issued a d hc)
+  · intro a d hc hD decision hx
+    exact hL.exactUnconditional a d hc hD decision (hx ▸ hS.issued a d hc)
+  · intro a d hc hD x hx
+    subst hx
+    exact hL.exactEvaluate a d hc hD _ (hS.issued a d hc)
+
+theorem partialEvaluation_exact : PartialEvaluationExact := by
+  intro W Domain full refinements A fn hL hsafe a d hc hD
+  have hr := hsafe a d hc
+  refine ⟨fun decision h => ?_, fun h => hL.exactEvaluate a d hc hD _ hr h⟩
+  rw [h] at hr
+  exact hL.exactUnconditional a d hc hD decision hr
+
+theorem partialEvaluation_allowSound : PartialEvaluationAllowSound := by
+  intro W full refinements A fn hS hsafe a d hc
+  have hr := hsafe a d hc
+  refine ⟨fun h => ?_, fun h => hS.allowSoundEvaluate a d hc _ hr h⟩
+  rw [h] at hr
+  exact hS.allowSoundUnconditional a d hc hr
+
 end K8sAuthz

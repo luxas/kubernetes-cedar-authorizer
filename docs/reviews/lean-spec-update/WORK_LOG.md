@@ -17,6 +17,15 @@ Implemented on `2-lean-interface` in the order of `UPDATE_PLAN.md` revision 13, 
 
 Deviations from the plan as written before implementation are listed in `UPDATE_PLAN.md` section 2.11.
 
+Blind review (two independent reviewers, reports and briefs under `reviews/`): A compared every reference function with the Go source (no blocker, no major, 3 minor); B checked statement strength, conformance to F-1..F-16, layout, naming and mutations (no blocker, 2 major, 8 minor). Answered in one commit after stage 5:
+
+- `LawfulOfIssuedOnly`, `PartialEvaluationExact`, `PartialEvaluationAllowSound`, `UnionOfPlainPartialEvaluationSafe` added as statements with proofs (B M-1, m-3).
+- Bridge theorems for partial evaluation now hold for every oracle except the GO-1 case; error presence bridged (B M-2).
+- Examples: an authorizer that is exact only on a domain, a union whose partial evaluation is evaluated back to `full`, a union that needs `denyFaithful` (B m-4, m-5).
+- `scripts/check.sh`: the layout check no longer misses a theorem behind a docstring or modifier, an `example`, an `axiom`, a multi-line, indented, private or parameterised statement; every audited proof and every example theorem must be in the axiom audit (B m-6).
+- Statements in `Spec/Authorizer.lean` and `Spec/Union.lean` moved under the definitions they are about (B m-7). Renames: `union_exact_of_childrenRefine`, `union_sound_of_childrenRefine`, `maybeEvaluateConditionFunc`, `toMaybeEvaluateConditionFunc`, `toEvaluateConditionFunc` (B m-8). `guard` doc corrected for the enforcer's clamp (A MINOR-1).
+- Recorded as follow-ups FU-9 to FU-14 in `FOLLOWUPS.md`.
+
 ## 2026-12-08
 
 Decided (details in `REVIEW_FEEDBACK.md` F-4 to F-7, plan in `UPDATE_PLAN.md` revision 4):

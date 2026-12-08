@@ -33,6 +33,35 @@ def unionAuthorize : List (NamedAuthorizer W) → W.Attributes → Decision
   | [], _ => .noOpinion
   | member :: rest, a => firstNonNoOpinion (member.authorizer.authorize a) (unionAuthorize rest a)
 
+/-- If each member is no more permissive than its `full` and keeps its Deny, so is the first
+non-NoOpinion of the members against the first non-NoOpinion of the `full`s.
+Proof: `firstNonNoOpinion_notMorePermissive`. -/
+abbrev FirstNonNoOpinionNotMorePermissive : Prop :=
+  ∀ (resultA resultB fullA fullB : Decision),
+    (resultA.rank ≤ fullA.rank ∧ (fullA = .deny → resultA = .deny)) →
+    (resultB.rank ≤ fullB.rank ∧ (fullB = .deny → resultB = .deny)) →
+    (firstNonNoOpinion resultA resultB).rank ≤ (firstNonNoOpinion fullA fullB).rank ∧
+    (firstNonNoOpinion fullA fullB = .deny → firstNonNoOpinion resultA resultB = .deny)
+
+/-- The first non-NoOpinion of the member results is Allow only if that of the `full`s is, when
+each member allows only what its `full` allows and the first member keeps a Deny of its `full`.
+Proof: `firstNonNoOpinion_allowSound`. -/
+abbrev FirstNonNoOpinionAllowSound : Prop :=
+  ∀ (resultA resultB fullA fullB : Decision),
+    (resultA = .allow → fullA = .allow) → (resultB = .allow → fullB = .allow) →
+    (fullA = .deny → resultA = .deny) →
+    firstNonNoOpinion resultA resultB = .allow → firstNonNoOpinion fullA fullB = .allow
+
+/-- A member that fails closed to NoOpinion where its `full` is Deny makes the union fail open:
+there are member results that allow only what their `full`s allow, whose union is Allow while the
+union of the `full`s is not. This is why `Sound` demands that a Deny is kept. The statement is
+about the four decisions only; `Examples.union_needs_denyFaithful` is the same with two members.
+Proof: `fail_closed_to_noOpinion_is_fail_open`. -/
+abbrev FailClosedToNoOpinionIsFailOpen : Prop :=
+  ∃ resultA resultB fullA fullB : Decision,
+    (resultA = .allow → fullA = .allow) ∧ (resultB = .allow → fullB = .allow) ∧
+    firstNonNoOpinion resultA resultB = .allow ∧ firstNonNoOpinion fullA fullB ≠ .allow
+
 /-- The children Go `unionAuthzHandler.ConditionsAwareAuthorize` adds (`union.go:103-126`): each
 member's decision under its name, stopping after the first that contains an unconditional Allow
 or Deny. -/
@@ -84,6 +113,7 @@ structure UnionMember (W : World) where
   full : W.Attributes → W.ConditionsData → Decision
   refinements : Refinements W
 
+/-- The name and the authorizer of a member, as Go `union.New` takes them. -/
 def UnionMember.namedAuthorizer (member : UnionMember W) : NamedAuthorizer W :=
   ⟨member.authorizerName, member.authorizer⟩
 
@@ -117,8 +147,6 @@ children that are refinements of the members' decisions. -/
 def unionRefinements (members : List (UnionMember W)) : Refinements W :=
   fun a d x => ∃ inner, childrenRefine a d members inner ∧ x = ConditionsAwareDecision.buildUnion inner
 
-/-! ## Statements -/
-
 /-- **A union of `Sound` members with valid names is `Sound`.** Proof: `union_sound`. -/
 abbrev UnionSound : Prop :=
   ∀ {W : World} (members : List (UnionMember W)),
@@ -139,39 +167,28 @@ abbrev UnionLawful : Prop :=
 has to agree with each member's own interpretation. Proof: `union_partialEvaluationSafe`. -/
 abbrev UnionPartialEvaluationSafe : Prop :=
   ∀ {W : World} (members : List (UnionMember W))
-    (maybeEvaluateConditionFn : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult),
+    (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult),
     namesAreValid (members.map (·.authorizerName)) = true →
     (∀ member ∈ members, Sound member.full member.refinements member.authorizer) →
     (∀ member ∈ members,
-      PartialEvaluationSafe maybeEvaluateConditionFn member.refinements member.authorizer) →
-    PartialEvaluationSafe maybeEvaluateConditionFn (unionRefinements members) (unionOfMembers members)
+      PartialEvaluationSafe maybeEvaluateConditionFunc member.refinements member.authorizer) →
+    PartialEvaluationSafe maybeEvaluateConditionFunc (unionRefinements members) (unionOfMembers members)
 
-/-- If each member is no more permissive than its `full` and keeps its Deny, so is the first
-non-NoOpinion of the members against the first non-NoOpinion of the `full`s.
-Proof: `firstNonNoOpinion_notMorePermissive`. -/
-abbrev FirstNonNoOpinionNotMorePermissive : Prop :=
-  ∀ (resultA resultB fullA fullB : Decision),
-    (resultA.rank ≤ fullA.rank ∧ (fullA = .deny → resultA = .deny)) →
-    (resultB.rank ≤ fullB.rank ∧ (fullB = .deny → resultB = .deny)) →
-    (firstNonNoOpinion resultA resultB).rank ≤ (firstNonNoOpinion fullA fullB).rank ∧
-    (firstNonNoOpinion fullA fullB = .deny → firstNonNoOpinion resultA resultB = .deny)
-
-/-- The first non-NoOpinion of the member results is Allow only if that of the `full`s is, when
-each member allows only what its `full` allows and the first member keeps a Deny of its `full`.
-Proof: `firstNonNoOpinion_allowSound`. -/
-abbrev FirstNonNoOpinionAllowSound : Prop :=
-  ∀ (resultA resultB fullA fullB : Decision),
-    (resultA = .allow → fullA = .allow) → (resultB = .allow → fullB = .allow) →
-    (fullA = .deny → resultA = .deny) →
-    firstNonNoOpinion resultA resultB = .allow → firstNonNoOpinion fullA fullB = .allow
-
-/-- A member that fails closed to NoOpinion where its `full` is Deny makes the union fail open:
-there are member results that allow only what their `full`s allow, whose union is Allow while the
-union of the `full`s is not. This is why `Sound` demands that a Deny is kept.
-Proof: `fail_closed_to_noOpinion_is_fail_open`. -/
-abbrev FailClosedToNoOpinionIsFailOpen : Prop :=
-  ∃ resultA resultB fullA fullB : Decision,
-    (resultA = .allow → fullA = .allow) ∧ (resultB = .allow → fullB = .allow) ∧
-    firstNonNoOpinion resultA resultB = .allow ∧ firstNonNoOpinion fullA fullB ≠ .allow
+/-- **A function applied across authorizers has to agree with each member's interpretation.**
+For members that define their own conditions and are judged with the refinements their
+interpretation gives, a function that agrees with every member's interpretation is safe for the
+union. Proof: `unionOfPlain_partialEvaluationSafe`. -/
+abbrev UnionOfPlainPartialEvaluationSafe : Prop :=
+  ∀ {W : World} (members : List (UnionMember W))
+    (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult),
+    namesAreValid (members.map (·.authorizerName)) = true →
+    (∀ member ∈ members, Sound member.full member.refinements member.authorizer) →
+    (∀ member ∈ members,
+      member.refinements = plainRefinements member.authorizer ∧
+      (∀ a inner, member.authorizer.conditionsAwareAuthorize a ≠ .union inner) ∧
+      (∀ a d m, W.Consistent a d → member.authorizer.conditionsAwareAuthorize a = .conditionsMap m →
+        ∃ evaluateConditionFn, member.authorizer.interpretation d = some evaluateConditionFn) ∧
+      AgreesWithInterpretation maybeEvaluateConditionFunc member.authorizer) →
+    PartialEvaluationSafe maybeEvaluateConditionFunc (unionRefinements members) (unionOfMembers members)
 
 end K8sAuthz

@@ -28,47 +28,47 @@ Deny > NoOpinion > Allow. For Deny and NoOpinion conditions: true > error > unev
 so an error decides at once. For Allow conditions: true > unevaluatable > error > false.
 A map is returned when the deciding effect still has unevaluatable conditions: it keeps those
 (and, for Allow, the errored ones) and the lists of the later effects. -/
-def partiallyEvaluateWithErrorCount (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult)
+def partiallyEvaluateWithErrorCount (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (m : ConditionsMap ConditionsData) : ConditionsAwareDecision ConditionsData × Nat :=
-  if m.denyConditions.any (fun c => (maybeEvaluateConditionFn c).isTrue) then (.unconditional .deny, 0)
-  else if m.denyConditions.any (fun c => (maybeEvaluateConditionFn c).isError) then
-    (.unconditional .deny, m.denyConditions.countP (fun c => (maybeEvaluateConditionFn c).isError))
-  else if m.denyConditions.any (fun c => (maybeEvaluateConditionFn c).isUnevaluatable) then
-    (.ofConditionsMap ⟨m.denyConditions.filter (fun c => (maybeEvaluateConditionFn c).isUnevaluatable),
+  if m.denyConditions.any (fun c => (maybeEvaluateConditionFunc c).isTrue) then (.unconditional .deny, 0)
+  else if m.denyConditions.any (fun c => (maybeEvaluateConditionFunc c).isError) then
+    (.unconditional .deny, m.denyConditions.countP (fun c => (maybeEvaluateConditionFunc c).isError))
+  else if m.denyConditions.any (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable) then
+    (.ofConditionsMap ⟨m.denyConditions.filter (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable),
       m.noOpinionConditions, m.allowConditions⟩, 0)
-  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFn c).isTrue) then (.unconditional .noOpinion, 0)
-  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFn c).isError) then
-    (.unconditional .noOpinion, m.noOpinionConditions.countP (fun c => (maybeEvaluateConditionFn c).isError))
-  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFn c).isUnevaluatable) then
-    (.ofConditionsMap ⟨[], m.noOpinionConditions.filter (fun c => (maybeEvaluateConditionFn c).isUnevaluatable),
+  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFunc c).isTrue) then (.unconditional .noOpinion, 0)
+  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFunc c).isError) then
+    (.unconditional .noOpinion, m.noOpinionConditions.countP (fun c => (maybeEvaluateConditionFunc c).isError))
+  else if m.noOpinionConditions.any (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable) then
+    (.ofConditionsMap ⟨[], m.noOpinionConditions.filter (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable),
       m.allowConditions⟩, 0)
-  else if m.allowConditions.any (fun c => (maybeEvaluateConditionFn c).isTrue) then (.unconditional .allow, 0)
-  else if m.allowConditions.any (fun c => (maybeEvaluateConditionFn c).isUnevaluatable) then
+  else if m.allowConditions.any (fun c => (maybeEvaluateConditionFunc c).isTrue) then (.unconditional .allow, 0)
+  else if m.allowConditions.any (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable) then
     (.ofConditionsMap ⟨[], [], m.allowConditions.filter
-      (fun c => (maybeEvaluateConditionFn c).isUnevaluatable || (maybeEvaluateConditionFn c).isError)⟩, 0)
-  else (.unconditional .noOpinion, m.allowConditions.countP (fun c => (maybeEvaluateConditionFn c).isError))
+      (fun c => (maybeEvaluateConditionFunc c).isUnevaluatable || (maybeEvaluateConditionFunc c).isError)⟩, 0)
+  else (.unconditional .noOpinion, m.allowConditions.countP (fun c => (maybeEvaluateConditionFunc c).isError))
 
 /-- The decision of `partiallyEvaluateWithErrorCount`. -/
-def partiallyEvaluate (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult)
+def partiallyEvaluate (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (m : ConditionsMap ConditionsData) : ConditionsAwareDecision ConditionsData :=
-  (m.partiallyEvaluateWithErrorCount maybeEvaluateConditionFn).1
+  (m.partiallyEvaluateWithErrorCount maybeEvaluateConditionFunc).1
 
 /-- The number of errors reported in the end, when what partial evaluation left is evaluated with
 `evaluateConditionFn`. -/
-def errorCountAfterPartialEvaluation (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult)
+def errorCountAfterPartialEvaluation (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (evaluateConditionFn : Condition ConditionsData → BooleanOrError) (m : ConditionsMap ConditionsData) : Nat :=
-  match m.partiallyEvaluateWithErrorCount maybeEvaluateConditionFn with
+  match m.partiallyEvaluateWithErrorCount maybeEvaluateConditionFunc with
   | (.conditionsMap remaining, _) => remaining.evaluateErrorCount evaluateConditionFn
   | (_, errorCount) => errorCount
 
 end ConditionsMap
 
-/-- `maybeEvaluateConditionFn` agrees with `evaluateConditionFn` on a condition: its answer is
+/-- `maybeEvaluateConditionFunc` agrees with `evaluateConditionFn` on a condition: its answer is
 unevaluatable, or it is the answer `evaluateConditionFn` gives. -/
-def AgreesOn (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult)
+def AgreesOn (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (evaluateConditionFn : Condition ConditionsData → BooleanOrError) (c : Condition ConditionsData) : Prop :=
-  maybeEvaluateConditionFn c = .unevaluatable ∨
-  maybeEvaluateConditionFn c = (evaluateConditionFn c).toConditionEvaluationResult
+  maybeEvaluateConditionFunc c = .unevaluatable ∨
+  maybeEvaluateConditionFunc c = (evaluateConditionFn c).toConditionEvaluationResult
 
 /-- Go `evalCond` (`evaluate.go:122-131`), with an `evaluateConditionFn`: the condition's own
 evaluate function first, `evaluateConditionFn` only when that is unevaluatable. -/
@@ -87,20 +87,20 @@ mutual
 map of the decision. Maps are evaluated in place. A union is rebuilt child by child: stop after a
 child that contains an unconditional Allow or Deny; after the first child that stays conditional,
 the remaining children are added unevaluated. -/
-def partiallyEvaluate (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult) :
+def partiallyEvaluate (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult) :
     ConditionsAwareDecision ConditionsData → ConditionsAwareDecision ConditionsData
   | .unconditional decision => .unconditional decision
-  | .conditionsMap m => m.partiallyEvaluate maybeEvaluateConditionFn
-  | .union inner => buildUnion (partiallyEvaluateChildren maybeEvaluateConditionFn inner)
-def partiallyEvaluateChildren (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult) :
+  | .conditionsMap m => m.partiallyEvaluate maybeEvaluateConditionFunc
+  | .union inner => buildUnion (partiallyEvaluateChildren maybeEvaluateConditionFunc inner)
+def partiallyEvaluateChildren (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult) :
     List (String × ConditionsAwareDecision ConditionsData) → List (String × ConditionsAwareDecision ConditionsData)
   | [] => []
   | (name, child) :: rest =>
-    if (partiallyEvaluate maybeEvaluateConditionFn child).containsUnconditionalAllowOrDeny then
-      [(name, partiallyEvaluate maybeEvaluateConditionFn child)]
-    else if (partiallyEvaluate maybeEvaluateConditionFn child).isUnconditional then
-      (name, partiallyEvaluate maybeEvaluateConditionFn child) :: partiallyEvaluateChildren maybeEvaluateConditionFn rest
-    else (name, partiallyEvaluate maybeEvaluateConditionFn child) :: addUntilUnconditionalAllowOrDeny rest
+    if (partiallyEvaluate maybeEvaluateConditionFunc child).containsUnconditionalAllowOrDeny then
+      [(name, partiallyEvaluate maybeEvaluateConditionFunc child)]
+    else if (partiallyEvaluate maybeEvaluateConditionFunc child).isUnconditional then
+      (name, partiallyEvaluate maybeEvaluateConditionFunc child) :: partiallyEvaluateChildren maybeEvaluateConditionFunc rest
+    else (name, partiallyEvaluate maybeEvaluateConditionFunc child) :: addUntilUnconditionalAllowOrDeny rest
 end
 
 end ConditionsAwareDecision
@@ -112,11 +112,11 @@ with what the issuer says about the map's conditions, the result is the map's me
 refinement of the map. No premise about errors.
 Proof: `ConditionsMap.partiallyEvaluate_refines`. -/
 abbrev PartiallyEvaluateRefines : Prop :=
-  ∀ {ConditionsData : Type} (maybeEvaluateConditionFn : Condition ConditionsData → ConditionEvaluationResult)
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (evaluateConditionFn : Condition ConditionsData → BooleanOrError) (m : ConditionsMap ConditionsData),
-    (∀ c ∈ m.all, AgreesOn maybeEvaluateConditionFn evaluateConditionFn c) →
-    m.partiallyEvaluate maybeEvaluateConditionFn = .unconditional (m.evaluate evaluateConditionFn) ∨
-    ∃ refined, m.partiallyEvaluate maybeEvaluateConditionFn = .conditionsMap refined ∧
+    (∀ c ∈ m.all, AgreesOn maybeEvaluateConditionFunc evaluateConditionFn c) →
+    m.partiallyEvaluate maybeEvaluateConditionFunc = .unconditional (m.evaluate evaluateConditionFn) ∨
+    ∃ refined, m.partiallyEvaluate maybeEvaluateConditionFunc = .conditionsMap refined ∧
       refined.Refines evaluateConditionFn m
 
 /-- **Partial evaluation decides early.** A true or errored Deny condition gives an unconditional
@@ -143,11 +143,11 @@ NoOpinion conditions `n1, n2`: `n1` fails, `n2` is true but unevaluatable for th
 evaluation reports no error (true beats error); partial evaluation decides on the error and
 reports one. Proof: `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount`. -/
 abbrev PartiallyEvaluateDoesNotPreserveErrorCount : Prop :=
-  ∃ (m : ConditionsMap Unit) (maybeEvaluateConditionFn : Condition Unit → ConditionEvaluationResult)
+  ∃ (m : ConditionsMap Unit) (maybeEvaluateConditionFunc : Condition Unit → ConditionEvaluationResult)
     (evaluateConditionFn : Condition Unit → BooleanOrError),
-    (∀ c ∈ m.all, AgreesOn maybeEvaluateConditionFn evaluateConditionFn c) ∧
-    m.partiallyEvaluate maybeEvaluateConditionFn = .unconditional (m.evaluate evaluateConditionFn) ∧
-    m.errorCountAfterPartialEvaluation maybeEvaluateConditionFn evaluateConditionFn ≠
+    (∀ c ∈ m.all, AgreesOn maybeEvaluateConditionFunc evaluateConditionFn c) ∧
+    m.partiallyEvaluate maybeEvaluateConditionFunc = .unconditional (m.evaluate evaluateConditionFn) ∧
+    m.errorCountAfterPartialEvaluation maybeEvaluateConditionFunc evaluateConditionFn ≠
       m.evaluateErrorCount evaluateConditionFn
 
 /-- **A three-variant function leaves nothing conditional**: with a function that cannot answer

@@ -290,7 +290,7 @@ theorem childrenRefine_unionConditionsAwareAuthorize {a : W.Attributes} {d : W.C
 
 /-- For `Lawful` members in their domains: the children evaluate to the union's `full`, and that
 is one of the possible decisions of the union of the children. -/
-theorem union_exact_aux {allNamed : List (NamedAuthorizer W)} {a : W.Attributes} {d : W.ConditionsData}
+theorem union_exact_of_childrenRefine {allNamed : List (NamedAuthorizer W)} {a : W.Attributes} {d : W.ConditionsData}
     (hc : W.Consistent a d) :
     ∀ members : List (UnionMember W),
       (∀ m ∈ members, Lawful m.Domain m.full m.refinements m.authorizer) →
@@ -322,7 +322,7 @@ theorem union_exact_aux {allNamed : List (NamedAuthorizer W)} {a : W.Attributes}
       intro hp hne
       cases f <;> simp_all [possibleDecisions, childrenPossibleDecisions,
         childrenContainUnconditionalAllowOrDeny, DecisionSet.has, DecisionSet.union, DecisionSet.empty]
-    · obtain ⟨ihE, ihP⟩ := union_exact_aux hc rest (fun x hx => hL x (by simp [hx]))
+    · obtain ⟨ihE, ihP⟩ := union_exact_of_childrenRefine hc rest (fun x hx => hL x (by simp [hx]))
         (fun x hx => hfind x (by simp [hx])) hD.2 tail htail
       refine ⟨by simp [unionEvaluateConditions, hv, ihE, unionFull], ?_⟩
       simp only [unionFull]
@@ -336,7 +336,7 @@ theorem union_exact_aux {allNamed : List (NamedAuthorizer W)} {a : W.Attributes}
 /-- For `Sound` members: children that evaluate to Allow, or that can give neither Deny nor
 NoOpinion, mean an Allow of the union's `full`; and a Deny of the union's `full` shows in the
 children. -/
-theorem union_sound_aux {allNamed : List (NamedAuthorizer W)} {a : W.Attributes} {d : W.ConditionsData}
+theorem union_sound_of_childrenRefine {allNamed : List (NamedAuthorizer W)} {a : W.Attributes} {d : W.ConditionsData}
     (hc : W.Consistent a d) :
     ∀ members : List (UnionMember W),
       (∀ m ∈ members, Sound m.full m.refinements m.authorizer) →
@@ -395,7 +395,7 @@ theorem union_sound_aux {allNamed : List (NamedAuthorizer W)} {a : W.Attributes}
           | deny =>
             refine ⟨by simp [firstNonNoOpinion], ?_⟩
             simpa [DecisionSet.has] using hpv
-    · obtain ⟨ih1, ih2, ih3⟩ := union_sound_aux hc rest (fun x hx => hS x (by simp [hx]))
+    · obtain ⟨ih1, ih2, ih3⟩ := union_sound_of_childrenRefine hc rest (fun x hx => hS x (by simp [hx]))
         (fun x hx => hfind x (by simp [hx])) tail htail
       simp only [unionEvaluateConditions, unionFull, childrenPossibleDecisions, DecisionSet.union,
         childrenContainUnconditionalAllowOrDeny, hncont, Bool.false_or]
@@ -539,7 +539,7 @@ theorem union_sound : UnionSound := by
     rw [foldDown_unionOfMembers members hnames hgoodMembers a]
     exact unionAuthorize_notMorePermissive a members hS
   · rintro a d hc ⟨inner, hr, hx⟩
-    obtain ⟨_, h2, _⟩ := union_sound_aux hc members hS hfind inner hr
+    obtain ⟨_, h2, _⟩ := union_sound_of_childrenRefine hc members hS hfind inner hr
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, hy, hb⟩ | ⟨_, hb⟩
     · rw [hb] at hx
       injection hx with hx
@@ -555,13 +555,13 @@ theorem union_sound : UnionSound := by
           cases childrenContainUnconditionalAllowOrDeny inner <;> simp [DecisionSet.theOnly]
     · rw [hb] at hx; cases hx
   · rintro a d hc x ⟨inner, hr, rfl⟩ hu h
-    obtain ⟨h1, _, _⟩ := union_sound_aux hc members hS hfind inner hr
+    obtain ⟨h1, _, _⟩ := union_sound_of_childrenRefine hc members hS hfind inner hr
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, _, hb⟩ | ⟨_, hb⟩
     · rw [hb] at hu; simp [isUnconditional] at hu
     · rw [hb, hevaluate] at h
       exact h1 h
   · rintro a d hc hf x ⟨inner, hr, rfl⟩
-    obtain ⟨_, _, h3⟩ := union_sound_aux hc members hS hfind inner hr
+    obtain ⟨_, _, h3⟩ := union_sound_of_childrenRefine hc members hS hfind inner hr
     obtain ⟨hE, hdeny⟩ := h3 hf
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, hy, hb⟩ | ⟨_, hb⟩
     · have hy' : y = .deny := by
@@ -586,20 +586,20 @@ theorem union_lawful : UnionLawful := by
     rw [foldDown_unionOfMembers members hnames (fun m hm a => (hS m hm).issuedGood a) a]
     exact unionAuthorize_eq_unionFoldDown hc members hL hD
   · rintro a d hc hD x ⟨inner, hr, rfl⟩
-    obtain ⟨_, hP⟩ := union_exact_aux hc members hL hfind hD inner hr
+    obtain ⟨_, hP⟩ := union_exact_of_childrenRefine hc members hL hfind hD inner hr
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, hy, hb⟩ | ⟨_, hb⟩
     · rw [hb, DecisionSet.theOnly_has hy hP]
       simp [possibleDecisions_unconditional_has]
     · rw [hb]; exact hP
   · rintro a d hc hD decision ⟨inner, hr, hx⟩
-    obtain ⟨_, hP⟩ := union_exact_aux hc members hL hfind hD inner hr
+    obtain ⟨_, hP⟩ := union_exact_of_childrenRefine hc members hL hfind hD inner hr
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, hy, hb⟩ | ⟨_, hb⟩
     · rw [hb] at hx
       injection hx with hx
       rw [hx, DecisionSet.theOnly_has hy hP]
     · rw [hb] at hx; cases hx
   · rintro a d hc hD x ⟨inner, hr, rfl⟩ hu
-    obtain ⟨hE, _⟩ := union_exact_aux hc members hL hfind hD inner hr
+    obtain ⟨hE, _⟩ := union_exact_of_childrenRefine hc members hL hfind hD inner hr
     rcases buildUnion_cases inner (hvalid hr) with ⟨y, _, hb⟩ | ⟨_, hb⟩
     · rw [hb] at hu; simp [isUnconditional] at hu
     · rw [hb]; exact hE
@@ -748,5 +748,12 @@ theorem union_partialEvaluationSafe : UnionPartialEvaluationSafe := by
   · rw [hb]
     exact ⟨_, childrenRefine_partiallyEvaluateChildren hc (fn d) members hS
       (fun m hm => hsafe m hm a d hc), by simp [ConditionsAwareDecision.partiallyEvaluate]⟩
+
+theorem unionOfPlain_partialEvaluationSafe : UnionOfPlainPartialEvaluationSafe := by
+  intro W members fn hnames hS hplain
+  refine union_partialEvaluationSafe members fn hnames hS (fun member hmember => ?_)
+  obtain ⟨hrefinements, hnounion, hsome, hagree⟩ := hplain member hmember
+  rw [hrefinements]
+  exact plain_partialEvaluationSafe member.authorizer fn hnounion hsome hagree
 
 end K8sAuthz

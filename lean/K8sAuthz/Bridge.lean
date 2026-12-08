@@ -66,12 +66,12 @@ def toConditionEvaluationResult : authorizer.ConditionEvaluationResult → K8sAu
   | .unevaluatable => .unevaluatable
 
 /-- The function the specification's partial evaluation takes, from the mirror's oracle. -/
-def toMaybeEvaluateConditionFn (p : authorizer.MaybeEvaluateConditionFunc) :
+def toMaybeEvaluateConditionFunc (p : authorizer.MaybeEvaluateConditionFunc) :
     K8sAuthz.Condition authorizer.ConditionsData → K8sAuthz.ConditionEvaluationResult :=
   fun c => toConditionEvaluationResult (p (fromCondition c))
 
 /-- The function the specification's full evaluation takes, from a total mirror oracle. -/
-def toEvaluateConditionFn (o : authorizer.MaybeEvaluateConditionFunc) :
+def toEvaluateConditionFunc (o : authorizer.MaybeEvaluateConditionFunc) :
     K8sAuthz.Condition authorizer.ConditionsData → K8sAuthz.BooleanOrError :=
   fun c => match o (fromCondition c) with
     | .true_ => .true
@@ -252,9 +252,9 @@ theorem isUnevaluatable_toConditionEvaluationResult (x : authorizer.ConditionEva
     (toConditionEvaluationResult x).isUnevaluatable = x.IsUnevaluatable := by
   cases x <;> rfl
 
-@[simp] theorem toMaybeEvaluateConditionFn_toCondition (p : authorizer.MaybeEvaluateConditionFunc)
+@[simp] theorem toMaybeEvaluateConditionFunc_toCondition (p : authorizer.MaybeEvaluateConditionFunc)
     (c : authorizer.Condition) :
-    toMaybeEvaluateConditionFn p (toCondition c) = toConditionEvaluationResult (p c) := rfl
+    toMaybeEvaluateConditionFunc p (toCondition c) = toConditionEvaluationResult (p c) := rfl
 
 theorem toDecision_ite (a b c : Bool) :
     toDecision (if a = true then .Deny else if b = true then .NoOpinion else if c = true then .Allow else .NoOpinion) =
@@ -266,18 +266,18 @@ specification's `ConditionsMap.evaluate`. -/
 theorem evaluate_toConditionsMap (m : authorizer.ConditionsMap) {o : authorizer.MaybeEvaluateConditionFunc}
     (ho : o.Total) :
     ∃ decision, (authorizer.partiallyEvaluateConditionsMapInternal m o).dec? = some decision ∧
-      toDecision decision = (toConditionsMap m).evaluate (toEvaluateConditionFn o) := by
+      toDecision decision = (toConditionsMap m).evaluate (toEvaluateConditionFunc o) := by
   refine ⟨authorizer.decSpec m o, authorizer.pmap_total m ho, ?_⟩
   have keyError : ∀ c : authorizer.Condition,
-      (toEvaluateConditionFn o (toCondition c)).isError = (o c).IsError := by
+      (toEvaluateConditionFunc o (toCondition c)).isError = (o c).IsError := by
     intro c
     have := ho c
-    simp only [toEvaluateConditionFn, fromCondition_toCondition]
+    simp only [toEvaluateConditionFunc, fromCondition_toCondition]
     revert this; cases o c <;> simp [authorizer.ConditionEvaluationResult.IsError, BooleanOrError.isError]
   have keyTrue : ∀ c : authorizer.Condition,
-      (toEvaluateConditionFn o (toCondition c)).isTrue = (o c).IsTrue := by
+      (toEvaluateConditionFunc o (toCondition c)).isTrue = (o c).IsTrue := by
     intro c
-    simp only [toEvaluateConditionFn, fromCondition_toCondition]
+    simp only [toEvaluateConditionFunc, fromCondition_toCondition]
     cases o c <;> simp [authorizer.ConditionEvaluationResult.IsTrue, BooleanOrError.isTrue]
   simp only [ConditionsMap.evaluate, toConditionsMap, List.any_map, Function.comp_def, keyError, keyTrue,
     authorizer.decSpec, authorizer.anyT, authorizer.anyE, any_or]

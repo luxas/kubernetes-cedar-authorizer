@@ -239,6 +239,13 @@ A webhook forwards `conditionsAwareAuthorize` and `evaluateConditions` to a remo
 - The evaluation functions live in `Spec/Evaluate.lean` (Go `evaluate.go`), after the decision type they return.
 - A union decision is `wellFormed` only if its names are valid, since Go can only build a union through the validating builder.
 
+Found by the blind review after implementation (reports under `reviews/`), all kept as implemented:
+
+- Section 2.6 put "each condition's `selfEvaluate` agrees with the interpretation" among the premises of `LawfulOfPlain`. It is not there: `SelfEvaluationAgrees` is a separate predicate and a premise of `PlainPartialEvaluationSafe` only. Reason: it concerns partial evaluation, not `Lawful`; an authorizer whose conditions carry no evaluate function satisfies it trivially, and for a union it would have to name each member's interpretation. `SelfEvaluationSafe` of section 2.6 is the instance `PartialEvaluationSafe (fun d c => c.selfEvaluate d)`, as in `Examples.toyAuthorizer_selfEvaluationSafe`.
+- `Sound` and `Lawful` mention the interpretation only in `interpretationNone`; the tie to `evaluateConditions` goes through `plainRefinements`. This follows from "refinements as a parameter" (section 2.5). Added after the review: `LawfulOfIssuedOnly` states that `refinements` is part of the claim, and `PartialEvaluationExact`, `PartialEvaluationAllowSound` state what `Lawful` and `Sound` give together with `PartialEvaluationSafe`.
+- The bridge premise is weaker than planned in section 2.9: not "the oracle returns no error" but "no Allow condition errors while another Allow condition of the same map is unevaluatable". Error presence is bridged too.
+- `Proofs/` has helper lemmas that are not statements under `Spec/`; only the 36 statements are audited one by one.
+
 ## 3. Commit series on `2-lean-interface`
 
 Order chosen by the implementer (F-16). Almost every definition changes and most existing proofs are replaced (section 2.10), so adapting the old modules step by step would mean converting proofs that a later stage deletes. The new spec is therefore written directly in its final layout, next to the old one, and the old one is deleted when the bridge has moved over. Every commit builds and passes `scripts/check.sh`.

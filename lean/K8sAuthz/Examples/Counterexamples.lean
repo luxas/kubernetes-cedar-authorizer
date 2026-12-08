@@ -80,4 +80,24 @@ theorem partialEvaluation_needs_agreement_with_every_member :
   revert this
   decide
 
+/-- **A union needs members that keep a Deny.** The first member fails closed to NoOpinion where
+its `full` is Deny, the second allows. Each member allows only what its `full` allows, yet the
+union allows a request that the union's `full` denies. This is why `Sound` has `denyFaithful`. -/
+theorem union_needs_denyFaithful :
+    ∃ members : List (UnionMember toyWorld),
+      namesAreValid (members.map (·.authorizerName)) = true ∧
+      (∀ member ∈ members, ∀ a d, toyWorld.Consistent a d →
+        member.authorizer.conditionsAwareAuthorize a = .unconditional .allow → member.full a d = .allow) ∧
+      (unionOfMembers members).conditionsAwareAuthorize none = .unconditional .allow ∧
+      unionFull members none true = .deny := by
+  refine ⟨[⟨"first", constantAuthorizer .noOpinion (.unconditional .noOpinion), fun _ _ => True,
+      fun _ _ => .deny, fun _ _ x => x = .unconditional .noOpinion⟩,
+    ⟨"second", constantAuthorizer .allow (.unconditional .allow), fun _ _ => True,
+      fun _ _ => .allow, fun _ _ x => x = .unconditional .allow⟩], by decide, ?_, rfl, by decide⟩
+  intro member hmember a d _ h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hmember
+  rcases hmember with rfl | rfl
+  · cases h
+  · rfl
+
 end K8sAuthz.Examples
