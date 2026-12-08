@@ -272,6 +272,86 @@ abbrev LawfulOfPlain : Prop :=
       A.evaluateConditions (.conditionsMap m) d = m.evaluate evaluateConditionFn) →
     Lawful Domain full (plainRefinements A) A
 
+/-- **Recipe for an authorizer that defines its own conditions, `Sound` everywhere.** It is `Sound`,
+with the refinements its interpretation gives, if: its decisions are good and never a union;
+`authorize` is no more permissive than the folded-down decision and keeps a Deny; its conditions'
+own evaluate functions agree with its interpretation; an unconditional decision is no more
+permissive than `full`; a map has an interpretation whose fold is no more permissive than `full`;
+and the evaluator is no more permissive than the fold on every refinement of an issued map. It
+needs no `Domain`: it describes an authorizer that is exact only on a domain and fails closed
+elsewhere. Proof: `sound_of_plain`. -/
+abbrev SoundOfPlain : Prop :=
+  ∀ {W : World} (full : W.Attributes → W.ConditionsData → Decision) (A : Authorizer W),
+    (∀ a, (A.conditionsAwareAuthorize a).good = true) →
+    (∀ a inner, A.conditionsAwareAuthorize a ≠ .union inner) →
+    ((∀ a m, A.conditionsAwareAuthorize a ≠ .conditionsMap m) → ∀ d, A.interpretation d = none) →
+    SelfEvaluationAgrees A →
+    (∀ a, (A.authorize a).rank ≤ (A.conditionsAwareAuthorize a).foldDown.rank ∧
+      ((A.conditionsAwareAuthorize a).foldDown = .deny → A.authorize a = .deny)) →
+    (∀ a d decision, W.Consistent a d → A.conditionsAwareAuthorize a = .unconditional decision →
+      decision.rank ≤ (full a d).rank) →
+    (∀ a d m, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
+      ∃ evaluateConditionFn, A.interpretation d = some evaluateConditionFn ∧
+        (m.evaluate evaluateConditionFn).rank ≤ (full a d).rank) →
+    (∀ a d m evaluateConditionFn refined, W.Consistent a d →
+      A.conditionsAwareAuthorize a = .conditionsMap m →
+      A.interpretation d = some evaluateConditionFn → refined.Refines evaluateConditionFn m →
+      (A.evaluateConditions (.conditionsMap refined) d).rank ≤ (refined.evaluate evaluateConditionFn).rank) →
+    Sound full (plainRefinements A) A
+
+/-- **Recipe for an authorizer that defines its own conditions, `Lawful` on a domain.** The
+premises of `SoundOfPlain`, and on `Domain` (and consistent requests): `authorize` is the
+folded-down decision; an unconditional decision is `full`; the fold of an issued map under its
+interpretation is `full`; the evaluator returns the fold on every refinement of the issued map.
+Outside `Domain` the authorizer may fail closed. Proof: `lawful_of_plain_on`. -/
+abbrev LawfulOfPlainOn : Prop :=
+  ∀ {W : World} (Domain : W.Attributes → W.ConditionsData → Prop)
+    (full : W.Attributes → W.ConditionsData → Decision) (A : Authorizer W),
+    (∀ a, (A.conditionsAwareAuthorize a).good = true) →
+    (∀ a inner, A.conditionsAwareAuthorize a ≠ .union inner) →
+    ((∀ a m, A.conditionsAwareAuthorize a ≠ .conditionsMap m) → ∀ d, A.interpretation d = none) →
+    SelfEvaluationAgrees A →
+    (∀ a, (A.authorize a).rank ≤ (A.conditionsAwareAuthorize a).foldDown.rank ∧
+      ((A.conditionsAwareAuthorize a).foldDown = .deny → A.authorize a = .deny)) →
+    (∀ a d decision, W.Consistent a d → A.conditionsAwareAuthorize a = .unconditional decision →
+      decision.rank ≤ (full a d).rank) →
+    (∀ a d m, W.Consistent a d → A.conditionsAwareAuthorize a = .conditionsMap m →
+      ∃ evaluateConditionFn, A.interpretation d = some evaluateConditionFn ∧
+        (m.evaluate evaluateConditionFn).rank ≤ (full a d).rank) →
+    (∀ a d m evaluateConditionFn refined, W.Consistent a d →
+      A.conditionsAwareAuthorize a = .conditionsMap m →
+      A.interpretation d = some evaluateConditionFn → refined.Refines evaluateConditionFn m →
+      (A.evaluateConditions (.conditionsMap refined) d).rank ≤ (refined.evaluate evaluateConditionFn).rank) →
+    (∀ a d, W.Consistent a d → Domain a d →
+      A.authorize a = (A.conditionsAwareAuthorize a).foldDown) →
+    (∀ a d decision, W.Consistent a d → Domain a d → A.conditionsAwareAuthorize a = .unconditional decision →
+      decision = full a d) →
+    (∀ a d m evaluateConditionFn, W.Consistent a d → Domain a d →
+      A.conditionsAwareAuthorize a = .conditionsMap m → A.interpretation d = some evaluateConditionFn →
+      m.evaluate evaluateConditionFn = full a d) →
+    (∀ a d m evaluateConditionFn refined, W.Consistent a d → Domain a d →
+      A.conditionsAwareAuthorize a = .conditionsMap m → A.interpretation d = some evaluateConditionFn →
+      refined.Refines evaluateConditionFn m →
+      A.evaluateConditions (.conditionsMap refined) d = refined.evaluate evaluateConditionFn) →
+    Lawful Domain full (plainRefinements A) A
+
+/-- An authorizer that does not understand conditions, lifted as Go requires
+(`ConditionsAwareDecisionFromParts`, `interfaces.go`): its conditions-aware decision is its
+`Decision`, unconditional, and it never has a map to evaluate: asked to evaluate a decision it
+returns the failure decision, and it has no interpretation. -/
+def unaware (authorize : W.Attributes → Decision) : Authorizer W where
+  authorize := authorize
+  conditionsAwareAuthorize a := .unconditional (authorize a)
+  evaluateConditions x _ := x.failureDecision
+  interpretation _ := none
+
+/-- **An authorizer that does not understand conditions is `Lawful`**, for the decision it makes,
+on every request. Proof: `lawful_of_unaware`. -/
+abbrev LawfulOfUnaware : Prop :=
+  ∀ {W : World} (authorize : W.Attributes → Decision),
+    Lawful (fun _ _ => True) (fun a _ => authorize a) (plainRefinements (unaware authorize))
+      (unaware authorize)
+
 /-- **A `ConditionsMap` means the fold under its issuer's interpretation.** For a lawful
 authorizer that defines its own conditions, `full` on a map decision is `ConditionsMap.evaluate`
 under the authorizer's interpretation. Proof: `conditionsMap_means_fold`. -/

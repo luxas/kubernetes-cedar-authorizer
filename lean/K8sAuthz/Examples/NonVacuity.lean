@@ -553,81 +553,53 @@ def failsClosedAuthorizer : Authorizer toyWorld where
 everything), and therefore `Sound` on every consistent request, also where it fails closed. -/
 theorem failsClosedAuthorizer_lawful :
     Lawful (fun a _ => a ≠ none) toyFull (plainRefinements failsClosedAuthorizer) failsClosedAuthorizer := by
-  have hrefinements : ∀ a d x, plainRefinements failsClosedAuthorizer a d x →
-      x = failsClosedAuthorizer.conditionsAwareAuthorize a := by
-    intro a d x hx
-    cases a with
-    | none => exact hx
-    | some b => cases b <;> exact hx
-  have hgood : ∀ a, (failsClosedAuthorizer.conditionsAwareAuthorize a).good = true := by
-    intro a
-    cases a with
-    | none => decide
-    | some b => cases b <;> decide
-  have hunconditional : ∀ a, (failsClosedAuthorizer.conditionsAwareAuthorize a).isUnconditional = true := by
-    intro a
-    cases a with
-    | none => decide
-    | some b => cases b <;> decide
   have hdata : ∀ (b d : Bool), toyWorld.Consistent (some b) d → b = d := by
     intro b d hc
     rcases hc with hc | hc
     · cases hc
     · exact Option.some.inj hc
-  refine ⟨⟨hgood, ?_, ?_, fun _ _ => rfl,
-    selfEvaluationAgrees_of_evaluate_none _ (fun a m h => by
-      cases a with
-      | none => cases h
-      | some b => cases b <;> cases h), ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
-  · intro a d _
+  have hnotMap : ∀ a m, failsClosedAuthorizer.conditionsAwareAuthorize a ≠ .conditionsMap m := by
+    intro a m h
     cases a with
-    | none => exact rfl
-    | some b => cases b <;> exact rfl
-  · intro a d _ x hx
-    rw [hrefinements a d x hx]
-    exact hgood a
+    | none => cases h
+    | some b => cases b <;> cases h
+  refine lawful_of_plain_on _ toyFull failsClosedAuthorizer ?_ ?_ ?_
+    (selfEvaluationAgrees_of_evaluate_none _ (fun a m h => absurd h (hnotMap a m))) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro a
     cases a with
     | none => decide
     | some b => cases b <;> decide
-  · intro a d hc hx
-    have h := hrefinements a d _ hx
+  · intro a inner h
     cases a with
     | none => cases h
+    | some b => cases b <;> cases h
+  · intro _ _; rfl
+  · intro a
+    cases a with
+    | none => decide
+    | some b => cases b <;> decide
+  · intro a d decision hc h
+    cases a with
+    | none => cases h; cases d <;> decide
     | some b =>
       have hd := hdata b d hc
       subst hd
-      cases b
-      · cases h
-      · rfl
-  · intro a d _ x hx hu
-    rw [hrefinements a d x hx, hunconditional a] at hu
-    cases hu
-  · intro a d _ hfull
-    cases d <;> cases hfull
+      cases b <;> cases h <;> decide
+  · intro a d m _ h; exact absurd h (hnotMap a m)
+  · intro a d m _ _ _ h; exact absurd h (hnotMap a m)
   · intro a d _ _
     cases a with
     | none => rfl
     | some b => cases b <;> rfl
-  · intro a d hc hD x hx
-    rw [hrefinements a d x hx]
-    cases a with
-    | none => exact absurd rfl hD
-    | some b =>
-      have hd := hdata b d hc
-      subst hd
-      cases b <;> decide
-  · intro a d hc hD decision hx
-    have h := hrefinements a d _ hx
+  · intro a d decision hc hD h
     cases a with
     | none => exact absurd rfl hD
     | some b =>
       have hd := hdata b d hc
       subst hd
       cases b <;> cases h <;> rfl
-  · intro a d _ _ x hx hu
-    rw [hrefinements a d x hx, hunconditional a] at hu
-    cases hu
+  · intro a d m _ _ _ h; exact absurd h (hnotMap a m)
+  · intro a d m _ _ _ _ h; exact absurd h (hnotMap a m)
 
 /-- It is not exact outside that domain, whatever refinements it is judged with: without the data
 bit it answers NoOpinion where `toyFull` allows. So `Sound` is the weaker predicate. -/
@@ -636,5 +608,142 @@ theorem failsClosedAuthorizer_not_lawful_everywhere (refinements : Refinements t
   intro h
   have hissued := h.sound.issued none true (Or.inl rfl)
   exact absurd (h.exactUnconditional none true (Or.inl rfl) trivial .noOpinion hissued) (by decide)
+
+
+/-! ## Exact on a domain, fails closed outside it, with a map that has a Deny and an Allow condition -/
+
+/-- Attributes carry nothing. The data is a pair: whether the remote answer arrived (`fst`) and a
+bit the conditions are about (`snd`). Every request is consistent. -/
+abbrev remoteWorld : World where
+  Attributes := Unit
+  ConditionsData := Bool × Bool
+  Consistent _ _ := True
+
+def denyIfBitUnset : Condition (Bool × Bool) := { id := "example.com/deny-if-bit-unset" }
+def allowAlwaysRemote : Condition (Bool × Bool) := { id := "example.com/allow-always" }
+
+/-- What the authorizer means by its conditions: the Allow condition is true, the Deny condition is
+true when the bit is not set. -/
+def remoteInterpretation (d : Bool × Bool) (c : Condition (Bool × Bool)) : BooleanOrError :=
+  if c.id = "example.com/allow-always" then .true else if d.2 then .false else .true
+
+/-- Allow when the bit is set, otherwise Deny. -/
+def remoteFull : remoteWorld.Attributes → remoteWorld.ConditionsData → Decision :=
+  fun _ d => if d.2 then .allow else .deny
+
+/-- Issues a map with a Deny and an Allow condition. It evaluates the map when the remote answer
+arrived, and fails closed (the failure decision of the map, Deny) when it did not. -/
+def remoteAuthorizer : Authorizer remoteWorld where
+  authorize _ := .deny
+  conditionsAwareAuthorize _ := .conditionsMap ⟨[denyIfBitUnset], [], [allowAlwaysRemote]⟩
+  evaluateConditions x d := match x with
+    | .conditionsMap m => if d.1 then m.evaluate (remoteInterpretation d) else m.failureDecision
+    | x => x.failureDecision
+  interpretation d := some (remoteInterpretation d)
+
+/-- The failure decision of a map is no more permissive than what it evaluates to. -/
+theorem failureDecision_rank_le_evaluate {ConditionsData : Type} (m : ConditionsMap ConditionsData)
+    (f : Condition ConditionsData → BooleanOrError) : m.failureDecision.rank ≤ (m.evaluate f).rank := by
+  have h := ConditionsMap.evaluate_mem_possibleDecisions f m
+  unfold ConditionsMap.failureDecision
+  cases hd : m.possibleDecisions.deny
+  · cases he : m.evaluate f <;> simp_all [DecisionSet.has, Decision.rank]
+  · simp [Decision.rank]
+
+theorem remoteAuthorizer_evaluateConditions (m : ConditionsMap (Bool × Bool)) (d : Bool × Bool) :
+    remoteAuthorizer.evaluateConditions (.conditionsMap m) d =
+      if d.1 = true then m.evaluate (remoteInterpretation d) else m.failureDecision := rfl
+
+/-- `Lawful` where the remote answer arrived, and so `Sound` everywhere. -/
+theorem remoteAuthorizer_lawful :
+    Lawful (fun _ (d : Bool × Bool) => d.1 = true) remoteFull (plainRefinements remoteAuthorizer)
+      remoteAuthorizer := by
+  refine lawful_of_plain_on _ remoteFull remoteAuthorizer (fun _ => rfl) (fun _ _ h => by cases h)
+    (fun h => absurd rfl (h () ⟨[denyIfBitUnset], [], [allowAlwaysRemote]⟩)) ?_ ?_
+    (fun _ _ _ _ h => by cases h) ?_ ?_ ?_ (fun _ _ _ _ _ h => by cases h) ?_ ?_
+  · exact selfEvaluationAgrees_of_evaluate_none _ (fun a m h c hc => by
+      injection h with h
+      subst h
+      simp only [ConditionsMap.all, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff,
+        or_false] at hc
+      rcases hc with rfl | rfl <;> rfl)
+  · intro a
+    cases a
+    exact ⟨by decide, fun _ => rfl⟩
+  · intro a d m _ h
+    injection h with h
+    subst h
+    cases a
+    exact ⟨_, rfl, by rcases d with ⟨b, c⟩; cases b <;> cases c <;> decide⟩
+  · intro a d m f refined _ h hf hr
+    injection hf with hf
+    subst hf
+    injection h with h
+    subst h
+    rw [remoteAuthorizer_evaluateConditions]
+    split
+    · exact Nat.le_refl _
+    · exact failureDecision_rank_le_evaluate refined _
+  · intro a d _ _
+    cases a
+    rfl
+  · intro a d m f _ _ h hf
+    injection hf with hf
+    subst hf
+    injection h with h
+    subst h
+    cases a
+    rcases d with ⟨b, c⟩
+    cases c <;> rfl
+  · intro a d m f refined _ hD h hf hr
+    injection hf with hf
+    subst hf
+    rw [remoteAuthorizer_evaluateConditions]
+    simp [hD]
+
+/-- It is not exact for requests where the remote answer did not arrive: `remoteFull` allows when
+the bit is set, and the authorizer returns the failure decision of the map, Deny. -/
+theorem remoteAuthorizer_not_lawful_everywhere :
+    ¬ Lawful (fun _ _ => True) remoteFull (plainRefinements remoteAuthorizer) remoteAuthorizer := by
+  intro h
+  have hissued := h.sound.issued () (false, true) trivial
+  have := h.exactEvaluate () (false, true) trivial trivial _ hissued rfl
+  exact absurd this (by decide)
+
+
+/-! ## A union with members that do not understand conditions -/
+
+/-- Never has an opinion. -/
+def unawareNoOpinion : Authorizer toyWorld := unaware fun _ => .noOpinion
+/-- Denies when the data bit is known to be unset. -/
+def unawareDeny : Authorizer toyWorld := unaware fun a => if a = some false then .deny else .noOpinion
+
+def unawareNoOpinionMember : UnionMember toyWorld :=
+  ⟨"unaware-no-opinion", unawareNoOpinion, fun _ _ => True, fun _ _ => .noOpinion,
+    plainRefinements unawareNoOpinion⟩
+def unawareDenyMember : UnionMember toyWorld :=
+  ⟨"unaware-deny", unawareDeny, fun _ _ => True, fun a _ => if a = some false then .deny else .noOpinion,
+    plainRefinements unawareDeny⟩
+
+/-- An unaware member, the conditional `toy` member, and another unaware member. -/
+def unawareMembers : List (UnionMember toyWorld) := [unawareNoOpinionMember, toyMember, unawareDenyMember]
+
+theorem unawareMembers_lawful :
+    Lawful (unionDomain unawareMembers) (unionFull unawareMembers) (unionRefinements unawareMembers)
+      (unionOfMembers unawareMembers) := by
+  refine union_lawful unawareMembers (by decide) ?_
+  intro m hm
+  simp only [unawareMembers, List.mem_cons, List.mem_nil_iff, or_false] at hm
+  rcases hm with rfl | rfl | rfl
+  · exact lawful_of_unaware _
+  · exact toyAuthorizer_lawful
+  · exact lawful_of_unaware _
+
+example : ((unionOfMembers unawareMembers).conditionsAwareAuthorize none).isUnconditional = false := by decide
+example : served (unionOfMembers unawareMembers) none true = true := by decide
+example : served (unionOfMembers unawareMembers) none false = false := by decide
+example : served (unionOfMembers unawareMembers) (some true) true = true := by decide
+example : served (unionOfMembers unawareMembers) (some false) false = false := by decide
+example : unionFull unawareMembers (some false) false = .deny := by decide
 
 end K8sAuthz.Examples

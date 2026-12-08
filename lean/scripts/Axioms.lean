@@ -39,6 +39,9 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.guard_lawful
 #print axioms K8sAuthz.selfEvaluationAgrees_of_evaluate_none
 #print axioms K8sAuthz.lawful_of_plain
+#print axioms K8sAuthz.lawful_of_unaware
+#print axioms K8sAuthz.sound_of_plain
+#print axioms K8sAuthz.lawful_of_plain_on
 #print axioms K8sAuthz.conditionsMap_means_fold
 #print axioms K8sAuthz.plain_partialEvaluationSafe
 #print axioms K8sAuthz.effectiveResult_eq_interpretation
@@ -96,6 +99,11 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.partialEvaluation_needs_agreement_with_every_member
 #print axioms K8sAuthz.Examples.constantAuthorizer_soundExceptDenyFaithful
 #print axioms K8sAuthz.Examples.union_needs_denyFaithful
+#print axioms K8sAuthz.Examples.failureDecision_rank_le_evaluate
+#print axioms K8sAuthz.Examples.remoteAuthorizer_evaluateConditions
+#print axioms K8sAuthz.Examples.remoteAuthorizer_lawful
+#print axioms K8sAuthz.Examples.remoteAuthorizer_not_lawful_everywhere
+#print axioms K8sAuthz.Examples.unawareMembers_lawful
 -- bridge to the Go mirror
 #print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision
@@ -205,4 +213,3 @@ elab "#audit_own_declarations" : command => do
     logError m!"environment audit violation: {violation}"
 
 #audit_own_declarations
-

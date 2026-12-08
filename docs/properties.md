@@ -40,6 +40,9 @@ scope** (not a Lean statement, or deferred).
 | `ConditionsMap.evaluate_mem_possibleDecisions` | the meaning of a map is one of its possible decisions | P-37 |
 | `conditionsMap_means_fold` | for a lawful authorizer that defines its own conditions, `full` on a map decision is the Deny > NoOpinion > Allow fold under its interpretation | P-19, P-28 |
 | `lawful_of_plain` | recipe: such an authorizer is `Lawful` with the refinements its interpretation gives | n/a |
+| `sound_of_plain` | recipe with no domain: such an authorizer is `Sound` with the refinements its interpretation gives, from inequalities only (exact on a domain, fail closed elsewhere) | n/a |
+| `lawful_of_plain_on` | recipe with a domain: the premises of `sound_of_plain` plus exactness on `Domain` give `Lawful Domain`; `lawful_of_plain` is a special case | n/a |
+| `lawful_of_unaware` | an authorizer that does not understand conditions (`unaware`, Go `ConditionsAwareDecisionFromParts`) is `Lawful` for its own decision | n/a |
 | `effectiveResult_eq_interpretation` | a condition's own evaluate function, if it agrees with the issuer, cannot change an outcome | n/a |
 | `effectiveConditionEvaluationResult_agreesWithInterpretation` | Go's partial evaluation asks the condition's own evaluate function first (`effectiveConditionEvaluationResult`); if the conditions' own functions and the function passed agree with the issuer, so does what Go applies, so the partial evaluation statements cover Go's call | P-26 |
 | `ConditionsMap.partiallyEvaluate_refines` | partial evaluation of a map with a function that agrees with the issuer gives the map's meaning or a refinement of the map; no premise about errors | P-25, P-27 |
