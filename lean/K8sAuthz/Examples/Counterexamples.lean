@@ -143,4 +143,19 @@ theorem union_needs_denyFaithful :
     have hallow := hS.allowSoundUnconditional none true (Or.inl rfl) (hS.issued none true (Or.inl rfl))
     exact absurd hallow (by decide)
 
+/-- **`RequestEnforcementForward` needs `EvaluatorIsIssuer`.** `toyAuthorizer` is `Sound` and
+consistency is established, but the decision it issued is evaluated by another authorizer that
+answers Allow to everything. The clamp lets it through (Allow is possible), the request is served,
+and `toyFull` does not allow it. -/
+theorem request_enforcement_forward_needs_evaluatorIsIssuer :
+    Sound toyFull (plainRefinements toyAuthorizer) toyAuthorizer ∧
+    ConsistencyEstablished toyWorld Unit (fun _ => none) (fun _ => false) ∧
+    ¬ EvaluatorIsIssuer toyAuthorizer allowEverythingAuthorizer ∧
+    servedWith toyAuthorizer allowEverythingAuthorizer none false = true ∧
+    toyFull none false ≠ .allow := by
+  refine ⟨toyAuthorizer_lawful.sound, fun _ => Or.inl rfl, ?_, by decide, by decide⟩
+  intro h
+  have := congrFun h.1 none
+  cases this
+
 end K8sAuthz.Examples

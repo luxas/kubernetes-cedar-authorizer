@@ -65,8 +65,13 @@ example : UnionEnforcementForward := @union_enforcement_forward
 example : UnionEnforcementExact := @union_enforcement_exact
 example : UnawareFailClosed := @unaware_fail_closed
 example : UnawareAllowIsFull := @unaware_allow_is_full
+example : ServedWithSelf := @servedWith_self
+example : ServedWithNeedsAllowPossible := @servedWith_needs_allow_possible
 
 -- Spec/Hypotheses.lean
 example : FailClosedIsDenyOfSound := @failClosedIsDeny_of_sound
+example : RequestEnforcementForward := @request_enforcement_forward
+example : RequestEnforcementExact := @request_enforcement_exact
+example : CommittedEnforcementForward := @committed_enforcement_forward
 
 end K8sAuthz

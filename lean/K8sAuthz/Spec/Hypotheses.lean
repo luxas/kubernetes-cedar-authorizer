@@ -55,4 +55,44 @@ abbrev FailClosedIsDenyOfSound : Prop :=
   ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
     (A : Authorizer W), Sound full refinements A → FailClosedIsDeny full A
 
+/-! ## The request-level statements -/
+
+/-- **A request that is served is allowed**, for a `Sound` issuer when the evaluator is the issuer
+and consistency is established: the decision was issued for `attributesOf request` and is
+evaluated with `conditionsDataOf request`. Proof: `request_enforcement_forward`. -/
+abbrev RequestEnforcementForward : Prop :=
+  ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    (issuer evaluator : Authorizer W) (Request : Type) (attributesOf : Request → W.Attributes)
+    (conditionsDataOf : Request → W.ConditionsData),
+    Sound full refinements issuer → ConsistencyEstablished W Request attributesOf conditionsDataOf →
+    EvaluatorIsIssuer issuer evaluator → ∀ request,
+    servedWith issuer evaluator (attributesOf request) (conditionsDataOf request) = true →
+    full (attributesOf request) (conditionsDataOf request) = .allow
+
+/-- **A request is served exactly when it is allowed**, for a `Lawful` issuer, the same
+hypotheses, and requests in `Domain`. Proof: `request_enforcement_exact`. -/
+abbrev RequestEnforcementExact : Prop :=
+  ∀ {W : World} {Domain : W.Attributes → W.ConditionsData → Prop}
+    {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    (issuer evaluator : Authorizer W) (Request : Type) (attributesOf : Request → W.Attributes)
+    (conditionsDataOf : Request → W.ConditionsData),
+    Lawful Domain full refinements issuer → ConsistencyEstablished W Request attributesOf conditionsDataOf →
+    EvaluatorIsIssuer issuer evaluator → ∀ request,
+    Domain (attributesOf request) (conditionsDataOf request) →
+    servedWith issuer evaluator (attributesOf request) (conditionsDataOf request) =
+      decide (full (attributesOf request) (conditionsDataOf request) = .allow)
+
+/-- **What is committed is allowed**, when the data of the validated object was used. The decision
+was issued for `attributes` and evaluated with the data of `validated`; the committed object is
+the validated one, so `full` on the data of `committed` is Allow. Proof:
+`committed_enforcement_forward`. -/
+abbrev CommittedEnforcementForward : Prop :=
+  ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    (issuer evaluator : Authorizer W) (Object : Type) (conditionsDataOf : Object → W.ConditionsData)
+    (attributes : W.Attributes) (validated committed : Object),
+    Sound full refinements issuer → W.Consistent attributes (conditionsDataOf validated) →
+    EvaluatorIsIssuer issuer evaluator → CommittedIsValidated Object validated committed →
+    servedWith issuer evaluator attributes (conditionsDataOf validated) = true →
+    full attributes (conditionsDataOf committed) = .allow
+
 end K8sAuthz

@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 598 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 605 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 24 |
-| K8sAuthz theorems / examples | 233 / 30 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 42 |
-| K8sAuthz headline theorems audited (standard axioms only) | 115 |
+| K8sAuthz theorems / examples | 240 / 30 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 47 |
+| K8sAuthz headline theorems audited (standard axioms only) | 122 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -72,6 +72,12 @@ Verdict: **PASS**
 'K8sAuthz.unaware_fail_closed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.unaware_allow_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.failClosedIsDeny_of_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.servedWith_self' depends on axioms: [propext]
+'K8sAuthz.servedWith_needs_allow_possible' depends on axioms: [propext]
+'K8sAuthz.servedWith_of_evaluatorIsIssuer' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.request_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.request_enforcement_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.committed_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyWorld_consistent_nontrivial' does not depend on any axioms
 'K8sAuthz.Examples.toyAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees' depends on axioms: [propext]
@@ -114,6 +120,9 @@ Verdict: **PASS**
 'K8sAuthz.Examples.remoteAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.remoteAuthorizer_not_lawful_everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.unawareMembers_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.request_enforcement_forward_needs_evaluatorIsIssuer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.Bridge.isUnconditional_toConditionsAwareDecision' depends on axioms: [propext]
@@ -170,5 +179,5 @@ Verdict: **PASS**
 'K8sAuthz.Examples.nestedUnionMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_decisions' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1287 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 42 statements, 0 violations
+environment audit: 1300 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 47 statements, 0 violations
 ```

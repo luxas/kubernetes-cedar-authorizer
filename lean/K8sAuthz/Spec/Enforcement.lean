@@ -21,6 +21,26 @@ def served (A : Authorizer W) (a : W.Attributes) (d : W.ConditionsData) : Bool :
   else if (A.conditionsAwareAuthorize a).isUnconditional then (A.conditionsAwareAuthorize a).foldDown == .allow
   else (guard A).evaluateConditions (A.conditionsAwareAuthorize a) d == .allow
 
+/-- Whether a write is admitted when one authorizer issued the decision and another evaluates it
+(after a reload the two can differ). The filter and the unconditional case read the issuer's
+decision; a conditional decision is evaluated by the evaluator, through the clamp. -/
+def servedWith (issuer evaluator : Authorizer W) (a : W.Attributes) (d : W.ConditionsData) : Bool :=
+  if (issuer.conditionsAwareAuthorize a).possibleDecisions.has .allow = false then false
+  else if (issuer.conditionsAwareAuthorize a).isUnconditional then
+    (issuer.conditionsAwareAuthorize a).foldDown == .allow
+  else (guard evaluator).evaluateConditions (issuer.conditionsAwareAuthorize a) d == .allow
+
+/-- `servedWith` with one authorizer for both roles is `served`. Proof: `servedWith_self`. -/
+abbrev ServedWithSelf : Prop :=
+  ∀ {W : World} (A : Authorizer W), servedWith A A = served A
+
+/-- **Whatever the evaluator, a write is admitted only if Allow is a possible decision of the
+issued decision**: the clamp survives a wrong evaluator. Proof: `servedWith_needs_allow_possible`. -/
+abbrev ServedWithNeedsAllowPossible : Prop :=
+  ∀ {W : World} (issuer evaluator : Authorizer W) (a : W.Attributes) (d : W.ConditionsData),
+    servedWith issuer evaluator a d = true →
+    (issuer.conditionsAwareAuthorize a).possibleDecisions.has .allow = true
+
 /-- **Whatever is admitted is allowed**, for a `Sound` authorizer: also where it fails closed.
 Proof: `enforcement_forward`. -/
 abbrev EnforcementForward : Prop :=

@@ -68,6 +68,12 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.unaware_fail_closed
 #print axioms K8sAuthz.unaware_allow_is_full
 #print axioms K8sAuthz.failClosedIsDeny_of_sound
+#print axioms K8sAuthz.servedWith_self
+#print axioms K8sAuthz.servedWith_needs_allow_possible
+#print axioms K8sAuthz.servedWith_of_evaluatorIsIssuer
+#print axioms K8sAuthz.request_enforcement_forward
+#print axioms K8sAuthz.request_enforcement_exact
+#print axioms K8sAuthz.committed_enforcement_forward
 -- non-vacuity
 #print axioms K8sAuthz.Examples.toyWorld_consistent_nontrivial
 #print axioms K8sAuthz.Examples.toyAuthorizer_lawful
@@ -104,6 +110,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.remoteAuthorizer_lawful
 #print axioms K8sAuthz.Examples.remoteAuthorizer_not_lawful_everywhere
 #print axioms K8sAuthz.Examples.unawareMembers_lawful
+#print axioms K8sAuthz.Examples.request_enforcement_forward_needs_evaluatorIsIssuer
 -- bridge to the Go mirror
 #print axioms K8sAuthz.Bridge.possibleDecisions_toConditionsAwareDecision
 #print axioms K8sAuthz.Bridge.failureDecision_toConditionsAwareDecision
