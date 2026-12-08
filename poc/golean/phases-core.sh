@@ -33,7 +33,7 @@ corepkg() {
     echo 'roots = ["GoProgram", "Repr", "Heap", "CoreEq", "MapEq", "MapCadEq", "MapCadAccEq", "MapCadFailClosedA", "MapCadFailClosedB", "MapCadFailClosedEq", "MapCadSplitEq"]'
   } > "$d/lakefile.toml"
   # the wire is read at elaboration time and lake does not track it: rebuild what depends on it
-  find "$d/.lake/build" \( -name 'Repr.*' -o -name 'Heap.*' -o -name 'CoreEq.*' -o -name 'Map*Eq.*' \) -delete 2>/dev/null || true
+  find "$d/.lake/build" \( -name 'Repr.*' -o -name 'Heap.*' -o -name 'CoreEq.*' -o -name 'Map*.*' \) -delete 2>/dev/null || true
 }
 
 corecase() {

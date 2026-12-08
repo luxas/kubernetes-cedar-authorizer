@@ -1,5 +1,8 @@
 mutation core-parts: rejected exactly: unconditionalPartsOrError_eq unconditionalPartsOrFailClosed_eq
 mutation core-possible: rejected exactly: possibleDecisions_eq
 mutation core-reason: rejected exactly: reason_eq unconditionalPartsOrError_eq unconditionalPartsOrFailClosed_eq
+mutation map-possible: rejected exactly: mapCadPossibleDecisions_eq mapPossibleDecisions_eq
+mutation map-length: rejected exactly: mapLength_eq
 mutation model-uncond: rejected exactly: isUnconditional_eq
-mutation repr-set: rejected exactly: possibleDecisions_eq
+mutation repr-set: rejected exactly: mapCadPossibleDecisions_eq mapPossibleDecisions_eq possibleDecisions_eq
+mutation repr-tag: rejected exactly: MapCadFailClosedEq:not-built failClosed_000 failClosed_001 failClosed_010 failClosed_011 failClosed_100 failClosed_101 failClosed_110 failClosed_111 failClosed_text_go mapCadFailureDecision_eq mapCadPossibleDecisions_eq mapContainsUnconditionalAllowOrDeny_eq mapIsAllow_eq mapIsConditionsMap_eq mapIsUnconditional_eq mapUnconditionalPartsOrError_eq

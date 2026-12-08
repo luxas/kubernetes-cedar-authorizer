@@ -1,8 +1,7 @@
 # PoC: lowering the Kubernetes conditional-authorization Go code with golean
 
-Branch `poc-golean`, stacked on `2-lean-interface` (first written on top of `viz-proofs`, then rebased; the `theorem`
-phase, the only one that reads a file outside `poc/golean/`, was run again). Everything is under `poc/golean/`; nothing
-else in the repository is touched.
+Parts 1 and 2: branch `poc-golean`, stacked on `viz-proofs` (PR #6). Part 3: branch `poc-golean-authorizer-eq`, stacked on `poc-golean`.
+Everything is under `poc/golean/`; nothing else in the repository is touched.
 Go source: a local clone of kubernetes (`K8S_REPO` in `run.sh`), commit `2ee49d340c9` (an ancestor of `impl-conditional-authz-review`),
 read through `git archive` only. golean: `oathtech/golean` @ `5f46f193b0f1c81562e170263c71cabf6db9cd44`.
 Isolation example studied: `luxas/go-to-rust` @ `d6e1ea2` (cloned over HTTPS as luxas-bot, read only).
@@ -11,7 +10,8 @@ Everything below was produced by `poc/golean/run.sh` (outputs in `poc/golean/res
 
 The report has two parts. **Part 1** (sections 2 to 6a) lowers the packages whole, with package-level stubs.
 **Part 2** (sections 7 to 11) isolates the pure code first, rewrites iterators, and proves one function equal to the
-Lean model. Sections 12 to 14 compare, recommend and list what is unfinished.
+Lean model. Sections 12 and 13 compare and recommend. **Part 3** (sections 14 to 18) extends the theorem to the
+core types of the package, function by function. Section 19 lists what is unfinished.
 
 ## 1. Verdict
 
@@ -28,11 +28,19 @@ Lean model. Sections 12 to 14 compare, recommend and list what is unfinished.
   for every decision, reason and error, the lowered Go code run by golean's interpreter returns the representation
   of what the hand-written Lean model returns. No `native_decide`; axioms are `propext`, `Classical.choice`,
   `Quot.sound`. Three mutations (Go code, model, representation) are each rejected by the kernel. (V, section 11)
+* **29 of the package's 75 functions now have such a theorem** (Part 3): the constructors, predicates, accessors and
+  splitters of `ConditionsAwareDecision`, `Decision.String`, the `ConditionEvaluationResult` family, and three
+  `ConditionsMap` methods. Unconditional decisions are covered for every reason and error; `ConditionsMap` decisions
+  for every map with at most 2 conditions per effect; union decisions not at all. 8 mutations of the Go code, the
+  mirror and the representation are each rejected by exactly the predicted theorems. Two differences in text between
+  the mirror and the Go code were found. (V, sections 14 to 17)
 * Of the four packages that did not lower in Part 1, isolation gets one more to a wire (`encoding.go`, lowered only,
   not run). `conditionsenforcer`, `filters` and `webhook` still stop, each at a named cause. (V, section 10.3)
 * Recommendation: **continue, in a narrow shape.** Keep the hand-written mirror as what theorems are about, and use
-  isolate plus golean to (a) test all of `authorizer` and `union` against Go and (b) prove the mirror's leaf functions
-  equal to the Go code. It will not replace the mirror, and I have not shown it scales to functions over lists. (section 13)
+  isolate plus golean to (a) test all of `authorizer` and `union` against Go and (b) prove the mirror's functions
+  equal to the Go code where the method reaches. It reaches the value layer without bound and read-only functions over
+  lists up to a bound. The functions with real logic (`ToDecision`, the map constructor, `Evaluate*`) need lemmas about
+  strings first, and unbounded statements need a program logic that does not exist. (sections 13 and 18)
 
 ### Corrections to the first version of this report
 
@@ -71,7 +79,7 @@ and per-declaration `unsupported` stubs. It is not meant to be read. `Repr` is d
 
 ```
 WORK=/some/scratch/dir poc/golean/run.sh all
-# phases: setup smoke k8s diff proof mut (Part 1), isolate isodiff theorem isoprobe (Part 2), all
+# phases: setup smoke k8s diff proof mut (Part 1), isolate isodiff theorem isoprobe (Part 2), coreeq coremut (Part 3), all
 ```
 
 `run.sh` clones golean at the pinned commit, installs go1.26.5 into `$WORK/gotc`, clones the Go source at the
@@ -83,6 +91,8 @@ Measured wall times on this box (24 cores, AL2 glibc 2.26, other jobs running co
 git clone golean 6 s; go1.26.5 download+unpack ~3 s; `setup-deps` (full Go clone) 27 s; frontend build 6 s;
 **`lake build golean` 14 min cold** (10.5 min in an earlier uncontended run); then the whole pipeline (`run.sh all`, both parts), with the build
 cached, took 5 min 59 s in the final run. Part 2 alone: `isolate` 11 s, `isodiff` 1 min 40 s, `theorem` about 1 min 25 s with a fresh kernel check (22 s) and the three mutation builds, `isoprobe` about 35 s.
+Part 3: `coreeq` about 6 min (320 s of it the kernel check, largest process 28.4 GB), `coremut` about 45 min (8 full
+kernel checks, one at a time because of memory). Part 3 was run on its own, after the `all` run above.
 Getting-started (README: `array-len-cap`) reproduced: frontend 0.06 s, run 0.06 s, value 6 (`results/getting-started.txt`).
 
 Environment quirk, not a golean defect (V): this host's glibc is too old for Lean's bundled `clang`, so `run.sh`
@@ -454,10 +464,10 @@ function.
 
 What I have not shown, and expect to be the hard part:
 
-* **Inputs with structure.** A slice or a union tree lives in golean's heap, so the Lean side must supply a seeded
-  heap, and "for all lists" needs induction over interpreter runs. golean ships no program logic; kernel evaluation
-  gives at most "for all lists up to length k" by case split. `PossibleDecisions`, `Evaluate` and the union fold are
-  of this kind, and they are where the mirror's interesting theorems are.
+* **Inputs with structure.** A slice or a union tree lives in golean's heap. Part 3 builds that heap in Lean and
+  gets "for all maps up to 2 conditions per effect" by case split. "For all lists" needs induction over interpreter
+  runs, and golean ships no program logic. `Evaluate` and the union fold are of this kind, and they are where the
+  mirror's interesting theorems are.
 * **Inputs the code inspects.** `len(reason) != 0` or a validator on a symbolic string stops kernel evaluation;
   that needs case splits or lemmas per function.
 * **Map iteration order** is a choice in golean and would enter every statement that iterates a map.
@@ -467,20 +477,174 @@ Recommendation: **continue in this shape, with a small next step before committi
 
 1. Use `run.sh isolate isodiff` as a regression check of the Go code against golean. It is automatic, takes about
    two minutes after the one-time 14 min build, and now covers the evaluation paths.
-2. Prove `go = mirror` for the leaf layer: the three constructors, the `Is*` predicates, `Reason`, `Error`,
-   `UnconditionalPartsOr*`, `Decision.String`. My estimate is half a day each once the representation of
-   `ConditionsAwareDecision` exists.
-3. Before going further, run one spike on a function over a slice (`ConditionsMap.PossibleDecisions`) to learn
-   whether a seeded heap with bounded length is workable. If it is not, stop at step 2; the mirror plus differential
-   testing covers the rest.
+2. Prove `go = mirror` for the leaf layer. **Done in Part 3** (section 14), including the evaluation results.
+3. Spike on a function over a slice. **Done in Part 3**: a heap built in Lean works, and
+   `ConditionsMap.PossibleDecisions` and eleven more methods are proved for every map with at most 2 conditions per
+   effect. Unbounded lengths do not work by kernel evaluation.
+4. Next, in this order (section 18): union decisions as inputs and the cached readers; the iterators; then decide
+   whether to invest in string lemmas for `Add`, `ToDecision` and the map constructor. Stop before a program logic
+   unless golean's logic project becomes available.
 
 Not recommended: replacing the mirror by the lowered program, or waiting for golean to model `regexp`, `net/http` and
 `reflect` for the other packages. Those estimates from the first version stand (weeks inside golean for `%w`,
 `regexp` and iterators; no automatic route for `webhook`, `filters` and `conditionsenforcer`).
 
-## 14. Unfinished, not checked, risks
+# Part 3: the core types of the package, function by function
 
-* The theorem covers one function, with the limits of section 11.4. No function over a slice, map or tree was tried.
+Branch `poc-golean-authorizer-eq`, stacked on `poc-golean`. Plan: `PLAN-authorizer-eq.md` (written
+first, then reviewed by a fresh agent; its section "Blind review" lists what changed).
+Reproduce with `run.sh coreeq coremut`.
+
+## 14. What is proved (V, `results/coreeq-*.txt`)
+
+Every theorem has the same shape as `go_eq_lean` of section 11: the lowered Kubernetes function,
+run by golean's interpreter, returns the representation of what the mirror's function returns.
+All are checked by the Lean kernel by evaluation; none uses `native_decide`.
+The axiom audit lists 59 theorems in the namespace (the function theorems below, the per-shape and type-index lemmas, and the driver lemmas); none depends on an axiom other than `propext`, `Classical.choice`, `Quot.sound`.
+
+| Go function | inputs covered | file |
+|---|---|---|
+| `ConditionsAwareDecisionDeny`, `…Allow`, `…NoOpinion`, `…FromParts` | every reason, every error, the three decisions | `CoreEq.lean` |
+| `IsAllow`, `IsNoOpinion`, `IsDeny`, `IsConditionsMap`, `IsUnion`, `IsUnconditional`, `Reason`, `Error`, `ConditionsMap`, `ContainsUnconditionalAllowOrDeny`, `PossibleDecisions`, `FailureDecision` of `ConditionsAwareDecision` | (a) every unconditional decision: three variants, every reason, every error. (b) every `ConditionsMap` decision with at most 2 conditions per effect, every content of those conditions | (a) `CoreEq.lean`, (b) `MapCad*.lean` |
+| `UnconditionalPartsOrError`, `UnconditionalPartsOrFailClosed` | (a) as above, all three results. (b) `…OrError`: bound 2; the decision, the reason and that the error is not nil. `…OrFailClosed`: bound 1; the decision and that the error is nil. The texts differ from the mirror, section 17 | (a) `CoreEq.lean`, (b) `MapCadSplitEq.lean`, `MapCadFailClosed*.lean` |
+| `Decision.String` | the three decisions | `CoreEq.lean` |
+| `ConditionEvaluationResultBoolean`, `ConditionsEvaluationResultUnevaluatable`, `ConditionEvaluationResultError` | both booleans; every error including nil | `CoreEq.lean` |
+| `IsTrue`, `IsFalse`, `IsError`, `IsUnevaluatable` of `ConditionEvaluationResult` | the four variants, every error message | `CoreEq.lean` |
+| `ConditionsMap.Length`, `.PossibleDecisions`, `.FailureDecision` | every map with at most 2 conditions per effect, every content | `MapEq.lean` |
+
+That is 29 of the package's 75 functions, and 29 of the roughly 46 the mirror models.
+
+What "covered" does not include, for every row: union decisions as inputs; errors other than
+`nil` and `StrErr(m)`; integers other than 0, 1, 2 as `Decision`; strings that are not valid
+UTF-8. For the map rows also: more than 2 conditions per effect; conditions that are not a
+`GenericCondition` value without `EvaluateFunc`; slices that are empty but not nil, start inside an
+array or share one. And the map rows of `ConditionsAwareDecision` are about the struct the
+constructor is written to produce (tag 13, empty reason, nil error); that the constructor does
+produce it is assumed, not proved.
+
+## 15. How
+
+* **Program.** `isolate/core.json` names the functions above as roots. The slice is
+  83 of 3 068 declarations, 1 143 upstream lines, no edits, and has no package-level variable. That matters: the kernel has to run
+  package initialization in every evaluation, and on the whole isolated package (6 variables,
+  755 init steps) one theorem did not finish in 250 s.
+* **Representation** (`lean/Repr.lean`, `lean/Heap.lean`; hand-written and trusted): Go values for
+  `Decision`, strings, `Option Err`, unconditional decisions, evaluation results; a read-back of a
+  Go `sets.Set[Decision]` and of an error message from the final heap; the heap layout of a list
+  of conditions and of a `ConditionsMap`.
+* **Drivers.** Results that live in the heap need the final heap, which golean's driver drops:
+  `callStore` keeps it, and `callStore_values` proves it returns golean's values. Inputs that live
+  in the heap need cells before the call; golean's seeded entry cannot hold strings or interface
+  values, so `setupHeap` is golean's `runProgramSetupM` with one added line that allocates the
+  cells with golean's allocator and requires golean's heap well-formedness. `setupHeap_nil` and
+  `callHeap_nil` prove that without cells it is golean's driver.
+* **Bound.** An unknown slice length stops kernel evaluation, so a map theorem is proved by
+  splitting into the 27 combinations of 0, 1 or 2 conditions per effect and evaluating each with
+  the conditions as variables. These Go bodies only call `len`, so within the bound nothing else
+  is restricted.
+* **Cost.** One `lake build` of all theorem files took 320 s of wall time on 24 cores; per file: CoreEq (225s), MapCadAccEq (311s), MapCadEq (67s), MapCadFailClosedA (181s), MapCadFailClosedB (253s), MapCadFailClosedEq (1.0s), MapCadSplitEq (235s), MapEq (181s). The largest single Lean process reached 28.4 GB. One function is responsible for most of the cost: a kernel evaluation of `UnconditionalPartsOrFailClosed` on a map decision, which formats a reason with `fmt.Sprintf`, took 84 s and 11.7 GB on its own (measured for one shape), so it is proved one shape per theorem and with bound 1. With all 27 shapes in one theorem the Lean process was killed (exit code 137). The predicates on a map decision take 67 s for 162 evaluations.
+
+## 16. Checks (V)
+
+* **Axioms** (`results/coreeq-axioms.txt`): 59 theorems, 0 with an axiom outside `propext`, `Classical.choice`, `Quot.sound`. So no `sorry` and no `native_decide`.
+* **Mutations** (`results/coreeq-mutations.txt`): 8 mutations, each followed by a full kernel
+  check of every theorem file. Each is rejected by exactly the theorems predicted for it, and
+  every other theorem still passes:
+
+| mutation | rejected theorems (exactly these) |
+|---|---|
+| Go: both splitters drop the error of an Allow decision | `unconditionalPartsOrError_eq`, `unconditionalPartsOrFailClosed_eq` |
+| Go: `PossibleDecisions` of an Allow decision also has NoOpinion | `possibleDecisions_eq` |
+| Go: `Reason()` returns the empty string | `reason_eq`, `unconditionalPartsOrError_eq`, `unconditionalPartsOrFailClosed_eq` |
+| Go: `ConditionsMap.PossibleDecisions` needs two allow conditions for Allow | `mapCadPossibleDecisions_eq`, `mapPossibleDecisions_eq` |
+| Go: `ConditionsMap.Length` forgets the allow conditions | `mapLength_eq` |
+| mirror: `IsUnconditional` forgets NoOpinion | `isUnconditional_eq` |
+| representation: `readSet` reads the key 1 (Allow) as Deny | `mapCadPossibleDecisions_eq`, `mapPossibleDecisions_eq`, `possibleDecisions_eq` |
+| representation: a map decision gets the tag of an Allow decision | 17 entries: the 8 per-shape fail-closed theorems and the file that combines them (not built, because they failed), `failClosed_text_go`, and 7 map-decision theorems (`mapIsAllow_eq`, `mapIsConditionsMap_eq`, `mapIsUnconditional_eq`, `mapContainsUnconditionalAllowOrDeny_eq`, `mapCadPossibleDecisions_eq`, `mapCadFailureDecision_eq`, `mapUnconditionalPartsOrError_eq`) |
+
+* **Real Go on samples** (`results/coreeq-3way.txt`): the driver `Observe` builds a decision with
+  each constructor and reads it through all fourteen methods, on 3 reasons x 3 errors; `ObserveEval`
+  does the same for evaluation results. Real Go prints 69 lines, the golean interpreter prints the same 69, and the
+  mirror prints the same 60 (every line except `FromParts(7)`, for which it has no value).
+  The map theorems have no such run of their own: the driver cannot build a `ConditionsMap` without
+  the constructor. For maps the link to real Go is the differential of section 10.2 (`DriveMap`,
+  `DriveEval`), which uses the constructor on a different slice with stubbed validators.
+* **Blind review** by a fresh agent, read-only, of the representation functions, the drivers and
+  every theorem statement against the Go source and golean's source. Result: no case where a
+  wrong Go result would compare equal to the right mirror value; struct fields, order, zero
+  values and tags match the Go declarations; `setupHeap` matches `runProgramSetupM` line by line
+  apart from the added line; no vacuous statement. Its should-fix items were all documentation
+  (the limits listed under the table in section 14) and are applied. It did not review proofs,
+  and did not check golean's integer-kind normalization or map tombstones.
+
+## 17. Findings about the mirror (V)
+
+Two places where the mirror and the Go code differ, both on conditional decisions and both in
+text only. Found by the plan review. The first row is confirmed by kernel evaluation; the second is read off the two
+sources:
+
+| function | Go (conditions.go) | mirror (conditions.lean) |
+|---|---|---|
+| `UnconditionalPartsOrFailClosed`, reason | `failed closed from conditional decision (with possible outcomes [Deny NoOpinion]) to Deny during unconditional authorization` (theorem `failClosed_text_go`, one deny condition) | `failed closed from conditional decision to Deny during unconditional authorization` (theorem `failClosed_text_mirror`) |
+| `UnconditionalPartsOrError`, error text | `tried to return an unexpected conditional decision during unconditional authorization` | `conditional decision cannot be split into unconditional parts` |
+
+The decision and the nil-ness of the error agree and are proved. The mirror was not changed.
+
+Two more observations, not divergences: Go's `Reason()` and `ConditionsMap()` return the field
+whatever the variant, while the mirror returns `""` and the empty map for the other variants. They
+agree on every value a constructor builds (proved for the unconditional constructors).
+
+## 18. Coverage of the whole package and what blocks the rest
+
+| file | functions | with a theorem | the rest |
+|---|---|---|---|
+| `conditions.go` | 20 | 18 (on unconditional and bounded map decisions) | `UnionedDecisions` (returns an iterator), `String` (not in the mirror) |
+| `conditionsmap.go` | 13 | 3 (bounded) | the constructor and `validateConditions`; 3 iterators; 5 `GenericCondition` methods (the mirror folds them into `Condition`) |
+| `conditionsunion.go` | 7 | 0 | builder `Add`, `ToDecision`, `collectReasonsAndErrors`, three cached readers |
+| `evaluate.go` | 12 | 7 | `Evaluate`, `PartiallyEvaluate*` and helpers; `ConditionEvaluationResult.Error` (not in the mirror) |
+| `interfaces.go` | 17 | 1 (`Decision.String`) | `AuthorizerFunc`, `AttributesRecord`: not in the mirror |
+| `rule.go` | 6 | 0 | not in the mirror |
+
+What blocks each remaining family, in order of difficulty (I unless marked):
+
+1. **Union decisions as inputs, and the three cached readers of the union builder.** Same
+   technique: a heap layout for the `inner` slice (nested decisions) and for the cached set (a map
+   cell, which `seedHeap` does not allocate yet). The methods read only cached fields. Bounded.
+   Days.
+2. **The iterators** (`DenyConditions` and the others, `UnionedDecisions`). They return a function
+   value. A theorem needs a way to state "the sequence it yields"; `pociter.Collect` gives one
+   after the iterator rewrite of section 9. Bounded. Days.
+3. **Functions that compare or measure unknown strings**: `Add` (empty and duplicate names),
+   `validateConditions` (duplicate IDs, lengths), `collectReasonsAndErrors` (`len(reason)`).
+   Kernel evaluation stops at a comparison of two unknown strings (V, probe 6 of the plan). This
+   needs lemmas about golean's string operations and a proof by rewriting, which is the kind of
+   reasoning golean's equation library is for. First real proof engineering. Weeks.
+4. **The validators** (`IsDomainPrefixedKey`, `IsDNS1123Subdomain`): regular expressions, which
+   golean does not model and the mirror keeps abstract. Out of reach on both sides.
+5. **`Evaluate` and `PartiallyEvaluate*`**: a callback argument (a Go function value standing for
+   the mirror's oracle), loops over the conditions, recursion over the union tree, and formatted
+   reasons. Needs 1 to 3 plus a representation of oracles. Weeks, bounded.
+6. **Unbounded lists and trees.** Every map and union statement above is "up to k". Removing the
+   bound needs induction over interpreter runs, that is a program logic over golean's semantics
+   (golean ships none; its sister project `golean-logic` is not on this box). Months, and the
+   interesting safety theorems of the mirror are about exactly these functions.
+
+So "more or less everything" splits as follows. The value layer (constructors, predicates,
+accessors, evaluation results) is done for unconditional decisions and bounded maps. The
+remaining read-only methods are reachable with the same technique. The functions with real logic
+(`ToDecision`, the map constructor, `Evaluate*`) need string lemmas first and stay bounded
+without a program logic.
+
+## 19. Unfinished, not checked, risks
+
+* Part 3 covers 29 functions with the limits listed under the table of section 14. Union decisions are not
+  represented, so no method is proved on them. For `ConditionsMap` decisions the struct the constructor builds is
+  assumed, not proved, and `UnconditionalPartsOrFailClosed` has bound 1.
+* The mutation check of Part 3 uses 8 mutations, not one per theorem: 24 of the 57 theorems in the theorem files are rejected by at least one mutation, 33 by none (for example `strErr_is_StrErr`, `errorString_is_errorString`, `deny_eq`, `allow_eq`).
+* The two text differences between the mirror and Go (section 17) are reported, not fixed.
+* The blind reviews read statements and representation, not proofs, and one reviewer each.
+* A kernel check of text-producing code is expensive (84 s and 11.7 GB for one evaluation of one `fmt.Sprintf`
+  branch). I expect cost to limit `String()`, `ToDecision` and `Evaluate*` before expressiveness does.
 * `encoding.go` was lowered only. `conditionsenforcer`, `filters` and `webhook` were not lowered; I did not stub
   `klog` or `xxhash`.
 * The validators are permissive stubs in every golean run, so ID and name validation is not the real K8s behaviour
