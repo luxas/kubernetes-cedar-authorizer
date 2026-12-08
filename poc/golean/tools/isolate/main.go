@@ -109,8 +109,9 @@ type Pair[K, V any] struct {
 	V V
 }
 
-// Collect returns the elements of seq, in order.
-func Collect[V any](seq Seq[V]) []V {
+// Collect returns the elements of seq, in order. The parameter is the plain func type, so a Seq
+// and an iter.Seq are both accepted.
+func Collect[V any](seq func(yield func(V) bool)) []V {
 	var out []V
 	seq(func(v V) bool {
 		out = append(out, v)
@@ -119,8 +120,8 @@ func Collect[V any](seq Seq[V]) []V {
 	return out
 }
 
-// Collect2 returns the elements of seq, in order.
-func Collect2[K, V any](seq Seq2[K, V]) []Pair[K, V] {
+// Collect2 returns the elements of seq, in order (see Collect).
+func Collect2[K, V any](seq func(yield func(K, V) bool)) []Pair[K, V] {
 	var out []Pair[K, V]
 	seq(func(k K, v V) bool {
 		out = append(out, Pair[K, V]{K: k, V: v})

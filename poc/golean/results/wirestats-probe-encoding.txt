@@ -1,0 +1,26 @@
+package=v1 funcs=209 methods=196 types=61 quarantined=75
+  pkg (root): 213 decls, 7 quarantined
+  pkg bytes: 28 decls, 7 quarantined
+  pkg errors: 1 decls, 0 quarantined
+  pkg k8s_io/api/authorization/v1: 6 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime: 2 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/runtime/schema: 4 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/errors: 7 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets: 8 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/sets.Set[k8s_io/apiserver/pkg/authorization/authorizer: 6 decls, 0 quarantined
+  pkg k8s_io/apimachinery/pkg/util/validation/field: 8 decls, 1 quarantined
+  pkg k8s_io/apiserver/pkg/authentication/user: 4 decls, 0 quarantined
+  pkg k8s_io/apiserver/pkg/authorization/authorizer: 46 decls, 0 quarantined
+  pkg strings: 11 decls, 0 quarantined
+  pkg time: 60 decls, 60 quarantined
+  pkg v1: 1 decls, 0 quarantined
+root package (v1) declarations:
+  ok   func   FromAuthorizerConditionsAwareDecision$fmt0
+  ok   func   FromAuthorizerConditionsAwareDecision
+  ok   func   fromAuthorizerConditions
+  ok   func   UnconditionalEvaluationError
+  ok   func   UnconditionalReason
+  ok   func   ToAuthorizerConditionsAwareDecision$fmt0
+  ok   func   ToAuthorizerConditionsAwareDecision
+  ok   func   toAuthorizerConditions
+  ok   method v1.goleanShimErrorString.Error

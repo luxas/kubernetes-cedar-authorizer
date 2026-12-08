@@ -1,0 +1,1 @@
+wire 3049392 bytes; package=authorizer funcs=180 methods=229 types=69 quarantined=72; root-package declarations quarantined: 0

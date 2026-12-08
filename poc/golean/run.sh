@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # poc/golean/run.sh -- reproduce the whole PoC from a clean state.
 #
-#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof mut isolate isodiff theorem all; default all)
+#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof mut isolate isodiff theorem isoprobe all; default all)
 #
 # Needs: git, python3 >= 3.11, curl, gcc, elan (lean v4.35.0 is installed by elan on first use), network.
 # Everything is written under $WORK (default: poc/golean/.work, git-ignored) and poc/golean/results/.
@@ -175,8 +175,8 @@ main() {
   for p in "${phases[@]}"; do
     case $p in
       setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;
-      isolate) setup; isolate;; isodiff) setup; isolate; isodiff;; theorem) setup; isolate; theorem;;
-      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem;;
+      isolate) setup; isolate;; isodiff) setup; isolate; isodiff;; theorem) setup; isolate; theorem;; isoprobe) setup; isolate; isoprobe;;
+      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem; isoprobe;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done

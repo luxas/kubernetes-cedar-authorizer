@@ -1,0 +1,26 @@
+{
+  "roots": [
+    {
+      "package": "k8s.io/apiserver/pkg/admission/plugin/authorizer/conditionsenforcer",
+      "files": [
+        "conditionsenforcer.go"
+      ]
+    }
+  ],
+  "iterators": true,
+  "errorfWtoV": true,
+  "stubs": [
+    {
+      "package": "k8s.io/apimachinery/pkg/util/validation",
+      "func": "IsDomainPrefixedKey",
+      "why": "the upstream body validates with package regexp (package-level regexp.MustCompile), which golean does not model; the stub accepts every non-empty key",
+      "body": "{\n\t// POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.\n\tvar allErrs field.ErrorList\n\tif len(key) == 0 {\n\t\treturn append(allErrs, field.Required(fldPath, \"\"))\n\t}\n\treturn allErrs\n}"
+    },
+    {
+      "package": "k8s.io/apimachinery/pkg/util/validation",
+      "func": "IsDNS1123Subdomain",
+      "why": "the upstream body validates with package regexp, which golean does not model; the stub accepts every name",
+      "body": "{\n\t// POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.\n\treturn nil\n}"
+    }
+  ]
+}

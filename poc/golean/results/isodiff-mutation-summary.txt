@@ -1,0 +1,8 @@
+DriveEval: {'match': 303, 'MISMATCH': 426}
+DrivePartial: {'match': 441, 'MISMATCH': 588}
+TOTAL rows=1758 {'match': 744, 'MISMATCH': 1014}
+  e.g. ('DriveEval', '28', 3200, 'ok', 2102)
+  e.g. ('DriveEval', '31', 3200, 'ok', 2102)
+  e.g. ('DriveEval', '34', 3200, 'ok', 2102)
+  e.g. ('DriveEval', '37', 3200, 'ok', 2102)
+  e.g. ('DriveEval', '40', 3200, 'ok', 2102)

@@ -1,0 +1,13 @@
+{
+  "roots": [
+    {
+      "package": "k8s.io/apiserver/plugin/pkg/authorizer/webhook",
+      "files": [
+        "webhook.go"
+      ]
+    }
+  ],
+  "iterators": true,
+  "errorfWtoV": true,
+  "stubs": []
+}

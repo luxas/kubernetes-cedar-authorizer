@@ -1,0 +1,20 @@
+21 files; 2542 lines are upstream lines in upstream order; 32 added lines are import-block or blank lines; 19 other added lines:
+  k8s_io/apimachinery/pkg/util/validation/validation.go:28: // POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.
+  k8s_io/apimachinery/pkg/util/validation/validation.go:39: // POC STUB (poc/golean/isolate/golean.json): upstream validates with package regexp.
+  k8s_io/apiserver/pkg/authorization/authorizer/conditions.go:246: func (d ConditionsAwareDecision) UnionedDecisions() pociter.Seq2[string, ConditionsAwareDecision] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:65: func (c ConditionsMap) DenyConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:77: func (c ConditionsMap) NoOpinionConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:89: func (c ConditionsMap) AllowConditions() pociter.Seq[Condition] {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:198: return fmt.Errorf("invalid condition: %v", errs.ToAggregate())
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsmap.go:209: return fmt.Errorf("invalid condition: %v", errs.ToAggregate())
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion.go:196: aggregateErrors = append(aggregateErrors, fmt.Errorf("%s: %v", strings.Join(authorizerNamePrefix, ": "), err))
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion.go:201: for _, pociterKV := range pociter.Collect2(condAwareDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/conditionsunion.go:202: authorizerName, subDecision := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:197: func conditionsToAppliedErroredUnevaluated(conditions pociter.Seq[Condition], evalCond func(cond Condition) ConditionEvaluationResult, effect, applied
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:200: for _, cond := range pociter.Collect(conditions) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:217: errs = append(errs, fmt.Errorf("condition %q with effect=%s evaluated to an error: %v", id, effect, evalResult.Error()))
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:220: errs = append(errs, fmt.Errorf("condition %q with effect=%s evaluated to an error: unknown evaluation result %d", id, effect, evalResult.resultType))
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:246: for _, pociterKV := range pociter.Collect2(unevaluatedDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/authorizer/evaluate.go:247: authorizerName, unevaluatedSubDecision := pociterKV.K, pociterKV.V
+  k8s_io/apiserver/pkg/authorization/union/union.go:143: for _, pociterKV := range pociter.Collect2(unevaluatedDecision.UnionedDecisions()) {
+  k8s_io/apiserver/pkg/authorization/union/union.go:144: currentAuthorizerName, unevaluatedSubDecision := pociterKV.K, pociterKV.V
