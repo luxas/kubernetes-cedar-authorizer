@@ -1,5 +1,5 @@
-target	isolate	go_vet	frontend	wire_bytes	root_decls_lowered	root_decls_quarantined	first_diagnostic
-encoding	10 packages, 19 files, 120/6319 declarations kept, 13 edits	ok	WIRE WRITTEN	3443050	9	0	-
+target	isolate	go_build	frontend	wire_bytes	root_decls_lowered	root_decls_quarantined	first_diagnostic
+encoding	10 packages, 19 files, 120/6319 declarations kept, 13 edits	ok	WIRE WRITTEN	3444415	9	0	-
 conditionsenforcer	35 packages, 71 files, 506/81152 declarations kept, 4 edits	ok	REFUSED	-	-	-	nativefrontend: native frontend unsupported: package-level initializer of k8s_io/klog/v2/internal/buffer.Pid does not lower (package-selector call os.Getpid (package "os" surface not modeled)) and is not H-11 effect-isolated — skipping it cannot be argued unobservable, so the WHOLE export refuses (FR-22: per-declaration poisonin
 filters	90 packages, 293 files, 3938/68255 declarations kept, 7 edits	FAILED	REFUSED	-	-	-	nativefrontend: native frontend unsupported: file selection in /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/case/probe-filters/github_com/cespare/xxhash/v2: xxhash_asm.go:3:1 carries the compiler directive `//go:noescape` — a //go: directive outside the allowlist (//go:build, //go:noinline, //go:generate) is not mod
 webhook	FAILED	-	-	-	-	-	isolate: cannot isolate:   /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/k8s/staging/src/k8s.io/apimachinery/pkg/util/json/json.go:87:8: type error inside kept declaration CaseSensitivePreserveIntsV2Options: undefined: json.DefaultOptionsV1 

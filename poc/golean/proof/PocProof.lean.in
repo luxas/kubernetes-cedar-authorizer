@@ -1,16 +1,16 @@
 import GoLean
 
 /-!
-poc/golean: what a "proof about the lowered K8s code" looks like with golean's surface today.
+poc/golean, Part 1: a statement about the lowered K8s code by `native_decide`.
 
 `wire` is the typed JSON that `nativefrontend` produced from the staged K8s authorizer package
-(embedded as a string literal; the file is `auth_w.json`, produced by run.sh).  Lean sees it as
-DATA: `GoLean.NativeToIR.decodeProgram` is a `partial def`, so the kernel cannot unfold it and
-the decoded `Program` is not a closed term.  Hence the only kernel-checkable statements are of the
-`native_decide` kind (they trust the compiler: axiom `Lean.ofReduceBool`), i.e. exactly what the
-differential run already tests.  A theorem about ALL inputs (e.g. via `Prefix`/`Finish` and the
-`stepFn_eqns` equations) would need `prog` as a closed `Program` term; golean ships no
-wire -> Lean-term generator (no `ToExpr Program`), see REPORT.md.
+(embedded as a string literal; the file is produced by run.sh). `prog` decodes it with
+`GoLean.NativeToIR.decodeProgram`, a `partial def`, so in the logic `prog` is opaque and the
+statement below can only be checked by trusting the compiler (axiom `Lean.ofReduceBool`).
+
+This file is kept as the record of Part 1. It is SUPERSEDED by `lean/GoProgram.lean` and
+`lean/FromParts.lean`, where the decoded program is a closed term and the kernel itself evaluates
+the interpreter, also for statements about all inputs (REPORT.md, section 11).
 -/
 open GoLean GoLean.GoCore
 

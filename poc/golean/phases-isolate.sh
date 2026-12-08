@@ -63,20 +63,20 @@ isodiff() {
 }
 
 # isoprobe: the four packages that did not lower as whole packages (results/matrix.tsv). For each:
-# isolate the one file that holds the authorization logic, vet it, and hand it to the frontend.
+# isolate the one file that holds the authorization logic, compile it, and hand it to the frontend.
 # Records how far each gets; nothing is run in the interpreter here.
 isoprobe() {
   log "isoprobe: isolation of the four packages that did not lower as whole packages"
   export GOROOT; GOROOT="$(go env GOROOT)"; export CGO_ENABLED=0
   local M="$RES/isoprobe.tsv" n pkgdir msg vet wire rootok rootstub
-  printf 'target\tisolate\tgo_vet\tfrontend\twire_bytes\troot_decls_lowered\troot_decls_quarantined\tfirst_diagnostic\n' > "$M"
+  printf 'target\tisolate\tgo_build\tfrontend\twire_bytes\troot_decls_lowered\troot_decls_quarantined\tfirst_diagnostic\n' > "$M"
   while read -r n pkgdir; do
     msg=$("$WORK/isolate" -tree "$WORK/k8s" -config "$HERE/isolate/probe-$n.json" -out "$ISO/probe-$n" 2>&1 | tr '\t\n' '  ' | cut -c1-330) || true
     if [ ! -f "$ISO/probe-$n/ISOLATION.txt" ]; then
       printf '%s\tFAILED\t-\t-\t-\t-\t-\t%s\n' "$n" "$msg" >> "$M"; continue
     fi
     cp "$ISO/probe-$n/ISOLATION.txt" "$RES/isolation-probe-$n.txt"
-    vet=ok; ( cd "$ISO/probe-$n/src" && GOPATH="$ISO/probe-$n" GO111MODULE=off GOFLAGS= go vet ./... ) > "$WORK/probe-$n-vet.log" 2>&1 || vet=FAILED
+    vet=ok; ( cd "$ISO/probe-$n/src" && GOPATH="$ISO/probe-$n" GO111MODULE=off GOFLAGS= go build ./... ) > "$WORK/probe-$n-vet.log" 2>&1 || vet=FAILED
     mkcase "probe-$n" "probe-$n" "$pkgdir"
     rm -f "$WORK/case/probe-$n.json"
     wire=$(fe "$WORK/case/probe-$n" "$WORK/case/probe-$n.json" 2>&1 | head -1 | tr '\t\n' '  ' | cut -c1-330) || true
@@ -128,6 +128,8 @@ theorem() {
   echo "wire $(stat -c %s "$WORK/case/fromparts.json") bytes; $(python3 "$HERE/wirestats.py" "$WORK/case/fromparts.json" | head -1)" | tee "$RES/theorem-wire.txt"
   local d="$WORK/proofpkg"
   proofpkg "$d" "$WORK/case/fromparts.json"
+  # force the kernel check to run again even when nothing changed since the last run
+  find "$d/.lake/build" -name 'FromParts.*' -delete 2>/dev/null || true
   ( cd "$d" && timed lake build Poc ) > "$WORK/theorem-build.log" 2>&1 || { tail -20 "$WORK/theorem-build.log"; exit 1; }
   grep -v '^✔' "$WORK/theorem-build.log" | tail -4
   {
