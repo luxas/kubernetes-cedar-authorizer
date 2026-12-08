@@ -23,7 +23,10 @@ fi
 rm -rf _out; mkdir -p _out
 
 echo "== lake build (lean/ proofs, Cedar TPE theorems, Verso Blueprint, site library)"
-lake build K8sMirror K8sAuthz CedarK8s Cedar.Thm.TPE ProofSite 2>&1 | tail -n 3
+if ! lake build K8sMirror K8sAuthz CedarK8s Cedar.Thm.TPE ProofSite > _out/lake.log 2>&1; then
+  grep -E "^error|✖" _out/lake.log | head -20; echo "lake build FAILED (see _out/lake.log)"; exit 1
+fi
+tail -n 1 _out/lake.log
 
 echo "== render blueprint (fails if a node names a missing Lean declaration)"
 lake exe vbp build > _out/vbp.log 2>&1 || { grep -E "^error|errors were" _out/vbp.log | head -20; echo "vbp build FAILED (see _out/vbp.log)"; exit 1; }
