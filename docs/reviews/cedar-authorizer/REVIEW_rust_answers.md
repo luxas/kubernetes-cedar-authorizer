@@ -41,3 +41,13 @@ Report: `REVIEW_rust_round_4.md` (72 new mutants, on 3d9c664).
 |---|---|
 | No code defect; no Rust branch differs from Lean; 24192 generated cases (18 policy bodies x effects x set sizes x data, `i64::MIN`/`MAX`) all equal `full` | - |
 | 72 mutants, 60 killed, 12 survived: 4 equivalent, 5 harmless, 3 test gaps: N64 (the concrete name of a create lowercased: a forbid on `resource.name == "Admin"` lost), N60 (the check that `stored` is optional), N25 (union possible decisions, a path this authorizer never issues) | The reviewer's tests are committed: `the_name_of_a_create_keeps_its_case` and `a_schema_with_a_required_request_or_stored_is_rejected` (`tests/kubernetes_builder_name_and_schema.rs`), `a_union_of_one_unconditional_child_has_that_childs_possible_decisions` (unit). Re-run with the three mutants spelled independently, in a scratch worktree: all killed. |
+
+## Round 5
+
+Report: `REVIEW_rust_round_5.md` (93 new mutants of decision-changing kinds, on f65bf1f).
+
+| Finding | Answer |
+|---|---|
+| No code defect; 478891 conditions maps against an independent rewrite of Lean's `evaluate` and `partiallyEvaluate`, 16000 random worlds through the real builder: no mismatch, no soundness violation, every difference from `full` off the domain and stricter | - |
+| 92 mutants ran, 84 killed, 8 survived: 5 equivalent, 3 gaps that change a decision: M70 (`build_partial` writes `namespace: ""` for a cluster-scoped request), M84 (`build_concrete` the same), M85 (`build_concrete` writes `subresource: ""`): a `forbid` on `!(resource has namespace)` would be lost | The reviewer's tests are committed as `tests/kubernetes_builder_absent_attributes.rs` (3 tests). Re-run with the three mutants spelled independently, in a scratch worktree: all killed. The code was right; the tests pin it. |
+| Note: a record literal with the key `error` makes a residual unencodable (a permit of that kind never allows) | Fail closed, inside what the Lean codec allows; recorded in the report. |
