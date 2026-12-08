@@ -30,38 +30,8 @@ rust_fail=$(grep -E '^test result' "$LOG/cargo.log" | sed -E 's/.* ([0-9]+) fail
 echo "== sorry, admit and native code check (outside comments and strings)"
 sorry_out=$(python3 - <<'PY'
 import re, sys, pathlib
-def code_only(s):
-    """Blank out (nested) block comments, line comments and string literals; keep the line structure.
-    Strings are recognised first, so a "/-" or "--" inside a string does not start a comment."""
-    out, depth, i, in_str = [], 0, 0, False
-    while i < len(s):
-        ch = s[i]
-        if in_str:
-            if ch == "\\": i += 2; continue
-            if ch == '"': in_str = False
-            if ch == "\n": out.append(ch)
-            i += 1; continue
-        if s.startswith("/-", i): depth += 1; i += 2; continue
-        if s.startswith("-/", i) and depth: depth -= 1; i += 2; continue
-        if depth:
-            if ch == "\n": out.append(ch)
-            i += 1; continue
-        if s.startswith("--", i):
-            while i < len(s) and s[i] != "\n": i += 1
-            continue
-        if ch == "'" and i + 2 < len(s) and s[i + 2] == "'": out.append("' '"); i += 3; continue
-        # raw string r"...", r#"..."#: no escapes inside
-        if ch == "r" and (i == 0 or not (s[i-1].isalnum() or s[i-1] in "_'.")):
-            j = i + 1
-            while j < len(s) and s[j] == "#": j += 1
-            if j < len(s) and s[j] == '"':
-                close = '"' + "#" * (j - i - 1)
-                end = s.find(close, j + 1)
-                end = len(s) if end < 0 else end + len(close)
-                out.append("\n" * s.count("\n", i, end)); i = end; continue
-        if ch == '"': in_str = True; i += 1; continue
-        out.append(ch); i += 1
-    return "".join(out)
+sys.dont_write_bytecode = True; sys.path.insert(0, "scripts")
+from code_only import code_only  # scripts/code_only.py
 hits = []
 for root in ("lean/K8sAuthz", "lean/CedarK8s", "lean/mirror"):
     for p in pathlib.Path(root).rglob("*.lean"):
@@ -71,8 +41,9 @@ for root in ("lean/K8sAuthz", "lean/CedarK8s", "lean/mirror"):
                 hits.append(f"{p}:{n}")
             # and the ways around the kernel and the audit: user tactics and commands can build a proof
             # term (even `sorryAx`) that no word above names; `debug.*` options can skip kernel checking.
-            # None of them is used in these directories.
-            if re.search(r"^\s*import\s+Lean\b|\b(elab|macro|macro_rules|elab_rules|syntax|unsafe|implemented_by|extern|run_cmd|run_tac|run_elab|run_meta|tactic|command_elab|term_elab)\b|#(eval|exit|print\s+prefix)\b|^\s*attribute\b|\bset_option\s+(debug|trace\.Kernel|Elab\.async)|\bskipKernelTC\b", line):
+            # None of them is used in these directories. `#guard_msgs` can swallow the build log's
+            # `declaration uses sorry`, a simproc can return any proof term.
+            if re.search(r"^\s*import\s+Lean\b|\b(elab|macro|macro_rules|elab_rules|syntax|unsafe|implemented_by|extern|run_cmd|run_tac|run_elab|run_meta|tactic|command_elab|term_elab|simproc|dsimproc)\b|#(eval|exit|print\s+prefix|guard_msgs)\b|^\s*attribute\b|\bset_option\s+(debug|trace\.Kernel|Elab\.async)|\bskipKernelTC\b", line):
                 hits.append(f"{p}:{n} (metaprogramming or a kernel option)")
 print("\n".join(hits))
 PY
@@ -136,37 +107,9 @@ cleaks=$(grep -rlE 'cedar_policy' crates/core --include='*.rs' | grep -v '^crate
 # `... → Prop` as a statement: those are the predicates and hypotheses of the spec, on purpose.
 echo "== spec layout (statements in Spec/, proofs in Proofs/, examples outside)"
 layout_out=$(python3 - <<'PY'
-import re, pathlib
-
-def code_only(s):
-    """Blank out (nested) block comments, line comments and string literals; keep the line structure."""
-    out, depth, i, in_str = [], 0, 0, False
-    while i < len(s):
-        ch = s[i]
-        if in_str:
-            if ch == "\\": i += 2; continue
-            if ch == '"': in_str = False
-            i += 1; continue
-        if s.startswith("/-", i): depth += 1; i += 2; continue
-        if s.startswith("-/", i) and depth: depth -= 1; i += 2; continue
-        if depth:
-            if ch == "\n": out.append(ch)
-            i += 1; continue
-        if s.startswith("--", i):
-            while i < len(s) and s[i] != "\n": i += 1
-            continue
-        # raw string r"...", r#"..."#: no escapes inside
-        if ch == "r" and (i == 0 or not (s[i-1].isalnum() or s[i-1] in "_'.")):
-            j = i + 1
-            while j < len(s) and s[j] == "#": j += 1
-            if j < len(s) and s[j] == '"':
-                close = '"' + "#" * (j - i - 1)
-                end = s.find(close, j + 1)
-                end = len(s) if end < 0 else end + len(close)
-                out.append("\n" * s.count("\n", i, end)); i = end; continue
-        if ch == '"': in_str = True; i += 1; continue
-        out.append(ch); i += 1
-    return "".join(out)
+import re, sys, pathlib
+sys.dont_write_bytecode = True; sys.path.insert(0, "scripts")
+from code_only import code_only  # scripts/code_only.py
 
 spec = pathlib.Path("lean/K8sAuthz/Spec")
 bad, statements = [], []

@@ -56,3 +56,17 @@ constant counterparts of the mirror members.
 
 Blind review B ran 15 mutations of its own (`../reviews/blind-review-B.md`, section 5); blind
 review C tried 12 spellings against the layout step (`../reviews/blind-review-C.md`).
+
+## Attacks on `scripts/check.sh`
+
+`check-attacks.sh` runs the real `scripts/check.sh` on a scratch copy of the repository once per
+attack (cargo replaced by a stub) and prints the step that failed first. Each attack hides a proof
+gap in a spelling a check could miss: `admit`, `sorryAx`, an axiom and `native_decide` in the
+mirror; a `sorry` after a string that opens a comment; anonymous examples by `admit`, `sorry`,
+`stop`, `decide +native` and `decide (config := { native := true })`; a module nothing imports; a
+two-line import of `Examples` into `Spec/`; an `elab` tactic, a `run_cmd` that adds a theorem
+without the kernel, a simproc returning `sorryAx`; a raw string and a char literal `'\"'` that blind
+the text step; `#guard_msgs` swallowing the build log; a metaprogram named like a `notation` rule;
+and a new mirror package that the kernel replay does not list. The baseline passes and every attack
+fails the check; output of the last run: `check-attacks-results.log`. `kernel-replay-test.sh`
+checks the kernel replay alone on a theorem added without the kernel.

@@ -16,6 +16,9 @@ other check sees. -/
 
 open Lean
 
+/-- The roots of `lean/K8sAuthz`, `lean/CedarK8s` and the mirror (`lean/lakefile.toml`). A module
+passed on the command line outside these roots fails the replay, so that a new mirror package is
+not trusted as a foreign module by accident. -/
 def ownRoots : List Name :=
   [`K8sAuthz, `CedarK8s, `authorizer, `union, `webhook, `encoding, `filters, `conditionsenforcer, `cel]
 
@@ -28,26 +31,35 @@ def isMetaprogramType (type : Expr) : Bool :=
     c == ``IO || c == ``EIO || c == ``BaseIO || c == ``Lean.Syntax || c == ``Lean.Environment ||
     (`Lean.Core).isPrefixOf c)
 
-/-- A rewrite rule that `notation` or `infix` generated (`_aux_..._macroRules_...`). -/
-def generatedByNotation (name : Name) : Bool :=
+/-- A rewrite rule that `notation` or `infix` generated: a constant of type exactly `Lean.Macro`
+named `_aux_..._macroRules_...`. -/
+def generatedByNotation (name : Name) (type : Expr) : Bool :=
   let text := toString name
-  (text.splitOn "_aux_").length > 1 && (text.splitOn "macroRules").length > 1
+  type == .const ``Lean.Macro [] &&
+    (text.splitOn "_aux_").length > 1 && (text.splitOn "macroRules").length > 1
 
 unsafe def main (modules : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  let notOwn := modules.filter fun m => !isOwn m.toName
+  unless notOwn.isEmpty do
+    IO.eprintln s!"kernel replay violation: {notOwn} are not under the roots {ownRoots}; add the new root to `ownRoots`"
+    IO.println s!"kernel replay: FAILED"
+    return 1
   let env ← importModules (loadExts := false) (modules.map fun m => {module := m.toName}).toArray {} 0
   -- modules that are not the repository's own, in import order, and what they declare
   let foreignModules := env.header.moduleNames.filter (fun m => !isOwn m && !m.isAnonymous)
   let mut newConstants : Std.HashMap Name ConstantInfo := {}
   let mut metaprograms : Array Name := #[]
+  let mut replayedModules : Std.HashSet Name := {}
   for (name, info) in env.constants.map₁.toList do
     let some index := env.getModuleIdxFor? name | continue
     let module := env.header.moduleNames[index.toNat]!
     if isOwn module then
       newConstants := newConstants.insert name info
+      replayedModules := replayedModules.insert module
       -- `notation` and `infix` generate `_aux_..._macroRules_...` rewrite rules; they only rewrite
       -- syntax, and a hand-written `macro` is rejected by the text step of `scripts/check.sh`
-      if isMetaprogramType info.type && !generatedByNotation name then metaprograms := metaprograms.push name
+      if isMetaprogramType info.type && !generatedByNotation name info.type then metaprograms := metaprograms.push name
   let base ← importModules (loadExts := false) (foreignModules.map fun m => {module := m}) {} 0
   let mut failed : UInt32 := 0
   try
@@ -58,5 +70,5 @@ unsafe def main (modules : List String) : IO UInt32 := do
   for name in metaprograms do
     IO.eprintln s!"kernel replay violation: {name} is a metaprogram"
     failed := 1
-  IO.println s!"kernel replay: {newConstants.size} declarations of {modules.length} modules sent to the kernel, {metaprograms.size} metaprograms, {if failed == 0 then "ok" else "FAILED"}"
+  IO.println s!"kernel replay: {newConstants.size} declarations of {replayedModules.size} modules sent to the kernel, {metaprograms.size} metaprograms, {if failed == 0 then "ok" else "FAILED"}"
   return failed

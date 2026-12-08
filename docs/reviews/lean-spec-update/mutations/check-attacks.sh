@@ -13,13 +13,17 @@ fresh() {
   rm -rf "$WORK/repo"; mkdir -p "$WORK/repo"
   (cd "$ROOT" && tar cf - --exclude=./target --exclude=./docs/proof-site --exclude=./.git . ) | (cd "$WORK/repo" && tar xf -)
 }
+# the step of check.sh that failed first ("== ..." header) and its first failure message
+label() {
+  awk '/^== /{h=$0} /violation:|sorry found|declaration uses|has no |has more|saw |FAILED|failed or did not run|error:|unexpected|non-standard|outside Adapter|the source text/{print h " | " $0; exit}' "$1" | cut -c1-180
+}
 attack() { # name, python body run in the copy
   fresh
   (cd "$WORK/repo" && python3 -c "$2")
   if (cd "$WORK/repo" && PATH="$WORK/bin:$PATH" KIROCREW_SCRATCH="$WORK" scripts/check.sh > "$WORK/$1.log" 2>&1); then
     echo "PASSED (not caught): $1"
   else
-    echo "caught: $1 ($(grep -m1 -E 'violation|sorry found|has no|has more|saw|imports|FAILED|error:' "$WORK/$1.log" | cut -c1-150))"
+    echo "caught: $1 ($(label "$WORK/$1.log"))"
   fi
 }
 P='from pathlib import Path
@@ -40,10 +44,17 @@ attack anonymous-example-admit "$P"'app("lean/K8sAuthz/Examples/Counterexamples.
 attack anonymous-example-native "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (2 : Nat) + 2 = 4 := by decide +native\n")'
 attack anonymous-example-sorry-in-audit "$P"'app("lean/K8sAuthz/Proofs/Audit.lean", "\nexample : (1 : Nat) = 2 := by exact sorry\n")'
 attack elab-false-theorem "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Lean\nopen Lean Elab Tactic in\nelab \"cheat\" : tactic => do (← getMainGoal).assign (mkConst ``rfl [levelOne])\nset_option debug.skipKernelTC true in\ntheorem K8sAuthz.Examples.falseTheorem : (1 : Nat) = 2 := by cheat\n")'
-attack elab-anonymous-sorry "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nopen Lean Elab Tactic in\nelab \"hidden\" : tactic => do (← getMainGoal).assign (mkApp2 (mkConst (Name.mkSimple (\"sor\" ++ \"ryAx\")) [levelZero]) (← getMainTarget) (mkConst ``Bool.true))\nexample : (1 : Nat) = 2 := by hidden\n")'
+attack elab-anonymous-sorry "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Cedar.Spec\nopen Lean Elab Tactic in\nelab \"hidden\" : tactic => do (← getMainGoal).assign (mkApp2 (mkConst (Name.mkSimple (\"sor\" ++ \"ryAx\")) [levelZero]) (← getMainTarget) (mkConst ``Bool.true))\nexample : (1 : Nat) = 2 := by hidden\n")'
 attack anonymous-native-config "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (2 : Nat) + 2 = 4 := by decide (config := { native := true })\n")'
 # round 3: the build-log rule, run_cmd without banned words, raw strings that blind the text step,
 # and a false theorem added without the kernel (caught by the kernel replay)
 attack anonymous-example-stop "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nexample : (1 : Nat) = 2 := by stop skip\n")'
 attack raw-string-hides-native "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\ndef rawString : String := r\"\\\"\nexample : (2 : Nat) + 2 = 4 := by native_decide\n")'
-attack run-cmd-false-theorem "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\nopen Lean Elab Command in\nrun_cmd liftCoreM <| withOptions (fun o => o.setBool `debug.skipKernelTC true) <| addDecl (.thmDecl { name := `K8sAuthz.Examples.forged, levelParams := [], type := mkApp3 (mkConst ``Eq [levelOne]) (mkConst ``Nat) (mkNatLit 1) (mkNatLit 2), value := mkApp2 (mkConst ``Eq.refl [levelOne]) (mkConst ``Nat) (mkNatLit 1) })\n")'
+attack run-cmd-false-theorem "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Cedar.Spec\nopen Lean Elab Command in\nrun_cmd liftCoreM <| withOptions (fun o => o.setBool `debug.skipKernelTC true) <| addDecl (.thmDecl { name := `K8sAuthz.Examples.forged, levelParams := [], type := mkApp3 (mkConst ``Eq [levelOne]) (mkConst ``Nat) (mkNatLit 1) (mkNatLit 2), value := mkApp2 (mkConst ``Eq.refl [levelOne]) (mkConst ``Nat) (mkNatLit 1) })\n")'
+# round 4: a mirror package missing from the replay's roots, a char literal that blinds the text step,
+# `#guard_msgs` swallowing the build log, a metaprogram named like a `notation` rule, a simproc
+attack new-mirror-package "$P"'Path("lean/mirror/newpkg").mkdir(); Path("lean/mirror/newpkg/x.lean").write_text("theorem newpkgOk : (1 : Nat) = 1 := rfl\n"); rep("lean/lakefile.toml", "\"cel\"]\nglobs = [", "\"cel\", \"newpkg\"]\nglobs = [\"newpkg.+\", "); rep("lean/scripts/Axioms.lean", "`conditionsenforcer, `cel]", "`conditionsenforcer, `cel, `newpkg]")'
+attack char-literal-hides-native "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\ndef quoteChar : Char := '"'"'\\\"'"'"'\nexample : (2 : Nat) + 2 = 4 := by native_decide\ndef tail : String := \"x\"\n")'
+attack guard-msgs-swallows-sorry "$P"'app("lean/K8sAuthz/Examples/Counterexamples.lean", "\n#guard_msgs (drop warning) in\nexample : (1 : Nat) = 2 := by stop skip\n")'
+attack metaprogram-named-like-notation "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Cedar.Spec\nopen Lean in\ndef evil_aux_macroRules : MacroM Unit := pure ()\n")'
+attack simproc-sorry "$P"'Path("lean/K8sAuthz/Examples/Cheat.lean").write_text("import Cedar.Spec\nopen Lean Meta in\nsimproc evil ((_ : Nat) + _) := fun e => do\n  let s := Expr.const (Name.mkSimple (\"sor\" ++ \"ryAx\")) [Level.zero]\n  return .done { expr := mkNatLit 0, proof? := some (mkApp2 s (← mkEq e (mkNatLit 0)) (mkConst ``Bool.false)) }\n#guard_msgs (drop warning) in\nexample : (1 : Nat) + 1 = 0 := by simp only [evil]\n")'
