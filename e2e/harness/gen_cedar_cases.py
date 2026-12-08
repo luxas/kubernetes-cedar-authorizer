@@ -158,7 +158,7 @@ add("conditional", cid, "a forbid whose residual errors at admission (Long overf
 permit(principal is k8s::User, action == k8s::Action::"create", resource is example::ScalableWidget)
 when {{ principal.username == "{u(cid)}" }};
 forbid(principal is k8s::User, action == k8s::Action::"create", resource is example::ScalableWidget)
-when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replicas && resource.request.v1.spec.replicas * 4611686018427387904 > 0 }};''',
+when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replicas && resource.request.v1.spec.replicas * 4611686018427387904 < 0 }};''',
     [dict(verb="create", group="example.com", resource="scalablewidgets", version="v1",
           body={"apiVersion": "example.com/v1", "kind": "ScalableWidget", "metadata": {"name": "cedar-ferr-1"}, "spec": {"replicas": 1}},
           expect={"outcome": "allowed"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, title="replicas 1: no overflow, the forbid is false"),
@@ -187,7 +187,8 @@ add("conditional", cid, "a permit residual that turns out false is NoOpinion; wi
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && resource has name && resource.name like "safe-*" }};''',
-    [create("unsafe-cedar-rbac", "allowed", acr=0, inactive="allowed")],
+    [sar("create", "Conditional", inactive="Allow", members={"cedar": "ConditionsMap", "rbac": "Allow"}),
+     create("unsafe-cedar-rbac", "allowed", acr=0, inactive="allowed")],
     setup=rbac(cid, u(cid), ["create"], ["configmaps"]))
 
 cid = "cedar-vap-runs-before-conditions-enforcer"
@@ -320,14 +321,18 @@ when {{ principal.username == "{u(cid)}" && resource has name && resource.name =
 LEASE = dict(resource="leases", group="coordination.k8s.io", version="v1")
 cid = "cedar-update-to-create-conditional-create-is-denied"
 add("verbs", cid, "PUT of a missing Lease: the update is allowed, the create it becomes is only conditional, which v1.38 denies (unconditional Authorize)",
-    [CT + "650 (commented-out update-to-create cases)", "PLAN.md 1.3 (update-to-create)"],
+    [CT + "662,717,768 (commented-out update-to-create cases)", "PLAN.md 1.3 (update-to-create)"],
     f'''
 permit(principal is k8s::User, action in k8s::Action::"update", resource is coordination::Lease)
 when {{ principal.username == "{u(cid)}" }};
 permit(principal is k8s::User, action == k8s::Action::"create", resource is coordination::Lease)
 when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.holderIdentity && resource.request.v1.spec.holderIdentity == "x" }};''',
-    [{"verb": "update", **LEASE, "name": "cedar-u2c-1", "create_if_missing": {"apiVersion": "coordination.k8s.io/v1", "kind": "Lease", "metadata": {"name": "cedar-u2c-1"}, "spec": {"holderIdentity": "x"}},
-      "expect": {"outcome": "forbidden"}}])
+    [sar("create", "Conditional", inactive="NoOpinion", members=MEMBER, resource="leases", group="coordination.k8s.io"),
+     sar("update", "Allow", resource="leases", group="coordination.k8s.io", name="cedar-u2c-existing"),
+     {"verb": "update", **LEASE, "name": "cedar-u2c-existing", "merge": {"spec": {"holderIdentity": "y"}}, "expect": {"outcome": "allowed"}, "title": "the update half is allowed"},
+     {"verb": "update", **LEASE, "name": "cedar-u2c-1", "create_if_missing": {"apiVersion": "coordination.k8s.io/v1", "kind": "Lease", "metadata": {"name": "cedar-u2c-1"}, "spec": {"holderIdentity": "x"}},
+      "expect": {"outcome": "forbidden"}, "title": "PUT of a missing Lease becomes a create, denied"}],
+    setup=[{"verb": "create", **LEASE, "body": {"apiVersion": "coordination.k8s.io/v1", "kind": "Lease", "metadata": {"name": "cedar-u2c-existing"}, "spec": {"holderIdentity": "x"}}}])
 
 # ============================================================ review endpoints and fold-down
 for tag, policy, aware, classic, src in (
@@ -359,7 +364,9 @@ for tag, effect, with_rbac, outcome, src in (("deny-no-rbac", "forbid", False, "
         f'''
 {effect}(principal is k8s::User, action == k8s::Action::"create", resource is authorization::SubjectAccessReview)
 when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.user && resource.request.v1.spec.user == "some-subject" }};''',
-        [dict(SARCREATE, expect={"outcome": outcome}, acr_reviews=0)],
+        [sar("create", "Conditional", inactive=("Deny" if effect == "forbid" else ("Allow" if with_rbac else "NoOpinion")),
+             members={"cedar": "ConditionsMap"}, resource="subjectaccessreviews", group="authorization.k8s.io") | {"cluster_scoped": True},
+         dict(SARCREATE, expect={"outcome": outcome}, acr_reviews=0)],
         setup=(rbac(cid, u(cid), ["create"], ["subjectaccessreviews"], group="authorization.k8s.io", cluster=True) if with_rbac else None),
         cleanup=([{"verb": "delete", "resource": "clusterrolebindings", "group": "rbac.authorization.k8s.io", "version": "v1", "cluster_scoped": True, "name": "rbac-" + cid},
                   {"verb": "delete", "resource": "clusterroles", "group": "rbac.authorization.k8s.io", "version": "v1", "cluster_scoped": True, "name": "rbac-" + cid}] if with_rbac else None))
@@ -546,6 +553,48 @@ when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.size &&
      dict(verb="create", body=loose("cedar-loose-bad2", "five"), expect={"outcome": "forbidden"}, expect_inactive={"outcome": "forbidden"}, acr_reviews=1, **LOOSE)],
     setup=LOOSE_SETUP + rbac(cid, u(cid), ["create"], ["loosewidgets"], group="example.com"))
 
+UNSAFE = {"apiVersion": "v1", "kind": "DeleteOptions", "ignoreStoreReadErrorWithClusterBreakingPotential": True}
+
+
+def unreadable_steps(name, outcome_active, outcome_inactive, msg=None, msg_not=None):
+    key = f"/registry/configmaps/e2e-ns/{name}"
+    exp = {"outcome": outcome_active}
+    if msg:
+        exp["message_contains"] = msg
+    inact = {"outcome": outcome_inactive}
+    if msg_not:
+        inact["message_not_contains"] = msg_not
+    gone = outcome_active == "allowed"
+    return ([{"verb": "delete", **CM, "name": name, "title": "dryRun=All", "options": dict(UNSAFE, dryRun=["All"]), "expect": exp, "expect_inactive": inact,
+              "after_etcd": [{"key": key, "exists": True}]},
+             {"verb": "delete", **CM, "name": name, "options": UNSAFE, "expect": exp, "expect_inactive": inact,
+              "after_etcd": [{"key": key, "exists": not gone, "exists_inactive": not (outcome_inactive == "allowed")}]}],
+            [{"type": "etcd-put", "key": key, "value": "undecodable"},
+             {"type": "wait", "verb": "get", **CM, "name": name, "until": {"outcome": "status-500"}, "timeout": 30}],
+            [{"type": "etcd-delete", "key": key}])
+
+
+steps, setup, cleanup = unreadable_steps("cedar-unsafe-3", "forbidden", "forbidden",
+                                         msg=["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"],
+                                         msg_not=["ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"])
+cid = "cedar-unsafe-delete-unreadable-conditional-is-refused"
+add("fixtures", cid, "unsafe delete of an unreadable (corrupt) object, conditional delete: refused by the guard, the object stays in storage",
+    [CT + "1608 'unreadable' x conditional user"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"unsafe-delete-ignore-read-errors", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};
+permit(principal is k8s::User, action == k8s::Action::"delete", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.disposable }};''',
+    steps, setup=setup, cleanup=cleanup)
+steps, setup, cleanup = unreadable_steps("cedar-unsafe-4", "allowed", "allowed")
+cid = "cedar-unsafe-delete-unreadable-unconditional-succeeds"
+add("fixtures", cid, "unsafe delete of an unreadable (corrupt) object with an unconditional Allow: succeeds, the object is gone from storage (dry run keeps it)",
+    [CT + "1608 'unreadable' x unconditional user"],
+    f'''
+permit(principal is k8s::User, action in [k8s::Action::"unsafe-delete-ignore-read-errors", k8s::Action::"delete"], resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};''',
+    steps, setup=setup, cleanup=cleanup)
+
 # ============================================================ legacy repository tests (legacy-pre-1.38 == main)
 SA_DEFAULT = "system:serviceaccount:e2e-ns:default"
 cid = "cedar-legacy-localdev-serviceaccount-secret-type"
@@ -588,7 +637,9 @@ unless {{ principal.groups.contains("e2e-superadmin") }};''',
         [create("cedar-" + who + "-1", "allowed"),
          {"verb": "update", **CM, "name": "cedar-" + who + "-1", "merge": {"data": {"k": "v"}}, "expect": {"outcome": "allowed"}},
          {"verb": "delete", **CM, "name": "cedar-" + who + "-1", "expect": {"outcome": "allowed"}},
-         create("cedar-" + who + "-2", outcome_secret, namespace="e2e-supersecret")],
+         create("cedar-" + who + "-2", outcome_secret, namespace="e2e-supersecret"),
+         {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps", "namespace": "e2e-supersecret"},
+          "expect": {"decision": "Allow" if who == "superadmin" else "Deny"}}],
         groups=(["e2e-superadmin"] if who == "superadmin" else []),
         setup=[{"verb": "create", "resource": "namespaces", "cluster_scoped": True, "body": {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "e2e-supersecret"}}, "ignore_conflict": True}],
         note="adapted from Verb::Any (no such request exists) to create, update and delete; the superadmin exception uses a group because the username is per case")
@@ -671,7 +722,7 @@ permit(principal is k8s::User, action in [k8s::Action::"delete"], resource is co
 when {{ principal.username == "{u(cid)}" && principal.groups.contains("admin") &&
   resource has namespace && principal.groups.contains(resource.namespace) &&
   principal.extra has "mfa-authenticated" && principal.extra["mfa-authenticated"] == ["true"] }};''',
-    [{"verb": "delete", **CM, "name": "cedar-mfa-1", "expect": {"outcome": "allowed"}}],
+    [sar("delete", "Allow", name="cedar-mfa-1"), {"verb": "delete", **CM, "name": "cedar-mfa-1", "expect": {"outcome": "allowed"}}],
     groups=["admin", "e2e-ns"], extra={"mfa-authenticated": ["true"]},
     setup=[admin_create("cedar-mfa-1")])
 
@@ -681,7 +732,7 @@ add("legacy", cid, "the same policy without the mfa extra: NoOpinion, forbidden"
     f'''
 permit(principal is k8s::User, action in [k8s::Action::"delete"], resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && principal.extra has "mfa-authenticated" && principal.extra["mfa-authenticated"] == ["true"] }};''',
-    [{"verb": "delete", **CM, "name": "cedar-mfa-2", "expect": {"outcome": "forbidden"}}],
+    [sar("delete", "NoOpinion", name="cedar-mfa-2"), {"verb": "delete", **CM, "name": "cedar-mfa-2", "expect": {"outcome": "forbidden"}}],
     groups=["admin", "e2e-ns"], setup=[admin_create("cedar-mfa-2")])
 
 cid = "cedar-legacy-anded-groups-delete"
@@ -743,8 +794,6 @@ skip("skip-k8s-cel-noopinion-overrides-allow", "cel noopinion overrides allow", 
      "not expressible: Cedar has no NoOpinion-effect policies, so a Cedar ConditionsMap never has NoOpinion conditions (PLAN.md 3.2); the NoOpinion precedence is covered by the self-test case st-conditional-noopinion-overrides-allow")
 skip("skip-k8s-fold-down-get-deny", "fold down for non-admission verb (GET configmap): conditional with deny condition folds to deny", [CT + "1340"], READ + "; the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden")
 skip("skip-k8s-fold-down-get-noopinion", "fold down for non-admission verb (GET configmap): without deny folds to no-opinion, RBAC allows", [CT + "1363"], READ + "; covered by st-fold-down-get-without-deny-falls-through-to-rbac")
-skip("skip-k8s-unsafe-delete-unreadable", "unsafe delete of an unreadable (corrupt) object", [CT + "1608 'unreadable'"],
-     "needs a corrupt object written straight into etcd; the kind harness has no etcd client for the test (kind's etcd is reachable only with the control plane's client certificates inside the node). The guard is covered on readable objects by cedar-unsafe-delete-conditional-is-refused")
 skip("skip-k8s-update-to-create-allow", "update-to-create conditional allow by label (and the two sibling cases)", [CT + "662", CT + "717", CT + "768"],
      "commented out at the tag (TODO(luxas): update/patch to create conditions); the v1.38 behaviour (conditional create is denied) is pinned by cedar-update-to-create-conditional-create-is-denied")
 skip("skip-legacy-admin-get", "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace", [AUTHZ + "'admin can't do anything on the get verb ...'"],

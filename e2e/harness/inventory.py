@@ -62,7 +62,10 @@ K8S = [
      ["cedar-unsafe-delete-conditional-is-refused"], ["st-unsafe-delete-conditional-is-refused"]),
     (f"{CT}:1600 x unconditional user", "unsafe delete: readable object, unconditional user", "reaches the corrupt-object deleter: 409",
      ["cedar-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter"], ["st-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter"]),
-    (f"{CT}:1608", "unsafe delete: unreadable (corrupt) object, both users", "needs a raw etcd write", ["skip-k8s-unsafe-delete-unreadable"], []),
+    (f"{CT}:1608 x conditional user", "unsafe delete: unreadable (corrupt) object, conditional user", "corrupt value written with etcdctl; guard refuses, the key stays",
+     ["cedar-unsafe-delete-unreadable-conditional-is-refused"], ["st-unsafe-delete-unreadable-conditional-is-refused"]),
+    (f"{CT}:1608 x unconditional user", "unsafe delete: unreadable (corrupt) object, unconditional user", "succeeds; the key is gone after the real delete, kept by the dry run",
+     ["cedar-unsafe-delete-unreadable-unconditional-succeeds"], ["st-unsafe-delete-unreadable-unconditional-succeeds"]),
     (f"{CT}:1210", "review endpoints: conditional allow (SAR, SSAR, LSAR x conditional/unconditional client)", "permit residual",
      ["cedar-review-endpoints-conditional-allow"], ["st-review-endpoints-conditional-allow", "st-fold-down-allow-condition-for-unaware-client"]),
     (f"{CT}:1221", "review endpoints: unconditional allow", "permit", ["cedar-review-endpoints-unconditional-allow"], ["st-review-endpoints-unconditional-allow", "st-fold-down-unconditional-decisions-unchanged"]),
@@ -171,6 +174,8 @@ EXTRA = {
 OUT_OF_SCOPE = [
     ("k8s test/e2e, test/e2e_node at the tag", "no conditional authorization test exists there (`grep -rl 'ConditionalAuthorization\\|AuthorizationConditions' test/e2e test/e2e_node` is empty)"),
     ("k8s review branch impl-conditional-authz-review (f6cd4fe), same directory", "same five files; conditionalauthorization_test.go differs from the tag only by the unsafe-delete test, which the tag has and the branch lacks; no case on the branch is missing at the tag"),
+    ("k8s test/declarative_validation/authorization/{authorizationconditionsreview,subjectaccessreview,selfsubjectaccessreview,localsubjectaccessreview}, test/compatibility_lifecycle/reference/*",
+     "match the search terms, but are in-process API validation tests and the feature list; no cluster behaviour"),
     ("k8s unit tests (webhook_conditional_test.go: 9 Test funcs, conditionsenforcer: 3, union, authorizer/evaluate, cel)", "unit tests, not integration or e2e tests; they run in-process against fakes and have no cluster counterpart"),
     ("legacy unit tests other than test_is_authorized (cel.rs 6, symcc.rs 2, kube_invariants 3, schema/*.rs 8)", "no request-level behaviour: CEL translation (removed, D-3/D-4), SymCC selector rewriting (reads), schema generation (crates/schema owns it)"),
 ]

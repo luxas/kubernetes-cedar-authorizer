@@ -87,8 +87,12 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   `response.uid` copied from `request.admissionRequest.uid` and an unconditional `response.decision`.
 - Optional `GET /debug/counters` returning `{"conditionsReviewsByUser": {"<user>": n}}`; with
   `--webhook-counters` the harness then also checks how many AuthorizationConditionsReviews each
-  step caused (`acr_reviews`), as the Kubernetes test does with `webhookEvaluations`. Without it
-  those checks are not made (outcomes are still checked).
+  step caused (`acr_reviews`), as the Kubernetes test does with `webhookEvaluations`, and the run
+  total; an endpoint that does not answer is a failure. Without the flag those checks are not
+  made: the summary counts them (`acr_checks_skipped`) and prints a warning.
+- The webhook kubeconfig carries no client credentials (`users: apiserver: {}`); the API server's
+  client certificate required by PLAN.md stage 5 is not exercised yet. Add it to
+  `harness/cluster.py:webhook_kubeconfig` when the real webhook checks it.
 - The decision semantics fixed by the Cedar cases: a satisfied forbid is Deny; no permit is
   NoOpinion; a permit and forbid residuals become Allow and Deny conditions (PLAN.md 3.2); an
   erroring permit never allows; an erroring forbid is Deny in both phases (see E-7); name unknown on
@@ -112,12 +116,14 @@ groups it impersonates, `policies` (Cedar files) or `standin` (rules), and `setu
 - `sar`: a SubjectAccessReview, SelfSubjectAccessReview or LocalSubjectAccessReview for the user,
   with or without `handledDecisionTypes`, and the expected decision (`Allow`, `Deny`, `NoOpinion`,
   `Conditional`, and the union members);
-- `wait`, `webhook-down`, `webhook-up`.
+- `wait`, `webhook-down`, `webhook-up`, `etcd-put` and `etcd-delete` (etcdctl inside the etcd
+  static pod, for the corrupt-object cases; `after_etcd` then checks storage directly).
 
 `expect_inactive` gives the outcome when conditional authorization is not active (profiles
 `gate-off` and `enforcer-off`; for `sar` steps only `gate-off`, since the review endpoints depend
-on the gate, not on the plugin). A run fails if any case fails, and also if it ran zero cases.
-The summary line counts cases run, steps and assertions.
+on the gate, not on the plugin). A run fails if any case fails, if a cleanup step fails, if it
+ran zero cases, or if a listed case is neither run, skipped nor pending (an unknown `status` is
+refused at load). The summary line counts cases run, steps, assertions and review-count checks.
 
 ## Decisions taken here (E-n)
 
@@ -205,33 +211,34 @@ the Cedar adaptation and the case ids; `skip-*` ids are skipped with the reason 
 | K25 | vap_ordering_test.go:137 | conditions are evaluated after the policy admits | same case, second step | `cedar-vap-runs-before-conditions-enforcer` (pending-on-webhook) | `st-vap-runs-before-conditions-enforcer` |
 | K26 | conditionalauthorization_test.go:1015,1600 x conditional user | unsafe delete requires an unconditional decision: readable object, conditional user | guard refuses (dryRun and real) | `cedar-unsafe-delete-conditional-is-refused` (pending-on-webhook) | `st-unsafe-delete-conditional-is-refused` |
 | K27 | conditionalauthorization_test.go:1600 x unconditional user | unsafe delete: readable object, unconditional user | reaches the corrupt-object deleter: 409 | `cedar-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter` (pending-on-webhook) | `st-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter` |
-| K28 | conditionalauthorization_test.go:1608 | unsafe delete: unreadable (corrupt) object, both users | needs a raw etcd write | `skip-k8s-unsafe-delete-unreadable` (skipped) | none |
-| K29 | conditionalauthorization_test.go:1210 | review endpoints: conditional allow (SAR, SSAR, LSAR x conditional/unconditional client) | permit residual | `cedar-review-endpoints-conditional-allow` (pending-on-webhook) | `st-review-endpoints-conditional-allow`<br>`st-fold-down-allow-condition-for-unaware-client` |
-| K30 | conditionalauthorization_test.go:1221 | review endpoints: unconditional allow | permit | `cedar-review-endpoints-unconditional-allow` (pending-on-webhook) | `st-review-endpoints-unconditional-allow`<br>`st-fold-down-unconditional-decisions-unchanged` |
-| K31 | conditionalauthorization_test.go:1236 | review endpoints: unconditional deny | forbid | `cedar-review-endpoints-unconditional-deny` (pending-on-webhook) | `st-review-endpoints-unconditional-deny`<br>`st-fold-down-unconditional-decisions-unchanged` |
-| K32 | conditionalauthorization_test.go:1251 | review endpoints: conditional deny | forbid residual | `cedar-review-endpoints-conditional-deny` (pending-on-webhook) | `st-review-endpoints-conditional-deny`<br>`st-fold-down-deny-condition-for-unaware-client` |
-| K33 | conditionalauthorization_test.go:1340 | fold down for GET: conditional with deny condition folds to deny | read request | `skip-k8s-fold-down-get-deny` (skipped) | `st-fold-down-get-with-deny-condition-is-forbidden` |
-| K34 | conditionalauthorization_test.go:1363 | fold down for GET: without deny folds to no-opinion, RBAC allows | read request | `skip-k8s-fold-down-get-noopinion` (skipped) | `st-fold-down-get-without-deny-falls-through-to-rbac` |
-| K35 | conditionalauthorization_test.go:1450 | fold down for SubjectAccessReview create: fold to deny, no RBAC | forbid residual on the SAR body | `cedar-fold-down-subjectaccessreview-create-deny-no-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-deny-no-rbac` |
-| K36 | conditionalauthorization_test.go:1462 | fold to deny, RBAC allows SAR creates | as above with RBAC | `cedar-fold-down-subjectaccessreview-create-deny-with-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-deny-with-rbac` |
-| K37 | conditionalauthorization_test.go:1484 | fold to no-opinion, no RBAC | permit residual | `cedar-fold-down-subjectaccessreview-create-noopinion-no-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-noopinion-no-rbac` |
-| K38 | conditionalauthorization_test.go:1496 | fold to no-opinion, RBAC allows SAR creates | permit residual with RBAC | `cedar-fold-down-subjectaccessreview-create-noopinion-with-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-noopinion-with-rbac` |
-| K39 | crd_conversion_test.go:190 | crd v1 replicas - create allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K40 | crd_conversion_test.go:221 | crd v1 replicas - create denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K41 | crd_conversion_test.go:251 | crd v2 replicas.max - create allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K42 | crd_conversion_test.go:284 | crd v2 replicas.max - create denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K43 | crd_conversion_test.go:316 | crd v1 replicas - update allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K44 | crd_conversion_test.go:354 | crd v1 replicas - update denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K45 | crd_conversion_test.go:391 | crd v2 replicas.max - update allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K46 | crd_conversion_test.go:435 | crd v2 replicas.max - update denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
-| K47 | hpa_conversion_test.go:39 | hpa v1 cpu utilization - allow | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
-| K48 | hpa_conversion_test.go:62 | hpa v1 cpu utilization - deny | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
-| K49 | hpa_conversion_test.go:84 | hpa v2 cpu utilization - allow | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
-| K50 | hpa_conversion_test.go:118 | hpa v2 cpu utilization - deny | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
-| K51 | hpa_conversion_test.go:151 | hpa v1 cpu utilization - update allowed | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
-| K52 | hpa_conversion_test.go:181 | hpa v1 cpu utilization - update denied | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
-| K53 | hpa_conversion_test.go:210 | hpa v2 cpu utilization - update allowed | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
-| K54 | hpa_conversion_test.go:251 | hpa v2 cpu utilization - update denied | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
+| K28 | conditionalauthorization_test.go:1608 x conditional user | unsafe delete: unreadable (corrupt) object, conditional user | corrupt value written with etcdctl; guard refuses, the key stays | `cedar-unsafe-delete-unreadable-conditional-is-refused` (pending-on-webhook) | `st-unsafe-delete-unreadable-conditional-is-refused` |
+| K29 | conditionalauthorization_test.go:1608 x unconditional user | unsafe delete: unreadable (corrupt) object, unconditional user | succeeds; the key is gone after the real delete, kept by the dry run | `cedar-unsafe-delete-unreadable-unconditional-succeeds` (pending-on-webhook) | `st-unsafe-delete-unreadable-unconditional-succeeds` |
+| K30 | conditionalauthorization_test.go:1210 | review endpoints: conditional allow (SAR, SSAR, LSAR x conditional/unconditional client) | permit residual | `cedar-review-endpoints-conditional-allow` (pending-on-webhook) | `st-review-endpoints-conditional-allow`<br>`st-fold-down-allow-condition-for-unaware-client` |
+| K31 | conditionalauthorization_test.go:1221 | review endpoints: unconditional allow | permit | `cedar-review-endpoints-unconditional-allow` (pending-on-webhook) | `st-review-endpoints-unconditional-allow`<br>`st-fold-down-unconditional-decisions-unchanged` |
+| K32 | conditionalauthorization_test.go:1236 | review endpoints: unconditional deny | forbid | `cedar-review-endpoints-unconditional-deny` (pending-on-webhook) | `st-review-endpoints-unconditional-deny`<br>`st-fold-down-unconditional-decisions-unchanged` |
+| K33 | conditionalauthorization_test.go:1251 | review endpoints: conditional deny | forbid residual | `cedar-review-endpoints-conditional-deny` (pending-on-webhook) | `st-review-endpoints-conditional-deny`<br>`st-fold-down-deny-condition-for-unaware-client` |
+| K34 | conditionalauthorization_test.go:1340 | fold down for GET: conditional with deny condition folds to deny | read request | `skip-k8s-fold-down-get-deny` (skipped) | `st-fold-down-get-with-deny-condition-is-forbidden` |
+| K35 | conditionalauthorization_test.go:1363 | fold down for GET: without deny folds to no-opinion, RBAC allows | read request | `skip-k8s-fold-down-get-noopinion` (skipped) | `st-fold-down-get-without-deny-falls-through-to-rbac` |
+| K36 | conditionalauthorization_test.go:1450 | fold down for SubjectAccessReview create: fold to deny, no RBAC | forbid residual on the SAR body | `cedar-fold-down-subjectaccessreview-create-deny-no-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-deny-no-rbac` |
+| K37 | conditionalauthorization_test.go:1462 | fold to deny, RBAC allows SAR creates | as above with RBAC | `cedar-fold-down-subjectaccessreview-create-deny-with-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-deny-with-rbac` |
+| K38 | conditionalauthorization_test.go:1484 | fold to no-opinion, no RBAC | permit residual | `cedar-fold-down-subjectaccessreview-create-noopinion-no-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-noopinion-no-rbac` |
+| K39 | conditionalauthorization_test.go:1496 | fold to no-opinion, RBAC allows SAR creates | permit residual with RBAC | `cedar-fold-down-subjectaccessreview-create-noopinion-with-rbac` (pending-on-webhook) | `st-fold-down-subjectaccessreview-create-noopinion-with-rbac` |
+| K40 | crd_conversion_test.go:190 | crd v1 replicas - create allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K41 | crd_conversion_test.go:221 | crd v1 replicas - create denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K42 | crd_conversion_test.go:251 | crd v2 replicas.max - create allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K43 | crd_conversion_test.go:284 | crd v2 replicas.max - create denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K44 | crd_conversion_test.go:316 | crd v1 replicas - update allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K45 | crd_conversion_test.go:354 | crd v1 replicas - update denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K46 | crd_conversion_test.go:391 | crd v2 replicas.max - update allowed | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K47 | crd_conversion_test.go:435 | crd v2 replicas.max - update denied | policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new) | `cedar-crd-version-specific-policies` (pending-on-webhook) | `st-crd-version-specific-conditions` |
+| K48 | hpa_conversion_test.go:39 | hpa v1 cpu utilization - allow | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
+| K49 | hpa_conversion_test.go:62 | hpa v1 cpu utilization - deny | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
+| K50 | hpa_conversion_test.go:84 | hpa v2 cpu utilization - allow | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
+| K51 | hpa_conversion_test.go:118 | hpa v2 cpu utilization - deny | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-version-specific-conditions` |
+| K52 | hpa_conversion_test.go:151 | hpa v1 cpu utilization - update allowed | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
+| K53 | hpa_conversion_test.go:181 | hpa v1 cpu utilization - update denied | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
+| K54 | hpa_conversion_test.go:210 | hpa v2 cpu utilization - update allowed | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
+| K55 | hpa_conversion_test.go:251 | hpa v2 cpu utilization - update denied | policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80) | `cedar-hpa-version-specific-policies` (pending-on-webhook) | `st-hpa-update-checks-old-and-new-object` |
 
 #### (a) This repository before the rebuild (tag legacy-pre-1.38, identical to main)
 
@@ -315,15 +322,21 @@ the Cedar adaptation and the case ids; `skip-*` ids are skipped with the reason 
 |---|---|
 | k8s test/e2e, test/e2e_node at the tag | no conditional authorization test exists there (`grep -rl 'ConditionalAuthorization\|AuthorizationConditions' test/e2e test/e2e_node` is empty) |
 | k8s review branch impl-conditional-authz-review (f6cd4fe), same directory | same five files; conditionalauthorization_test.go differs from the tag only by the unsafe-delete test, which the tag has and the branch lacks; no case on the branch is missing at the tag |
+| k8s test/declarative_validation/authorization/{authorizationconditionsreview,subjectaccessreview,selfsubjectaccessreview,localsubjectaccessreview}, test/compatibility_lifecycle/reference/* | match the search terms, but are in-process API validation tests and the feature list; no cluster behaviour |
 | k8s unit tests (webhook_conditional_test.go: 9 Test funcs, conditionsenforcer: 3, union, authorizer/evaluate, cel) | unit tests, not integration or e2e tests; they run in-process against fakes and have no cluster counterpart |
 | legacy unit tests other than test_is_authorized (cel.rs 6, symcc.rs 2, kube_invariants 3, schema/*.rs 8) | no request-level behaviour: CEL translation (removed, D-3/D-4), SymCC selector rewriting (reads), schema generation (crates/schema owns it) |
 
-Counts: 54 Kubernetes rows, 49 repository rows; Cedar cases: 55 pending-on-webhook, 41 skipped with a reason, 0 covered (no Cedar webhook exists yet); self-test cases: 53, all run against the stand-in.
+Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 57 pending-on-webhook, 40 skipped with a reason, 0 covered (no Cedar webhook exists yet); self-test cases: 55, all run against the stand-in.
 <!-- INVENTORY:END -->
 
 ## Non-vacuity
 
-- Every run prints `SUMMARY` with `cases_run`, `steps_run` and `assertions`; zero cases run is a failure.
+- Every run prints `SUMMARY` with `cases_run`, `steps_run`, `assertions`, `acr_checks_made`,
+  `acr_checks_skipped` and `cleanup_failures`; zero cases run is a failure.
+- Known gap of the self-test: the stand-in's decisions are a static table, so an error while
+  deciding at authorization time (phase 1) cannot be expressed there. The self-test pins erroring
+  Deny, NoOpinion and Allow conditions at admission (phase 2) only; phase 1 is pinned by the
+  pending Cedar cases `cedar-forbid-error-at-authorization-is-deny` and `cedar-permit-error-never-allows`.
 - Mutation checks (reproduce by copying `e2e/` and editing the copy): flipping one expected outcome
   fails exactly that case; making the stand-in ignore true Deny conditions fails 2 cases; making it
   never return a conditional decision fails 29 cases and the run-total review check; a misspelt

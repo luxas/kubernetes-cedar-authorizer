@@ -164,6 +164,7 @@ class Cluster:
     def up(self, policies_dir=None, schema_file=None, standin_rules=None):
         shutil.rmtree(self.workdir, ignore_errors=True)
         os.makedirs(self.hostdir)
+        os.chmod(self.workdir, 0o700)  # the throwaway server key below is world-readable for the node only
         gen_certs(os.path.join(self.hostdir, "certs"))
         self.write_json("webhook-kubeconfig.json", webhook_kubeconfig())
         self.write_json("authorization-config.json", authorization_configuration(self.profile != "gate-off"))
@@ -241,6 +242,13 @@ class Cluster:
         if r.returncode == 0:
             sh("docker", "exec", self.node, "mv", self.PARKED, self.MANIFEST)
         self.wait_webhook()
+
+    def etcdctl(self, *args):
+        """etcdctl inside the etcd static pod, with the node's etcd client certificates."""
+        cid = sh("docker", "exec", self.node, "crictl", "ps", "-q", "--name", "^etcd$").stdout.strip().splitlines()[0]
+        return sh("docker", "exec", self.node, "crictl", "exec", cid, "etcdctl",
+                  "--endpoints=https://127.0.0.1:2379", "--cacert=/etc/kubernetes/pki/etcd/ca.crt",
+                  "--cert=/etc/kubernetes/pki/etcd/server.crt", "--key=/etc/kubernetes/pki/etcd/server.key", *args)
 
     def counters(self):
         out = self.node_curl("/debug/counters")

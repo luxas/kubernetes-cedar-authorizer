@@ -755,11 +755,78 @@
    "id": "cedar-update-to-create-conditional-create-is-denied",
    "title": "PUT of a missing Lease: the update is allowed, the create it becomes is only conditional, which v1.38 denies (unconditional Authorize)",
    "source": [
-    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:650 (commented-out update-to-create cases)",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:662,717,768 (commented-out update-to-create cases)",
     "PLAN.md 1.3 (update-to-create)"
    ],
    "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "body": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "cedar-u2c-existing"
+      },
+      "spec": {
+       "holderIdentity": "x"
+      }
+     }
+    }
+   ],
    "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io",
+      "name": "cedar-u2c-existing"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "name": "cedar-u2c-existing",
+     "merge": {
+      "spec": {
+       "holderIdentity": "y"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "title": "the update half is allowed"
+    },
     {
      "verb": "update",
      "resource": "leases",
@@ -778,7 +845,8 @@
      },
      "expect": {
       "outcome": "forbidden"
-     }
+     },
+     "title": "PUT of a missing Lease becomes a create, denied"
     }
    ],
    "policies": [

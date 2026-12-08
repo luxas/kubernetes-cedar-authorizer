@@ -53,6 +53,8 @@ def load_cases(directory):
     for c in cases:
         if not (c["user"].startswith("e2e-") or c["user"].startswith("system:serviceaccount:e2e-ns:")):
             raise SystemExit(f"case {c['id']}: user must start with e2e- or be a service account of e2e-ns (the webhook matchCondition)")
+        if c["status"] not in ("run", "pending-on-webhook", "skipped"):
+            raise SystemExit(f"case {c['id']}: unknown status {c['status']!r}")
         if c["status"] == "skipped" and not c.get("reason"):
             raise SystemExit(f"case {c['id']}: a skipped case needs a reason")
     return cases
@@ -107,6 +109,9 @@ class Runner:
         self.counters_available = counters_available
         self.assertions = 0
         self.steps = 0
+        self.cleanup_failures = 0
+        self.acr_checks_made = 0
+        self.acr_checks_skipped = 0
         with open(os.path.join(cluster.hostdir, "certs", "ca.crt"), "rb") as f:
             self.ca_bundle = base64.b64encode(f.read()).decode()
 
@@ -131,8 +136,9 @@ class Runner:
             for s in case.get("cleanup", []):
                 try:
                     self.step(case, dict(s, **{"as": "admin"}), ns, user, groups, setup=True)
-                except Exception:
-                    pass
+                except Exception as e:  # a leftover can change later cases: report it, count it
+                    self.cleanup_failures += 1
+                    print(f"CLEANUP-FAILED {case['id']} {s.get('type', s.get('verb'))}: {e}")
 
     def subst(self, obj):
         """Replace ${CA_BUNDLE} (base64 of the test CA) in any string of the manifest."""
@@ -160,6 +166,10 @@ class Runner:
             return self.sar_step(s, user, groups, ns)
         if typ == "wait":
             return self.wait_step(s, ns)
+        if typ == "etcd-put":
+            return self.cluster.etcdctl("put", s["key"], s["value"])
+        if typ == "etcd-delete":
+            return self.cluster.etcdctl("del", s["key"])
         if typ == "webhook-down":
             return self.cluster.webhook_down()
         if typ == "webhook-up":
@@ -204,7 +214,7 @@ class Runner:
         raise Fail(f"unknown verb {verb}")
 
     def request_step(self, case, s, ns, user, groups, setup):
-        before = self.reviews(user) if "acr_reviews" in s and not setup else None
+        before = self.reviews(user) if "acr_reviews" in s and not setup and self.counters_available else None
         r = self.do(s, ns, user, groups)
         if setup:
             if not (200 <= r.status < 300 or (r.status == 409 and s.get("ignore_conflict"))):
@@ -221,18 +231,30 @@ class Runner:
             # Conditions are only sent for evaluation when something enforces them.
             want = s["acr_reviews"] if self.profile == "active" else 0
             got = self.reviews(user) - before
+            self.acr_checks_made += 1
             self.check(got == want, f"expected {want} AuthorizationConditionsReviews, got {got}")
+        elif "acr_reviews" in s:
+            self.acr_checks_skipped += 1
         for a in s.get("after", []):
             g = self.api.request("GET", resource_path(a.get("group", ""), a.get("version", "v1"), a["resource"], a.get("namespace", ns), a["name"]))
             want = a["exists"]
             if self.profile != "active" and "exists_inactive" in a:
                 want = a["exists_inactive"]
             self.check((g.status == 200) == want, f"after: {a['name']} exists={g.status == 200}, expected {want}")
+        for a in s.get("after_etcd", []):
+            # For objects the API cannot read (a corrupt value), look at storage directly.
+            got = bool(self.cluster.etcdctl("get", a["key"], "--keys-only").stdout.strip())
+            want = a["exists"]
+            if self.profile != "active" and "exists_inactive" in a:
+                want = a["exists_inactive"]
+            self.check(got == want, f"after: etcd key {a['key']} exists={got}, expected {want}")
 
     def reviews(self, user):
         # The counters live in the webhook process; they restart from zero if the webhook restarts.
         c = self.cluster.counters()
-        return (c or {}).get("conditionsReviewsByUser", {}).get(user, 0)
+        if c is None or "conditionsReviewsByUser" not in c:
+            raise Fail("--webhook-counters was given but GET /debug/counters did not answer with conditionsReviewsByUser")
+        return c["conditionsReviewsByUser"].get(user, 0)
 
     # --- SubjectAccessReview as admin: pins the authorization-time decision
     def sar_step(self, s, user, groups, ns):
@@ -378,11 +400,14 @@ def main():
                 results.append({"id": c["id"], "result": "FAIL", "error": str(e)})
                 print(f"FAIL {c['id']}: {e}")
         c = cl.counters() if counters else None
-        total_reviews = sum((c or {}).get("conditionsReviewsByUser", {}).values()) if c else None
+        total_reviews = sum(c["conditionsReviewsByUser"].values()) if c and "conditionsReviewsByUser" in c else None
     finally:
         if not args.keep_cluster:
             cl.down()
-    if counters and total_reviews is not None and not args.only:
+    if counters and total_reviews is None:
+        print("FAIL run-total-conditions-reviews: --webhook-counters was given but the counters could not be read")
+        results.append({"id": "run-total-conditions-reviews", "result": "FAIL"})
+    elif counters and not args.only:
         # Whole-run check, as in the Kubernetes integration test: reviews happen if and only if active.
         ok = total_reviews > 0 if args.profile == "active" else total_reviews == 0
         print(f"{'PASS' if ok else 'FAIL'} run-total-conditions-reviews: {total_reviews} in profile {args.profile}")
@@ -394,15 +419,23 @@ def main():
                "cases_passed": passed, "cases_failed": len(case_results) - passed,
                "run_checks": len(results) - len(case_results), "run_checks_failed": failed - (len(case_results) - passed),
                "skipped_listed": len(skipped), "pending_on_webhook_listed": len(pending),
-               "steps_run": runner.steps if runner else 0, "assertions": runner.assertions if runner else 0}
+               "steps_run": runner.steps if runner else 0, "assertions": runner.assertions if runner else 0,
+               "acr_checks_made": runner.acr_checks_made if runner else 0, "acr_checks_skipped": runner.acr_checks_skipped if runner else 0,
+               "cleanup_failures": runner.cleanup_failures if runner else 0}
+    if summary["acr_checks_skipped"]:
+        print(f"WARNING {summary['acr_checks_skipped']} acr_reviews checks were not made: the webhook was not run with --webhook-counters")
     print("SUMMARY " + json.dumps(summary))
     if args.report:
         json.dump({"summary": summary, "results": results, "skipped": [{"id": c["id"], "reason": c["reason"]} for c in skipped]},
                   open(args.report, "w"), indent=1)
+    not_run = len(cases) - len(case_results) - len(skipped) - (len(pending) if args.mode == "selftest" else 0)
+    if not_run and not args.only:
+        print(f"FAIL accounting: {not_run} listed cases were neither run, skipped nor pending")
+        failed += 1
     if not case_results:
         print("nothing ran: failing, a run of zero cases proves nothing")
         return 2
-    return 1 if failed else 0
+    return 1 if failed or summary["cleanup_failures"] else 0
 
 
 if __name__ == "__main__":
