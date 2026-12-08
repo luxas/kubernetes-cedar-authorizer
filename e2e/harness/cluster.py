@@ -1,0 +1,210 @@
+"""Cluster lifecycle for the kind end-to-end harness: certificates, configuration, kind, webhook."""
+
+import base64
+import json
+import os
+import shutil
+import subprocess
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+E2E = os.path.dirname(HERE)
+
+# Mounted into the node at /kca (host directory). The real webhook finds its files here.
+NODE_DIR = "/kca"
+
+
+def sh(*cmd, check=True, input=None, capture=True, timeout=600):
+    r = subprocess.run(cmd, input=input, text=True, capture_output=capture, timeout=timeout)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"{' '.join(cmd)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
+    return r
+
+
+def load_versions():
+    """Read versions.env (KEY=value lines, with ${VAR:-default} for the two overridable ones)."""
+    v = {}
+    for line in open(os.path.join(E2E, "versions.env")):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        k, _, val = line.partition("=")
+        if val.startswith("${") and ":-" in val:
+            name, _, default = val[2:-1].partition(":-")
+            val = os.environ.get(name, default)
+        v[k] = val
+    return v
+
+
+def gen_certs(certdir):
+    """Test certificates are generated at run time: a CA and a server certificate for 127.0.0.1."""
+    os.makedirs(certdir, exist_ok=True)
+    p = lambda n: os.path.join(certdir, n)
+    sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=kca-e2e-ca",
+       "-keyout", p("ca.key"), "-out", p("ca.crt"))
+    sh("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=kca-e2e-webhook",
+       "-keyout", p("server.key"), "-out", p("server.csr"))
+    with open(p("san.cnf"), "w") as f:
+        f.write("subjectAltName=IP:127.0.0.1,DNS:localhost\n")
+    sh("openssl", "x509", "-req", "-in", p("server.csr"), "-CA", p("ca.crt"), "-CAkey", p("ca.key"),
+       "-CAcreateserial", "-days", "2", "-extfile", p("san.cnf"), "-out", p("server.crt"))
+    os.chmod(p("server.key"), 0o644)  # the webhook runs as another user in the node; the key is a throwaway
+
+
+def webhook_kubeconfig():
+    cluster = lambda path: {"server": f"https://127.0.0.1:8443{path}", "certificate-authority": f"{NODE_DIR}/certs/ca.crt"}
+    return {
+        "apiVersion": "v1", "kind": "Config",
+        "clusters": [{"name": "authorize", "cluster": cluster("/authorize")},
+                     {"name": "conditions", "cluster": cluster("/conditionsreview")}],
+        "users": [{"name": "apiserver", "user": {}}],
+        "contexts": [{"name": "default", "context": {"cluster": "authorize", "user": "apiserver"}},
+                     {"name": "conditions", "context": {"cluster": "conditions", "user": "apiserver"}}],
+        "current-context": "default",
+    }
+
+
+def authorization_configuration(conditions_review):
+    """Structured authorization configuration: the Cedar webhook sits between Node and RBAC.
+
+    Only requests of users named e2e-* are sent to the webhook, so that the control plane never
+    depends on it. failurePolicy Deny makes an unreachable webhook fail closed for those users.
+    """
+    webhook = {
+        "timeout": "5s",
+        "subjectAccessReviewVersion": "v1",
+        "matchConditionSubjectAccessReviewVersion": "v1",
+        "failurePolicy": "Deny",
+        "authorizedTTL": "1ms",
+        "unauthorizedTTL": "1ms",
+        "connectionInfo": {"type": "KubeConfigFile", "kubeConfigFile": f"{NODE_DIR}/webhook-kubeconfig.json"},
+        "matchConditions": [{"expression": "request.user.startsWith('e2e-')"}],
+    }
+    if conditions_review:
+        webhook["conditionsReview"] = {"version": "v1alpha1", "kubeConfigContextName": "conditions"}
+    return {
+        "apiVersion": "apiserver.config.k8s.io/v1", "kind": "AuthorizationConfiguration",
+        "authorizers": [{"type": "Node", "name": "node"},
+                        {"type": "Webhook", "name": "cedar", "webhook": webhook},
+                        {"type": "RBAC", "name": "rbac"}],
+    }
+
+
+def kind_config(name, node_image, hostdir, profile):
+    api_extra = [{"name": "authorization-config", "value": f"{NODE_DIR}/authorization-config.json"}]
+    if profile == "gate-off":
+        api_extra.append({"name": "feature-gates", "value": "ConditionalAuthorization=false"})
+    else:
+        api_extra.append({"name": "feature-gates", "value": "ConditionalAuthorization=true"})
+    if profile == "enforcer-off":
+        api_extra.append({"name": "disable-admission-plugins", "value": "AuthorizationConditionsEnforcer"})
+    patch = {
+        "kind": "ClusterConfiguration",
+        "apiServer": {"extraArgs": api_extra,
+                      "extraVolumes": [{"name": "kca", "hostPath": NODE_DIR, "mountPath": NODE_DIR, "readOnly": True}]},
+    }
+    return {
+        "kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "name": name,
+        # The API server port is published on the loopback interface only.
+        "networking": {"apiServerAddress": "127.0.0.1", "apiServerPort": 0},
+        "nodes": [{"role": "control-plane", "image": node_image,
+                   "extraMounts": [{"hostPath": hostdir, "containerPath": NODE_DIR}],
+                   # failCgroupV1=false lets the kubelet start on hosts that still use cgroup v1 (this one does).
+                   "kubeadmConfigPatches": [json.dumps(patch), json.dumps({"kind": "KubeletConfiguration", "failCgroupV1": False})]}],
+    }
+
+
+def webhook_pod(image, env, args):
+    envs = [{"name": k, "value": v} for k, v in env.items()]
+    return {
+        "apiVersion": "v1", "kind": "Pod",
+        "metadata": {"name": "cedar-authorizer-webhook", "namespace": "kube-system"},
+        "spec": {
+            "hostNetwork": True, "priorityClassName": "system-node-critical",
+            "containers": [{
+                "name": "webhook", "image": image, "imagePullPolicy": "IfNotPresent", "env": envs, "args": args,
+                "readinessProbe": {"httpGet": {"host": "127.0.0.1", "port": 8443, "scheme": "HTTPS", "path": "/readyz"},
+                                   "periodSeconds": 1},
+                "volumeMounts": [{"name": "kca", "mountPath": NODE_DIR, "readOnly": True}],
+            }],
+            "volumes": [{"name": "kca", "hostPath": {"path": NODE_DIR, "type": "Directory"}}],
+        },
+    }
+
+
+class Cluster:
+    def __init__(self, workdir, profile="active", webhook_image=None, webhook_args=None, extra_env=None, mode="selftest"):
+        self.v = load_versions()
+        self.name = self.v["CLUSTER_NAME"]
+        self.node = f"{self.name}-control-plane"
+        self.workdir = workdir
+        self.hostdir = os.path.join(workdir, "kca")
+        self.profile = profile
+        self.webhook_image = webhook_image
+        self.webhook_args = webhook_args or []
+        self.extra_env = extra_env or {}
+        self.mode = mode
+        self.kubeconfig = os.path.join(workdir, "kubeconfig.json")
+
+    def write_json(self, rel, obj):
+        with open(os.path.join(self.hostdir, rel), "w") as f:
+            json.dump(obj, f, indent=1)
+
+    def up(self, policies_dir=None, schema_file=None, standin_rules=None):
+        shutil.rmtree(self.workdir, ignore_errors=True)
+        os.makedirs(self.hostdir)
+        gen_certs(os.path.join(self.hostdir, "certs"))
+        self.write_json("webhook-kubeconfig.json", webhook_kubeconfig())
+        self.write_json("authorization-config.json", authorization_configuration(self.profile != "gate-off"))
+        if policies_dir:
+            shutil.copytree(policies_dir, os.path.join(self.hostdir, "policies"))
+        if schema_file:
+            shutil.copy(schema_file, os.path.join(self.hostdir, "schema.cedarschema"))
+        if standin_rules is not None:
+            self.write_json("standin-rules.json", standin_rules)
+        cfg = os.path.join(self.workdir, "kind-config.json")
+        with open(cfg, "w") as f:
+            json.dump(kind_config(self.name, self.v["NODE_IMAGE"], self.hostdir, self.profile), f)
+        sh("kind", "delete", "cluster", "--name", self.name, check=False)
+        sh("kind", "create", "cluster", "--config", cfg, "--wait", "180s", timeout=900)
+        sh("kind", "load", "docker-image", self.webhook_image, "--name", self.name, timeout=600)
+        env = {"TLS_CERT_PATH": f"{NODE_DIR}/certs/server.crt", "TLS_KEY_PATH": f"{NODE_DIR}/certs/server.key",
+               "LISTEN_ADDR": "127.0.0.1:8443", "CEDAR_SCHEMA_FILE": f"{NODE_DIR}/schema.cedarschema",
+               "CEDAR_POLICY_DIR": f"{NODE_DIR}/policies"}
+        if standin_rules is not None:
+            env["STANDIN_RULES_FILE"] = f"{NODE_DIR}/standin-rules.json"
+        env.update(self.extra_env)
+        manifest = os.path.join(self.workdir, "webhook-pod.json")
+        with open(manifest, "w") as f:
+            json.dump(webhook_pod(self.webhook_image, env, self.webhook_args), f)
+        sh("docker", "cp", manifest, f"{self.node}:/etc/kubernetes/manifests/cedar-authorizer-webhook.json")
+        self.wait_webhook()
+        kc = sh("kubectl", "config", "view", "--raw", "-o", "json", "--kubeconfig", self._kind_kubeconfig()).stdout
+        with open(self.kubeconfig, "w") as f:
+            f.write(kc)
+
+    def _kind_kubeconfig(self):
+        path = os.path.join(self.workdir, "kind.kubeconfig")
+        with open(path, "w") as f:
+            f.write(sh("kind", "get", "kubeconfig", "--name", self.name).stdout)
+        return path
+
+    def node_curl(self, path, timeout=5):
+        r = sh("docker", "exec", self.node, "curl", "-s", "--max-time", str(timeout), "--cacert", f"{NODE_DIR}/certs/ca.crt",
+               f"https://127.0.0.1:8443{path}", check=False)
+        return r.stdout if r.returncode == 0 else None
+
+    def wait_webhook(self, timeout=240):
+        end = time.time() + timeout
+        while time.time() < end:
+            if self.node_curl("/readyz") is not None:
+                return
+            time.sleep(2)
+        raise RuntimeError("the webhook did not become ready on https://127.0.0.1:8443/readyz inside the node")
+
+    def counters(self):
+        out = self.node_curl("/debug/counters")
+        return json.loads(out) if out else None
+
+    def down(self):
+        sh("kind", "delete", "cluster", "--name", self.name, check=False)

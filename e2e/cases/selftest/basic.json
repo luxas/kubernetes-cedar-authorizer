@@ -1,0 +1,24 @@
+{"cases": [
+ {
+  "id": "st-unconditional-allow-create",
+  "title": "unconditional Allow from the webhook: create succeeds, SubjectAccessReview says Allow",
+  "source": ["k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:229 'unconditional allow from webhook'"],
+  "standin": [{"decision": {"type": "Allow", "reason": "allowed"}}],
+  "steps": [
+   {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "Allow"}},
+   {"verb": "create", "resource": "configmaps", "body": {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "st-allow-1"}},
+    "expect": {"outcome": "allowed"}, "acr_reviews": 0}
+  ]
+ },
+ {
+  "id": "st-unconditional-deny-create",
+  "title": "unconditional Deny from the webhook: create is forbidden",
+  "source": ["k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:245 'unconditional deny from webhook'"],
+  "standin": [{"decision": {"type": "Deny", "reason": "denied"}}],
+  "steps": [
+   {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "Deny"}},
+   {"verb": "create", "resource": "configmaps", "body": {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "st-deny-1"}},
+    "expect": {"outcome": "forbidden"}}
+  ]
+ }
+]}
