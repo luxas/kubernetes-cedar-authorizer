@@ -335,14 +335,13 @@ abbrev LawfulOfPlainOn : Prop :=
       A.evaluateConditions (.conditionsMap refined) d = refined.evaluate evaluateConditionFn) →
     Lawful Domain full (plainRefinements A) A
 
-/-- An authorizer that does not understand conditions, lifted as Go requires
-(`ConditionsAwareDecisionFromParts`, `interfaces.go`): its conditions-aware decision is its
-`Decision`, unconditional, and it never has a map to evaluate: asked to evaluate a decision it
-returns the failure decision, and it has no interpretation. -/
+/-- An authorizer that does not understand conditions, lifted as Go does with `AuthorizerFunc`
+(`interfaces.go:133-145`): its conditions-aware decision is its `Decision`, unconditional, it has
+no interpretation, and its `EvaluateConditions` returns Deny for every input. -/
 def unaware (authorize : W.Attributes → Decision) : Authorizer W where
   authorize := authorize
   conditionsAwareAuthorize a := .unconditional (authorize a)
-  evaluateConditions x _ := x.failureDecision
+  evaluateConditions _ _ := .deny
   interpretation _ := none
 
 /-- **An authorizer that does not understand conditions is `Lawful`**, for the decision it makes,
