@@ -1,24 +1,391 @@
-{"cases": [
- {
-  "id": "st-unconditional-allow-create",
-  "title": "unconditional Allow from the webhook: create succeeds, SubjectAccessReview says Allow",
-  "source": ["k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:229 'unconditional allow from webhook'"],
-  "standin": [{"decision": {"type": "Allow", "reason": "allowed"}}],
-  "steps": [
-   {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "Allow"}},
-   {"verb": "create", "resource": "configmaps", "body": {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "st-allow-1"}},
-    "expect": {"outcome": "allowed"}, "acr_reviews": 0}
-  ]
- },
- {
-  "id": "st-unconditional-deny-create",
-  "title": "unconditional Deny from the webhook: create is forbidden",
-  "source": ["k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:245 'unconditional deny from webhook'"],
-  "standin": [{"decision": {"type": "Deny", "reason": "denied"}}],
-  "steps": [
-   {"type": "sar", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "Deny"}},
-   {"verb": "create", "resource": "configmaps", "body": {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "st-deny-1"}},
-    "expect": {"outcome": "forbidden"}}
-  ]
- }
-]}
+{
+ "cases": [
+  {
+   "id": "st-unconditional-allow-create",
+   "title": "unconditional Allow: SubjectAccessReview says Allow, create succeeds, no conditions review",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:229 'unconditional allow from webhook'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Allow",
+      "reason": "allowed"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-allow-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "st-unconditional-deny-create",
+   "title": "unconditional Deny: create is forbidden even if RBAC would allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:245 'unconditional deny from webhook'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-unconditional-deny-create"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-unconditional-deny-create"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-unconditional-deny-create"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-unconditional-deny-create"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-deny-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-noopinion-falls-through-to-rbac-allow",
+   "title": "NoOpinion from the webhook falls through to RBAC, which allows",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:261 'webhook no-opinion falls through to RBAC allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "NoOpinion"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-noopinion-falls-through-to-rbac-allow"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-noopinion-falls-through-to-rbac-allow"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-noopinion-falls-through-to-rbac-allow"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-noopinion-falls-through-to-rbac-allow"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-rbac-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "st-noopinion-without-rbac-is-forbidden",
+   "title": "NoOpinion from the webhook and no RBAC rule: forbidden",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:261 'webhook no-opinion falls through to RBAC allow' (negative control)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "NoOpinion"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-noop-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-conditional-noopinion-only-folds-to-noopinion",
+   "title": "a ConditionsMap with only NoOpinion conditions is NoOpinion at authorization, RBAC allows, nothing is sent for evaluation",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:349 'conditional no-opinion falls through to RBAC allow'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "noOpinion": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-conditional-noopinion-only-folds-to-noopinion"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-conditional-noopinion-only-folds-to-noopinion"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-conditional-noopinion-only-folds-to-noopinion"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-conditional-noopinion-only-folds-to-noopinion"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-cnoop-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  }
+ ]
+}

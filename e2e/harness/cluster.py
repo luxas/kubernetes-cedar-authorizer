@@ -90,6 +90,10 @@ def authorization_configuration(conditions_review):
     }
 
 
+def cgroup_v1():
+    return not os.path.exists("/sys/fs/cgroup/cgroup.controllers")
+
+
 def kind_config(name, node_image, hostdir, profile):
     api_extra = [{"name": "authorization-config", "value": f"{NODE_DIR}/authorization-config.json"}]
     if profile == "gate-off":
@@ -103,27 +107,34 @@ def kind_config(name, node_image, hostdir, profile):
         "apiServer": {"extraArgs": api_extra,
                       "extraVolumes": [{"name": "kca", "hostPath": NODE_DIR, "mountPath": NODE_DIR, "readOnly": True}]},
     }
+    kubelet, containerd = {"kind": "KubeletConfiguration"}, []
+    if cgroup_v1():
+        # On a cgroup v1 host the kubelet must be allowed to start (failCgroupV1), and the systemd
+        # cgroup driver fails to create kubelet-kubepods.slice inside the kind node, so both the
+        # kubelet and containerd use cgroupfs. cgroup v2 hosts keep kind's defaults.
+        kubelet.update({"failCgroupV1": False, "cgroupDriver": "cgroupfs"})
+        containerd = ['[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]\n  SystemdCgroup = false']
     return {
         "kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "name": name,
         # The API server port is published on the loopback interface only.
         "networking": {"apiServerAddress": "127.0.0.1", "apiServerPort": 0},
         "nodes": [{"role": "control-plane", "image": node_image,
                    "extraMounts": [{"hostPath": hostdir, "containerPath": NODE_DIR}],
-                   # failCgroupV1=false lets the kubelet start on hosts that still use cgroup v1 (this one does).
-                   "kubeadmConfigPatches": [json.dumps(patch), json.dumps({"kind": "KubeletConfiguration", "failCgroupV1": False})]}],
+                   "kubeadmConfigPatches": [json.dumps(patch), json.dumps(kubelet)]}],
+        "containerdConfigPatches": containerd,
     }
 
 
-def webhook_pod(image, env, args):
+def webhook_pod(image, env, args, name="cedar-authorizer-webhook", port=8443):
     envs = [{"name": k, "value": v} for k, v in env.items()]
     return {
         "apiVersion": "v1", "kind": "Pod",
-        "metadata": {"name": "cedar-authorizer-webhook", "namespace": "kube-system"},
+        "metadata": {"name": name, "namespace": "kube-system"},
         "spec": {
             "hostNetwork": True, "priorityClassName": "system-node-critical",
             "containers": [{
-                "name": "webhook", "image": image, "imagePullPolicy": "IfNotPresent", "env": envs, "args": args,
-                "readinessProbe": {"httpGet": {"host": "127.0.0.1", "port": 8443, "scheme": "HTTPS", "path": "/readyz"},
+                "name": name, "image": image, "imagePullPolicy": "IfNotPresent", "env": envs, "args": args,
+                "readinessProbe": {"httpGet": {"host": "127.0.0.1", "port": port, "scheme": "HTTPS", "path": "/readyz"},
                                    "periodSeconds": 1},
                 "volumeMounts": [{"name": "kca", "mountPath": NODE_DIR, "readOnly": True}],
             }],
@@ -133,7 +144,7 @@ def webhook_pod(image, env, args):
 
 
 class Cluster:
-    def __init__(self, workdir, profile="active", webhook_image=None, webhook_args=None, extra_env=None, mode="selftest"):
+    def __init__(self, workdir, profile="active", webhook_image=None, webhook_args=None, extra_env=None, fixture_image=None):
         self.v = load_versions()
         self.name = self.v["CLUSTER_NAME"]
         self.node = f"{self.name}-control-plane"
@@ -143,7 +154,7 @@ class Cluster:
         self.webhook_image = webhook_image
         self.webhook_args = webhook_args or []
         self.extra_env = extra_env or {}
-        self.mode = mode
+        self.fixture_image = fixture_image
         self.kubeconfig = os.path.join(workdir, "kubeconfig.json")
 
     def write_json(self, rel, obj):
@@ -178,6 +189,16 @@ class Cluster:
         with open(manifest, "w") as f:
             json.dump(webhook_pod(self.webhook_image, env, self.webhook_args), f)
         sh("docker", "cp", manifest, f"{self.node}:/etc/kubernetes/manifests/cedar-authorizer-webhook.json")
+        if self.fixture_image:
+            # CRD conversion fixture (ScalableWidget), the same binary in convert mode on port 8444.
+            if self.fixture_image != self.webhook_image:
+                sh("kind", "load", "docker-image", self.fixture_image, "--name", self.name, timeout=600)
+            fenv = {"STANDIN_MODE": "convert", "LISTEN_ADDR": "127.0.0.1:8444",
+                    "TLS_CERT_PATH": env["TLS_CERT_PATH"], "TLS_KEY_PATH": env["TLS_KEY_PATH"]}
+            fmanifest = os.path.join(self.workdir, "conversion-pod.json")
+            with open(fmanifest, "w") as f:
+                json.dump(webhook_pod(self.fixture_image, fenv, [], "conversion-fixture", 8444), f)
+            sh("docker", "cp", fmanifest, f"{self.node}:/etc/kubernetes/manifests/conversion-fixture.json")
         self.wait_webhook()
         kc = sh("kubectl", "config", "view", "--raw", "-o", "json", "--kubeconfig", self._kind_kubeconfig()).stdout
         with open(self.kubeconfig, "w") as f:
