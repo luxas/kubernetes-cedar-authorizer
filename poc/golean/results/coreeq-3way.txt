@@ -1,0 +1,3 @@
+real Go lines: 69
+golean interpreter == real Go: 69 lines identical
+Lean mirror == real Go: 60 lines identical (every line except FromParts(7), which the mirror has no value for)

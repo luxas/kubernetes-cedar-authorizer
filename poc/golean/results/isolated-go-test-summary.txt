@@ -1,1 +1,1 @@
-go test: 99 tests and subtests run, 0 failed; ok  	k8s_io/apiserver/pkg/authorization/authorizer	0.004s
+go test: 99 tests and subtests run, 0 failed; ok  	k8s_io/apiserver/pkg/authorization/authorizer	0.005s

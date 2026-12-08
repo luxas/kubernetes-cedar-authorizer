@@ -1,0 +1,1 @@
+MapCadEq (83s) SpecEq (180s) MapEq (216s) MapCadFailClosedA (222s) CoreEq (262s) MapCadSplitEq (280s) MapCadFailClosedB (295s) MapCadFailClosedEq (23s) MapCadAccEq (355s) SpecMapEq (1.1s) rc=0 wall=365s peak_rss=27.9 GB (largest single process)
