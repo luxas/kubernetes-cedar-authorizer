@@ -105,6 +105,18 @@ def union (members : List (NamedAuthorizer W)) : Authorizer W where
     | x => x.failureDecision
   interpretation _ := none
 
+/-- **The union clamps its members.** Whatever the members answer, the union's evaluation of a
+union decision whose children are good is one of that decision's possible decisions. There is no
+premise on the members: this is what `guard` in `evaluateChild` is for. For a child that is only
+well-formed it can fail (`Examples.good_needs_more_than_wellFormed`).
+Proof: `union_evaluateConditions_clamped`. -/
+abbrev UnionEvaluateConditionsClamped : Prop :=
+  ∀ {W : World} (members : List (NamedAuthorizer W)) (d : W.ConditionsData)
+    (inner : List (String × ConditionsAwareDecision W.ConditionsData)),
+    (∀ child ∈ inner, child.2.good = true) →
+    (ConditionsAwareDecision.union inner).possibleDecisions.has
+      ((union members).evaluateConditions (.union inner) d) = true
+
 /-- A member of a union together with the reference objects it is judged against. -/
 structure UnionMember (W : World) where
   authorizerName : String

@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 531 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 534 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 22 |
-| K8sAuthz theorems / examples | 166 / 17 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 36 |
-| K8sAuthz headline theorems audited (standard axioms only) | 73 |
+| K8sAuthz theorems / examples | 169 / 17 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 37 |
+| K8sAuthz headline theorems audited (standard axioms only) | 74 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -51,6 +51,7 @@ Verdict: **PASS**
 'K8sAuthz.lawful_of_issued_only' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.partialEvaluation_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.partialEvaluation_allowSound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.union_evaluateConditions_clamped' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.union_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.union_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.union_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]

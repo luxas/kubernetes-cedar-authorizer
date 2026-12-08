@@ -56,7 +56,7 @@ The reference `ConditionsMap.partiallyEvaluate` differs from today's Go in the A
 | ID | Proofs | KEP property | Status |
 |---|---|---|---|
 | A-1 | `union_sound`, `union_lawful` (any number of members, flat), `firstNonNoOpinion_notMorePermissive` | P-30, P-33, P-38, P-41, P-44, P-45, P-46 | proved |
-| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful` | P-44, P-52, P-66 | proved |
+| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful`; `union_evaluateConditions_clamped` (whatever its members answer, the union's evaluation of a union decision with good children is one of its possible decisions) | P-44, P-52, P-66 | proved |
 | A-3 | the partial evaluation rows above; mirror: `Bridge.partiallyEvaluateConditionsMapInternal_toConditionsMap`, `Bridge.partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision` | P-25, P-27, P-28, P-31 | proved; bridged for every oracle except the GO-1 case (an Allow condition errors while another is unevaluatable) |
 | A-4 | `enforcement_exact`, `enforcement_forward`, `union_enforcement_exact`, `union_enforcement_forward` | P-66, P-68, P-72, P-67, P-69 | proved per admission invocation. Hypotheses: `Consistent a d`, `Domain a d`, enforcer present, evaluator is issuer, committed is validated (`Spec/Hypotheses.lean`) |
 | A-5 | `ConsistencyEstablished` | P-K9, P-65 | hypothesis (Go conformance corpus) |

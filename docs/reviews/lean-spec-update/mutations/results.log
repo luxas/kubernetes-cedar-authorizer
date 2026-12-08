@@ -1,0 +1,80 @@
+== baseline
+Build completed successfully (38 jobs).
+== mutations 1-8 (first proofs that stop compiling)
+[1 swap Deny/NoOpinion precedence in ConditionsMap.evaluate] rc=1 broke: Proofs/ConditionsMap.lean:evaluate_mem_possibleDecisions
+[2 today's Go order in the Allow effect (error before unevaluatable)] rc=1 broke: Proofs/Evaluate.lean:partiallyEvaluate_refines
+[3 childrenRefine: no cut after an unconditional Allow or Deny] rc=1 broke: Proofs/Union.lean:childrenRefine_names, Proofs/Union.lean:childrenRefine_wellFormed, Proofs/Union.lean:childrenRefine_unionConditionsAwareAuthorize, Proofs/Union.lean:union_exact_of_childrenRefine, Proofs/Union.lean:union_sound_of_childrenRefine, Proofs/Union.lean:childrenRefine_partiallyEvaluateChildren
+[4 evaluateChild without the clamp] rc=1 broke: Proofs/Union.lean:evaluateChild_conditional
+[5 buildUnion without the name check] rc=1 broke: Proofs/ConditionsAwareDecision.lean:good_buildUnion, Proofs/ConditionsAwareDecision.lean:foldDown_buildUnion
+[6 plainRefinements accepts any map] rc=1 broke: Proofs/Authorizer.lean:lawful_of_plain, Proofs/Authorizer.lean:plain_partialEvaluationSafe
+[7 Sound.denyFaithful dropped from what the union must keep (firstNonNoOpinion takes the second first)] rc=1 broke: Proofs/Union.lean:union_exact_of_childrenRefine, Proofs/Union.lean:union_sound_of_childrenRefine
+[8 unionConditionsAwareAuthorize does not stop after an unconditional Allow or Deny] rc=1 broke: Proofs/Union.lean:unionConditionsAwareAuthorize_names, Proofs/Union.lean:unionConditionsAwareAuthorize_wellFormed, Proofs/Union.lean:childrenRefine_unionConditionsAwareAuthorize, Proofs/Union.lean:unionFoldDown_eq, Proofs/Union.lean:addUntil_unionConditionsAwareAuthorize
+== mutations 1 and 5 with the first broken proofs repaired
+[1r swap Deny/NoOpinion precedence, evaluate_mem_possibleDecisions re-proved] rc=1 broke: Proofs/Evaluate.lean:partiallyEvaluate_refines
+[5r buildUnion without the name check, builder proofs re-proved] rc=1 broke: Proofs/Union.lean:buildUnion_cases
+== witnesses: a statement is false under the mutation
+[4 evaluateChild without the clamp] mutated=False spec build rc=0 witness rc=1: Witness4.lean:19:2: error: Tactic `decide` proved that the proposition
+[4 evaluateChild without the clamp] mutated=True spec build rc=0 witness rc=0: 'clamp_statement_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+[5 buildUnion without the name check] mutated=False spec build rc=0 witness rc=1: Witness5.lean:20:2: error: Tactic `decide` proved that the proposition
+[5 buildUnion without the name check] mutated=True spec build rc=0 witness rc=0: 'valid_names_counterexample_false' depends on axioms: [propext]
+[6 plainRefinements accepts any map] mutated=False spec build rc=0 witness rc=1: Witness6.lean:59:16: error: Application type mismatch: The argument
+[6 plainRefinements accepts any map] mutated=True spec build rc=0 witness rc=0: 'recipe_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+== layout rules
+68 /home/luxask/.kiro/crew/scratch/c320b947/mut-final/layout-mut/layout.py
+--- baseline
+statements: 37, audited: 37
+
+--- L1-spec-imports-examples
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Union.lean:1: Spec may import only K8sAuthz.Spec.* (found K8sAuthz.Examples.NonVacuity)
+--- L2-theorem-in-spec
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no theorem under Spec/ (state a Prop, prove it under Proofs/)
+--- L3-statement-without-audit
+statements: 37, audited: 36
+statement UnionLawful has no line in lean/K8sAuthz/Proofs/Audit.lean
+37 statements under Spec/ but 36 lines in Proofs/Audit.lean
+--- L4-spec-imports-proofs
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Authorizer.lean:1: Spec may import only K8sAuthz.Spec.* (found K8sAuthz.Proofs.Decision)
+--- L5-docstring-then-theorem
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no theorem under Spec/ (state a Prop, prove it under Proofs/)
+--- L6-set-option-in-theorem
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no theorem under Spec/ (state a Prop, prove it under Proofs/)
+--- L7-nonrec-theorem
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no theorem under Spec/ (state a Prop, prove it under Proofs/)
+--- L8-example
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no example under Spec/ (state a Prop, prove it under Proofs/)
+--- L9-axiom
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: no axiom under Spec/ (state a Prop, prove it under Proofs/)
+--- L10-multiline-statement
+statements: 38, audited: 37
+statement K8sAuthz.T6 has no line in lean/K8sAuthz/Proofs/Audit.lean
+38 statements under Spec/ but 37 lines in Proofs/Audit.lean
+--- L11-parameterised-statement
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: statement K8sAuthz.T7 takes parameters; quantify inside so that Proofs/Audit.lean can name it
+--- L12-private-statement
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Decision.lean:108: statement K8sAuthz.T8 is private, so Proofs/Audit.lean cannot name it
+--- L13-indented-statement
+statements: 38, audited: 37
+statement K8sAuthz.T9 has no line in lean/K8sAuthz/Proofs/Audit.lean
+38 statements under Spec/ but 37 lines in Proofs/Audit.lean
+--- L14-import-all
+statements: 37, audited: 37
+lean/K8sAuthz/Spec/Union.lean:1: Spec may import only K8sAuthz.Spec.* (found K8sAuthz.Examples.NonVacuity)
+--- L15-audited-proof-not-axiom-printed
+statements: 37, audited: 37
+K8sAuthz.union_lawful has no '#print axioms' line in lean/scripts/Axioms.lean
+--- L16-example-theorem-not-axiom-printed
+statements: 37, audited: 37
+K8sAuthz.Examples.twoMembers_lawful has no '#print axioms' line in lean/scripts/Axioms.lean
+--- L17-word-theorem-in-comment
+statements: 37, audited: 37
+

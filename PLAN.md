@@ -312,7 +312,7 @@ lawfulness of the authorizers they are built on.
 | ID | Statement |
 |---|---|
 | A-1 | `union_sound`, `union_lawful`: a union of `Sound` (`Lawful`) members with valid names, of any length, is `Sound` (`Lawful`) |
-| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful` |
+| A-2 | `guard_guarded`, `guard_inert`, `guard_sound`, `guard_lawful`; `union_evaluateConditions_clamped`: the union clamps its members, with no premise on them |
 | A-3 | `ConditionsMap.partiallyEvaluate_refines`: partial evaluation of a map with a function that agrees with the issuer is a refinement, with no premise about errors. `plain_partialEvaluationSafe`, `union_partialEvaluationSafe`, `unionOfPlain_partialEvaluationSafe`: a function applied across authorizers is safe if it agrees with each member's interpretation. `partialEvaluation_exact`: for a `Lawful` authorizer and a safe function, evaluating the partially evaluated decision gives `full`. `ConditionsMap.partiallyEvaluate_decides_early`; `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` (the price of deciding early); `ConditionsMap.partiallyEvaluate_booleanOrError` |
 | A-4 | `enforcement_exact`, per admission invocation: the enforcer admits iff `full a d = Allow`, for a `Lawful` authorizer on `Consistent a d` and `Domain a d`. `enforcement_forward` needs only `Sound`. Both for unions |
 | A-5 | `ConsistencyEstablished`: a Go-side conformance property, a named hypothesis |

@@ -42,6 +42,7 @@ example : PartialEvaluationExact := @partialEvaluation_exact
 example : PartialEvaluationAllowSound := @partialEvaluation_allowSound
 
 -- Spec/Union.lean
+example : UnionEvaluateConditionsClamped := @union_evaluateConditions_clamped
 example : UnionSound := @union_sound
 example : UnionLawful := @union_lawful
 example : UnionPartialEvaluationSafe := @union_partialEvaluationSafe

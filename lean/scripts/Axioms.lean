@@ -45,6 +45,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.partialEvaluation_exact
 #print axioms K8sAuthz.partialEvaluation_allowSound
 -- the union
+#print axioms K8sAuthz.union_evaluateConditions_clamped
 #print axioms K8sAuthz.union_sound
 #print axioms K8sAuthz.union_lawful
 #print axioms K8sAuthz.union_partialEvaluationSafe

@@ -71,6 +71,77 @@ theorem evaluateChild_conditional {members : List (NamedAuthorizer W)} {name : S
   | conditionsMap m => simp [evaluateChild, hfind]
   | union l => simp [evaluateChild, hfind]
 
+/-- Whatever the member answers, a good child comes out as one of its possible decisions. -/
+theorem evaluateChild_possible (members : List (NamedAuthorizer W)) (d : W.ConditionsData) (name : String)
+    {child : ConditionsAwareDecision W.ConditionsData} (hgood : child.good = true) :
+    child.possibleDecisions.has (evaluateChild members d name child) = true := by
+  cases hu : child.isUnconditional with
+  | true =>
+    cases child with
+    | unconditional y => simp [evaluateChild, possibleDecisions_unconditional_has]
+    | conditionsMap m => simp [isUnconditional] at hu
+    | union l => simp [isUnconditional] at hu
+  | false =>
+    cases hfind : findAuthorizer members name with
+    | some A =>
+      rw [evaluateChild_conditional hfind d child hu]
+      exact (guard_guarded A).conditionalInPossibleDecisions child d hu hgood
+    | none =>
+      have hvalue : evaluateChild members d name child = child.failureDecision := by
+        cases child with
+        | unconditional y => simp [isUnconditional] at hu
+        | conditionsMap m => simp [evaluateChild, hfind]
+        | union l => simp [evaluateChild, hfind]
+      rw [hvalue]
+      exact good_failureDecision hgood hu
+
+/-- What the union's evaluation of good children can be: Allow or Deny only if a child can give
+it, NoOpinion only if no child contains an unconditional Allow or Deny. -/
+theorem unionEvaluateConditions_possible (members : List (NamedAuthorizer W)) (d : W.ConditionsData) :
+    ∀ inner : List (String × ConditionsAwareDecision W.ConditionsData),
+      (∀ child ∈ inner, child.2.good = true) →
+      (unionEvaluateConditions members d inner = .allow → (childrenPossibleDecisions inner).allow = true) ∧
+      (unionEvaluateConditions members d inner = .deny → (childrenPossibleDecisions inner).deny = true) ∧
+      (unionEvaluateConditions members d inner = .noOpinion →
+        childrenContainUnconditionalAllowOrDeny inner = false)
+  | [], _ => by simp [unionEvaluateConditions, childrenContainUnconditionalAllowOrDeny]
+  | (name, child) :: rest, hgood => by
+    have hchild := evaluateChild_possible members d name (hgood (name, child) (by simp))
+    obtain ⟨ihAllow, ihDeny, ihNoOpinion⟩ :=
+      unionEvaluateConditions_possible members d rest (fun c hc => hgood c (by simp [hc]))
+    simp only [unionEvaluateConditions, childrenPossibleDecisions, childrenContainUnconditionalAllowOrDeny,
+      DecisionSet.union, firstNonNoOpinion]
+    cases hv : evaluateChild members d name child with
+    | allow =>
+      rw [hv] at hchild
+      simp only [DecisionSet.has] at hchild
+      simp [hchild]
+    | deny =>
+      rw [hv] at hchild
+      simp only [DecisionSet.has] at hchild
+      simp [hchild]
+    | noOpinion =>
+      rw [hv] at hchild
+      simp only [DecisionSet.has] at hchild
+      have hnot : child.containsUnconditionalAllowOrDeny = false := by
+        cases hcontains : child.containsUnconditionalAllowOrDeny with
+        | false => rfl
+        | true =>
+          have hnone := (possibleDecisions_of_containsUnconditionalAllowOrDeny' child hcontains).1
+          rw [hnone] at hchild
+          cases hchild
+      simp only [ite_true]
+      exact ⟨fun h => by simp [ihAllow h], fun h => by simp [ihDeny h], fun h => by simp [hnot, ihNoOpinion h]⟩
+
+theorem union_evaluateConditions_clamped : UnionEvaluateConditionsClamped := by
+  intro W members d inner hgood
+  obtain ⟨hAllow, hDeny, hNoOpinion⟩ := unionEvaluateConditions_possible members d inner hgood
+  show (ConditionsAwareDecision.union inner).possibleDecisions.has (unionEvaluateConditions members d inner) = true
+  cases h : unionEvaluateConditions members d inner with
+  | allow => simp [possibleDecisions, DecisionSet.has, hAllow h]
+  | deny => simp [possibleDecisions, DecisionSet.has, hDeny h]
+  | noOpinion => simp [possibleDecisions, DecisionSet.has, hNoOpinion h]
+
 section child
 variable {members : List (NamedAuthorizer W)} {name : String} {A : Authorizer W}
   {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}

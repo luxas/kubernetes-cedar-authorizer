@@ -25,6 +25,7 @@ Blind review (two independent reviewers, reports and briefs under `reviews/`): A
 - `scripts/check.sh`: the layout check no longer misses a theorem behind a docstring or modifier, an `example`, an `axiom`, a multi-line, indented, private or parameterised statement; every audited proof and every example theorem must be in the axiom audit (B m-6).
 - Statements in `Spec/Authorizer.lean` and `Spec/Union.lean` moved under the definitions they are about (B m-7). Renames: `union_exact_of_childrenRefine`, `union_sound_of_childrenRefine`, `maybeEvaluateConditionFunc`, `toMaybeEvaluateConditionFunc`, `toEvaluateConditionFunc` (B m-8). `guard` doc corrected for the enforcer's clamp (A MINOR-1).
 - Recorded as follow-ups FU-9 to FU-14 in `FOLLOWUPS.md`.
+- `UnionEvaluateConditionsClamped` added after the mutation checks showed that no statement depended on `guard` in `evaluateChild` (mutation 4). Harness, witnesses and results: `mutations/`.
 
 ## 2026-12-08
 
