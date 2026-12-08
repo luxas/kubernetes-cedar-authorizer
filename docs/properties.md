@@ -52,7 +52,7 @@ scope** (not a Lean statement, or deferred).
 | `ConditionsMap.partiallyEvaluate_possibleDecisions` | every possible decision of the partially evaluated map is a possible decision of the map; no premise | P-25 |
 | `ConditionsMap.partiallyEvaluate_good` | partial evaluation of a map returns a good decision; no premise | P-25 |
 | `ConditionsMap.partiallyEvaluate_idempotent` | partial evaluation of a map twice with the same function is partial evaluation once; no premise | P-31 |
-| `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions` | for a well-formed decision, every possible decision of its partial evaluation is a possible decision of the decision; `Examples/Counterexamples.lean`: `partiallyEvaluate_possibleDecisions_needs_valid_names`, `partiallyEvaluate_possibleDecisions_needs_wellFormed_children` | P-25 |
+| `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions` | weaker: excludes the GO-1 case | for a well-formed decision, every possible decision of its partial evaluation is a possible decision of the decision; `Examples/Counterexamples.lean`: `partiallyEvaluate_possibleDecisions_needs_valid_names`, `partiallyEvaluate_possibleDecisions_needs_wellFormed_children` | P-25 |
 | `ConditionsAwareDecision.partiallyEvaluate_good` | partial evaluation keeps a well-formed decision good; `partiallyEvaluate_good_needs_wellFormed` shows the premise is needed (an ill-formed child added unevaluated) | P-25, P-26 |
 | `ConditionsAwareDecision.partiallyEvaluate_idempotent` | partial evaluation of a decision twice with the same function is partial evaluation once; no premise (an invalid union fails closed to an unconditional decision, a fixed point) | P-31 |
 | `ConditionsAwareDecision.partiallyEvaluate_booleanOrError` | with a three-variant function the partial evaluation of any decision is unconditional; no premise | P-28 |
@@ -118,19 +118,22 @@ result exactly when the spec's error count is not zero
 `Bridge.Corresponds` relates a mirror authorizer to a spec authorizer; `Bridge.corresponds_toAuthorizer`
 shows that the handler `union.New` returns corresponds to the spec's `union` of corresponding members
 (premises: `New` succeeded, DNS-1123 of the names for `ConditionsAwareAuthorize`). The mirror's
-union facts then follow from the spec's theorems, without reasoning on the mirror's loops again.
+union facts then have counterparts derived from the spec's theorems. They are related to the mirror's
+theorems, not the same statements; the column "Relation" says how.
 
-| Mirror theorem | New theorem that restates it from the spec | From |
-|---|---|---|
-| `P_41_CAA_agrees_with_Authorize` (legacy-lifted members only) | `Bridge.authorize_eq_foldDown_of_lawful` (`Lawful` members, in `unionDomain`); `Bridge.authorize_notMorePermissive_of_sound` (`Sound`, no domain) | `union_lawful`, `union_sound` |
-| `P_44_EvaluateConditions_in_PD`, `P_44_never_allow_unless_possible` | `Bridge.evaluateConditions_in_possibleDecisions` | `union_evaluateConditions_clamped` |
-| union part of `end_to_end_safety` | `Bridge.allowed_is_full_allow_of_sound`; exact form `Bridge.decision_is_full_of_lawful` | `union_sound`, `union_lawful` |
-| `P_27_confluence` (fixed rule's domain) | `Bridge.partiallyEvaluate_is_full_of_lawful` (with `Bridge.wellFormed_conditionsAwareAuthorize`) | `union_partialEvaluationSafe`, `partialEvaluation_exact` |
+| Mirror theorem | Theorem derived from the spec | From | Relation |
+|---|---|---|---|
+| `P_41_CAA_agrees_with_Authorize` (legacy-lifted members only) | `Bridge.authorize_eq_foldDown_of_lawful` (`Lawful` members, in `unionDomain`); `Bridge.authorize_notMorePermissive_of_sound` (`Sound`, no domain) | `union_lawful`, `union_sound` | different premises; for legacy-lifted members the mirror's is stronger |
+| `P_44_EvaluateConditions_in_PD`, `P_44_never_allow_unless_possible` | `Bridge.evaluateConditions_in_possibleDecisions` | `union_evaluateConditions_clamped` | weaker: members that correspond, good children |
+| union part of `end_to_end_safety` | `Bridge.allowed_is_full_allow_of_sound`; exact form `Bridge.decision_is_full_of_lawful` | `union_sound`, `union_lawful` | stronger conclusion (`unionFull` is Allow), `Sound`/`Lawful` members as premise |
+| `P_27_confluence` (fixed rule's domain) | `Bridge.partiallyEvaluate_is_full_of_lawful` (with `Bridge.wellFormed_conditionsAwareAuthorize`) | `union_partialEvaluationSafe`, `partialEvaluation_exact` | different: the union's `full`, not the reference semantics |
 | `P_25_monotone` | `Bridge.possibleDecisions_partiallyEvaluate` | `ConditionsAwareDecision.partiallyEvaluate_possibleDecisions` |
 
 The premises are those of the bridge: `New` succeeded, members correspond, DNS-1123 names where
 `ConditionsAwareAuthorize` is used, mirror `wellFormed` and `NoAllowErrorWithUnevaluatable` for partial
-evaluation. Instances: `Examples/BridgeUnionExamples.lean`.
+evaluation. Instances, for all five: `Examples/BridgeUnionExamples.lean`. The bridge covers decisions;
+whether an error is reported is pinned on the mirror for the fail-closed paths and for `Authorize`
+(`Bridge.*_reportsError`, FU-21).
 
 Go-specific properties stay in the mirror: P-34/P-42 (name validation), P-47 (error propagation),
 P-49/P-52 (webhook shape), P-53 (UID correlation), P-67..P-72 (enforcer and filter composition),

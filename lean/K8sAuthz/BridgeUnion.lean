@@ -28,6 +28,8 @@ For members that correspond:
 
 Together these give `Corresponds` for the handler itself, so a mirror union used as a member of
 another mirror union is covered.
+The bridge covers decisions. Reason and error text are not translated; the paths on which the
+handler reports an error are pinned on the mirror alone, at the end of this file.
 -/
 
 namespace K8sAuthz.Bridge
@@ -708,3 +710,97 @@ theorem evaluateConditions_needs_routing (d : authorizer.ConditionsData) :
   simp only [K8sAuthz.union, toConditionsAwareDecision, toConditionsAwareDecisionChildren, unionEvaluateConditions,
     evaluateChild, findAuthorizer, ↓reduceIte, K8sAuthz.guard, hevaluate]
   rfl
+
+/-! ### The error component, on the mirror alone
+
+`Corresponds` and the four method theorems compare decisions only; reason and error text are not
+translated. Whether an error is reported is observable, though: the enforcer answers 500 instead
+of 403 for a decision that is not Allow and carries an error (mirror `P_66`). So the paths on which
+the handler fails closed, and the `Authorize` path that collects the members' errors, are pinned
+here on the mirror. -/
+
+/-- A decision that is not a union fails closed with an error (`union.go:134-136`). -/
+theorem evaluateConditions_nonUnion_reportsError (handler : _root_.union.unionAuthzHandler)
+    (x : authorizer.ConditionsAwareDecision) (hx : x.IsUnion = false) (data : authorizer.ConditionsData) :
+    (handler.EvaluateConditions x data).2.2.isSome = true := by
+  simp [_root_.union.unionAuthzHandler.EvaluateConditions, hx]
+
+/-- A child whose name the routing table does not know fails closed with an error
+(`union.go:188-194`). -/
+theorem evaluateConditions_unknownName_reportsError (handler : _root_.union.unionAuthzHandler)
+    (name : String) (child : authorizer.ConditionsAwareDecision) (data : authorizer.ConditionsData)
+    (h : _root_.union.lookup handler.nameToAuthorizer name = none) :
+    (handler.evaluateConditions name child data).2.2.isSome = true := by
+  simp [_root_.union.unionAuthzHandler.evaluateConditions, h]
+
+/-- A member result outside the child's possible decisions is clamped to the child's failure
+decision, with an error (`union.go:160-165`). -/
+theorem evaluateAndClamp_reportsError (handler : _root_.union.unionAuthzHandler)
+    (name : String) (child : authorizer.ConditionsAwareDecision) (data : authorizer.ConditionsData)
+    (h : child.PossibleDecisions.Has (handler.evaluateConditions name child data).1 = false) :
+    (handler.evaluateAndClamp name child data).1 = child.FailureDecision ∧
+      (handler.evaluateAndClamp name child data).2.2.isSome = true := by
+  simp [_root_.union.unionAuthzHandler.evaluateAndClamp, h]
+
+theorem appendErr_eq_nil_iff (errors : List authorizer.Err) (error : Option authorizer.Err) :
+    _root_.union.appendErr errors error = [] ↔ errors = [] ∧ error = none := by
+  cases error <;> simp [_root_.union.appendErr]
+
+theorem aggregate_isSome_iff (errors : List authorizer.Err) :
+    (authorizer.aggregate errors).isSome = true ↔ errors ≠ [] := by
+  cases errors <;> simp [authorizer.aggregate]
+
+/-- The loop of `Authorize` when every member answers NoOpinion: an error is reported exactly when
+one was collected before or one of the members reports one (`union.go:83-99`). -/
+theorem authorizeLoop_reportsError (a : _root_.union.Attributes) :
+    ∀ (chain : List _root_.union.NamedAuthorizer) (errors : List authorizer.Err) (reasons : List String),
+      (∀ member ∈ chain, (member.Authorizer.Authorize a).1 = .NoOpinion) →
+      ((_root_.union.authorizeLoop a chain errors reasons).2.2.isSome = true ↔
+        (errors ≠ [] ∨ ∃ member ∈ chain, (member.Authorizer.Authorize a).2.2.isSome = true))
+  | [], errors, reasons, _ => by
+    simp [_root_.union.authorizeLoop, aggregate_isSome_iff]
+  | member :: rest, errors, reasons, hall => by
+    have hmember := hall member (by simp)
+    have hrest : ∀ m ∈ rest, (m.Authorizer.Authorize a).1 = .NoOpinion := fun m hm => hall m (by simp [hm])
+    have ih := authorizeLoop_reportsError a rest
+      (_root_.union.appendErr errors (member.Authorizer.Authorize a).2.2)
+      (_root_.union.appendReason reasons member.AuthorizerName (member.Authorizer.Authorize a).2.1) hrest
+    have hunfold : _root_.union.authorizeLoop a (member :: rest) errors reasons =
+        _root_.union.authorizeLoop a rest
+          (_root_.union.appendErr errors (member.Authorizer.Authorize a).2.2)
+          (_root_.union.appendReason reasons member.AuthorizerName (member.Authorizer.Authorize a).2.1) := by
+      have hmember' : (member.Authorizer.1 a).1 = .NoOpinion := hmember
+      simp only [_root_.union.authorizeLoop, hmember']
+    rw [hunfold, ih]
+    have happend := appendErr_eq_nil_iff errors (member.Authorizer.Authorize a).2.2
+    constructor
+    · rintro (hne | ⟨m, hm, herror⟩)
+      · by_cases he : errors = []
+        · right
+          refine ⟨member, by simp, ?_⟩
+          cases herror' : (member.Authorizer.Authorize a).2.2 with
+          | none => exact absurd (happend.2 ⟨he, herror'⟩) hne
+          | some _ => rfl
+        · exact Or.inl he
+      · exact Or.inr ⟨m, by simp [hm], herror⟩
+    · rintro (hne | ⟨m, hm, herror⟩)
+      · exact Or.inl (fun h => hne (happend.1 h).1)
+      · simp only [List.mem_cons] at hm
+        rcases hm with rfl | hm
+        · left
+          intro h
+          rw [(happend.1 h).2] at herror
+          cases herror
+        · exact Or.inr ⟨m, hm, herror⟩
+
+/-- **`Authorize` reports the members' errors.** When every member answers NoOpinion, the union's
+`Authorize` reports an error exactly when one of the members does. -/
+theorem authorize_reportsError (handler : _root_.union.unionAuthzHandler) (a : _root_.union.Attributes)
+    (hall : ∀ member ∈ handler.chain, (member.Authorizer.Authorize a).1 = .NoOpinion) :
+    (handler.Authorize a).2.2.isSome = true ↔
+      ∃ member ∈ handler.chain, (member.Authorizer.Authorize a).2.2.isSome = true := by
+  have h := authorizeLoop_reportsError a handler.chain [] [] hall
+  simp only [ne_eq, not_true_eq_false, false_or] at h
+  exact h
+
+end K8sAuthz.Bridge

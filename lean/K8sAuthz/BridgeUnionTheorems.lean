@@ -6,10 +6,22 @@ import K8sAuthz.Proofs.EvaluateDecision
 # `K8sAuthz.BridgeUnionTheorems`: the Go port's union theorems, from the specification's
 
 The mirror proves facts about the Go union directly (`P_41`, `P_44`, `end_to_end_safety`, `P_27`,
-`P_25`). With `K8sAuthz.BridgeUnion` the same facts follow from the specification's theorems
+`P_25`). The theorems here are the corresponding facts derived from the specification's theorems
 (`union_lawful`, `union_sound`, `union_evaluateConditions_clamped`, `union_partialEvaluationSafe`,
-`partialEvaluation_exact`, `partiallyEvaluate_possibleDecisions`) and the equalities of the bridge.
-Nothing here reasons on the mirror's loops again.
+`partialEvaluation_exact`, `partiallyEvaluate_possibleDecisions`) through the equalities of the
+bridge. They are related to the mirror's theorems, not the same statements:
+
+| here | mirror | relation |
+|---|---|---|
+| `authorize_eq_foldDown_of_lawful` | `P_41_CAA_agrees_with_Authorize` | different premises: `Lawful` members in their domain instead of legacy-lifted members; neither implies the other. For legacy-lifted members the mirror's is stronger (the decision is unconditional) |
+| `evaluateConditions_in_possibleDecisions` | `P_44_EvaluateConditions_in_PD` | weaker: needs members that correspond (they do not read reason or error text) and good children, where the mirror's holds for any members and children with at least two possible decisions |
+| `allowed_is_full_allow_of_sound`, `decision_is_full_of_lawful` | the union part of `end_to_end_safety` | stronger in the conclusion (the union's `full` is Allow, where the mirror has no `full`), with `Sound` (`Lawful`) members as premise |
+| `partiallyEvaluate_is_full_of_lawful` | `P_27_confluence` | different: the union's `full`, not the reference semantics under a total oracle |
+| `possibleDecisions_partiallyEvaluate` | `P_25_monotone` | weaker: excludes the GO-1 case (`NoAllowErrorWithUnevaluatable`), which the mirror's does not need |
+
+Two lemmas, `builder_reachable_of` and `wellFormed_conditionsAwareAuthorize`, induct on the loop of
+`ConditionsAwareAuthorize` to derive the mirror's `WF` of the issued decision; everything else is the
+specification's theorem and a bridge equality.
 
 Setting of all the union theorems: `handlers` are the mirror's members, `New handlers` returned
 `handler`, `members` are specification members (`UnionMember`: with `full`, `Domain`, `refinements`)
@@ -77,9 +89,12 @@ theorem authorize_notMorePermissive_of_sound {handlers : List _root_.union.Named
 
 /-! ### P-44 on the Go port -/
 
-/-- **`P_44_EvaluateConditions_in_PD`, from `union_evaluateConditions_clamped`.** Whatever the
-members answer, the handler's `EvaluateConditions` of a union whose children are good is one of the
-possible decisions of that union. No premise on the members, only that the routing table routes. -/
+/-- **P-44 on the Go port, from `union_evaluateConditions_clamped`.** For members that correspond to
+specification authorizers (the routing table routes each name to one, `Routes`), the handler's
+`EvaluateConditions` of a union whose translated children are good is one of the possible decisions
+of that union. Weaker than the mirror's `P_44_EvaluateConditions_in_PD`, which holds for any members:
+`Routes` excludes members that read reason or error text (`exists_corresponds_iff`), and `good` is
+more than the mirror's `ChildWF`. -/
 theorem evaluateConditions_in_possibleDecisions (handler : _root_.union.unionAuthzHandler)
     {specification : List (K8sAuthz.NamedAuthorizer mirrorWorld)}
     (hr : Routes handler.nameToAuthorizer specification)

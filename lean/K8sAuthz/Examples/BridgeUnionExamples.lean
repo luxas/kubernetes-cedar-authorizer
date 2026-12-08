@@ -15,18 +15,22 @@ unconditional Allow as the others.
 
 `IsDNS1123Subdomain` is opaque in the mirror, so the DNS-1123 test of the member names is a
 hypothesis of the instances that need it. The mirror leaves `Attributes` and `ConditionsData`
-opaque, so a request and data are variables of the statements.
+opaque, so a request and data are variables of the statements. The instances say nothing if
+`Attributes` is empty or the DNS-1123 hypotheses are false; neither can be ruled out inside Lean,
+since both are opaque in the mirror (FU-24).
 -/
 
 namespace K8sAuthz.Examples
 
 open K8sAuthz K8sAuthz.Bridge
 
-/-- A mirror member that always answers NoOpinion. -/
+/-- A mirror member that always answers NoOpinion, lifted as Go's `AuthorizerFunc`
+(`interfaces.go:133-145`): it evaluates every decision to Deny, with the error
+`ErrorConditionEvaluationNotSupported`. -/
 def alwaysNoOpinionMember : _root_.union.Authorizer where
   Authorize _ := (.NoOpinion, "", none)
   ConditionsAwareAuthorize _ := .noOpinion "" none
-  EvaluateConditions _ _ := (.Deny, "", none)
+  EvaluateConditions _ _ := (.Deny, "", some "condition evaluation not supported")
 
 /-- A mirror member that issues a map with one Allow condition and evaluates a map as if all its
 conditions were true (Deny, then NoOpinion, then Allow conditions decide); any other decision fails
@@ -386,5 +390,120 @@ theorem nestedUnionMembers_decisions
     exact this.symm.trans rfl
   · have := h.evaluateConditions nestedUnionMembersDecision data
     rw [this]; exact congrArg toDecision hevaluate
+
+
+/-! ### P-27 and P-25 on the instance
+
+With an oracle that answers nothing (every condition unevaluatable), the partially evaluated
+decision of the three-member union stays conditional, and the restated P-27 and P-25 apply to it. -/
+
+/-- An oracle that answers unevaluatable on every condition. -/
+def unevaluatableOracle : authorizer.MaybeEvaluateConditionFunc := fun _ => .unevaluatable
+
+theorem unevaluatableOracle_noError : ∀ c, (unevaluatableOracle c).IsError = false := fun _ => rfl
+
+/-- The map of the conditional member is well formed for the mirror, given that its condition ID is
+a domain-prefixed key (an opaque predicate of the mirror). -/
+theorem oneAllowCondition_wellFormed (hkey : authorizer.IsDomainPrefixedKey "example.com/allow" = true) :
+    authorizer.ConditionsMap.WF oneAllowCondition := by
+  unfold authorizer.ConditionsMap.WF
+  refine ⟨by decide, by decide, Or.inr (by simp [oneAllowCondition]), by simp [oneAllowCondition, authorizer.ConditionsMap.all], ?_⟩
+  intro x hx
+  simp [oneAllowCondition, authorizer.ConditionsMap.all] at hx
+  subst hx
+  simp [authorizer.Condition.valid, hkey]
+
+
+theorem unionOfThreeMembers_wellFormed (hkey : authorizer.IsDomainPrefixedKey "example.com/allow" = true) :
+    ∀ member ∈ unionOfThreeMembers, ∀ a,
+      authorizer.ConditionsAwareDecision.WF (member.Authorizer.ConditionsAwareAuthorize a) := by
+  intro member hmember a
+  simp only [unionOfThreeMembers, List.mem_cons, List.not_mem_nil, or_false] at hmember
+  rcases hmember with rfl | rfl | rfl
+  · exact .noOpinion _ _
+  · exact .conditionsMap _ (oneAllowCondition_wellFormed hkey)
+  · exact .deny _ _
+
+theorem unaware_partialEvaluationSafe (f : _root_.union.Attributes → K8sAuthz.Decision) :
+    PartialEvaluationSafe (W := mirrorWorld) (fun _ => toMaybeEvaluateConditionFunc unevaluatableOracle)
+      (plainRefinements (unaware f)) (unaware f) :=
+  plain_partialEvaluationSafe (W := mirrorWorld) (unaware f) (fun _ => toMaybeEvaluateConditionFunc unevaluatableOracle) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h)
+    (fun _ _ _ _ _ _ hi _ _ => by cases hi)
+
+theorem conditionalSpecification_partialEvaluationSafe :
+    PartialEvaluationSafe (W := mirrorWorld) (fun _ => toMaybeEvaluateConditionFunc unevaluatableOracle)
+      (plainRefinements conditionalSpecification) conditionalSpecification := by
+  refine plain_partialEvaluationSafe (W := mirrorWorld) conditionalSpecification (fun _ => toMaybeEvaluateConditionFunc unevaluatableOracle) (fun _ _ h => by cases h)
+    (fun a d m _ h => by cases h; exact ⟨everyConditionTrue, rfl⟩) ?_
+  intro a d m fn _ hm _ c hc
+  left
+  rfl
+
+theorem unionOfThreeUnionMembers_partialEvaluationSafe :
+    ∀ member ∈ unionOfThreeUnionMembers,
+      PartialEvaluationSafe (fun _ => toMaybeEvaluateConditionFunc unevaluatableOracle) member.refinements member.authorizer := by
+  intro member hmember
+  simp only [unionOfThreeUnionMembers, List.mem_cons, List.not_mem_nil, or_false] at hmember
+  rcases hmember with rfl | rfl | rfl
+  · exact unaware_partialEvaluationSafe _
+  · exact conditionalSpecification_partialEvaluationSafe
+  · exact unaware_partialEvaluationSafe _
+
+/-- **P-27 on the instance** (`partiallyEvaluate_is_full_of_lawful`): every premise discharged. -/
+theorem unionOfThreeMembers_partiallyEvaluate_is_full
+    (hfirst : authorizer.IsDNS1123Subdomain "authz-first" = true)
+    (hconditional : authorizer.IsDNS1123Subdomain "authz-conditional" = true)
+    (hlast : authorizer.IsDNS1123Subdomain "authz-last" = true)
+    (hkey : authorizer.IsDomainPrefixedKey "example.com/allow" = true)
+    (a : _root_.union.Attributes) (d : authorizer.ConditionsData) :
+    (∀ decision,
+      toConditionsAwareDecision
+          (authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) unevaluatableOracle) =
+        .unconditional decision → decision = unionFull unionOfThreeUnionMembers a d) ∧
+    ((authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) unevaluatableOracle).IsUnconditional
+        = false →
+      toDecision (unionOfThreeMembersHandler.EvaluateConditions
+        (authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) unevaluatableOracle) d).1 =
+        unionFull unionOfThreeUnionMembers a d) := by
+  have hdns : ∀ member ∈ unionOfThreeMembers, authorizer.IsDNS1123Subdomain member.AuthorizerName = true := by
+    intro member hmember
+    simp only [unionOfThreeMembers, List.mem_cons, List.not_mem_nil, or_false] at hmember
+    rcases hmember with rfl | rfl | rfl <;> assumption
+  exact partiallyEvaluate_is_full_of_lawful unionOfThreeMembers_new unionOfThreeMembers_namedCorresponds hdns
+    (unionOfThreeMembers_lawful a) (unionOfThreeMembers_wellFormed hkey) unevaluatableOracle unionOfThreeUnionMembers_partialEvaluationSafe a d
+    (noAllowErrorWithUnevaluatable_of_noError unevaluatableOracle_noError _) (unionOfThreeMembers_unionDomain a d)
+
+
+/-- The partially evaluated decision is conditional, so the second half of P-27 is the one that applies. -/
+theorem unionOfThreeMembers_partiallyEvaluate_stays_conditional
+    (hfirst : authorizer.IsDNS1123Subdomain "authz-first" = true)
+    (hconditional : authorizer.IsDNS1123Subdomain "authz-conditional" = true)
+    (hlast : authorizer.IsDNS1123Subdomain "authz-last" = true)
+    (hkey : authorizer.IsDomainPrefixedKey "example.com/allow" = true)
+    (a : _root_.union.Attributes) :
+    (authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) unevaluatableOracle).IsUnconditional = false := by
+  have hdec := unionOfThreeMembers_conditionsAwareAuthorize_decision hfirst hconditional hlast a
+  have hwf : authorizer.ConditionsAwareDecision.WF (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) :=
+    wellFormed_conditionsAwareAuthorize unionOfThreeMembersHandler (unionOfThreeMembers_wellFormed hkey) a
+  have hb := partiallyEvaluateConditionsAwareDecision_toConditionsAwareDecision hwf
+    (noAllowErrorWithUnevaluatable_of_noError unevaluatableOracle_noError _)
+  rw [hdec] at hb
+  have := isUnconditional_toConditionsAwareDecision
+    (authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a) unevaluatableOracle)
+  rw [hb] at this
+  rw [← this]
+  decide
+
+
+/-- **P-25 on the instance** (`possibleDecisions_partiallyEvaluate`). -/
+theorem unionOfThreeMembers_possibleDecisions_partiallyEvaluate
+    (hkey : authorizer.IsDomainPrefixedKey "example.com/allow" = true) (a : _root_.union.Attributes)
+    (decision : authorizer.Decision)
+    (h : (authorizer.PartiallyEvaluateConditionsAwareDecision (unionOfThreeMembersHandler.ConditionsAwareAuthorize a)
+      unevaluatableOracle).PossibleDecisions.Has decision = true) :
+    (unionOfThreeMembersHandler.ConditionsAwareAuthorize a).PossibleDecisions.Has decision = true :=
+  possibleDecisions_partiallyEvaluate
+    (wellFormed_conditionsAwareAuthorize unionOfThreeMembersHandler (unionOfThreeMembers_wellFormed hkey) a)
+    (noAllowErrorWithUnevaluatable_of_noError unevaluatableOracle_noError _) decision h
 
 end K8sAuthz.Examples

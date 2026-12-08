@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 658 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 674 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 26 |
-| K8sAuthz theorems / examples | 293 / 42 |
+| K8sAuthz theorems / examples | 309 / 42 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 54 |
-| K8sAuthz headline theorems audited (standard axioms only) | 149 |
+| K8sAuthz headline theorems audited (standard axioms only) | 162 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -181,6 +181,29 @@ Verdict: **PASS**
 'K8sAuthz.Bridge.evaluateConditions_toDecision' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.evaluateConditions_needs_routing' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Bridge.corresponds_toAuthorizer' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unevaluatableOracle_noError' depends on axioms: [propext]
+'K8sAuthz.Examples.oneAllowCondition_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_wellFormed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.unaware_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.conditionalSpecification_partialEvaluationSafe' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeUnionMembers_partialEvaluationSafe' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_is_full' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_partiallyEvaluate_stays_conditional' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Examples.unionOfThreeMembers_possibleDecisions_partiallyEvaluate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_nonUnion_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateConditions_unknownName_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.evaluateAndClamp_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Bridge.authorize_reportsError' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_new' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.alwaysNoOpinionMember_evaluatesByTranslation' does not depend on any axioms
 'K8sAuthz.Examples.denyEverythingMember_evaluatesByTranslation' does not depend on any axioms
@@ -220,5 +243,5 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1432 declarations in 28 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 54 statements, 0 violations
+environment audit: 1459 declarations in 28 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 54 statements, 0 violations
 ```
