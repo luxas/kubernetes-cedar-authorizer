@@ -123,6 +123,39 @@ theorem toyAuthorizer_selfEvaluationSafe :
   · intro a d m _ _
     exact ⟨_, rfl⟩
 
+/-- Go's partial evaluation asks the condition first. With no function at all (Go `nil`) the
+toy authorizer's condition still evaluates itself: the decision becomes unconditional. Applied to
+the conditions as given, a function that answers nothing leaves the decision as it is. -/
+example : (toyAuthorizer.conditionsAwareAuthorize none).partiallyEvaluate
+    (effectiveConditionEvaluationResult (fun _ => .unevaluatable) true) = .unconditional .allow := rfl
+example : (toyAuthorizer.conditionsAwareAuthorize none).partiallyEvaluate
+    (effectiveConditionEvaluationResult (fun _ => .unevaluatable) false) = .unconditional .noOpinion := rfl
+example : (toyAuthorizer.conditionsAwareAuthorize none).partiallyEvaluate (fun _ => .unevaluatable) =
+    toyAuthorizer.conditionsAwareAuthorize none := rfl
+
+/-- A Deny condition that evaluates itself to true denies at once under Go's order, whatever the
+function passed. -/
+example : (ConditionsAwareDecision.conditionsMap
+      ⟨[{ id := "example.com/own", evaluate := some (fun (_ : Bool) => .true) }], [], []⟩).partiallyEvaluate
+    (effectiveConditionEvaluationResult (fun _ => .unevaluatable) true) = .unconditional .deny := rfl
+
+/-- What Go applies for the toy authorizer, with any function that agrees with its interpretation,
+agrees with its interpretation; so partial evaluation the way Go does it is safe for it. -/
+theorem toyAuthorizer_partialEvaluationSafe_as_go
+    (maybeEvaluateConditionFunc : Bool → Condition Bool → ConditionEvaluationResult)
+    (h : AgreesWithInterpretation maybeEvaluateConditionFunc toyAuthorizer) :
+    PartialEvaluationSafe (fun d => effectiveConditionEvaluationResult (maybeEvaluateConditionFunc d) d)
+      (plainRefinements toyAuthorizer) toyAuthorizer := by
+  refine plain_partialEvaluationSafe toyAuthorizer _ ?_ ?_
+    (effectiveConditionEvaluationResult_agreesWithInterpretation toyAuthorizer _
+      toyAuthorizer_selfEvaluationAgrees h)
+  · intro a inner h
+    cases a with
+    | none => cases h
+    | some b => cases b <;> cases h
+  · intro a d m _ _
+    exact ⟨_, rfl⟩
+
 /-- It has a conditional decision, and the enforcement theorem says exactly when it admits. -/
 example : served toyAuthorizer none true = true := by decide
 example : served toyAuthorizer none false = false := by decide

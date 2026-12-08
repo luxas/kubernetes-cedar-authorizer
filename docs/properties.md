@@ -41,6 +41,7 @@ scope** (not a Lean statement, or deferred).
 | `conditionsMap_means_fold` | for a lawful authorizer that defines its own conditions, `full` on a map decision is the Deny > NoOpinion > Allow fold under its interpretation | P-19, P-28 |
 | `lawful_of_plain` | recipe: such an authorizer is `Lawful` with the refinements its interpretation gives | n/a |
 | `effectiveResult_eq_interpretation` | a condition's own evaluate function, if it agrees with the issuer, cannot change an outcome | n/a |
+| `effectiveConditionEvaluationResult_agreesWithInterpretation` | Go's partial evaluation asks the condition's own evaluate function first (`effectiveConditionEvaluationResult`); if the conditions' own functions and the function passed agree with the issuer, so does what Go applies, so the partial evaluation statements cover Go's call | P-26 |
 | `ConditionsMap.partiallyEvaluate_refines` | partial evaluation of a map with a function that agrees with the issuer gives the map's meaning or a refinement of the map; no premise about errors | P-25, P-27 |
 | `ConditionsMap.partiallyEvaluate_decides_early` | a true or errored Deny condition decides at once; likewise NoOpinion, and a true Allow condition | P-20 |
 | `ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount` | counterexample: deciding early can change the number of reported errors | n/a |

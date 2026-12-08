@@ -191,6 +191,18 @@ theorem plain_partialEvaluationSafe : PlainPartialEvaluationSafe := by
     exact ConditionsMap.partiallyEvaluate_refines (fn d) f m (hagree a d m f hc h hf)
   | union inner => exact absurd h (hnounion a inner)
 
+theorem effectiveConditionEvaluationResult_agreesWithInterpretation :
+    EffectiveConditionEvaluationResultAgreesWithInterpretation := by
+  intro W A maybeEvaluateConditionFunc hself hmaybe a d m evaluateConditionFn hc hissued hinterpretation c hmem
+  rcases hself a d m evaluateConditionFn hc hissued hinterpretation c hmem with hown | hown
+  · have hfallback := hmaybe a d m evaluateConditionFn hc hissued hinterpretation c hmem
+    simp only at hown
+    simpa [AgreesOn, effectiveConditionEvaluationResult, hown] using hfallback
+  · right
+    simp only at hown
+    simp only [effectiveConditionEvaluationResult, hown]
+    cases evaluateConditionFn c <;> rfl
+
 theorem effectiveResult_eq_interpretation : EffectiveResultIsInterpretation := by
   intro ConditionsData f data c h
   unfold effectiveResult

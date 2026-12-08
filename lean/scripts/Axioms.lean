@@ -42,6 +42,8 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.conditionsMap_means_fold
 #print axioms K8sAuthz.plain_partialEvaluationSafe
 #print axioms K8sAuthz.effectiveResult_eq_interpretation
+#print axioms K8sAuthz.effectiveConditionEvaluationResult_agreesWithInterpretation
+#print axioms K8sAuthz.effectiveResult_eq_effectiveConditionEvaluationResult
 #print axioms K8sAuthz.lawful_of_empty_consistent
 #print axioms K8sAuthz.lawful_of_issued_only
 #print axioms K8sAuthz.partialEvaluation_exact
@@ -68,6 +70,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.Examples.toyAuthorizer_lawful
 #print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees
 #print axioms K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe
+#print axioms K8sAuthz.Examples.toyAuthorizer_partialEvaluationSafe_as_go
 #print axioms K8sAuthz.Examples.toyAuthorizer_enforcement
 #print axioms K8sAuthz.Examples.strictAuthorizer_lawful
 #print axioms K8sAuthz.Examples.noOpinionAuthorizer_lawful

@@ -192,7 +192,9 @@ abbrev GuardLawful : Prop :=
     Lawful Domain full refinements A → Lawful Domain full refinements (guard A)
 
 /-- Partially evaluating the authorizer's decision with `maybeEvaluateConditionFunc` gives a
-refinement it accepts, so it is safe to hand the result back to its `evaluateConditions`. -/
+refinement it accepts, so it is safe to hand the result back to its `evaluateConditions`. The
+function is applied to a condition as given. For what Go does, which asks the condition's own
+evaluate function first, take `fun d => effectiveConditionEvaluationResult (f d) d`. -/
 def PartialEvaluationSafe
     (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult)
     (refinements : Refinements W) (A : Authorizer W) : Prop :=
@@ -290,6 +292,21 @@ abbrev PlainPartialEvaluationSafe : Prop :=
       ∃ evaluateConditionFn, A.interpretation d = some evaluateConditionFn) →
     AgreesWithInterpretation maybeEvaluateConditionFunc A →
     PartialEvaluationSafe maybeEvaluateConditionFunc (plainRefinements A) A
+
+/-- **Go's partial evaluation asks the condition first, and that keeps agreement.** Go applies
+`effectiveConditionEvaluationResult` to each condition: the condition's own evaluate function, and
+`maybeEvaluateConditionFunc` only when that is unevaluatable. If the conditions' own functions
+agree with the authorizer's interpretation (`Sound.selfEvaluationAgrees`) and
+`maybeEvaluateConditionFunc` does, then so does the function Go applies. So the statements about
+a function that agrees with the interpretation (`PlainPartialEvaluationSafe`,
+`UnionOfPlainPartialEvaluationSafe`) cover Go's call.
+Proof: `effectiveConditionEvaluationResult_agreesWithInterpretation`. -/
+abbrev EffectiveConditionEvaluationResultAgreesWithInterpretation : Prop :=
+  ∀ {W : World} (A : Authorizer W)
+    (maybeEvaluateConditionFunc : W.ConditionsData → Condition W.ConditionsData → ConditionEvaluationResult),
+    SelfEvaluationAgrees A → AgreesWithInterpretation maybeEvaluateConditionFunc A →
+    AgreesWithInterpretation
+      (fun d => effectiveConditionEvaluationResult (maybeEvaluateConditionFunc d) d) A
 
 /-- **Self-evaluation cannot change an outcome.** If a condition's own evaluate function agrees
 with what the issuer means, Go's "condition first, function second" evaluation of the condition

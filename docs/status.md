@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 585 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 588 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 24 |
-| K8sAuthz theorems / examples | 220 / 20 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 37 |
-| K8sAuthz headline theorems audited (standard axioms only) | 104 |
+| K8sAuthz theorems / examples | 223 / 24 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 39 |
+| K8sAuthz headline theorems audited (standard axioms only) | 107 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -48,6 +48,8 @@ Verdict: **PASS**
 'K8sAuthz.conditionsMap_means_fold' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.plain_partialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.effectiveResult_eq_interpretation' depends on axioms: [propext]
+'K8sAuthz.effectiveConditionEvaluationResult_agreesWithInterpretation' depends on axioms: [propext]
+'K8sAuthz.effectiveResult_eq_effectiveConditionEvaluationResult' depends on axioms: [propext]
 'K8sAuthz.lawful_of_empty_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.lawful_of_issued_only' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.partialEvaluation_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -71,6 +73,7 @@ Verdict: **PASS**
 'K8sAuthz.Examples.toyAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyAuthorizer_selfEvaluationAgrees' depends on axioms: [propext]
 'K8sAuthz.Examples.toyAuthorizer_selfEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.toyAuthorizer_partialEvaluationSafe_as_go' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.toyAuthorizer_enforcement' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.strictAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.noOpinionAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -159,5 +162,5 @@ Verdict: **PASS**
 'K8sAuthz.Examples.nestedUnionMembers_namedCorresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_corresponds' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.nestedUnionMembers_decisions' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1225 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 37 statements, 0 violations
+environment audit: 1249 declarations in 26 modules of K8sAuthz and CedarK8s, 9 modules under K8sAuthz.Spec, 39 statements, 0 violations
 ```

@@ -47,8 +47,19 @@ New: the same, with `SelfEvaluationAgrees A →` inserted after the `interpretat
 `AgreesWithInterpretation` and `SelfEvaluationAgrees` now stand above `Sound` in
 `Spec/Authorizer.lean`, because `Sound` uses the second.
 
+## Added
+
+Nothing below changes an existing statement or definition.
+
+| Name | File | What |
+|---|---|---|
+| `effectiveConditionEvaluationResult` | `Spec/Evaluate.lean` | definition: Go `evalCond` with a `MaybeEvaluateConditionFunc`, the condition's own evaluate function first. Go's partial evaluation with data is `partiallyEvaluate (effectiveConditionEvaluationResult f data)`. Conformance finding SD-1 (commit after `6ee84f9`). |
+| `EffectiveResultIsEffectiveConditionEvaluationResult` | `Spec/Evaluate.lean` | statement: `effectiveResult` is the same function for a fallback that always answers |
+| `EffectiveConditionEvaluationResultAgreesWithInterpretation` | `Spec/Authorizer.lean` | statement: if the conditions' own functions and `f` agree with the interpretation, so does what Go applies |
+
 ## Doc comments only
 
 `ConditionsMap.wellFormed` (`Spec/ConditionsMap.lean`), `ConditionsAwareDecision.wellFormed` and
-`buildUnion` (`Spec/ConditionsAwareDecision.lean`), `SelfEvaluationAgrees`, `LawfulOfPlain`
-(`Spec/Authorizer.lean`).
+`buildUnion` (`Spec/ConditionsAwareDecision.lean`), `SelfEvaluationAgrees`, `LawfulOfPlain`,
+`PartialEvaluationSafe` (`Spec/Authorizer.lean`), `ConditionsMap.partiallyEvaluateWithErrorCount`,
+`ConditionsAwareDecision.partiallyEvaluate` (`Spec/Evaluate.lean`).

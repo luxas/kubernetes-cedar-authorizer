@@ -26,6 +26,8 @@ example : ConditionsMap.PartiallyEvaluateDecidesEarly := @ConditionsMap.partiall
 example : ConditionsMap.PartiallyEvaluateDoesNotPreserveErrorCount :=
   ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 example : ConditionsMap.PartiallyEvaluateBooleanOrError := @ConditionsMap.partiallyEvaluate_booleanOrError
+example : EffectiveResultIsEffectiveConditionEvaluationResult :=
+  @effectiveResult_eq_effectiveConditionEvaluationResult
 
 -- Spec/Authorizer.lean
 example : GuardGuarded := @guard_guarded
@@ -36,6 +38,8 @@ example : LawfulOfPlain := @lawful_of_plain
 example : ConditionsMapMeansFold := @conditionsMap_means_fold
 example : PlainPartialEvaluationSafe := @plain_partialEvaluationSafe
 example : EffectiveResultIsInterpretation := @effectiveResult_eq_interpretation
+example : EffectiveConditionEvaluationResultAgreesWithInterpretation :=
+  @effectiveConditionEvaluationResult_agreesWithInterpretation
 example : LawfulOfEmptyConsistent := @lawful_of_empty_consistent
 example : LawfulOfIssuedOnly := @lawful_of_issued_only
 example : PartialEvaluationExact := @partialEvaluation_exact

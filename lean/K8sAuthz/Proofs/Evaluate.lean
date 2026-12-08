@@ -188,4 +188,10 @@ theorem partiallyEvaluate_booleanOrError : PartiallyEvaluateBooleanOrError := by
 
 end ConditionsMap
 
+theorem effectiveResult_eq_effectiveConditionEvaluationResult :
+    EffectiveResultIsEffectiveConditionEvaluationResult := by
+  intro ConditionsData evaluateConditionFn data c
+  simp only [effectiveResult, effectiveConditionEvaluationResult]
+  cases c.selfEvaluate data <;> rfl
+
 end K8sAuthz

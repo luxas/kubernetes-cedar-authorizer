@@ -52,4 +52,18 @@ Things to remember that are not settled by the plan. Source entries are in `REVI
 |---|---|---|
 | FU-18 | A proof can still sit under `Spec/` inside data: a subtype value or a structure field default that carries a proof. Neither the source-text step nor the environment audit of `scripts/check.sh` reports it. | Accepted limit. Follow-on review P, m-1. |
 | FU-19 | `LawfulOfPlain` asks `evaluateConditions` to fold every map under the interpretation, for every datum, not only the refinements of an issued map on consistent data. To be weakened together with FU-9. | To do with FU-9. Follow-on review P, m-7. |
+| FU-20 | Gaps found by the conformance review (`followon/part3-conformance.md`), in scope and not specified: the zero value of a decision is Deny (`kep.md:510`); a built decision is unconditional exactly when its possible decisions are a singleton (`kep.md:529`); evaluating any decision tree with a total function gives one of its possible decisions (`kep.md:1262`; stated for maps and for the union's clamp only); authorizer-specific duties (`kep.md:3560`, `:3579`, `:3620`: conditional only if unconditional is impossible, Allow conditions only if a path to Allow exists, able to evaluate what it authored). | To do. |
+
+### From the conformance review (2026-12-08): Go code and KEP text
+
+| # | Item | Evidence | State |
+|---|---|---|---|
+| GO-4 | `union.Authorize` treats a `Decision` outside the three constants as NoOpinion (`union.go:91-96`, no `default`), while `ConditionsAwareDecisionFromParts` turns it into Deny. Fail-open direction for `Authorize`. Same subject as FU-13. | Conformance GD-2, witness W1: members `Decision(7)` then Allow give `Authorize` = Allow and `ConditionsAwareAuthorize` = Deny | Not reported upstream. Fix: a `default:` returning Deny. |
+| GO-5 | `ConditionsMap.Evaluate` with a nil `evaluateConditionFn` panics for a condition without its own function (`evaluate.go:104-110`); the doc comment says "if set". | Conformance GD-3, witness W3 | Not reported upstream. |
+| GO-6 | The width and depth of a union decision are unbounded, the KEP says bounded (`kep.md:1476`, alpha note `:1478`). | Conformance GD-4 | Known in the KEP. |
+| GO-7 | The enforcer evaluates with the stored reloadable authorizer, not the issuing chain, so after a reload the evaluator can differ from the issuer. The spec assumes equality (`EvaluatorIsIssuer`). | Conformance GD-5; mirror `P_72_evaluator_may_differ` | Known in the KEP. |
+| KEP-1 | "PossibleDecisions ... can evaluate to, for some request data" (`kep.md:526-528`): the value is a syntactic superset, in Go and in the spec. | Conformance KD-1 | Text change. |
+| KEP-2 | Property 4 (`kep.md:1278-1280`, `Authorize` agrees with the folded-down decision) has no premise on names; with a name that is not a DNS-1123 subdomain `union.New` succeeds and the two differ. | Conformance KD-2, witness W2; `Bridge.conditionsAwareAuthorize_needs_dns1123` | Text change, or Go change 6 of `PLAN.md`. |
+| KEP-3 | Silent on what a conditions-aware authorizer returns from `EvaluateConditions` for a decision it did not issue or an unconditional one; Go's union and the spec return the failure decision. | Conformance KD-3 | Text change. |
+| KEP-4 | "this function panics if any condition is nil" (`kep.md:1042`): it does not for a nil in the NoOpinion list, nor on the zero-condition and over-128 paths. | Conformance KD-4, witness W4 | Text change. |
 

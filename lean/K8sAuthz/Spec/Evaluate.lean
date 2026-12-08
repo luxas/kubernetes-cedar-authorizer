@@ -27,7 +27,10 @@ of errors reported next to an unconditional result.
 Deny > NoOpinion > Allow. For Deny and NoOpinion conditions: true > error > unevaluatable > false,
 so an error decides at once. For Allow conditions: true > unevaluatable > error > false.
 A map is returned when the deciding effect still has unevaluatable conditions: it keeps those
-(and, for Allow, the errored ones) and the lists of the later effects. -/
+(and, for Allow, the errored ones) and the lists of the later effects.
+
+The function is applied to a condition as given. Go asks the condition's own evaluate function
+first; pass `effectiveConditionEvaluationResult maybeEvaluateConditionFunc data` for that. -/
 def partiallyEvaluateWithErrorCount (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
     (m : ConditionsMap ConditionsData) : ConditionsAwareDecision ConditionsData × Nat :=
   if m.denyConditions.any (fun c => (maybeEvaluateConditionFunc c).isTrue) then (.unconditional .deny, 0)
@@ -80,13 +83,36 @@ def effectiveResult (evaluateConditionFn : Condition ConditionsData → BooleanO
   | .error => .error
   | .unevaluatable => evaluateConditionFn c
 
+/-- Go `evalCond` (`evaluate.go:122-131`) with a `MaybeEvaluateConditionFunc`: the condition's own
+evaluate function first, `maybeEvaluateConditionFunc` only when that is unevaluatable. This is the
+function Go applies to each condition during partial evaluation: Go
+`PartiallyEvaluateConditionsAwareDecision(ctx, decision, data, maybeEvaluateConditionFunc)` is
+`decision.partiallyEvaluate (effectiveConditionEvaluationResult maybeEvaluateConditionFunc data)`.
+A nil function in Go is `fun _ => .unevaluatable` here, which leaves the condition's own answer. -/
+def effectiveConditionEvaluationResult
+    (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult) (data : ConditionsData)
+    (c : Condition ConditionsData) : ConditionEvaluationResult :=
+  match c.selfEvaluate data with
+  | .unevaluatable => maybeEvaluateConditionFunc c
+  | result => result
+
+/-- **`effectiveResult` is `effectiveConditionEvaluationResult` for a function that always
+answers.** Proof: `effectiveResult_eq_effectiveConditionEvaluationResult`. -/
+abbrev EffectiveResultIsEffectiveConditionEvaluationResult : Prop :=
+  ∀ {ConditionsData : Type} (evaluateConditionFn : Condition ConditionsData → BooleanOrError)
+    (data : ConditionsData) (c : Condition ConditionsData),
+    (effectiveResult evaluateConditionFn data c).toConditionEvaluationResult =
+      effectiveConditionEvaluationResult (fun c => (evaluateConditionFn c).toConditionEvaluationResult) data c
+
 namespace ConditionsAwareDecision
 
 mutual
 /-- Go `PartiallyEvaluateConditionsAwareDecision` (`evaluate.go:235-282`): one function for every
 map of the decision. Maps are evaluated in place. A union is rebuilt child by child: stop after a
 child that contains an unconditional Allow or Deny; after the first child that stays conditional,
-the remaining children are added unevaluated. -/
+the remaining children are added unevaluated. The function is applied to a condition as given;
+Go's call with data is `partiallyEvaluate (effectiveConditionEvaluationResult
+maybeEvaluateConditionFunc data)`, which asks the condition's own evaluate function first. -/
 def partiallyEvaluate (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult) :
     ConditionsAwareDecision ConditionsData → ConditionsAwareDecision ConditionsData
   | .unconditional decision => .unconditional decision
