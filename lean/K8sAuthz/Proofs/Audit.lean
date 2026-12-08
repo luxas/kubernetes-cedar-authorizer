@@ -19,6 +19,7 @@ example : ConditionsAwareDecision.FailureDecisionNeAllow := @ConditionsAwareDeci
 example : ConditionsAwareDecision.PossibleDecisionsOfContainsUnconditionalAllowOrDeny :=
   @ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 example : ConditionsAwareDecision.GoodBuildUnion := @ConditionsAwareDecision.good_buildUnion
+example : ConditionsAwareDecision.BuildUnionOfInvalidNames := @ConditionsAwareDecision.buildUnion_of_invalidNames
 example : ConditionsAwareDecision.FoldDownBuildUnion := @ConditionsAwareDecision.foldDown_buildUnion
 
 -- Spec/Evaluate.lean
@@ -27,6 +28,11 @@ example : ConditionsMap.PartiallyEvaluateDecidesEarly := @ConditionsMap.partiall
 example : ConditionsMap.PartiallyEvaluateDoesNotPreserveErrorCount :=
   ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
 example : ConditionsMap.PartiallyEvaluateBooleanOrError := @ConditionsMap.partiallyEvaluate_booleanOrError
+example : ConditionsMap.PartiallyEvaluateResidual := @ConditionsMap.partiallyEvaluate_residual
+example : ConditionsMap.PartiallyEvaluateKeepsErrorCountInAllowEffect :=
+  @ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect
+example : ConditionsMap.PartiallyEvaluateBooleanOrErrorErrorCount :=
+  @ConditionsMap.partiallyEvaluate_booleanOrError_errorCount
 example : EffectiveResultIsEffectiveConditionEvaluationResult :=
   @effectiveResult_eq_effectiveConditionEvaluationResult
 example : ConditionsMap.PartiallyEvaluatePossibleDecisions := @ConditionsMap.partiallyEvaluate_possibleDecisions
@@ -46,6 +52,7 @@ example : GuardSound := @guard_sound
 example : GuardLawful := @guard_lawful
 example : LawfulOfPlain := @lawful_of_plain
 example : LawfulOfUnaware := @lawful_of_unaware
+example : UnawareEvaluateConditions := @unaware_evaluateConditions
 example : SoundOfPlain := @sound_of_plain
 example : LawfulOfPlainOn := @lawful_of_plain_on
 example : ConditionsMapMeansFold := @conditionsMap_means_fold
@@ -77,6 +84,8 @@ example : UnawareFailClosed := @unaware_fail_closed
 example : UnawareAllowIsFull := @unaware_allow_is_full
 example : ServedWithSelf := @servedWith_self
 example : ServedWithNeedsAllowPossible := @servedWith_needs_allow_possible
+example : ServedWithUnconditional := @servedWith_of_unconditional
+example : ServedWithDependsOnEvaluateConditionsOnly := @servedWith_of_evaluateConditions
 
 -- Spec/Hypotheses.lean
 example : FailClosedIsDenyOfSound := @failClosedIsDeny_of_sound

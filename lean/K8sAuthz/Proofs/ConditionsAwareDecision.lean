@@ -88,6 +88,10 @@ theorem foldDown_buildUnion : FoldDownBuildUnion := by
     rcases P with ⟨a, b, n⟩
     cases a <;> cases b <;> cases n <;> simp_all [DecisionSet.theOnly]
 
+theorem buildUnion_of_invalidNames : BuildUnionOfInvalidNames := by
+  intro ConditionsData inner h
+  simp [buildUnion, h]
+
 end ConditionsAwareDecision
 
 end K8sAuthz

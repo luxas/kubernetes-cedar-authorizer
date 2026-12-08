@@ -32,7 +32,8 @@ def EvaluateConditionsSnapshotIndependent (Snapshot : Type) (A : Snapshot → Au
   ∀ s t x d, (A s).evaluateConditions x d = (A t).evaluateConditions x d
 
 /-- **The evaluator is the issuer**: the authorizer that evaluates a decision is the one that
-issued it. In the spec this is built into `served`, where the same authorizer appears twice. -/
+issued it. In the spec this is built into `served`, where the same authorizer appears twice
+The request-level theorems use only its second conjunct (equal `evaluateConditions`). -/
 def EvaluatorIsIssuer (issuer evaluator : Authorizer W) : Prop :=
   issuer.conditionsAwareAuthorize = evaluator.conditionsAwareAuthorize ∧
   issuer.evaluateConditions = evaluator.evaluateConditions
@@ -59,7 +60,9 @@ abbrev FailClosedIsDenyOfSound : Prop :=
 
 /-- **A request that is served is allowed**, for a `Sound` issuer when the evaluator is the issuer
 and consistency is established: the decision was issued for `attributesOf request` and is
-evaluated with `conditionsDataOf request`. Proof: `request_enforcement_forward`. -/
+evaluated with `conditionsDataOf request`. This restates `EnforcementForward` with the hypotheses
+of the request path as premises; it does not model the Go request path. Proof:
+`request_enforcement_forward`. -/
 abbrev RequestEnforcementForward : Prop :=
   ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
     (issuer evaluator : Authorizer W) (Request : Type) (attributesOf : Request → W.Attributes)
@@ -84,8 +87,9 @@ abbrev RequestEnforcementExact : Prop :=
 
 /-- **What is committed is allowed**, when the data of the validated object was used. The decision
 was issued for `attributes` and evaluated with the data of `validated`; the committed object is
-the validated one, so `full` on the data of `committed` is Allow. Proof:
-`committed_enforcement_forward`. -/
+the validated one, so `full` on the data of `committed` is Allow. This restates
+`EnforcementForward` with the hypotheses as premises; it does not model the Go request path.
+Proof: `committed_enforcement_forward`. -/
 abbrev CommittedEnforcementForward : Prop :=
   ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
     (issuer evaluator : Authorizer W) (Object : Type) (conditionsDataOf : Object → W.ConditionsData)

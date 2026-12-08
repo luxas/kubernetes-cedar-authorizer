@@ -128,6 +128,12 @@ abbrev PossibleDecisionsOfContainsUnconditionalAllowOrDeny : Prop :=
     x.containsUnconditionalAllowOrDeny = true →
     x.possibleDecisions.noOpinion = false ∧ (x.possibleDecisions.allow || x.possibleDecisions.deny) = true
 
+/-- **Invalid names fail closed**: the builder returns the failure decision of the union as an
+unconditional decision. Proof: `ConditionsAwareDecision.buildUnion_of_invalidNames`. -/
+abbrev BuildUnionOfInvalidNames : Prop :=
+  ∀ {ConditionsData : Type} (inner : List (String × ConditionsAwareDecision ConditionsData)),
+    namesAreValid (inner.map (·.1)) = false → buildUnion inner = .unconditional (union inner).failureDecision
+
 /-- The builder returns a good decision when the names are valid and every child is well-formed.
 Proof: `ConditionsAwareDecision.good_buildUnion`. -/
 abbrev GoodBuildUnion : Prop :=

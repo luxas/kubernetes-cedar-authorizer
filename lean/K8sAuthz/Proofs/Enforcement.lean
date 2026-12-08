@@ -110,6 +110,20 @@ theorem servedWith_of_evaluatorIsIssuer {issuer evaluator : Authorizer W}
   unfold servedWith served
   rw [hg]
 
+theorem servedWith_of_unconditional : ServedWithUnconditional := by
+  intro W issuer evaluator a d h
+  unfold servedWith served
+  simp [h]
+
+theorem servedWith_of_evaluateConditions : ServedWithDependsOnEvaluateConditionsOnly := by
+  intro W issuer evaluator evaluator' h
+  funext a d
+  have hg : (guard evaluator).evaluateConditions = (guard evaluator').evaluateConditions := by
+    funext x e
+    simp only [guard, h]
+  unfold servedWith
+  rw [hg]
+
 theorem request_enforcement_forward : RequestEnforcementForward := by
   intro W full refinements issuer evaluator Request attributesOf conditionsDataOf hS hC hE request h
   rw [servedWith_of_evaluatorIsIssuer hE] at h

@@ -344,6 +344,12 @@ def unaware (authorize : W.Attributes → Decision) : Authorizer W where
   evaluateConditions _ _ := .deny
   interpretation _ := none
 
+/-- **An authorizer that does not understand conditions evaluates every decision to Deny**
+(Go `AuthorizerFunc`, `interfaces.go:133-145`). Proof: `unaware_evaluateConditions`. -/
+abbrev UnawareEvaluateConditions : Prop :=
+  ∀ {W : World} (authorize : W.Attributes → Decision) (x : ConditionsAwareDecision W.ConditionsData)
+    (d : W.ConditionsData), (unaware authorize).evaluateConditions x d = .deny
+
 /-- **An authorizer that does not understand conditions is `Lawful`**, for the decision it makes,
 on every request. Proof: `lawful_of_unaware`. -/
 abbrev LawfulOfUnaware : Prop :=

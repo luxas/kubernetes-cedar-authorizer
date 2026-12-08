@@ -34,6 +34,19 @@ def servedWith (issuer evaluator : Authorizer W) (a : W.Attributes) (d : W.Condi
 abbrev ServedWithSelf : Prop :=
   ∀ {W : World} (A : Authorizer W), servedWith A A = served A
 
+/-- **An unconditional issued decision does not depend on the evaluator**: `servedWith` is
+`served` of the issuer. Proof: `servedWith_of_unconditional`. -/
+abbrev ServedWithUnconditional : Prop :=
+  ∀ {W : World} (issuer evaluator : Authorizer W) (a : W.Attributes) (d : W.ConditionsData),
+    (issuer.conditionsAwareAuthorize a).isUnconditional = true →
+    servedWith issuer evaluator a d = served issuer a d
+
+/-- **`servedWith` depends on the evaluator only through its `evaluateConditions`.**
+Proof: `servedWith_of_evaluateConditions`. -/
+abbrev ServedWithDependsOnEvaluateConditionsOnly : Prop :=
+  ∀ {W : World} (issuer evaluator evaluator' : Authorizer W),
+    evaluator.evaluateConditions = evaluator'.evaluateConditions → servedWith issuer evaluator = servedWith issuer evaluator'
+
 /-- **Whatever the evaluator, a write is admitted only if Allow is a possible decision of the
 issued decision**: the clamp survives a wrong evaluator. Proof: `servedWith_needs_allow_possible`. -/
 abbrev ServedWithNeedsAllowPossible : Prop :=

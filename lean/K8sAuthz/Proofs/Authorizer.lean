@@ -247,6 +247,8 @@ theorem lawful_of_plain : LawfulOfPlain := by
     (fun a d m f hc _ h hf => (hfold a d m f hc h hf).symm)
     (fun a d m f refined hc _ h hf hr => heval d f refined hf)
 
+theorem unaware_evaluateConditions : UnawareEvaluateConditions := fun _ _ _ => rfl
+
 theorem lawful_of_unaware : LawfulOfUnaware := by
   intro W authorize
   refine lawful_of_plain_on _ _ (unaware authorize) (fun _ => rfl) (fun _ _ h => by cases h)

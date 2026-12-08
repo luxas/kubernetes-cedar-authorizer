@@ -27,6 +27,9 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_refines
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_decides_early
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_residual
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect
+#print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError_errorCount
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions
 #print axioms K8sAuthz.ConditionsMap.partiallyEvaluate_good
@@ -38,6 +41,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow
 #print axioms K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny
 #print axioms K8sAuthz.ConditionsAwareDecision.good_buildUnion
+#print axioms K8sAuthz.ConditionsAwareDecision.buildUnion_of_invalidNames
 #print axioms K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion
 -- the contract
 #print axioms K8sAuthz.guard_guarded
@@ -47,6 +51,7 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.selfEvaluationAgrees_of_evaluate_none
 #print axioms K8sAuthz.lawful_of_plain
 #print axioms K8sAuthz.lawful_of_unaware
+#print axioms K8sAuthz.unaware_evaluateConditions
 #print axioms K8sAuthz.sound_of_plain
 #print axioms K8sAuthz.lawful_of_plain_on
 #print axioms K8sAuthz.conditionsMap_means_fold
@@ -78,6 +83,8 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 #print axioms K8sAuthz.servedWith_self
 #print axioms K8sAuthz.servedWith_needs_allow_possible
 #print axioms K8sAuthz.servedWith_of_evaluatorIsIssuer
+#print axioms K8sAuthz.servedWith_of_unconditional
+#print axioms K8sAuthz.servedWith_of_evaluateConditions
 #print axioms K8sAuthz.request_enforcement_forward
 #print axioms K8sAuthz.request_enforcement_exact
 #print axioms K8sAuthz.committed_enforcement_forward

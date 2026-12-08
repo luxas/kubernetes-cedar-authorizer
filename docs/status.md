@@ -9,12 +9,12 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 674 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 681 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 26 |
-| K8sAuthz theorems / examples | 309 / 42 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 54 |
-| K8sAuthz headline theorems audited (standard axioms only) | 162 |
+| K8sAuthz theorems / examples | 316 / 42 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
+| K8sAuthz headline theorems audited (standard axioms only) | 169 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -34,6 +34,9 @@ Verdict: **PASS**
 'K8sAuthz.ConditionsMap.partiallyEvaluate_does_not_preserve_errorCount' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_residual' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError_errorCount' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.ConditionsMap.partiallyEvaluate_booleanOrError' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.ConditionsMap.partiallyEvaluate_possibleDecisions' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.ConditionsMap.partiallyEvaluate_good' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -51,6 +54,7 @@ Verdict: **PASS**
 'K8sAuthz.ConditionsAwareDecision.failureDecision_ne_allow' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.possibleDecisions_of_containsUnconditionalAllowOrDeny' depends on axioms: [propext]
 'K8sAuthz.ConditionsAwareDecision.good_buildUnion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.ConditionsAwareDecision.buildUnion_of_invalidNames' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.ConditionsAwareDecision.foldDown_buildUnion' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_guarded' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.guard_inert' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -59,6 +63,7 @@ Verdict: **PASS**
 'K8sAuthz.selfEvaluationAgrees_of_evaluate_none' depends on axioms: [propext]
 'K8sAuthz.lawful_of_plain' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.lawful_of_unaware' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.unaware_evaluateConditions' does not depend on any axioms
 'K8sAuthz.sound_of_plain' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.lawful_of_plain_on' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.conditionsMap_means_fold' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -88,6 +93,8 @@ Verdict: **PASS**
 'K8sAuthz.servedWith_self' depends on axioms: [propext]
 'K8sAuthz.servedWith_needs_allow_possible' depends on axioms: [propext]
 'K8sAuthz.servedWith_of_evaluatorIsIssuer' depends on axioms: [propext, Quot.sound]
+'K8sAuthz.servedWith_of_unconditional' depends on axioms: [propext]
+'K8sAuthz.servedWith_of_evaluateConditions' depends on axioms: [propext, Quot.sound]
 'K8sAuthz.request_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.request_enforcement_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.committed_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -243,5 +250,5 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1459 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 54 statements, 0 violations
+environment audit: 1481 declarations in 28 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
 ```

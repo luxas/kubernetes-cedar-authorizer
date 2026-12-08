@@ -162,6 +162,58 @@ abbrev PartiallyEvaluateDecidesEarly : Prop :=
       m.allowConditions.any (fun c => (r c).isTrue) = true →
       m.partiallyEvaluate r = .unconditional .allow)
 
+/-- **What partial evaluation leaves is exactly the conditions that are still open.** When the
+result is a map `remaining`, the deciding effect still has an unevaluatable condition and every
+earlier effect is false: with the Deny effect undecided, `remaining` keeps the unevaluatable Deny
+conditions and the NoOpinion and Allow lists whole; with the NoOpinion effect undecided (every Deny
+condition false) it has no Deny conditions, the unevaluatable NoOpinion conditions and the Allow
+list whole; with the Allow effect undecided (every Deny and NoOpinion condition false, no Allow
+condition true) it has only the unevaluatable and the errored Allow conditions, the latter kept so
+that their errors are reported later (GO-1, F-9). Proof: `ConditionsMap.partiallyEvaluate_residual`. -/
+abbrev PartiallyEvaluateResidual : Prop :=
+  ∀ {ConditionsData : Type} (r : Condition ConditionsData → ConditionEvaluationResult)
+    (m remaining : ConditionsMap ConditionsData),
+    m.partiallyEvaluate r = .conditionsMap remaining →
+    (m.denyConditions.any (fun c => (r c).isTrue) = false ∧
+      m.denyConditions.any (fun c => (r c).isError) = false ∧
+      m.denyConditions.any (fun c => (r c).isUnevaluatable) = true ∧
+      remaining = ⟨m.denyConditions.filter (fun c => (r c).isUnevaluatable),
+        m.noOpinionConditions, m.allowConditions⟩) ∨
+    (m.denyConditions.any (fun c => (r c).isTrue || (r c).isError || (r c).isUnevaluatable) = false ∧
+      m.noOpinionConditions.any (fun c => (r c).isTrue) = false ∧
+      m.noOpinionConditions.any (fun c => (r c).isError) = false ∧
+      m.noOpinionConditions.any (fun c => (r c).isUnevaluatable) = true ∧
+      remaining = ⟨[], m.noOpinionConditions.filter (fun c => (r c).isUnevaluatable), m.allowConditions⟩) ∨
+    (m.denyConditions.any (fun c => (r c).isTrue || (r c).isError || (r c).isUnevaluatable) = false ∧
+      m.noOpinionConditions.any (fun c => (r c).isTrue || (r c).isError || (r c).isUnevaluatable) = false ∧
+      m.allowConditions.any (fun c => (r c).isTrue) = false ∧
+      m.allowConditions.any (fun c => (r c).isUnevaluatable) = true ∧
+      remaining = ⟨[], [], m.allowConditions.filter (fun c => (r c).isUnevaluatable || (r c).isError)⟩)
+
+/-- **The error count is kept in the Allow effect.** For a function that agrees with
+`evaluateConditionFn`, when every Deny and NoOpinion condition is false under it, partial
+evaluation followed by evaluation reports as many errors as full evaluation: the errored Allow
+conditions stay in the residual (F-9). Proof:
+`ConditionsMap.partiallyEvaluate_keeps_errorCount_in_allowEffect`. -/
+abbrev PartiallyEvaluateKeepsErrorCountInAllowEffect : Prop :=
+  ∀ {ConditionsData : Type} (maybeEvaluateConditionFunc : Condition ConditionsData → ConditionEvaluationResult)
+    (evaluateConditionFn : Condition ConditionsData → BooleanOrError) (m : ConditionsMap ConditionsData),
+    (∀ c ∈ m.all, AgreesOn maybeEvaluateConditionFunc evaluateConditionFn c) →
+    (∀ c ∈ m.denyConditions ++ m.noOpinionConditions,
+      (evaluateConditionFn c).isTrue = false ∧ (evaluateConditionFn c).isError = false) →
+    m.errorCountAfterPartialEvaluation maybeEvaluateConditionFunc evaluateConditionFn =
+      m.evaluateErrorCount evaluateConditionFn
+
+/-- **A total function reports the errors of full evaluation.** With a function that cannot answer
+unevaluatable, the number of errors partial evaluation reports is `evaluateErrorCount`. With
+`PartiallyEvaluateKeepsErrorCountInAllowEffect` this ties the three error counts together.
+Proof: `ConditionsMap.partiallyEvaluate_booleanOrError_errorCount`. -/
+abbrev PartiallyEvaluateBooleanOrErrorErrorCount : Prop :=
+  ∀ {ConditionsData : Type} (evaluateConditionFn : Condition ConditionsData → BooleanOrError)
+    (m : ConditionsMap ConditionsData),
+    (m.partiallyEvaluateWithErrorCount (fun c => (evaluateConditionFn c).toConditionEvaluationResult)).2 =
+      m.evaluateErrorCount evaluateConditionFn
+
 /-- **Partial evaluation does not always preserve the number of reported errors**: the price of
 deciding early. There are a map, a function and what the issuer says, agreeing wherever the function
 answers, such that both orders give the same decision but a different error count. The witness has
@@ -248,9 +300,12 @@ abbrev PartiallyEvaluateIdempotent : Prop :=
     (x.partiallyEvaluate maybeEvaluateConditionFunc).partiallyEvaluate maybeEvaluateConditionFunc =
       x.partiallyEvaluate maybeEvaluateConditionFunc
 
-/-- **A total function leaves nothing conditional** (KEP P-28): with a function that cannot answer
-unevaluatable, partial evaluation of any decision is unconditional. No premise: an invalid union
-fails closed to an unconditional decision. The map case is `ConditionsMap.PartiallyEvaluateBooleanOrError`.
+/-- **A total function leaves nothing conditional** (KEP P-28, first half): with a function that
+cannot answer unevaluatable, partial evaluation of any decision is unconditional. No premise: an
+invalid union fails closed to an unconditional decision. The second half of P-28, that the result
+equals full evaluation, is stated for maps (`ConditionsMap.PartiallyEvaluateBooleanOrError`) and for
+authorizers (`PartialEvaluationExact`), not for a bare decision tree: the spec has no tree-level
+reference semantics on purpose.
 Proof: `ConditionsAwareDecision.partiallyEvaluate_booleanOrError`. -/
 abbrev PartiallyEvaluateBooleanOrError : Prop :=
   ∀ {ConditionsData : Type} (evaluateConditionFn : Condition ConditionsData → BooleanOrError)

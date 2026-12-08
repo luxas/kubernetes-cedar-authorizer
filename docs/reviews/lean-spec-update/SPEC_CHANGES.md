@@ -97,3 +97,17 @@ Proofs: `Proofs/Evaluate.lean` (maps), `Proofs/EvaluateDecision.lean` (decisions
 `buildUnion` (`Spec/ConditionsAwareDecision.lean`), `SelfEvaluationAgrees`, `LawfulOfPlain`,
 `PartialEvaluationSafe` (`Spec/Authorizer.lean`), `ConditionsMap.partiallyEvaluateWithErrorCount`,
 `ConditionsAwareDecision.partiallyEvaluate` (`Spec/Evaluate.lean`).
+
+## Added (part 5 fix round, answering the blind reviews)
+
+Doc comments changed: `EvaluatorIsIssuer` (the theorems use only its second conjunct),
+`RequestEnforcementForward` and `CommittedEnforcementForward` (they restate `EnforcementForward`, not
+the Go request path), `ConditionsAwareDecision.PartiallyEvaluateBooleanOrError` (first half of P-28 only).
+
+- `ConditionsMap.PartiallyEvaluateResidual` (`Spec/Evaluate.lean`, proof `partiallyEvaluate_residual`): the residual map.
+- `ConditionsMap.PartiallyEvaluateKeepsErrorCountInAllowEffect` (`Spec/Evaluate.lean`, proof `partiallyEvaluate_keeps_errorCount_in_allowEffect`): F-9 error count.
+- `ConditionsMap.PartiallyEvaluateBooleanOrErrorErrorCount` (`Spec/Evaluate.lean`, proof `partiallyEvaluate_booleanOrError_errorCount`): total function, `evaluateErrorCount`.
+- `ConditionsAwareDecision.BuildUnionOfInvalidNames` (`Spec/ConditionsAwareDecision.lean`, proof `buildUnion_of_invalidNames`).
+- `UnawareEvaluateConditions` (`Spec/Authorizer.lean`, proof `unaware_evaluateConditions`).
+- `ServedWithUnconditional`, `ServedWithDependsOnEvaluateConditionsOnly` (`Spec/Enforcement.lean`, proofs `servedWith_of_unconditional`, `servedWith_of_evaluateConditions`).
+
