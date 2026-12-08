@@ -5,3 +5,5 @@ output/
 localdev/mount/apiserver-authz-config.yaml
 localdev/mount/certs
 localdev/mount/webhook-kubeconfig.yaml
+docs/proof-site/_out
+docs/proof-site/.lake
