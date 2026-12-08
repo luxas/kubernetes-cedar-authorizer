@@ -14,8 +14,8 @@ echo "== lake build"
 ( cd lean && lake build ) >"$LOG/lake.log" 2>&1; lake_rc=$?
 # an anonymous `example` proved by `sorry` or `admit` is not a constant of the environment, so the
 # audit below cannot see it; Lake reports it as a warning (also when the module was cached)
-if grep -q "declaration uses 'sorry'" "$LOG/lake.log"; then
-  echo "lake build: a declaration uses sorry:"; grep -B1 "declaration uses 'sorry'" "$LOG/lake.log" | grep -E "^(warning|⚠)" | head -5; fail=1
+if grep -qE "declaration uses .sorry." "$LOG/lake.log"; then
+  echo "lake build: a declaration uses sorry:"; grep -E -B2 "declaration uses .sorry." "$LOG/lake.log" | head -6; fail=1
 fi
 tail -1 "$LOG/lake.log"; [ $lake_rc -eq 0 ] || fail=1
 
@@ -50,6 +50,15 @@ def code_only(s):
             while i < len(s) and s[i] != "\n": i += 1
             continue
         if ch == "'" and i + 2 < len(s) and s[i + 2] == "'": out.append("' '"); i += 3; continue
+        # raw string r"...", r#"..."#: no escapes inside
+        if ch == "r" and (i == 0 or not (s[i-1].isalnum() or s[i-1] in "_'.")):
+            j = i + 1
+            while j < len(s) and s[j] == "#": j += 1
+            if j < len(s) and s[j] == '"':
+                close = '"' + "#" * (j - i - 1)
+                end = s.find(close, j + 1)
+                end = len(s) if end < 0 else end + len(close)
+                out.append("\n" * s.count("\n", i, end)); i = end; continue
         if ch == '"': in_str = True; i += 1; continue
         out.append(ch); i += 1
     return "".join(out)
@@ -63,7 +72,7 @@ for root in ("lean/K8sAuthz", "lean/CedarK8s", "lean/mirror"):
             # and the ways around the kernel and the audit: user tactics and commands can build a proof
             # term (even `sorryAx`) that no word above names; `debug.*` options can skip kernel checking.
             # None of them is used in these directories.
-            if re.search(r"^\s*import\s+Lean\b|\b(elab|macro|macro_rules|elab_rules|syntax|unsafe|implemented_by|extern)\b|\bset_option\s+(debug|trace\.Kernel|Elab\.async)|\bskipKernelTC\b", line):
+            if re.search(r"^\s*import\s+Lean\b|\b(elab|macro|macro_rules|elab_rules|syntax|unsafe|implemented_by|extern|run_cmd|run_tac|run_elab|run_meta|tactic|command_elab|term_elab)\b|#(eval|exit|print\s+prefix)\b|^\s*attribute\b|\bset_option\s+(debug|trace\.Kernel|Elab\.async)|\bskipKernelTC\b", line):
                 hits.append(f"{p}:{n} (metaprogramming or a kernel option)")
 print("\n".join(hits))
 PY
@@ -108,6 +117,14 @@ audit_statements=$(grep -E "^environment audit:" "$LOG/axioms.joined" | sed -E '
 [ "${audit_mirror_modules:-0}" = "$mirror_file_count" ] \
   || { echo "environment audit saw ${audit_mirror_modules:-0} mirror modules, but there are $mirror_file_count files under lean/mirror"; fail=1; }
 
+echo "== kernel replay (every own declaration sent to the kernel again, lean4checker's method)"
+replay_modules=$( (echo "$own_files" | sed -E 's|^lean/||'; echo "$mirror_files" | sed -E 's|^lean/mirror/||') | sed -E 's|\.lean$||; s|/|.|g')
+# shellcheck disable=SC2086
+( cd lean && lake env lean --run scripts/KernelReplay.lean $replay_modules ) >"$LOG/replay.log" 2>&1
+grep -E "^kernel replay" "$LOG/replay.log" | head -20
+grep -qE "^kernel replay: [1-9][0-9]* declarations of [1-9][0-9]* modules sent to the kernel, 0 metaprograms, ok$" "$LOG/replay.log" \
+  || { echo "kernel replay failed or did not run"; tail -5 "$LOG/replay.log"; fail=1; }
+
 echo "== Cedar import isolation"
 leaks=$(grep -rlE '^import +Cedar\.(TPE|Thm\.TPE)' lean --include='*.lean' --exclude-dir=.lake | grep -v -e '^lean/CedarK8s/Adapter.lean$' -e '^lean/scripts/Axioms.lean$' || true)
 [ -z "$leaks" ] || { echo "Cedar.TPE imported outside Adapter.lean: $leaks"; fail=1; }
@@ -138,6 +155,15 @@ def code_only(s):
         if s.startswith("--", i):
             while i < len(s) and s[i] != "\n": i += 1
             continue
+        # raw string r"...", r#"..."#: no escapes inside
+        if ch == "r" and (i == 0 or not (s[i-1].isalnum() or s[i-1] in "_'.")):
+            j = i + 1
+            while j < len(s) and s[j] == "#": j += 1
+            if j < len(s) and s[j] == '"':
+                close = '"' + "#" * (j - i - 1)
+                end = s.find(close, j + 1)
+                end = len(s) if end < 0 else end + len(close)
+                out.append("\n" * s.count("\n", i, end)); i = end; continue
         if ch == '"': in_str = True; i += 1; continue
         out.append(ch); i += 1
     return "".join(out)

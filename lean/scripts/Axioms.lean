@@ -237,8 +237,9 @@ proofs in `lean/K8sAuthz/Proofs`; `docs/properties.md` says what each one is. -/
 /-! Environment audit: the same questions asked of the compiled environment instead of the source
 text, so that a spelling of an import, a proof or an axiom that the text step does not know is still
 seen. It sees only constants: an anonymous `example` is covered by the text step and the build log
-(`declaration uses 'sorry'`), and metaprogramming (`elab`, `macro`, `set_option debug.*`) by the
-text step's ban on it. `scripts/check.sh` runs
+(`declaration uses sorry`), and metaprogramming (`elab`, `macro`, `run_cmd`, `set_option debug.*`)
+by the text step's ban on it; a declaration that skipped the kernel by the kernel replay
+(`lean/scripts/KernelReplay.lean`). `scripts/check.sh` runs
 this file with an import of every module under `lean/K8sAuthz` and `lean/CedarK8s` added, so that a
 module nothing imports is audited too; it requires the summary line, no violation, as many
 modules as there are files, and as many statements as `Proofs/Audit.lean` has lines. -/
