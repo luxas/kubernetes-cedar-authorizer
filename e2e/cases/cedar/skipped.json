@@ -1,6 +1,28 @@
 {
  "cases": [
   {
+   "id": "skip-k8s-cel-variants-in-process",
+   "title": "variant in-process-eval-only of every celConditionalAuthorizerVariants case (conditions of type authorizer.kubernetes.io/cel evaluated by the API server)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1702-1730 celConditionalAuthorizerVariants",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1713"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); Cedar conditions have their own type and always go to the webhook (the using-webhook-only variant is the one adapted)",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-variants-fallback",
+   "title": "variant if-in-process-fails-call-webhook of every celConditionalAuthorizerVariants case (in-tree CEL fails, the webhook evaluates)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1702-1730 celConditionalAuthorizerVariants",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1718"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); needs conditions of the built-in CEL type",
+   "steps": []
+  },
+  {
    "id": "skip-k8s-cel-compound-authorization-allow",
    "title": "cel authorizer compound authorization - allow",
    "source": [
@@ -279,7 +301,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc-front-proxy group members can impersonate users with the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {
@@ -289,7 +311,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate users without the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {
@@ -299,7 +321,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate groups with the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {
@@ -309,7 +331,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate users with the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {
@@ -319,7 +341,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot constrained impersonate users without the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {
@@ -329,7 +351,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix'"
    ],
    "status": "skipped",
-   "reason": "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)",
+   "reason": "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'",
    "steps": []
   },
   {

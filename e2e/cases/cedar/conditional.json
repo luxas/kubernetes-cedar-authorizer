@@ -772,7 +772,7 @@
   },
   {
    "id": "cedar-false-permit-with-rbac-is-allowed",
-   "title": "a permit residual that turns out false is NoOpinion; with RBAC allowing, the union allows (without evaluating)",
+   "title": "a permit residual followed by an RBAC Allow: allowed, and the residual is not even evaluated (whatever it gives, RBAC allows)",
    "source": [
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:349 'conditional no-opinion falls through to RBAC allow'",
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:414 (with RBAC)"

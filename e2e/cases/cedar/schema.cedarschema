@@ -36,7 +36,7 @@ namespace k8s {
 
   action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
+    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, core::ServiceAccountToken, apps::Deployment, apps::DeploymentScale,
                coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget, example::LooseWidget,
                authorization::SubjectAccessReview, authorization::SelfSubjectAccessReview],
     context: {}
@@ -68,6 +68,15 @@ namespace core {
   entity Secret = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedSecret, "stored"?: VersionedSecret
+  };
+
+  // serviceaccounts/token: the request body is an authentication.k8s.io/v1 TokenRequest; there is no
+  // stored object (the target ServiceAccount is not visible to policies, security.md S-10).
+  type TokenRequestV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "audiences"?: Set<String>, "expirationSeconds"?: Long } };
+  type VersionedTokenRequest = { "v1"?: TokenRequestV1 };
+  entity ServiceAccountToken = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedTokenRequest
   };
 
   type PersistentVolumeClaimV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "storageClassName"?: String } };

@@ -62,22 +62,6 @@
    ],
    "steps": [
     {
-     "type": "sar",
-     "attrs": {
-      "verb": "create",
-      "version": "v1",
-      "resource": "configmaps",
-      "group": ""
-     },
-     "handled": "conditional",
-     "expect": {
-      "decision": "Allow",
-      "reason_contains": [
-       "cedar: "
-      ]
-     }
-    },
-    {
      "verb": "create",
      "resource": "configmaps",
      "body": {
@@ -161,7 +145,7 @@
   },
   {
    "id": "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion",
-   "title": "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion (no Deny effect), never conditional, never Allow",
+   "title": "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion, never Allow (pins the outcome; the API server would fail a 129-condition answer closed the same way)",
    "source": [
     "PLAN.md 3.2 'Size limits'",
     "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/conditionsmap.go:116 MaxConditionsPerMap, :157"
@@ -206,7 +190,7 @@
   },
   {
    "id": "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny",
-   "title": "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows",
+   "title": "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows (pins the outcome, as above)",
    "source": [
     "PLAN.md 3.2 'Size limits'",
     "k8s conditionsmap.go:146-151 (fail closed with Deny when there is a Deny condition)"

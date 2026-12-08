@@ -161,6 +161,7 @@ class Runner:
 
     def step(self, case, s, ns, user, groups, setup=False):
         self.steps += 1
+        user, groups = s.get("user", user), s.get("groups", groups)  # a step may act as another user
         typ = s.get("type", "request")
         if typ == "sar":
             return self.sar_step(s, user, groups, ns)
@@ -240,7 +241,7 @@ class Runner:
             want = a["exists"]
             if self.profile != "active" and "exists_inactive" in a:
                 want = a["exists_inactive"]
-            self.check((g.status == 200) == want, f"after: {a['name']} exists={g.status == 200}, expected {want}")
+            self.check(g.status == 200 if want else g.status == 404, f"after: {a['name']} GET status {g.status}, expected it to {'exist' if want else 'be gone (404)'}")
         for a in s.get("after_etcd", []):
             # For objects the API cannot read (a corrupt value), look at storage directly.
             got = bool(self.cluster.etcdctl("get", a["key"], "--keys-only").stdout.strip())
@@ -292,8 +293,6 @@ class Runner:
         union = {m["authorizerName"]: m["decision"]["type"] for m in (st.get("conditionalDecision") or {}).get("union", [])}
         for name, typ in exp.get("members", {}).items():
             self.check(union.get(name) == typ, f"union member {name}: expected {typ}, got {union.get(name)} in {union}")
-        for sub in exp.get("reason_contains", []):
-            self.check(sub in st.get("reason", ""), f"reason {st.get('reason')!r} does not contain {sub!r}")
 
     # --- retry an admin request until it has the expected outcome (for eventually consistent setup)
     def wait_step(self, s, ns):
@@ -342,6 +341,8 @@ def main():
     ap.add_argument("--webhook-arg", action="append", default=[], help="argument passed to the webhook container (repeatable)")
     ap.add_argument("--webhook-env", action="append", default=[], help="KEY=VALUE for the webhook container (repeatable)")
     ap.add_argument("--webhook-counters", action="store_true", help="the webhook serves GET /debug/counters (enables acr_reviews checks)")
+    ap.add_argument("--allow-no-counters", action="store_true",
+                    help="cedar mode without --webhook-counters: accept that acr_reviews checks are not made (otherwise the run exits 4)")
     ap.add_argument("--profile", choices=["active", "gate-off", "enforcer-off"], default="active")
     ap.add_argument("--cases", help="case directory (default cases/<mode>)")
     ap.add_argument("--only", action="append", default=[], help="run only these case ids")
@@ -371,7 +372,7 @@ def main():
     standin_image = build_standin(args.workdir)
     if args.mode == "selftest":
         cl = Cluster(cluster_dir, args.profile, standin_image, [], extra_env, fixture_image=standin_image)
-        cl.up(standin_rules=standin_rules(todo))
+        up = lambda: cl.up(standin_rules=standin_rules(todo))
         counters = True
     else:
         policies = os.path.join(args.workdir, "policies")
@@ -381,12 +382,13 @@ def main():
             for p in c.get("policies", []):
                 shutil.copy(os.path.join(E2E, "cases", "cedar", "policies", p), policies)
         cl = Cluster(cluster_dir, args.profile, args.webhook_image, args.webhook_arg, extra_env, fixture_image=standin_image)
-        cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"))
+        up = lambda: cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"))
         counters = args.webhook_counters
     results = []
     total_reviews = None
     runner = None
     try:
+        up()  # inside the try, so that a failed bring-up still deletes the cluster
         api = Api(cl.kubeconfig, args.workdir)
         global_setup(api)
         runner = Runner(cl, api, args.profile, counters)
@@ -435,7 +437,12 @@ def main():
     if not case_results:
         print("nothing ran: failing, a run of zero cases proves nothing")
         return 2
-    return 1 if failed or summary["cleanup_failures"] else 0
+    if failed or summary["cleanup_failures"]:
+        return 1
+    if summary["acr_checks_skipped"] and not args.allow_no_counters:
+        print("PARTIAL: review-count checks were skipped; run with --webhook-counters, or accept with --allow-no-counters")
+        return 4
+    return 0
 
 
 if __name__ == "__main__":

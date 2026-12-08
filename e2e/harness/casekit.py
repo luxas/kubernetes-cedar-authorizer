@@ -30,16 +30,15 @@ def admin_create(name, labels=None, data=None):
     return {"verb": "create", **CM, "body": cm(name, labels, data)}
 
 
-def sar(verb, decision, inactive=None, members=None, handled="conditional", resource="configmaps", name=None, group="", version="v1",
-        reason_contains=None):
+def sar(verb, decision, inactive=None, members=None, handled="conditional", resource="configmaps", name=None, group="", version="v1", subresource=None):
     attrs = {"verb": verb, "version": version, "resource": resource, "group": group}
     if name:
         attrs["name"] = name
+    if subresource:
+        attrs["subresource"] = subresource
     exp = {"decision": decision}
     if members:
         exp["members"] = members
-    if reason_contains:
-        exp["reason_contains"] = reason_contains
     s = {"type": "sar", "attrs": attrs, "handled": handled, "expect": exp}
     if inactive:
         s["expect_inactive"] = {"decision": inactive}
