@@ -225,8 +225,9 @@ mod tests {
 
     #[test]
     fn condition_id_is_a_fixed_digest_of_the_policy_id() {
-        // SHA-256("forbid-large") starts with these 24 hex digits
+        // SHA-256("forbid-large") starts with these 24 hex digits (computed with `sha256sum`)
         let id = condition_id("forbid-large");
+        assert_eq!(id, "kubernetes.cedarpolicy.com/p-bc5cdaad1539bbc5e9bbd6b4");
         assert!(id.starts_with("kubernetes.cedarpolicy.com/p-"));
         assert_eq!(id.len(), "kubernetes.cedarpolicy.com/p-".len() + 24);
         assert_eq!(id, condition_id("forbid-large"));

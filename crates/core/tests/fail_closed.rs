@@ -155,6 +155,32 @@ fn a_residual_over_the_size_of_one_condition_fails_closed() {
     );
 }
 
+/// The size limit of one condition is exact: a text of 10240 bytes is a condition, one of 10241 is not.
+#[test]
+fn the_size_limit_of_one_condition_is_exact() {
+    let body = |length: usize| {
+        format!(
+            r#"forbid (principal, action == Action::"create", resource) when {{ (if resource.public then "{}" else "b") == "c" }};"#,
+            "x".repeat(length)
+        )
+    };
+    let always = r#"permit (principal, action == Action::"create", resource) when { true };"#;
+    let text_length = |length: usize| -> Option<usize> {
+        let policy = body(length);
+        let configuration = configuration_with(&[("always", always), ("long", &policy)], 128);
+        match configuration.conditions_aware_authorize(&unknown_object("default")) {
+            ConditionsAwareDecision::ConditionsMap(m) => Some(m.deny_conditions[0].condition.len()),
+            ConditionsAwareDecision::Unconditional(Decision::Deny) => None,
+            other => panic!("{other:?}"),
+        }
+    };
+    let short = text_length(10).expect("a short residual is a condition");
+    // each `x` adds one byte to the JSON text
+    let exact = 10 + (MAXIMUM_CONDITION_BYTES - short);
+    assert_eq!(text_length(exact), Some(MAXIMUM_CONDITION_BYTES));
+    assert_eq!(text_length(exact + 1), None);
+}
+
 /// Lean `#guard shape (issued (unknownObject "default") 2) = "Deny"` and the permit-only guard.
 #[test]
 fn over_the_condition_limit_the_decision_is_the_failure_decision() {
