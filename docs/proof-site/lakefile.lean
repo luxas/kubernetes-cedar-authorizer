@@ -9,7 +9,9 @@ require «k8s-cedar-authz» from "../../lean"
 
 package ProofSite where
   precompileModules := false
-  leanOptions := #[⟨`experimental.module, true⟩, ⟨`weak.verso.blueprint.project, "ProofSite"⟩]
+  leanOptions := #[⟨`experimental.module, true⟩, ⟨`weak.verso.blueprint.project, "ProofSite"⟩,
+    -- an unresolved `(lean := "...")` name (e.g. after a rename) is an error, not a warning
+    ⟨`weak.verso.blueprint.externalCode.strictResolve, true⟩]
 
 @[default_target]
 lean_lib ProofSite where
