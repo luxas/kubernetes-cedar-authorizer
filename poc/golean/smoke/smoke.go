@@ -64,5 +64,7 @@ func Drive(code int) int {
 }
 
 func main() {
-	fmt.Println(Drive(5))
+	for c := 0; c < 27; c++ {
+		fmt.Printf("Drive %d %d\n", c, Drive(c))
+	}
 }

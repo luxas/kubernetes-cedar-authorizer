@@ -24,7 +24,7 @@ if os.path.exists(out):
 GO = os.environ.get('GOROOT_SRC', '')
 def nonstd(p): return '.' in p.split('/')[0]
 def rw(p):
-    h, _, r = p.partition('/'); return h.replace('.', '_') + ('/' + r if r else '')
+    return p.replace('.', '_')  # TypeId keys reserve '.', so every dot goes
 def srcdir(p):
     for c in ([os.path.join(tree, 'staging/src', p)] if p.startswith('k8s.io/') else []) + [os.path.join(tree, 'vendor', p)]:
         if os.path.isdir(c): return c
@@ -61,8 +61,8 @@ while todo:
         if rel in drops: dropped.append(rel); continue
         t = open(os.path.join(d, f)).read()
         # gc already selected this file for linux/amd64 go1.26: drop its (now vacuous) constraint lines,
-        # which golean's frontend refuses by name.
-        t2 = re.sub(r'^(//go:build .*|// \+build .*)\n', '', t, flags=re.M)
+        # which golean's frontend refuses by name; `//go:fix inline` is a gofix hint with no effect on the program.
+        t2 = re.sub(r'^(//go:build .*|// \+build .*|//go:fix .*)\n', '', t, flags=re.M)
         open(os.path.join(dst, f), 'w').write(rewrite(t2)); todo += sorted(imports(t))
 print(f"gc-deselected files (not staged): {len(deselected)}")
 open(os.path.join(out, '.deselected.txt'), 'w').write('\n'.join(deselected) + '\n')
