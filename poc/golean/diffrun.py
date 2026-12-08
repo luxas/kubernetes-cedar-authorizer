@@ -14,8 +14,8 @@ for ln in open(orc):
 def run(r):
     fn, arg, want = r
     cmd = [exe, 'native-json-run', '--input', wire, '--function', fn] + (['--arg-int', arg] if arg is not None else [])
-    try: p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
-    except subprocess.TimeoutExpired: return r, 'timeout', '>900s'
+    try: p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired: return r, 'timeout', '>600s'
     try: o = json.loads(p.stdout.strip().splitlines()[-1])
     except Exception: return r, 'badjson', p.stdout[-200:] + p.stderr[-200:]
     if o['status'] != 'ok': return r, o['status'], json.dumps(o)[:300]

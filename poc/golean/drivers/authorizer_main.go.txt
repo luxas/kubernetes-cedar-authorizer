@@ -13,5 +13,6 @@ func main() {
 	for c := 0; c < 686; c++ {
 		fmt.Printf("DriveUnion %d %d\n", c, authz.DriveUnion(c))
 	}
-	fmt.Printf("SumMap %d\nSumUnion %d\n", authz.SumMap(), authz.SumUnion())
+	fmt.Printf("SumMap %d\n", authz.SumMap())
+	// authz.SumUnion() (all 686 scenarios in ONE golean run) exceeded 900 s; not part of the check, see REPORT.md
 }

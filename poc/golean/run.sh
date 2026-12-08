@@ -71,6 +71,9 @@ oracle() {
 }
 
 smoke() {
+  log "golean's own getting-started (README): corpus case arrays/array-len-cap -> expect value 6"
+  fe "$G/Corpus/coverage/exec/arrays/array-len-cap" "$WORK/gs-wire.json"
+  gl native-json-run --input "$WORK/gs-wire.json" --function arrayLenCap 2>&1 | tee "$RES/getting-started.txt"
   log "smoke: hand-written K8s-style package"
   local out="$WORK/smoke.json" t0=$SECONDS
   fe "$HERE/smoke" "$out"; echo "frontend wall $((SECONDS - t0))s, wire $(stat -c %s "$out") bytes"
