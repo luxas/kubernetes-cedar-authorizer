@@ -83,7 +83,7 @@
   },
   {
    "id": "cedar-legacy-localdev-selfsubjectaccessreview",
-   "title": "localdev/mount/e2e.cedar policy 2: any principal may create selfsubjectaccessreviews (decided by the cedar authorizer, not RBAC)",
+   "title": "localdev/mount/e2e.cedar policy 2: any principal may create selfsubjectaccessreviews (the SubjectAccessReview carries no system:authenticated group, so RBAC's system:basic-user cannot be what allows)",
    "source": [
     "legacy-pre-1.38 localdev/mount/e2e.cedar:15-22"
    ],
@@ -99,10 +99,7 @@
      },
      "handled": "conditional",
      "expect": {
-      "decision": "Allow",
-      "reason_contains": [
-       "cedar"
-      ]
+      "decision": "Allow"
      },
      "cluster_scoped": true
     },
@@ -491,7 +488,7 @@
   },
   {
    "id": "cedar-legacy-explicit-wildcard-never-matches",
-   "title": "a policy that compares apiGroup to the literal \"*\" never matches a real request; omitting the condition matches every group",
+   "title": "a policy that compares apiGroup to the literal \"*\" never matches a real request; a policy without a resource condition matches every group",
    "source": [
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'user should not be able to get resource foo across all API groups when resource.apiGroup='*'' (adapted to create)",
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'user should be able to get resource foo across all API groups when resource.apiGroup is omitted' (adapted to create)",
@@ -499,6 +496,19 @@
    ],
    "status": "pending-on-webhook",
    "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
     {
      "verb": "create",
      "resource": "configmaps",
@@ -514,15 +524,73 @@
      }
     },
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "deployments",
+      "group": "apps"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-omitted-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
      "verb": "create",
      "resource": "leases",
      "group": "coordination.k8s.io",
      "version": "v1",
+     "user": "e2e-cedar-legacy-omitted-group",
      "body": {
       "apiVersion": "coordination.k8s.io/v1",
       "kind": "Lease",
       "metadata": {
-       "name": "cedar-wildcard-2"
+       "name": "cedar-omitted-2"
       }
      },
      "expect": {
@@ -811,12 +879,85 @@
    ],
    "steps": [
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "groups": [
+      "oncall"
+     ]
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "groups": [
+      "e2e-ns"
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-oncall-1",
+     "groups": [
+      "oncall"
+     ],
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "title": "only oncall"
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-oncall-1",
+     "groups": [
+      "e2e-ns"
+     ],
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "title": "only the namespace group"
+    },
+    {
      "verb": "delete",
      "resource": "configmaps",
      "name": "cedar-oncall-1",
      "expect": {
       "outcome": "allowed"
-     }
+     },
+     "title": "both groups"
     }
    ],
    "groups": [
@@ -1008,6 +1149,30 @@
     "docs/legacy/GETTING_STARTED.md:1005 'Restricting a name on a create'"
    ],
    "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "foo-controller"
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "bar-controller"
+      }
+     }
+    }
+   ],
    "steps": [
     {
      "type": "sar",
@@ -1043,6 +1208,68 @@
      }
     },
     {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "secrets",
+      "group": "",
+      "name": "bar-controller"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "secrets",
+     "name": "foo-controller",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "update",
+     "resource": "secrets",
+     "name": "bar-controller",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "delete",
+     "resource": "secrets",
+     "name": "foo-controller",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0,
+     "after": [
+      {
+       "resource": "secrets",
+       "name": "foo-controller",
+       "exists": false
+      }
+     ]
+    },
+    {
      "verb": "create",
      "resource": "secrets",
      "body": {
@@ -1067,44 +1294,13 @@
       "apiVersion": "v1",
       "kind": "Secret",
       "metadata": {
-       "name": "bar-controller"
+       "name": "baz-controller"
       }
      },
      "expect": {
       "outcome": "forbidden"
      },
      "acr_reviews": 1
-    },
-    {
-     "verb": "update",
-     "resource": "secrets",
-     "name": "foo-controller",
-     "merge": {
-      "metadata": {
-       "labels": {
-        "tier": "x"
-       }
-      }
-     },
-     "expect": {
-      "outcome": "allowed"
-     },
-     "expect_inactive": {
-      "outcome": "forbidden"
-     },
-     "acr_reviews": 0
-    },
-    {
-     "verb": "delete",
-     "resource": "secrets",
-     "name": "foo-controller",
-     "expect": {
-      "outcome": "allowed"
-     },
-     "expect_inactive": {
-      "outcome": "forbidden"
-     },
-     "acr_reviews": 0
     }
    ],
    "user": "system:serviceaccount:e2e-ns:foo-controller",

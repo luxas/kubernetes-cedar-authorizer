@@ -14,8 +14,8 @@ E2E = os.path.dirname(HERE)
 NODE_DIR = "/kca"
 
 
-def sh(*cmd, check=True, input=None, capture=True, timeout=600):
-    r = subprocess.run(cmd, input=input, text=True, capture_output=capture, timeout=timeout)
+def sh(*cmd, check=True, input=None, capture=True, timeout=600, env=None):
+    r = subprocess.run(cmd, input=input, text=True, capture_output=capture, timeout=timeout, env=env)
     if check and r.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
     return r
@@ -156,6 +156,9 @@ class Cluster:
         self.extra_env = extra_env or {}
         self.fixture_image = fixture_image
         self.kubeconfig = os.path.join(workdir, "kubeconfig.json")
+        # kind writes the cluster's credentials to $KUBECONFIG; keep them in the work directory so
+        # that the user's ~/.kube/config (and its current-context) is never touched.
+        self.kind_env = dict(os.environ, KUBECONFIG=os.path.join(workdir, "kind.kubeconfig"))
 
     def write_json(self, rel, obj):
         with open(os.path.join(self.hostdir, rel), "w") as f:
@@ -177,9 +180,9 @@ class Cluster:
         cfg = os.path.join(self.workdir, "kind-config.json")
         with open(cfg, "w") as f:
             json.dump(kind_config(self.name, self.v["NODE_IMAGE"], self.hostdir, self.profile), f)
-        sh("kind", "delete", "cluster", "--name", self.name, check=False)
-        sh("kind", "create", "cluster", "--config", cfg, "--wait", "180s", timeout=900)
-        sh("kind", "load", "docker-image", self.webhook_image, "--name", self.name, timeout=600)
+        sh("kind", "delete", "cluster", "--name", self.name, check=False, env=self.kind_env)
+        sh("kind", "create", "cluster", "--config", cfg, "--wait", "180s", timeout=900, env=self.kind_env)
+        sh("kind", "load", "docker-image", self.webhook_image, "--name", self.name, timeout=600, env=self.kind_env)
         env = {"TLS_CERT_PATH": f"{NODE_DIR}/certs/server.crt", "TLS_KEY_PATH": f"{NODE_DIR}/certs/server.key",
                "LISTEN_ADDR": "127.0.0.1:8443", "CEDAR_SCHEMA_FILE": f"{NODE_DIR}/schema.cedarschema",
                "CEDAR_POLICY_DIR": f"{NODE_DIR}/policies"}
@@ -193,7 +196,7 @@ class Cluster:
         if self.fixture_image:
             # CRD conversion fixture (ScalableWidget), the same binary in convert mode on port 8444.
             if self.fixture_image != self.webhook_image:
-                sh("kind", "load", "docker-image", self.fixture_image, "--name", self.name, timeout=600)
+                sh("kind", "load", "docker-image", self.fixture_image, "--name", self.name, timeout=600, env=self.kind_env)
             fenv = {"STANDIN_MODE": "convert", "LISTEN_ADDR": "127.0.0.1:8444",
                     "TLS_CERT_PATH": env["TLS_CERT_PATH"], "TLS_KEY_PATH": env["TLS_KEY_PATH"]}
             fmanifest = os.path.join(self.workdir, "conversion-pod.json")
@@ -201,15 +204,9 @@ class Cluster:
                 json.dump(webhook_pod(self.fixture_image, fenv, [], "conversion-fixture", 8444), f)
             sh("docker", "cp", fmanifest, f"{self.node}:/etc/kubernetes/manifests/conversion-fixture.json")
         self.wait_webhook()
-        kc = sh("kubectl", "config", "view", "--raw", "-o", "json", "--kubeconfig", self._kind_kubeconfig()).stdout
+        kc = sh("kubectl", "config", "view", "--raw", "-o", "json", "--kubeconfig", self.kind_env["KUBECONFIG"]).stdout
         with open(self.kubeconfig, "w") as f:
             f.write(kc)
-
-    def _kind_kubeconfig(self):
-        path = os.path.join(self.workdir, "kind.kubeconfig")
-        with open(path, "w") as f:
-            f.write(sh("kind", "get", "kubeconfig", "--name", self.name).stdout)
-        return path
 
     def node_curl(self, path, timeout=5):
         r = sh("docker", "exec", self.node, "curl", "-s", "--max-time", str(timeout), "--cacert", f"{NODE_DIR}/certs/ca.crt",
@@ -255,4 +252,4 @@ class Cluster:
         return json.loads(out) if out else None
 
     def down(self):
-        sh("kind", "delete", "cluster", "--name", self.name, check=False)
+        sh("kind", "delete", "cluster", "--name", self.name, check=False, env=self.kind_env)

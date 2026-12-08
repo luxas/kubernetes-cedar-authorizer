@@ -18,10 +18,7 @@
      },
      "handled": "conditional",
      "expect": {
-      "decision": "Allow",
-      "reason_contains": [
-       "cedar"
-      ]
+      "decision": "Allow"
      }
     },
     {

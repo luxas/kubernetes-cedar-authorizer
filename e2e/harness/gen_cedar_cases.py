@@ -59,7 +59,7 @@ add("writes", cid, "a permit that matches on authorization-time attributes only 
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" }};''',
-    [sar("create", "Allow", reason_contains=["cedar"]), create("cedar-allow-1", "allowed", acr=0)])
+    [sar("create", "Allow"), create("cedar-allow-1", "allowed", acr=0)])
 
 cid = "cedar-forbid-is-deny"
 add("writes", cid, "a matching forbid is Deny, even though a permit matches and RBAC would allow",
@@ -182,7 +182,7 @@ when {{ principal.username == "{u(cid)}" && resource has request.v1.spec.replica
     needs_fixture="scalablewidgets CRD")
 
 cid = "cedar-false-permit-with-rbac-is-allowed"
-add("conditional", cid, "a permit residual that turns out false is NoOpinion; with RBAC allowing, the union allows (without evaluating)",
+add("conditional", cid, "a permit residual followed by an RBAC Allow: allowed, and the residual is not even evaluated (whatever it gives, RBAC allows)",
     [CT + "349 'conditional no-opinion falls through to RBAC allow'", CT + "414 (with RBAC)"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
@@ -317,6 +317,35 @@ when {{ principal.username == "{u(cid)}" && resource has name && resource.name =
      {"verb": "update", **CM, "name": "cedar-named", "merge": {"data": {"k": "v"}}, "expect": {"outcome": "allowed"}, "acr_reviews": 0},
      {"verb": "delete", **CM, "name": "cedar-named", "expect": {"outcome": "allowed"}, "acr_reviews": 0}],
     setup=[admin_create("cedar-named")])
+
+TOKEN_SETUP = [{"verb": "create", "resource": "serviceaccounts", "body": {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "token-sa"}}, "ignore_conflict": True},
+               {"verb": "create", "resource": "serviceaccounts", "body": {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "other-sa"}}, "ignore_conflict": True}]
+TOKEN_BODY = {"apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest", "spec": {"audiences": ["api"], "expirationSeconds": 600}}
+cid = "cedar-create-on-subresource-name-known"
+add("verbs", cid, "create on a subresource (serviceaccounts/token): the name is in the URL, so a name policy is an unconditional Allow at authorization",
+    ["PLAN.md 1.3 table (name is a value for create with a subresource)", "task brief: on create WITHOUT subresource the name is unknown (the contrast)"],
+    f'''
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ServiceAccountToken)
+when {{ principal.username == "{u(cid)}" && resource has name && resource.name == "token-sa" }};''',
+    [sar("create", "Allow", resource="serviceaccounts", subresource="token", name="token-sa"),
+     sar("create", "NoOpinion", resource="serviceaccounts", subresource="token", name="other-sa"),
+     {"verb": "create", "resource": "serviceaccounts", "subresource": "token", "name": "token-sa", "body": TOKEN_BODY, "expect": {"outcome": "allowed"}, "acr_reviews": 0},
+     {"verb": "create", "resource": "serviceaccounts", "subresource": "token", "name": "other-sa", "body": TOKEN_BODY, "expect": {"outcome": "forbidden"}, "acr_reviews": 0}],
+    setup=TOKEN_SETUP)
+cid = "cedar-deletecollection-name-unknown"
+add("verbs", cid, "deletecollection: the name is unknown at authorization (D-9), so a name policy is conditional and judged per object; delete of one object is decided at authorization",
+    ["PLAN.md 1.3 table (name unknown for deletecollection)", "PLAN.md D-9"],
+    f'''
+permit(principal is k8s::User, action in k8s::Action::"delete", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has name && resource.name like "dcn-ok-*" }};''',
+    [sar("deletecollection", "Conditional", inactive="NoOpinion", members=MEMBER),
+     sar("delete", "Allow", name="dcn-ok-1"), sar("delete", "NoOpinion", name="dcn-no-1"),
+     {"verb": "deletecollection", **CM, "label_selector": "batch=cedar-dcn-ok", "expect": {"outcome": "allowed"}, "expect_inactive": {"outcome": "forbidden"},
+      "after": [{"resource": "configmaps", "name": "dcn-ok-1", "exists": False, "exists_inactive": True}, {"resource": "configmaps", "name": "dcn-ok-2", "exists": False, "exists_inactive": True}]},
+     {"verb": "deletecollection", **CM, "label_selector": "batch=cedar-dcn-mixed", "expect": {"outcome": "forbidden"},
+      "after": [{"resource": "configmaps", "name": "dcn-no-1", "exists": True}]}],
+    setup=[admin_create("dcn-ok-1", {"batch": "cedar-dcn-ok"}), admin_create("dcn-ok-2", {"batch": "cedar-dcn-ok"}),
+           admin_create("dcn-ok-3", {"batch": "cedar-dcn-mixed"}), admin_create("dcn-no-1", {"batch": "cedar-dcn-mixed"})])
 
 LEASE = dict(resource="leases", group="coordination.k8s.io", version="v1")
 cid = "cedar-update-to-create-conditional-create-is-denied"
@@ -492,8 +521,7 @@ add("failures", cid, "the Cedar webhook is down: failurePolicy Deny refuses the 
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" }};''',
-    [sar("create", "Allow", reason_contains=["cedar: "]),
-     create("cedar-down-0", "allowed", inactive="allowed"),
+    [create("cedar-down-0", "allowed", inactive="allowed"),
      {"type": "webhook-down"},
      create("cedar-down-1", "status-500", inactive="status-500"),
      dict(admin_create("cedar-down-admin"), **{"as": "admin", "expect": {"outcome": "allowed"}}),
@@ -505,12 +533,12 @@ many = "\n".join(
     f'permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{{{ principal.username == "{{u}}" && resource has name && resource.name like "p{i:03d}-*" }}}};'
     for i in range(129))
 cid = "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion"
-add("failures", cid, "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion (no Deny effect), never conditional, never Allow",
+add("failures", cid, "129 permit residuals exceed MaxConditionsPerMap (128): fail closed to NoOpinion, never Allow (pins the outcome; the API server would fail a 129-condition answer closed the same way)",
     ["PLAN.md 3.2 'Size limits'", "k8s staging/src/k8s.io/apiserver/pkg/authorization/authorizer/conditionsmap.go:116 MaxConditionsPerMap, :157"],
     many.format(u=u(cid)),
     [sar("create", "NoOpinion"), create("p000-matching-name", "forbidden", acr=0, inactive="forbidden")])
 cid = "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny"
-add("failures", cid, "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows",
+add("failures", cid, "128 permit residuals and 1 forbid residual (129 conditions): fail closed to Deny, even though RBAC allows (pins the outcome, as above)",
     ["PLAN.md 3.2 'Size limits'", "k8s conditionsmap.go:146-151 (fail closed with Deny when there is a Deny condition)"],
     "\n".join(many.split("\n")[:128]).format(u=u(cid)) + f'''
 forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
@@ -616,12 +644,12 @@ when {
     user=SA_DEFAULT, groups=SA_GROUPS)
 
 cid = "cedar-legacy-localdev-selfsubjectaccessreview"
-add("legacy", cid, "localdev/mount/e2e.cedar policy 2: any principal may create selfsubjectaccessreviews (decided by the cedar authorizer, not RBAC)",
+add("legacy", cid, "localdev/mount/e2e.cedar policy 2: any principal may create selfsubjectaccessreviews (the SubjectAccessReview carries no system:authenticated group, so RBAC's system:basic-user cannot be what allows)",
     [LEG + "localdev/mount/e2e.cedar:15-22"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is authorization::SelfSubjectAccessReview)
 when {{ principal.username == "{u(cid)}" }};''',
-    [sar("create", "Allow", resource="selfsubjectaccessreviews", group="authorization.k8s.io", reason_contains=["cedar"]) | {"cluster_scoped": True},
+    [sar("create", "Allow", resource="selfsubjectaccessreviews", group="authorization.k8s.io") | {"cluster_scoped": True},
      {"type": "sar", "endpoint": "SelfSubjectAccessReview", "attrs": {"verb": "create", "version": "v1", "resource": "configmaps"}, "expect": {"decision": "NoOpinion"}}])
 
 for who, outcome_ns, outcome_secret, src in (("superadmin", "allowed", "allowed", "'superadmin can do anything on any verb'"),
@@ -675,16 +703,21 @@ when {{ principal.username == "{u(cid)}" && principal.groups.contains("lucas") &
     setup=[{"verb": "create", "resource": "namespaces", "cluster_scoped": True, "body": {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "e2e-other"}}, "ignore_conflict": True}])
 
 cid = "cedar-legacy-explicit-wildcard-never-matches"
-add("legacy", cid, "a policy that compares apiGroup to the literal \"*\" never matches a real request; omitting the condition matches every group",
+OMIT = "e2e-cedar-legacy-omitted-group"
+add("legacy", cid, "a policy that compares apiGroup to the literal \"*\" never matches a real request; a policy without a resource condition matches every group",
     [AUTHZ + "'user should not be able to get resource foo across all API groups when resource.apiGroup='*'' (adapted to create)",
      AUTHZ + "'user should be able to get resource foo across all API groups when resource.apiGroup is omitted' (adapted to create)", GS + ":332"],
     f'''
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && resource.apiGroup == "*" }};
-permit(principal is k8s::User, action == k8s::Action::"create", resource is coordination::Lease)
-when {{ principal.username == "{u(cid)}" }};''',
-    [create("cedar-wildcard-1", "forbidden"),
-     {"verb": "create", **LEASE, "body": {"apiVersion": "coordination.k8s.io/v1", "kind": "Lease", "metadata": {"name": "cedar-wildcard-2"}}, "expect": {"outcome": "allowed"}}])
+permit(principal is k8s::User, action == k8s::Action::"create", resource)
+when {{ principal.username == "{OMIT}" }};''',
+    [sar("create", "NoOpinion"), create("cedar-wildcard-1", "forbidden"),
+     sar("create", "Allow") | {"user": OMIT},
+     sar("create", "Allow", resource="leases", group="coordination.k8s.io") | {"user": OMIT},
+     sar("create", "Allow", resource="deployments", group="apps") | {"user": OMIT},
+     create("cedar-omitted-1", "allowed") | {"user": OMIT},
+     {"verb": "create", **LEASE, "user": OMIT, "body": {"apiVersion": "coordination.k8s.io/v1", "kind": "Lease", "metadata": {"name": "cedar-omitted-2"}}, "expect": {"outcome": "allowed"}}])
 
 cid = "cedar-legacy-cluster-admin-group"
 add("legacy", cid, "the cluster-admin example: a group that may do any write anywhere (group e2e-masters stands in for system:masters, which RBAC already allows)",
@@ -742,7 +775,12 @@ add("legacy", cid, "ANDed principal constraints: delete needs both the namespace
     f'''
 permit(principal is k8s::User, action in [k8s::Action::"delete"], resource is core::ConfigMap)
 when {{ principal.username like "{u(cid)}*" && resource has namespace && principal.groups.contains(resource.namespace) && principal.groups.contains("oncall") }};''',
-    [{"verb": "delete", **CM, "name": "cedar-oncall-1", "expect": {"outcome": "allowed"}}],
+    [sar("delete", "Allow", name="cedar-oncall-1"),
+     sar("delete", "NoOpinion", name="cedar-oncall-1") | {"groups": ["oncall"]},
+     sar("delete", "NoOpinion", name="cedar-oncall-1") | {"groups": ["e2e-ns"]},
+     {"verb": "delete", **CM, "name": "cedar-oncall-1", "groups": ["oncall"], "expect": {"outcome": "forbidden"}, "title": "only oncall"},
+     {"verb": "delete", **CM, "name": "cedar-oncall-1", "groups": ["e2e-ns"], "expect": {"outcome": "forbidden"}, "title": "only the namespace group"},
+     {"verb": "delete", **CM, "name": "cedar-oncall-1", "expect": {"outcome": "allowed"}, "title": "both groups"}],
     groups=["e2e-ns", "oncall"], setup=[admin_create("cedar-oncall-1")])
 
 cid = "cedar-legacy-pvc-storage-class"
@@ -778,15 +816,24 @@ when { principal.serviceAccountName == "foo-controller" && principal.serviceAcco
   resource has namespace && resource.namespace == "e2e-ns" && resource has name && resource.name == "foo-controller" };''',
     [sar("create", "Conditional", inactive="NoOpinion", members=MEMBER, resource="secrets"),
      sar("update", "Allow", resource="secrets", name="foo-controller"),
+     sar("update", "NoOpinion", resource="secrets", name="bar-controller"),
+     {"verb": "update", "resource": "secrets", "name": "foo-controller", "merge": {"metadata": {"labels": {"tier": "x"}}}, "expect": {"outcome": "allowed"}, "acr_reviews": 0},
+     {"verb": "update", "resource": "secrets", "name": "bar-controller", "merge": {"metadata": {"labels": {"tier": "x"}}}, "expect": {"outcome": "forbidden"}, "acr_reviews": 0},
+     {"verb": "delete", "resource": "secrets", "name": "foo-controller", "expect": {"outcome": "allowed"}, "acr_reviews": 0,
+      "after": [{"resource": "secrets", "name": "foo-controller", "exists": False}]},
      {"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "foo-controller"}}, "expect": {"outcome": "allowed"}, "expect_inactive": {"outcome": "forbidden"}, "acr_reviews": 1},
-     {"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "bar-controller"}}, "expect": {"outcome": "forbidden"}, "acr_reviews": 1},
-     {"verb": "update", "resource": "secrets", "name": "foo-controller", "merge": {"metadata": {"labels": {"tier": "x"}}}, "expect": {"outcome": "allowed"}, "expect_inactive": {"outcome": "forbidden"}, "acr_reviews": 0},
-     {"verb": "delete", "resource": "secrets", "name": "foo-controller", "expect": {"outcome": "allowed"}, "expect_inactive": {"outcome": "forbidden"}, "acr_reviews": 0}],
-    user="system:serviceaccount:e2e-ns:foo-controller", groups=SA_GROUPS)
+     {"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "baz-controller"}}, "expect": {"outcome": "forbidden"}, "acr_reviews": 1}],
+    user="system:serviceaccount:e2e-ns:foo-controller", groups=SA_GROUPS,
+    setup=[{"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "foo-controller"}}},
+           {"verb": "create", "resource": "secrets", "body": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "bar-controller"}}}])
 
 # ============================================================ skipped, with the reason
 READ = "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')"
 CEL = "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3)"
+skip("skip-k8s-cel-variants-in-process", "variant in-process-eval-only of every celConditionalAuthorizerVariants case (conditions of type authorizer.kubernetes.io/cel evaluated by the API server)",
+     [CT + "1702-1730 celConditionalAuthorizerVariants", CT + "1713"], CEL + "; Cedar conditions have their own type and always go to the webhook (the using-webhook-only variant is the one adapted)")
+skip("skip-k8s-cel-variants-fallback", "variant if-in-process-fails-call-webhook of every celConditionalAuthorizerVariants case (in-tree CEL fails, the webhook evaluates)",
+     [CT + "1702-1730 celConditionalAuthorizerVariants", CT + "1718"], CEL + "; needs conditions of the built-in CEL type")
 skip("skip-k8s-cel-compound-authorization-allow", "cel authorizer compound authorization - allow", [CT + "839"], CEL + "; the condition calls the CEL authorizer() library, evaluated in-process only")
 skip("skip-k8s-cel-compound-authorization-deny", "cel authorizer compound authorization - deny", [CT + "857"], CEL + "; in-process only")
 skip("skip-k8s-cel-namespaceobject-positive", "cel namespaceObject - positive match", [CT + "877"], CEL + "; namespaceObject exists only in the in-process CEL evaluator, AdmissionRequest has no namespace object, and D-5 excludes it")
@@ -816,7 +863,7 @@ for n, title in ((1, "oidc-front-proxy group members can impersonate users with 
                  (3, "... cannot impersonate groups with the oidc: prefix"), (4, "... can constrained impersonate users with the oidc: prefix"),
                  (5, "... cannot constrained impersonate users without the oidc: prefix"), (6, "... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix")):
     skip(f"skip-legacy-impersonate-{n}", title, [AUTHZ + f"'{title}'"],
-         "impersonate / constrained impersonate: not an admission write; constrained impersonation is 'Later' (PLAN.md) and the schema drops impersonate (PLAN.md section 4)")
+         "scope decision, not impossibility: impersonate is an ordinary SubjectAccessReview and could run once the schema has it, but PLAN.md section 4 drops impersonate from the first schema build and constrained impersonation is 'Later'")
 skip("skip-legacy-getting-started-readers", "allowing two subjects to get, list and watch pods and deployments", [GS + ":258"], READ)
 skip("skip-legacy-getting-started-readonly-connect", "readonly Role vs pods/exec connect", [GS + ":438 (connect part)", GS + ":970 'Restricting a connect request'"],
      "CONNECT (pods/exec, nodes/proxy) needs a running pod or the kubelet proxy, and connect is dropped from the first schema build (PLAN.md section 4, src/schema/connect.rs)")

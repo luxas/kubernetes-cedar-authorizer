@@ -54,7 +54,9 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
 
 ## What the harness sets up
 
-- kind cluster `kca-e2e` (override `CLUSTER_NAME`), one control-plane node. The API server port is
+- kind cluster `kca-e2e` (override `CLUSTER_NAME`), one control-plane node. All kind calls use
+  `KUBECONFIG=<workdir>/cluster/kind.kubeconfig`, so `~/.kube/config` is never written. A cluster
+  of the same name is deleted before the run. The API server port is
   published on `127.0.0.1` only (random port); nothing else is published.
 - API server flags: `--authorization-config=/kca/authorization-config.json`,
   `--feature-gates=ConditionalAuthorization=true` (`false` in profile `gate-off`),
@@ -89,7 +91,8 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   `--webhook-counters` the harness then also checks how many AuthorizationConditionsReviews each
   step caused (`acr_reviews`), as the Kubernetes test does with `webhookEvaluations`, and the run
   total; an endpoint that does not answer is a failure. Without the flag those checks are not
-  made: the summary counts them (`acr_checks_skipped`) and prints a warning.
+  made: the summary counts them (`acr_checks_skipped`) and the run exits 4 (`PARTIAL`) unless
+  `--allow-no-counters` is given.
 - The webhook kubeconfig carries no client credentials (`users: apiserver: {}`); the API server's
   client certificate required by PLAN.md stage 5 is not exercised yet. Add it to
   `harness/cluster.py:webhook_kubeconfig` when the real webhook checks it.
@@ -119,6 +122,7 @@ groups it impersonates, `policies` (Cedar files) or `standin` (rules), and `setu
 - `wait`, `webhook-down`, `webhook-up`, `etcd-put` and `etcd-delete` (etcdctl inside the etcd
   static pod, for the corrupt-object cases; `after_etcd` then checks storage directly).
 
+Any step may set `user` and `groups` to act as another principal than the case's.
 `expect_inactive` gives the outcome when conditional authorization is not active (profiles
 `gate-off` and `enforcer-off`; for `sar` steps only `gate-off`, since the review endpoints depend
 on the gate, not on the plugin). A run fails if any case fails, if a cleanup step fails, if it
@@ -140,7 +144,7 @@ refused at load). The summary line counts cases run, steps, assertions and revie
 - **E-5 One policy set for all Cedar cases**, isolated by `principal.username` in each condition.
 - **E-6 A provisional e2e schema** (`cases/cedar/schema.cedarschema`), in the shape of PLAN.md 1.3
   and the stage 1 spike, until the stage 3 generator exists (D-14 open). Policies are validated in
-  strict mode against it (`validate.sh`, all 53 files pass). A generated schema may rename types;
+  strict mode against it (`validate.sh`, all 57 files pass). A generated schema may rename types;
   then the policies follow, the expected outcomes do not.
 - **E-7 Erroring forbid is Deny in both phases** (task brief), although PLAN.md D-2 starts with
   Cedar's reference semantics (an erroring policy does not apply). The two cases are tagged
@@ -337,7 +341,7 @@ Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 57 pending-on-webho
   deciding at authorization time (phase 1) cannot be expressed there. The self-test pins erroring
   Deny, NoOpinion and Allow conditions at admission (phase 2) only; phase 1 is pinned by the
   pending Cedar cases `cedar-forbid-error-at-authorization-is-deny` and `cedar-permit-error-never-allows`.
-- Mutation checks (script and logs in the run notes; each on a copy of `e2e/`): flipping one
+- Mutation checks, `e2e/mutate.sh` (each on a copy of `e2e/`, prints KILLED or SURVIVED per mutation): flipping one
   expected outcome fails exactly that case; making the stand-in ignore true Deny conditions fails
   2 cases; making it never return a conditional decision fails 30 cases and the run-total review
   check; a misspelt attribute in a policy fails `validate.sh`; running the Cedar table against the

@@ -33,22 +33,22 @@ K8S = [
     (f"{CT}:245", "unconditional deny from webhook", "matching forbid: Deny, even with a permit and RBAC", ["cedar-forbid-is-deny"], ["st-unconditional-deny-create"]),
     (f"{CT}:261", "webhook no-opinion falls through to RBAC allow", "no policy: NoOpinion, RBAC decides (with and without a rule)",
      ["cedar-no-policy-falls-through-to-rbac", "cedar-no-policy-without-rbac-is-forbidden"], ["st-noopinion-falls-through-to-rbac-allow", "st-noopinion-without-rbac-is-forbidden"]),
-    (f"{CT}:288", "conditional allow - condition evaluates to allow", "permit residual on request data, true at admission", ["cedar-request-data-condition"], ["st-conditional-allow-always-true"]),
-    (f"{CT}:316", "conditional deny - condition evaluates to deny", "forbid residual true at admission beats a permit", ["cedar-forbid-label-overrides-permit"], ["st-conditional-deny-overrides-allow"]),
+    (f"{CT}:288", "conditional allow - condition evaluates to allow", "permit residual on request data, true at admission", ["cedar-request-data-condition", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-always-true"]),
+    (f"{CT}:316", "conditional deny - condition evaluates to deny", "forbid residual true at admission beats a permit", ["cedar-forbid-label-overrides-permit", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-deny-overrides-allow"]),
     (f"{CT}:349", "conditional no-opinion falls through to RBAC allow", "permit residual false, RBAC allows (the union does not even evaluate)",
-     ["cedar-false-permit-with-rbac-is-allowed"], ["st-conditional-noopinion-only-folds-to-noopinion", "st-conditional-noopinion-falls-through-to-rbac"]),
-    (f"{CT}:388", "cel allow by name pattern", "`resource.name like \"safe-*\"` on create: name unknown, decided at admission", ["cedar-name-on-create-decided-at-admission"], ["st-conditional-allow-by-name-prefix"]),
-    (f"{CT}:414", "cel deny by name pattern mismatch", "same policy, unsafe- name forbidden", ["cedar-name-on-create-decided-at-admission"], ["st-conditional-allow-by-name-prefix", "st-conditional-allow-no-match-falls-through-to-rbac"]),
-    (f"{CT}:439", "cel deny by label overrides allow", "forbid on a request label beats permit", ["cedar-forbid-label-overrides-permit"], ["st-conditional-deny-overrides-allow"]),
-    (f"{CT}:477", "cel allow by data content", "permit on data.approved == yes", ["cedar-request-data-condition"], ["st-conditional-allow-by-data"]),
-    (f"{CT}:506", "cel deny by data content missing", "same policy, approved=no and missing are forbidden", ["cedar-request-data-condition"], ["st-conditional-allow-by-data"]),
+     ["cedar-false-permit-with-rbac-is-allowed", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-noopinion-only-folds-to-noopinion", "st-conditional-noopinion-falls-through-to-rbac"]),
+    (f"{CT}:388", "cel allow by name pattern", "`resource.name like \"safe-*\"` on create: name unknown, decided at admission", ["cedar-name-on-create-decided-at-admission", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-name-prefix"]),
+    (f"{CT}:414", "cel deny by name pattern mismatch", "same policy, unsafe- name forbidden", ["cedar-name-on-create-decided-at-admission", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-name-prefix", "st-conditional-allow-no-match-falls-through-to-rbac"]),
+    (f"{CT}:439", "cel deny by label overrides allow", "forbid on a request label beats permit", ["cedar-forbid-label-overrides-permit", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-deny-overrides-allow"]),
+    (f"{CT}:477", "cel allow by data content", "permit on data.approved == yes", ["cedar-request-data-condition", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-data"]),
+    (f"{CT}:506", "cel deny by data content missing", "same policy, approved=no and missing are forbidden", ["cedar-request-data-condition", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-allow-by-data"]),
     (f"{CT}:534", "cel operation-aware deny update", "Cedar sees the verb at authorization: an update forbid is an unconditional Deny; create stays conditional",
-     ["cedar-update-is-deny-at-authorization"], ["st-update-operation-aware"]),
+     ["cedar-update-is-deny-at-authorization", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-update-operation-aware"]),
     (f"{CT}:576", "cel deny overrides allow and noopinion", "Cedar has no NoOpinion effect: forbid residual with permit, and a forbid-only map",
-     ["cedar-forbid-label-overrides-permit", "cedar-forbid-only-conditional-deny-survives"], ["st-conditional-deny-overrides-allow-and-noopinion"]),
-    (f"{CT}:616", "cel noopinion overrides allow", "not expressible in Cedar (no NoOpinion-effect policies)", ["skip-k8s-cel-noopinion-overrides-allow"], ["st-conditional-noopinion-overrides-allow"]),
+     ["cedar-forbid-label-overrides-permit", "cedar-forbid-only-conditional-deny-survives", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-deny-overrides-allow-and-noopinion"]),
+    (f"{CT}:616", "cel noopinion overrides allow", "not expressible in Cedar (no NoOpinion-effect policies)", ["skip-k8s-cel-noopinion-overrides-allow", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-conditional-noopinion-overrides-allow"]),
     (f"{CT}:662,717,768", "update-to-create (3 cases, commented out at the tag)", "the v1.38 behaviour: a conditional create behind an update is denied",
-     ["cedar-update-to-create-conditional-create-is-denied", "skip-k8s-update-to-create-allow"], ["st-update-to-create-conditional-create-is-denied", "st-update-to-create-unconditional-create-is-allowed"]),
+     ["cedar-update-to-create-conditional-create-is-denied", "skip-k8s-update-to-create-allow", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-update-to-create-conditional-create-is-denied", "st-update-to-create-unconditional-create-is-allowed"]),
     (f"{CT}:839", "cel authorizer compound authorization - allow", "CEL authorizer() library, in-process only", ["skip-k8s-cel-compound-authorization-allow"], []),
     (f"{CT}:857", "cel authorizer compound authorization - deny", "as above", ["skip-k8s-cel-compound-authorization-deny"], []),
     (f"{CT}:877", "cel namespaceObject - positive match", "in-process CEL only; no namespace object (D-5)", ["skip-k8s-cel-namespaceobject-positive"], []),
@@ -78,11 +78,11 @@ K8S = [
     (f"{CT}:1484", "fold to no-opinion, no RBAC", "permit residual", ["cedar-fold-down-subjectaccessreview-create-noopinion-no-rbac"], ["st-fold-down-subjectaccessreview-create-noopinion-no-rbac"]),
     (f"{CT}:1496", "fold to no-opinion, RBAC allows SAR creates", "permit residual with RBAC", ["cedar-fold-down-subjectaccessreview-create-noopinion-with-rbac"], ["st-fold-down-subjectaccessreview-create-noopinion-with-rbac"]),
 ] + [
-    (f"{CRD}:{line}", name, "policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new)", ["cedar-crd-version-specific-policies"], ["st-crd-version-specific-conditions"])
+    (f"{CRD}:{line}", name, "policy per request version (v1 replicas, v2 replicas.max <= 10), create and update (old and new)", ["cedar-crd-version-specific-policies", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"], ["st-crd-version-specific-conditions"])
     for line, name in ((190, "crd v1 replicas - create allowed"), (221, "crd v1 replicas - create denied"), (251, "crd v2 replicas.max - create allowed"), (284, "crd v2 replicas.max - create denied"),
                        (316, "crd v1 replicas - update allowed"), (354, "crd v1 replicas - update denied"), (391, "crd v2 replicas.max - update allowed"), (435, "crd v2 replicas.max - update denied"))
 ] + [
-    (f"{HPA}:{line}", name, "policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80)", ["cedar-hpa-version-specific-policies"],
+    (f"{HPA}:{line}", name, "policy per request version (v1 targetCPUUtilizationPercentage, v2 first metric <= 80)", ["cedar-hpa-version-specific-policies", "skip-k8s-cel-variants-in-process", "skip-k8s-cel-variants-fallback"],
      ["st-hpa-version-specific-conditions"] if "update" not in name else ["st-hpa-update-checks-old-and-new-object"])
     for line, name in ((39, "hpa v1 cpu utilization - allow"), (62, "hpa v1 cpu utilization - deny"), (84, "hpa v2 cpu utilization - allow"), (118, "hpa v2 cpu utilization - deny"),
                        (151, "hpa v1 cpu utilization - update allowed"), (181, "hpa v1 cpu utilization - update denied"), (210, "hpa v2 cpu utilization - update allowed"), (251, "hpa v2 cpu utilization - update denied"))
@@ -164,6 +164,8 @@ EXTRA = {
     "cedar-create-stored-is-absent": "PLAN.md 1.3: stored absent on create",
     "cedar-deletecollection-is-in-the-delete-group": "brief: deletecollection; kep.md:3451-3460; D-9, D-13",
     "cedar-name-known-for-update-and-delete": "PLAN.md 1.3: name known for update and delete",
+    "cedar-create-on-subresource-name-known": "PLAN.md 1.3: name known for create on a subresource (the contrast to create without one)",
+    "cedar-deletecollection-name-unknown": "PLAN.md 1.3, D-9: name unknown for deletecollection",
     "cedar-webhook-down-fails-closed": "PLAN.md stage 6: webhook down",
     "cedar-limits-too-many-permit-conditions-fails-closed-to-noopinion": "PLAN.md stage 6: limits (MaxConditionsPerMap)",
     "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny": "PLAN.md stage 6: limits, with a Deny condition",
@@ -176,8 +178,10 @@ OUT_OF_SCOPE = [
     ("k8s review branch impl-conditional-authz-review (f6cd4fe), same directory", "same five files; conditionalauthorization_test.go differs from the tag only by the unsafe-delete test, which the tag has and the branch lacks; no case on the branch is missing at the tag"),
     ("k8s test/declarative_validation/authorization/{authorizationconditionsreview,subjectaccessreview,selfsubjectaccessreview,localsubjectaccessreview}, test/compatibility_lifecycle/reference/*",
      "match the search terms, but are in-process API validation tests and the feature list; no cluster behaviour"),
+    ("k8s test/integration/auth/accessreview_test.go:50-56, auth/auth_test.go:817-823,1852-1858, apiserver/flowcontrol/concurrency_util_test.go:135-141",
+     "match the search terms only through ConditionsAwareAuthorize adapters of non-conditional test authorizers; they test no conditional behaviour"),
     ("k8s unit tests (webhook_conditional_test.go: 9 Test funcs, conditionsenforcer: 3, union, authorizer/evaluate, cel)", "unit tests, not integration or e2e tests; they run in-process against fakes and have no cluster counterpart"),
-    ("legacy unit tests other than test_is_authorized (cel.rs 6, symcc.rs 2, kube_invariants 3, schema/*.rs 8)", "no request-level behaviour: CEL translation (removed, D-3/D-4), SymCC selector rewriting (reads), schema generation (crates/schema owns it)"),
+    ("legacy unit tests other than test_is_authorized (cel.rs 6, symcc.rs 3, kube_invariants 3, schema/*.rs 8)", "no request-level behaviour: CEL translation (removed, D-3/D-4), SymCC selector rewriting (reads), schema generation (crates/schema owns it)"),
 ]
 
 

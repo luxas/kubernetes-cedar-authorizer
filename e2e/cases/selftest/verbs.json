@@ -627,6 +627,94 @@
    ]
   },
   {
+   "id": "st-create-subresource-name-known-at-authorization",
+   "title": "create on a subresource (serviceaccounts/token): the webhook sees the name at authorization time",
+   "source": [
+    "PLAN.md 1.3 table (name is a value for create with a subresource)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "create"
+     ],
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+       "name": "st-token-sa"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "subresource": "token",
+     "name": "st-token-sa",
+     "body": {
+      "apiVersion": "authentication.k8s.io/v1",
+      "kind": "TokenRequest",
+      "spec": {
+       "audiences": [
+        "api"
+       ]
+      }
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"create\" name=\"st-token-sa\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-deletecollection-name-unknown-at-authorization",
+   "title": "deletecollection: the webhook sees no name at authorization time",
+   "source": [
+    "PLAN.md 1.3 table (name unknown for deletecollection)",
+    "PLAN.md D-9"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "deletecollection"
+     ],
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=st-dcn",
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"deletecollection\" name=\"\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "st-update-name-known-at-authorization",
    "title": "update: the webhook sees the name at authorization time",
    "source": [

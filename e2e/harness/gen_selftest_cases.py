@@ -210,6 +210,19 @@ verbs.append(case(
     [{"decision": {"type": "Deny", "reason": "denied"}}],
     [create("st-name-known-1", "forbidden", msg=['[seen verb="create" name=""]'])]))
 verbs.append(case(
+    "st-create-subresource-name-known-at-authorization", "create on a subresource (serviceaccounts/token): the webhook sees the name at authorization time",
+    ["PLAN.md 1.3 table (name is a value for create with a subresource)"],
+    [{"verbs": ["create"], "decision": {"type": "Deny", "reason": "denied"}}],
+    [{"verb": "create", "resource": "serviceaccounts", "subresource": "token", "name": "st-token-sa",
+      "body": {"apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest", "spec": {"audiences": ["api"]}},
+      "expect": {"outcome": "forbidden", "message_contains": ['[seen verb="create" name="st-token-sa"]']}}],
+    setup=[{"verb": "create", "resource": "serviceaccounts", "body": {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": "st-token-sa"}}}]))
+verbs.append(case(
+    "st-deletecollection-name-unknown-at-authorization", "deletecollection: the webhook sees no name at authorization time",
+    ["PLAN.md 1.3 table (name unknown for deletecollection)", "PLAN.md D-9"],
+    [{"verbs": ["deletecollection"], "decision": {"type": "Deny", "reason": "denied"}}],
+    [{"verb": "deletecollection", **CM, "label_selector": "batch=st-dcn", "expect": {"outcome": "forbidden", "message_contains": ['[seen verb="deletecollection" name=""]']}}]))
+verbs.append(case(
     "st-update-name-known-at-authorization", "update: the webhook sees the name at authorization time",
     ["PLAN.md 1.3 table (resource.name is a value for update)"],
     [{"verbs": ["update"], "decision": {"type": "Deny", "reason": "denied"}}],
