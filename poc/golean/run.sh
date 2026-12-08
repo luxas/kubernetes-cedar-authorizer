@@ -170,8 +170,18 @@ mutcheck() {
 # phases isolate, isodiff, theorem
 . "$HERE/phases-isolate.sh"
 
+# result files name the scratch directory in diagnostics; write it as $WORK so that two runs in
+# different places produce the same files
+sanitize() {
+  local f
+  for f in "$RES"/*; do
+    [ -f "$f" ] && sed -i "s#$WORK#\$WORK#g; s#${WORK\#/local}#\$WORK#g" "$f"
+  done
+}
+
 main() {
   local phases=("$@"); [ ${#phases[@]} -eq 0 ] && phases=(all)
+  trap sanitize EXIT
   for p in "${phases[@]}"; do
     case $p in
       setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;

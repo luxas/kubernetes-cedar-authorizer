@@ -1,7 +1,7 @@
 # PoC: lowering the Kubernetes conditional-authorization Go code with golean
 
-Branch `poc-golean` (worktree `/home/luxask/code/wt/kca-poc-golean`, from `0-skeleton`), never pushed.
-Go source: `/home/luxask/code/kubernetes`, commit `2ee49d340c9` (an ancestor of `impl-conditional-authz-review`),
+Branch `poc-golean`, stacked on `viz-proofs`. Everything is under `poc/golean/`; nothing else in the repository is touched.
+Go source: a local clone of kubernetes (`K8S_REPO` in `run.sh`), commit `2ee49d340c9` (an ancestor of `impl-conditional-authz-review`),
 read through `git archive` only. golean: `oathtech/golean` @ `5f46f193b0f1c81562e170263c71cabf6db9cd44`.
 Isolation example studied: `luxas/go-to-rust` @ `d6e1ea2` (cloned over HTTPS as luxas-bot, read only).
 Everything below was produced by `poc/golean/run.sh` (outputs in `poc/golean/results/`), except where a line says "probe".

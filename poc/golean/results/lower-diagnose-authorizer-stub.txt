@@ -1,5 +1,5 @@
 DIAGNOSTIC — NOT A LOWERING. tools/lowerdiag report: no wire is written; nothing in this file is a gate input.
-target: /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/st/authorizer.stub
+target: $WORK/st/authorizer.stub
 commit: 5f46f193b0f1c81562e170263c71cabf6db9cd44   go: go1.26.5   tables: 2562ec3c2a62 (causes.tsv + machine-surface.tsv + library-refusals.tsv)
 register: docs/stdlib-admission-register.md (46 rows)   causes table: 84 rows
 
@@ -145,4 +145,4 @@ register: docs/stdlib-admission-register.md (46 rows)   causes table: 84 rows
   - export scope = the frontend refuses the WHOLE package export today (H-11 initializer kill, an init() body, unstubbable method signature, global type, duplicate local TypeId); dependents inherit through the import graph; CALL scope (stdlib-type-method; library-refusals.tsv members such as errors.Is) = the declaration LOWERS (the wire does not quarantine it) and the CALL refuses when reached — the imported type's D5 stub or the library function's own quarantine; the distance line counts these as refused demands, the calibration against a wire does not
   - main.main is not a census declaration: the frontend never emits it (emit.go emitProgram; drivers run named entry functions), so its body cannot block a lowering
   - not visible statically: fmt's verb×kind matrix, mono.go's stencil-time refusals, per-call-site frontend invariants — the dynamic pass (first refusal) is the check
-lower-diagnose: report -> /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/report.txt; first refusal -> /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/frontend-first-refusal.txt
+lower-diagnose: report -> $WORK/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/report.txt; first refusal -> $WORK/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/frontend-first-refusal.txt
