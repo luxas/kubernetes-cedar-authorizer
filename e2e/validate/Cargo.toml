@@ -1,0 +1,13 @@
+# Validates the Cedar policies of the e2e cases against the e2e schema (strict mode).
+# Its own workspace, so that it is not a member of the repository's workspace.
+[workspace]
+
+[package]
+name = "kca-e2e-validate"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Same pin as the repository's workspace (Cargo.toml [workspace.dependencies]).
+cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "99a88d53fd587299d41e2d0c8b9da88632490711" }

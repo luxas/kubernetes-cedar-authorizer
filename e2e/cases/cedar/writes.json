@@ -1,0 +1,405 @@
+{
+ "cases": [
+  {
+   "id": "cedar-permit-is-allow",
+   "title": "a permit that matches on authorization-time attributes only is an unconditional Allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:229 'unconditional allow from webhook'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow",
+      "reason_contains": [
+       "cedar"
+      ]
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-allow-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-permit-is-allow.cedar"
+   ]
+  },
+  {
+   "id": "cedar-forbid-is-deny",
+   "title": "a matching forbid is Deny, even though a permit matches and RBAC would allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:245 'unconditional deny from webhook'",
+    "task brief: a matching forbid is Deny"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-forbid-is-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-forbid-is-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-forbid-is-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-forbid-is-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-deny-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-forbid-is-deny.cedar"
+   ]
+  },
+  {
+   "id": "cedar-no-policy-falls-through-to-rbac",
+   "title": "no policy applies: NoOpinion, RBAC allows",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:261 'webhook no-opinion falls through to RBAC allow'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-no-policy-falls-through-to-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-no-policy-falls-through-to-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-no-policy-falls-through-to-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-no-policy-falls-through-to-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-noop-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ]
+  },
+  {
+   "id": "cedar-no-policy-without-rbac-is-forbidden",
+   "title": "no policy applies and no RBAC rule: NoOpinion, forbidden",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:261 (negative control)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-noop-2"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cedar-forbid-error-at-authorization-is-deny",
+   "title": "a forbid whose condition errors with authorization-time data only (Long overflow) fails closed to Deny; depends-on-D-2",
+   "source": [
+    "task brief: a forbid that errors fails closed to Deny in both phases",
+    "PLAN.md D-2 (reference semantics would skip the forbid)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-forbid-error-at-authorization-is-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-forbid-error-at-authorization-is-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-forbid-error-at-authorization-is-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-forbid-error-at-authorization-is-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-forbid-err-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "depends_on": "PLAN.md D-2",
+   "policies": [
+    "cedar-forbid-error-at-authorization-is-deny.cedar"
+   ]
+  },
+  {
+   "id": "cedar-permit-error-never-allows",
+   "title": "a permit whose condition errors (Long overflow) never allows: NoOpinion, so only RBAC can allow",
+   "source": [
+    "task brief: an erroring permit never allows"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-permit-err-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-permit-error-never-allows.cedar"
+   ]
+  }
+ ]
+}

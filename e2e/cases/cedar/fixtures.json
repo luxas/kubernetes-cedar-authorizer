@@ -1,0 +1,771 @@
+{
+ "cases": [
+  {
+   "id": "cedar-hpa-version-specific-policies",
+   "title": "HPA v1 and v2: the policy reads the request object in the request's version; create and update (old and new) are bounded at 80%",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:39",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:62",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:84",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:118",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:151",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:181",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:210",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:251"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "autoscaling/v1",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpau-ok"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "targetCPUUtilizationPercentage": 70
+      }
+     },
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "autoscaling/v1",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpau-badold"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "targetCPUUtilizationPercentage": 90
+      }
+     },
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpau-ok2"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "metrics": [
+        {
+         "type": "Resource",
+         "resource": {
+          "name": "cpu",
+          "target": {
+           "type": "Utilization",
+           "averageUtilization": 70
+          }
+         }
+        }
+       ]
+      }
+     },
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "autoscaling/v1",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpa-v1-ok"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "targetCPUUtilizationPercentage": 80
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "autoscaling/v1",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpa-v1-bad"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "targetCPUUtilizationPercentage": 90
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpa-v2-ok"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "metrics": [
+        {
+         "type": "Resource",
+         "resource": {
+          "name": "cpu",
+          "target": {
+           "type": "Utilization",
+           "averageUtilization": 80
+          }
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "autoscaling/v2",
+      "kind": "HorizontalPodAutoscaler",
+      "metadata": {
+       "name": "cedar-hpa-v2-bad"
+      },
+      "spec": {
+       "scaleTargetRef": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "d"
+       },
+       "maxReplicas": 10,
+       "metrics": [
+        {
+         "type": "Resource",
+         "resource": {
+          "name": "cpu",
+          "target": {
+           "type": "Utilization",
+           "averageUtilization": 90
+          }
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v1",
+     "name": "cedar-hpau-ok",
+     "merge": {
+      "spec": {
+       "maxReplicas": 11
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v1",
+     "name": "cedar-hpau-ok",
+     "merge": {
+      "spec": {
+       "targetCPUUtilizationPercentage": 90
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v1",
+     "name": "cedar-hpau-badold",
+     "merge": {
+      "spec": {
+       "targetCPUUtilizationPercentage": 70
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-hpau-ok2",
+     "merge": {
+      "spec": {
+       "maxReplicas": 11
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "horizontalpodautoscalers",
+     "group": "autoscaling"
+    }
+   ],
+   "note": "the v2 policy reads `firstMetric`, a schema stand-in for spec.metrics[0] (Cedar has no loops over lists; D-14)",
+   "policies": [
+    "cedar-hpa-version-specific-policies.cedar"
+   ]
+  },
+  {
+   "id": "cedar-crd-version-specific-policies",
+   "title": "multi-version CRD with a conversion webhook: the policy reads the object in the request's version (v1 replicas, v2 replicas.max), on create and update",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:190",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:221",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:251",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:284",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:316",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:354",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:391",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/crd_conversion_test.go:435"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "customresourcedefinitions",
+     "group": "apiextensions.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+       "name": "scalablewidgets.example.com"
+      },
+      "spec": {
+       "group": "example.com",
+       "scope": "Namespaced",
+       "names": {
+        "plural": "scalablewidgets",
+        "singular": "scalablewidget",
+        "kind": "ScalableWidget",
+        "listKind": "ScalableWidgetList"
+       },
+       "conversion": {
+        "strategy": "Webhook",
+        "webhook": {
+         "conversionReviewVersions": [
+          "v1"
+         ],
+         "clientConfig": {
+          "url": "https://127.0.0.1:8444/convert",
+          "caBundle": "${CA_BUNDLE}"
+         }
+        }
+       },
+       "versions": [
+        {
+         "name": "v1",
+         "served": true,
+         "storage": true,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "integer"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "name": "v2",
+         "served": true,
+         "storage": false,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "object",
+               "properties": {
+                "max": {
+                 "type": "integer"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "resource": "scalablewidgets",
+     "group": "example.com",
+     "version": "v1",
+     "dry_run": true,
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "probe"
+      },
+      "spec": {
+       "replicas": 1
+      }
+     },
+     "until": {
+      "outcome": "allowed"
+     },
+     "timeout": 90
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-u1"
+      },
+      "spec": {
+       "replicas": 5
+      }
+     },
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "example.com/v2",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-u2"
+      },
+      "spec": {
+       "replicas": {
+        "max": 5
+       }
+      }
+     },
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-badold"
+      },
+      "spec": {
+       "replicas": 50
+      }
+     },
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-v1-ok"
+      },
+      "spec": {
+       "replicas": 5
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-v1-bad"
+      },
+      "spec": {
+       "replicas": 15
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "example.com/v2",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-v2-ok"
+      },
+      "spec": {
+       "replicas": {
+        "max": 5
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "create",
+     "version": "v2",
+     "body": {
+      "apiVersion": "example.com/v2",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-w-v2-bad"
+      },
+      "spec": {
+       "replicas": {
+        "max": 15
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "update",
+     "version": "v1",
+     "name": "cedar-w-u1",
+     "merge": {
+      "spec": {
+       "replicas": 6
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "update",
+     "version": "v1",
+     "name": "cedar-w-u1",
+     "merge": {
+      "spec": {
+       "replicas": 16
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-w-u2",
+     "merge": {
+      "spec": {
+       "replicas": {
+        "max": 6
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-w-u2",
+     "merge": {
+      "spec": {
+       "replicas": {
+        "max": 16
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    },
+    {
+     "verb": "update",
+     "version": "v2",
+     "name": "cedar-w-badold",
+     "merge": {
+      "spec": {
+       "replicas": {
+        "max": 5
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "resource": "scalablewidgets",
+     "group": "example.com"
+    }
+   ],
+   "policies": [
+    "cedar-crd-version-specific-policies.cedar"
+   ]
+  },
+  {
+   "id": "cedar-unsafe-delete-conditional-is-refused",
+   "title": "delete with ignoreStoreReadErrorWithClusterBreakingPotential is refused when the delete is only conditionally authorized",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1015",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1531 testUnsafeDeleteRequiresUnconditionalDecision (readable object x conditional user)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-unsafe-1",
+       "labels": {
+        "disposable": "yes"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-unsafe-1",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed for a conditionally authorized request"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden",
+      "message_not_contains": [
+       "ignoreStoreReadErrorWithClusterBreakingPotential is not allowed"
+      ]
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-unsafe-1",
+       "exists": true
+      }
+     ]
+    }
+   ],
+   "policies": [
+    "cedar-unsafe-delete-conditional-is-refused.cedar"
+   ]
+  },
+  {
+   "id": "cedar-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter",
+   "title": "with an unconditional Allow the same delete passes the guard and is refused by the corrupt-object deleter (409) for a readable object",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1600 'readable' x unconditional user"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-unsafe-2"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-unsafe-2",
+     "options": {
+      "apiVersion": "v1",
+      "kind": "DeleteOptions",
+      "ignoreStoreReadErrorWithClusterBreakingPotential": true
+     },
+     "expect": {
+      "outcome": "status-409"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-unsafe-2",
+       "exists": true
+      }
+     ]
+    }
+   ],
+   "policies": [
+    "cedar-unsafe-delete-unconditional-reaches-the-corrupt-object-deleter.cedar"
+   ]
+  }
+ ]
+}
