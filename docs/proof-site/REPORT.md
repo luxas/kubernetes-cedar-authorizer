@@ -14,7 +14,7 @@ A static site, `docs/proof-site/_out/index.html`, with three parts:
 | Our own dependency graph coloured by status (SVG, DOT, text rendering) and the landing page | `graph.svg`, `graph.dot`, `graph.txt`, `index.html` | generated: `tools/site_extras.py` |
 
 Chapters: Layer 1 interface (`Spec/Core`, `Spec/Authorizer`), Layer 2 chain/enforcement/negative results/examples
-(`Spec/Chain`, `ChainN`, `Enforcement`, `Negative`, `Examples`), Layer 3 bridge to the mirror (`Bridge`, `BridgePeval`),
+(`Spec/Chain`, `ChainOfMembers`, `Enforcement`, `Negative`, `Examples`), Layer 3 bridge to the mirror (`Bridge`, `BridgePartialEvaluation`),
 Layer 4 mirror (`lean/mirror`), Layer 5 Cedar (`CedarK8s` adapter and upstream `Cedar.Thm.*` theorems, PLAN C-1..C-9),
 and a Hypotheses and known gaps chapter.
 
@@ -23,7 +23,7 @@ Each node has: the Lean declaration it names (resolved in the compiled environme
 (A-1..A-9), contract clause (S1..G2, L2..L4) and KEP property (`P-n`). Dependency edges are inferred by Verso Blueprint
 (`autoDeps`) from the statement and proof terms: 505 edges, none drawn by hand. Hypotheses (A-5 `ConsistencyEstablished`,
 A-7 `StatusAgreement`, L6 `EvalSnapshotIndependent`, `P_68_enforcer_runs`, ...) and gaps (flat n-member union,
-chain domain `DA ∧ DB`, mirror union/webhook/enforcer not equated to the spec, error text, Cedar C-1..C-9, trusted
+chain domain `Domain A ∧ Domain B`, mirror union/webhook/enforcer not equated to the spec, error text, Cedar C-1..C-9, trusted
 object-to-record conversion) are separate, coloured nodes.
 
 Node counts by status (from `facts.html`): proved 153, definition 41, negative 31, not-mechanised 16, hypothesis 11,
@@ -139,7 +139,7 @@ Count differences, all explained by the extractor:
 
 ## Skipped
 
-* Mirror theorems beyond the 104 headline nodes; helper lemmas of `Spec/Chain` and `BridgePeval` (listed, not drawn).
+* Mirror theorems beyond the 104 headline nodes; helper lemmas of `Spec/Chain` and `BridgePartialEvaluation` (listed, not drawn).
 * PDF output (needs `lualatex`), source-document PDFs, bibliography page, grouping by author/owner metadata.
 * Reconciling 374 versus 347 mirror theorems; viewing the site in a real browser; any deployment.
 * A CI hook. `build.sh` is not wired into `scripts/check.sh`.
