@@ -16,6 +16,7 @@
 //     path has every '.' replaced by '_' (golean accepts only dot-free local import paths);
 //   - the edits listed in the config, each recorded in OUT/ISOLATION.txt with file:line:
 //     "stubs" (a function body replaced, for code that cannot be translated, e.g. regexp),
+//     "replace" (one exact piece of text inside one function replaced),
 //     "iterators" (package iter -> the local package pociter, see below),
 //     "errorfWtoV" (fmt.Errorf verb %w -> %v; golean's fmt model has no %w).
 //
@@ -67,10 +68,19 @@ type stubSpec struct {
 	Why     string `json:"why"`
 }
 
+type replaceSpec struct {
+	Package string `json:"package"`
+	Func    string `json:"func"`
+	Old     string `json:"old"` // must occur exactly once inside the function
+	New     string `json:"new"`
+	Why     string `json:"why"`
+}
+
 type config struct {
 	Roots      []rootSpec          `json:"roots"`
 	TestFiles  map[string][]string `json:"testFiles"` // package -> _test.go files to load (and usable as root files)
 	Stubs      []stubSpec          `json:"stubs"`
+	Replace    []replaceSpec       `json:"replace"`
 	Iterators  bool                `json:"iterators"`
 	ErrorfWtoV bool                `json:"errorfWtoV"`
 }
@@ -302,6 +312,27 @@ func (l *loader) applyStubs(path, name string, src []byte) []byte {
 			a, b := int(fd.Body.Lbrace)-int(f.FileStart), int(fd.Body.Rbrace)-int(f.FileStart)+1
 			src = []byte(string(src[:a]) + s.Body + string(src[b:]))
 			l.notes = append(l.notes, fmt.Sprintf("stub     %s.%s (%s): body replaced; reason: %s", path, s.Func, name, s.Why))
+		}
+	}
+	for _, r := range l.cfg.Replace {
+		if r.Package != path {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
+		if err != nil {
+			fatalf("%s/%s: %v", path, name, err)
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || funcName(fd) != r.Func {
+				continue
+			}
+			a, b := int(fd.Pos())-int(f.FileStart), int(fd.End())-int(f.FileStart)
+			if strings.Count(string(src[a:b]), r.Old) != 1 {
+				fatalf("replace %s.%s: the old text must occur exactly once in the function, found %d", path, r.Func, strings.Count(string(src[a:b]), r.Old))
+			}
+			src = []byte(string(src[:a]) + strings.Replace(string(src[a:b]), r.Old, r.New, 1) + string(src[b:]))
+			l.notes = append(l.notes, fmt.Sprintf("replace  %s.%s (%s): %q -> %q; reason: %s", path, r.Func, name, r.Old, r.New, r.Why))
 		}
 	}
 	return src
@@ -978,13 +1009,20 @@ func main() {
 		}
 	}
 	iso.run()
+	want := map[string]string{}
 	for _, s := range cfg.Stubs {
+		want[fmt.Sprintf("stub     %s.%s ", s.Package, s.Func)] = "stub " + s.Package + "." + s.Func
+	}
+	for _, r := range cfg.Replace {
+		want[fmt.Sprintf("replace  %s.%s ", r.Package, r.Func)] = "replace " + r.Package + "." + r.Func
+	}
+	for prefix, what := range want {
 		hit := false
 		for _, n := range l.notes {
-			hit = hit || strings.HasPrefix(n, fmt.Sprintf("stub     %s.%s ", s.Package, s.Func))
+			hit = hit || strings.HasPrefix(n, prefix)
 		}
 		if !hit {
-			fatalf("stub %s.%s matched no function that was loaded", s.Package, s.Func)
+			fatalf("%s matched no function that was loaded", what)
 		}
 	}
 
@@ -1008,7 +1046,7 @@ func main() {
 	// write
 	var man strings.Builder
 	fmt.Fprintf(&man, "ISOLATION MANIFEST (poc/golean/tools/isolate; config %s)\n", filepath.Base(*cfgPath))
-	fmt.Fprintf(&man, "options: iterators=%v errorfWtoV=%v stubs=%d\n\n", cfg.Iterators, cfg.ErrorfWtoV, len(cfg.Stubs))
+	fmt.Fprintf(&man, "options: iterators=%v errorfWtoV=%v stubs=%d replace=%d\n\n", cfg.Iterators, cfg.ErrorfWtoV, len(cfg.Stubs), len(cfg.Replace))
 	pkgs := append([]*srcPkg{}, l.order...)
 	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].path < pkgs[j].path })
 	totalKept, totalAll, nPkgs, nFiles := 0, 0, 0, 0

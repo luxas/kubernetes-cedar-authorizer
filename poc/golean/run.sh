@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # poc/golean/run.sh -- reproduce the whole PoC from a clean state.
 #
-#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof mut all; default all)
+#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof mut isolate isodiff theorem all; default all)
 #
 # Needs: git, python3 >= 3.11, curl, gcc, elan (lean v4.35.0 is installed by elan on first use), network.
 # Everything is written under $WORK (default: poc/golean/.work, git-ignored) and poc/golean/results/.
@@ -62,7 +62,7 @@ setup() {
 
 # oracle STAGED MAIN OUT : go run (go1.26.5, GOPATH mode) of a staged package plus a main
 oracle() {
-  local gp; gp="$(mktemp -d "$WORK/gp.XXXX")"
+  local gp d; gp="$(mktemp -d "$WORK/gp.XXXX")"
   mkdir -p "$gp/src/authz" "$gp/src/harness"; cp "$1"/*.go "$gp/src/authz/"
   for d in "$1"/*/; do ln -s "${d%/}" "$gp/src/$(basename "$d")"; done
   cp "$2" "$gp/src/harness/main.go"
@@ -167,12 +167,16 @@ mutcheck() {
   python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/authorizer-mut.json" "$RES/diff-authorizer-wtov-go.txt" | tee "$RES/diff-mutation-summary.txt"
 }
 
+# phases isolate, isodiff, theorem
+. "$HERE/phases-isolate.sh"
+
 main() {
   local phases=("$@"); [ ${#phases[@]} -eq 0 ] && phases=(all)
   for p in "${phases[@]}"; do
     case $p in
       setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;
-      all) setup; smoke; k8s; diffcheck; proof; mutcheck;;
+      isolate) setup; isolate;; isodiff) setup; isolate; isodiff;; theorem) setup; isolate; theorem;;
+      all) setup; smoke; k8s; diffcheck; proof; mutcheck; isolate; isodiff; theorem;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done
