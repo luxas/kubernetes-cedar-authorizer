@@ -1,0 +1,9 @@
+DriveMap: {'match': 6, 'non-ok:unsupported': 48}
+DriveUnion: {'match': 54, 'non-ok:unsupported': 632}
+SumMap: {'non-ok:unsupported': 1}
+TOTAL rows=741 {'match': 60, 'non-ok:unsupported': 681}
+  e.g. ('DriveMap', '1', 261, 'unsupported', '{"message": "normalizing frontend-quarantined: fmt.Errorf format \\"invalid condition: %w\\": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)", "output": "", "schema": "golean-observation-v1", "status": "unsupported"}')
+  e.g. ('DriveMap', '2', 261, 'unsupported', '{"message": "normalizing frontend-quarantined: fmt.Errorf format \\"invalid condition: %w\\": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)", "output": "", "schema": "golean-observation-v1", "status": "unsupported"}')
+  e.g. ('DriveMap', '4', 261, 'unsupported', '{"message": "normalizing frontend-quarantined: fmt.Errorf format \\"invalid condition: %w\\": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)", "output": "", "schema": "golean-observation-v1", "status": "unsupported"}')
+  e.g. ('DriveMap', '5', 261, 'unsupported', '{"message": "normalizing frontend-quarantined: fmt.Errorf format \\"invalid condition: %w\\": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)", "output": "", "schema": "golean-observation-v1", "status": "unsupported"}')
+  e.g. ('DriveMap', '7', 261, 'unsupported', '{"message": "normalizing frontend-quarantined: fmt.Errorf format \\"invalid condition: %w\\": verb %w is outside the modeled fmt subset (modeled: %d %x %s %v %+v %q %t %%)", "output": "", "schema": "golean-observation-v1", "status": "unsupported"}')

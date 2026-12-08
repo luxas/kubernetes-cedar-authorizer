@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # poc/golean/run.sh -- reproduce the whole PoC from a clean state.
 #
-#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof all; default all)
+#   WORK=/some/dir poc/golean/run.sh [phase...]      (phases: setup smoke k8s diff proof mut all; default all)
 #
 # Needs: git, python3 >= 3.11, curl, gcc, elan (lean v4.35.0 is installed by elan on first use), network.
 # Everything is written under $WORK (default: poc/golean/.work, git-ignored) and poc/golean/results/.
@@ -40,7 +40,7 @@ setup() {
     curl -sSfL -o "$WORK/gotc/go.tgz" "https://go.dev/dl/go$GO_VER.linux-amd64.tar.gz"
     tar -C "$WORK/gotc" -xzf "$WORK/gotc/go.tgz"
   fi
-  { go version; lean --version; gcc --version | head -1; python3 --version; } >> "$RES/versions.txt" 2>&1
+  { go version; ( cd "$G" && lean --version ); gcc --version | head -1; python3 --version; } >> "$RES/versions.txt" 2>&1
   [ -d "$G/deps/go/src" ] || { log "setup-deps (go source at the pin, full clone)"; ( cd "$G" && timed scripts/setup-deps --only go ); }
   [ -x "$G/.tmp/nativefrontend" ] || { log "build nativefrontend"; ( cd "$G" && timed env GO111MODULE=off go build -o .tmp/nativefrontend ./tools/nativefrontend ); }
   if [ ! -x "$G/.lake/build/bin/golean" ]; then
@@ -87,7 +87,7 @@ smoke() {
 stage() { local n=$1 p=$2; shift 2; mkdir -p "$WORK/st"; python3 "$HERE/stage.py" "$WORK/k8s" "$p" "$WORK/st/$n" "$@" | tail -1 | cut -c1-400; }
 
 k8s() {
-  log "K8s packages: stage + frontend, one at a time"
+  log "K8s packages: stage + frontend, one at a time"; mkdir -p "$WORK/st"
   local S="$HERE/stubs" M="$RES/matrix.tsv"
   printf 'target\ttier\tstaged_pkgs\tresult\tfirst_diagnostic\twire_bytes\tfrontend_s\n' > "$M"
   row() { # name pkg tier stubargs...
@@ -105,11 +105,11 @@ k8s() {
   row authorizer       $A asis
   row authorizer       $A stub --stub "$S"
   row authorizer       $A stubw --stub "$S" --fmt-w-to-v
-  row union_asis       k8s.io/apiserver/pkg/authorization/union asis
-  row webhook_asis     k8s.io/apiserver/plugin/pkg/authorizer/webhook asis
-  row encoding_asis    k8s.io/apiserver/pkg/apis/authorization/v1 asis
-  row filters_asis     k8s.io/apiserver/pkg/endpoints/filters asis
-  row enforcer_asis    k8s.io/apiserver/pkg/admission/plugin/authorizer/conditionsenforcer asis
+  row union       k8s.io/apiserver/pkg/authorization/union asis
+  row webhook     k8s.io/apiserver/plugin/pkg/authorizer/webhook asis
+  row encoding    k8s.io/apiserver/pkg/apis/authorization/v1 asis
+  row filters     k8s.io/apiserver/pkg/endpoints/filters asis
+  row conditionsenforcer k8s.io/apiserver/pkg/admission/plugin/authorizer/conditionsenforcer asis
   row authorizer_iface $A stub --stub "$S" --only interfaces.go
   row union            k8s.io/apiserver/pkg/authorization/union stub --stub "$S"
   row webhook          k8s.io/apiserver/plugin/pkg/authorizer/webhook stub --stub "$S"
@@ -154,12 +154,25 @@ proof() {
   ( cd "$G" && timed lake env lean "$d/PocProof.lean" ) 2>&1 | tee "$RES/proof-output.txt"
 }
 
+# non-vacuity: lower a MUTATED copy of the source (PossibleDecisions ignores a single allow condition)
+# and compare it with the ORACLE OF THE UNMUTATED source -- the differential must now report mismatches.
+mutcheck() {
+  log "non-vacuity: mutate ConditionsMap.PossibleDecisions in the lowered copy only"
+  local st="$WORK/st/authorizer.mut"
+  stage authorizer.mut k8s.io/apiserver/pkg/authorization/authorizer --stub "$HERE/stubs" --fmt-w-to-v >/dev/null
+  cp "$HERE/drivers/authorizer_drive.go" "$st/"
+  grep -q 'if len(c.allowConditions) > 0 {' "$st/conditionsmap.go"
+  sed -i 's/if len(c.allowConditions) > 0 {/if len(c.allowConditions) > 1 {/' "$st/conditionsmap.go"
+  fe "$st" "$WORK/authorizer-mut.json"
+  python3 "$HERE/diffrun.py" "$G/.lake/build/bin/golean" "$WORK/authorizer-mut.json" "$RES/diff-authorizer-wtov-go.txt" | tee "$RES/diff-mutation-summary.txt"
+}
+
 main() {
   local phases=("$@"); [ ${#phases[@]} -eq 0 ] && phases=(all)
   for p in "${phases[@]}"; do
     case $p in
-      setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;;
-      all) setup; smoke; k8s; diffcheck; proof;;
+      setup) setup;; smoke) setup; smoke;; k8s) setup; k8s;; diff) setup; diffcheck;; proof) setup; diffcheck; proof;; mut) setup; diffcheck; mutcheck;;
+      all) setup; smoke; k8s; diffcheck; proof; mutcheck;;
       *) echo "unknown phase $p" >&2; exit 2;;
     esac
   done

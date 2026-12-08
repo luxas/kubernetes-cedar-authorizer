@@ -1,0 +1,148 @@
+DIAGNOSTIC — NOT A LOWERING. tools/lowerdiag report: no wire is written; nothing in this file is a gate input.
+target: /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/st/authorizer.stub
+commit: 5f46f193b0f1c81562e170263c71cabf6db9cd44   go: go1.26.5   tables: 2562ec3c2a62 (causes.tsv + machine-surface.tsv + library-refusals.tsv)
+register: docs/stdlib-admission-register.md (46 rows)   causes table: 84 rows
+
+== first refusal (what the frontend says today)
+  frontend: EXPORT OK (rc 0) — the export lowers; the probe wire carries 178 quarantined non-shim declaration(s):
+    func PartiallyEvaluateConditionsAwareDecision: FR-23/imported-generic-inst iter.Seq2[string,authorizer.ConditionsAwareDecision]
+    func collectReasonsAndErrors: FR-14/fmt-verb-matrix fmt-verb-matrix
+    func conditionsToAppliedErroredUnevaluated: FR-23/imported-generic-inst iter.Seq[authorizer.Condition]
+    func errors.Is: FR-14/stdlib-package-unmodeled reflectlite.TypeOf
+    func internal/bytealg.Cutover: FR-21/stdlib-source-gap stdlib-source-gap
+    func internal/bytealg.IndexString: FR-21/stdlib-source-gap stdlib-source-gap
+    func k8s_io/apimachinery/pkg/fields.splitTerm: unrowed/result-shadow result-shadow
+    func partiallyEvaluateConditionsMapInternal: FR-23/imported-generic-inst iter.Seq[authorizer.Condition]
+    func strings.IndexRune: FR-20/goto-nested-label fallback
+    func validateConditions: FR-14/fmt-verb-matrix fmt-verb-matrix
+    method authorizer.ConditionsAwareDecision.UnionedDecisions: FR-23/imported-generic-inst iter.Seq2[string,authorizer.ConditionsAwareDecision]
+    method authorizer.ConditionsMap.AllowConditions: FR-23/imported-generic-inst iter.Seq[authorizer.Condition]
+    method authorizer.ConditionsMap.DenyConditions: FR-23/imported-generic-inst iter.Seq[authorizer.Condition]
+    method authorizer.ConditionsMap.NoOpinionConditions: FR-23/imported-generic-inst iter.Seq[authorizer.Condition]
+    method bytes.Buffer.Peek: FR-14/stdlib-value-position io.EOF
+    method bytes.Buffer.Read: FR-14/stdlib-value-position io.EOF
+    method bytes.Buffer.ReadByte: FR-14/stdlib-value-position io.EOF
+    method bytes.Buffer.ReadFrom: FR-14/stdlib-value-position io.EOF
+    method bytes.Buffer.ReadRune: FR-14/stdlib-value-position io.EOF
+    method bytes.Buffer.WriteTo: FR-14/stdlib-value-position io.ErrShortWrite
+    method bytes.Buffer.readSlice: FR-14/stdlib-value-position io.EOF
+    method k8s_io/apimachinery/pkg/util/validation/field.Error.ErrorBody: FR-14/stdlib-package-unmodeled json.Marshal
+    method k8s_io/apimachinery/pkg/util/validation/field.ErrorMatcher.ByDetailRegexp: FR-14/stdlib-package-unmodeled regexp.MustCompile
+    method k8s_io/apimachinery/pkg/util/validation/field.ErrorMatcher.Matches: FR-14/stdlib-package-unmodeled reflect.DeepEqual
+    method k8s_io/apimachinery/pkg/util/validation/field.ErrorMatcher.Render: FR-14/stdlib-package-unmodeled reflect.ValueOf
+    … 153 more (report.json frontend_wire_quarantines)
+
+== distance
+  declarations demanding nothing refused: 473 / 489 (96.7%)   funcs+methods: 335 / 351 (95.4%)   may-refuse: 0   refused: 16
+  export kills: 0 declaration(s) refuse the WHOLE export of their package today; 0 / 11 package(s) export-killed (own or inherited)
+
+== blockers by cause (sorted by unblock value: sole = declarations this cause alone blocks)
+  cause                      fr               scope  decls  sole pkgs export  top keys
+  imported-generic-sig       FR-23            decl       4     4    1      0  iter.Seq×3, iter.Seq2×1
+  stdlib-type-method         FR-14            call       4     3    2      0  sort.StringSlice.Sort×2, regexp.Regexp.MatchString×1, regexp.Regexp.ReplaceAllString×1
+  reflect                    out-of-language  decl       3     3    2      0  errors.Is×1, reflect.DeepEqual×1, reflect.Kind×1, reflect.Value×1, reflect.Value.CanInterface×1
+  imported-generic-inst      FR-23            decl       4     1    1      0  iter.Seq×2, iter.Seq2×2
+  stdlib-package-unmodeled   FR-14            decl       2     1    1      0  encoding/json.Marshal×1, regexp.MustCompile×1
+  range-over-func            FR-12            decl       3     0    1      0  iter.Seq2[string, authorizer.ConditionsAwareDecision]×2, iter.Seq[authorizer.Condition]×1
+
+== top blockers — what each is and where its plan lives
+   1. imported-generic-sig [FR-23] — 4 decls (4 sole, 1 pkgs): an IMPORTED generic type instantiated in a METHOD signature (iter.Seq[T] results): since fr22-fr23 an opaque marker + per-declaration stub (FR-23 PARTIALLY CLOSED); the pattern is the sigRefusal arm, now reached only by a signature no marker covers (an anonymous struct parameter — FR-13)
+   2. stdlib-type-method [FR-14] — 4 decls (3 sole, 2 pkgs): a method call on an imported named type whose package is not source-through (time.Time.Before, bytes-like models before slice 2) — the D5 stub answers satisfaction, the call refuses; FR-14
+   3. reflect [out-of-language] — 3 decls (3 sole, 2 pkgs): reflect / internal/reflectlite (encoding/json, errors.Is/As): the G6 reflect-subset frontier — outside the modeled language today
+   4. imported-generic-inst [FR-23] — 4 decls (1 sole, 1 pkgs): an imported generic type instantiated in a BODY (iter.Seq values, maps.Keys results): per-declaration quarantine; rides FR-23's D5 marker plan, then FR-12 for the calls
+   5. stdlib-package-unmodeled [FR-14] — 2 decls (1 sole, 1 pkgs): a call into a stdlib package that is neither source-through nor shimmed (register: no row) — FR-14's extern surface; memo §6 slices (source-through admission per package)
+   6. range-over-func [FR-12] — 3 decls (0 sole, 1 pkgs): range-over-func iterators (Go 1.23) — frontend desugar + yield/loop-exit protocol; ledger queue 12 (cedar-go's Authorize loop is this)
+
+== projection — declarations lowering if the top causes were fixed, cumulatively
+  + imported-generic-sig       -> 477 / 489 lower (+4), 0 export(s) revived
+  + stdlib-type-method         -> 480 / 489 lower (+3), 0 export(s) revived
+  + reflect                    -> 483 / 489 lower (+3), 0 export(s) revived
+  + imported-generic-inst      -> 484 / 489 lower (+1), 0 export(s) revived
+  + stdlib-package-unmodeled   -> 486 / 489 lower (+2), 0 export(s) revived
+  + range-over-func            -> 489 / 489 lower (+3), 0 export(s) revived
+
+== per package
+  package                                  decls lowers  may-ref  refd   +top3    share  export
+  k8s_io/apimachinery/pkg/selection           10     10        0     0      10   100.0%  ok
+  k8s_io/apimachinery/pkg/fields              65     63        0     2      65    96.9%  ok
+  k8s_io/apimachinery/pkg/labels               2      2        0     0       2   100.0%  ok
+  k8s_io/apimachinery/pkg/runtime/schema      41     41        0     0      41   100.0%  ok
+  k8s_io/apimachinery/pkg/runtime              1      1        0     0       1   100.0%  ok
+  k8s_io/apimachinery/pkg/util/sets          118    118        0     0     118   100.0%  ok
+  k8s_io/apimachinery/pkg/util/errors         17     16        0     1      17    94.1%  ok
+  k8s_io/apimachinery/pkg/util/validation/field    95     90        0     5      93    94.7%  ok
+  k8s_io/apimachinery/pkg/util/validation      2      2        0     0       2   100.0%  ok
+  k8s_io/apiserver/pkg/authentication/user    17     17        0     0      17   100.0%  ok
+  main                                       121    113        0     8     117    93.4%  ok
+
+== stdlib / imported keys refused (register class = none; top 25)
+  key                                                  cause                      fr       decls  sole pkgs
+  iter.Seq                                             imported-generic-sig       FR-23        5     4    1
+  iter.Seq2                                            imported-generic-sig       FR-23        3     1    1
+  sort.StringSlice.Sort                                stdlib-type-method         FR-14        2     2    1
+  encoding/json.Marshal                                stdlib-package-unmodeled   FR-14        1     1    1
+  errors.Is                                            reflect                    out-of-language     1     1    1
+  reflect.DeepEqual                                    reflect                    out-of-language     1     1    1
+  regexp.Regexp.ReplaceAllString                       stdlib-type-method         FR-14        1     1    1
+  reflect.Kind                                         reflect                    out-of-language     1     0    1
+  reflect.Value                                        reflect                    out-of-language     1     0    1
+  reflect.Value.CanInterface                           reflect                    out-of-language     1     0    1
+  reflect.Value.Elem                                   reflect                    out-of-language     1     0    1
+  reflect.Value.Interface                              reflect                    out-of-language     1     0    1
+  reflect.Value.IsNil                                  reflect                    out-of-language     1     0    1
+  reflect.Value.IsValid                                reflect                    out-of-language     1     0    1
+  reflect.Value.Kind                                   reflect                    out-of-language     1     0    1
+  reflect.ValueOf                                      reflect                    out-of-language     1     0    1
+  regexp.MustCompile                                   stdlib-package-unmodeled   FR-14        1     0    1
+  regexp.Regexp.MatchString                            stdlib-type-method         FR-14        1     0    1
+
+== not judged statically (every cause id the static pass never emits; count = declarations in THIS program referencing the surface it covers, - = shape-level)
+  cause                      fr                decls  what
+  labeled-shape              unrowed               -  statement/expression corner shapes the emitter refuses by arm — not modeled statically
+  basic-type-opaque-sig      FR-25                 -  not modeled statically
+  stencil-kill-tripwire      FR-4                  -  not modeled statically
+  materialization-budget-export by-design             -  not modeled statically
+  global-type-poisoned       FR-24                 -  not modeled statically
+  rand-intn-defer-go         FR-14                 -  not modeled statically
+  print-zero-operands        FR-29                 -  not modeled statically
+  print-float                FR-29                 -  not modeled statically
+  print-operand-gc-rejection by-design             -  not modeled statically
+  float-bits-shape           by-design             -  not modeled statically
+  stencil-whole-export       FR-4                105  declarations that declare type parameters or instantiate a generic — mono.go's stencil-time refusals (C6 local type arguments, mangling caps) are not judged
+  unexported-method-scope    FR-31                 -  not modeled statically
+  local-type-type-argument   c-pin               105  declarations that declare type parameters or instantiate a generic — mono.go's stencil-time refusals (C6 local type arguments, mangling caps) are not judged
+  imported-type-marker       by-design            12  declarations touching an imported named type — the D5 marker itself lowers; only its uncalled-method stubs appear quarantined in a wire
+  generic-template           by-design           105  declarations that declare type parameters or instantiate a generic — mono.go's stencil-time refusals (C6 local type arguments, mangling caps) are not judged
+  explicit-instantiation-call FR-27                 -  not modeled statically
+  len-hoist-panic-order      FR-28                 -  not modeled statically
+  alloc-payload-panic-order  FR-28                 -  not modeled statically
+  imported-type-zero-value   FR-14                 -  not modeled statically
+  generics-corner            unrowed             105  declarations that declare type parameters or instantiate a generic — mono.go's stencil-time refusals (C6 local type arguments, mangling caps) are not judged
+  cmp-compare-shape          FR-14                 0  declarations calling cmp.Compare — the real generic since the kind desugar retired (2026-09-04); a function-local type argument is a stencil-time C6 refusal
+  init-schedule              unrowed               -  load-time / initialization-schedule shapes — the dynamic pass (first refusal) is the check
+  hidden-dep-init-order      c-pin                 -  load-time / initialization-schedule shapes — the dynamic pass (first refusal) is the check
+  staticinit-uncertain-order c-pin                 -  not modeled statically
+  blank-field-operand        by-design             -  not modeled statically
+  cgo-file                   out-of-language       -  not modeled statically
+  non-go-sources             out-of-language       -  not modeled statically
+  gc-refuses-directory       by-design             -  not modeled statically
+  main-referenced            by-design             -  not modeled statically
+  range-zero-len-ptr-width   unrowed               -  not modeled statically
+  foreign-module-version     by-design             -  not modeled statically
+  result-shadow              unrowed               -  statement/expression corner shapes the emitter refuses by arm — not modeled statically
+  statement-shape            unrowed               -  statement/expression corner shapes the emitter refuses by arm — not modeled statically
+  expression-shape           unrowed               -  statement/expression corner shapes the emitter refuses by arm — not modeled statically
+  frontend-apparatus         apparatus             -  frontend fail-closed invariants and pin/overlay/register table inconsistencies — properties of the tree, not the program
+  unseq-lowering-invariant   by-design             -  not modeled statically
+  frontend-invariant         unrowed               -  frontend fail-closed invariants and pin/overlay/register table inconsistencies — properties of the tree, not the program
+  stencil-refusal            FR-4                  -  not modeled statically
+  fallthrough-trailing-empty-stmt unrowed               -  not modeled statically
+  frontend-internal-error    unrowed               -  not modeled statically
+
+== notes
+  - static = go/types over the program + its local imports; stdlib judged by the register (source-through members count as lowering unless library-refusals.tsv names them — other FR-21 gaps inside library text are invisible here), the machine-owned surface table and library-refusals.tsv; the measured direction is UNDER-approximation: what fires is exact, what is not judged is listed above per run
+  - may-refuse = shape-dependent (goto hoisting shapes, non-reserved build tags); the distance line counts only certain refusals
+  - export scope = the frontend refuses the WHOLE package export today (H-11 initializer kill, an init() body, unstubbable method signature, global type, duplicate local TypeId); dependents inherit through the import graph; CALL scope (stdlib-type-method; library-refusals.tsv members such as errors.Is) = the declaration LOWERS (the wire does not quarantine it) and the CALL refuses when reached — the imported type's D5 stub or the library function's own quarantine; the distance line counts these as refused demands, the calibration against a wire does not
+  - main.main is not a census declaration: the frontend never emits it (emit.go emitProgram; drivers run named entry functions), so its body cannot block a lowering
+  - not visible statically: fmt's verb×kind matrix, mono.go's stencil-time refusals, per-call-site frontend invariants — the dynamic pass (first refusal) is the check
+lower-diagnose: report -> /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/report.txt; first refusal -> /local/home/luxask/.kiro/crew/scratch/ec7ac599/work-clean/golean/artifacts/lower-diagnose/authorizer.stub-3d1786c5/frontend-first-refusal.txt

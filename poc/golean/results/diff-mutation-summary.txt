@@ -1,0 +1,9 @@
+DriveMap: {'match': 42, 'MISMATCH': 12}
+DriveUnion: {'match': 368, 'MISMATCH': 318}
+SumMap: {'MISMATCH': 1}
+TOTAL rows=741 {'match': 410, 'MISMATCH': 331}
+  e.g. ('DriveMap', '9', 278, 'ok', 276)
+  e.g. ('DriveMap', '10', 263, 'ok', 261)
+  e.g. ('DriveMap', '11', 263, 'ok', 261)
+  e.g. ('DriveMap', '12', 278, 'ok', 276)
+  e.g. ('DriveMap', '13', 263, 'ok', 261)
