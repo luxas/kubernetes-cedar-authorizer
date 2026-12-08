@@ -5,6 +5,12 @@ depends on `sorryAx`, and the axioms it uses. Output: one JSON array on stdout.
 Run with `lake env lean --run tools/Facts.lean <Module>...` (module list from build.sh). -/
 open Lean
 
+/-- Cedar upstream theorems that PLAN relies on; extracted so their axioms are shown too. -/
+def cedarNames : List String := ["Cedar.Thm.reauthorize_is_sound", "Cedar.Thm.partial_evaluate_is_sound",
+  "Cedar.Thm.partial_authorize_satisfied_forbids_is_sound",
+  "Cedar.Thm.partial_authorize_satisfied_permits_is_sound",
+  "Cedar.Thm.partial_authorize_error_policies_is_sound"]
+
 def ownModule (n : Name) : Bool :=
   let r := n.getRoot.toString
   r ∈ ["K8sAuthz", "CedarK8s", "authorizer", "union", "webhook", "encoding", "filters",
@@ -39,8 +45,9 @@ def main (mods : List String) : IO UInt32 := do
   let env ← importModules (loadExts := false) (mods.map fun m => {module := m.toName}).toArray {} 0
   let mut names : Array (Name × ConstantInfo) := #[]
   for (n, ci) in env.constants.map₁.toList do
-    if ownModule (match env.getModuleIdxFor? n with
-        | some i => env.header.moduleNames[i.toNat]! | none => `_) && interesting env n ci then
+    if (cedarNames.contains n.toString ||
+        ownModule (match env.getModuleIdxFor? n with
+        | some i => env.header.moduleNames[i.toNat]! | none => `_)) && interesting env n ci then
       names := names.push (n, ci)
   names := names.qsort (fun a b => a.1.toString < b.1.toString)
   let ctx : Core.Context := { fileName := "<facts>", fileMap := default }
