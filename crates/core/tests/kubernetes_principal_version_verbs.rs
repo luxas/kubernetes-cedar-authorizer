@@ -20,6 +20,7 @@ namespace k8s {
   action "create", "update", "delete", "unsafe-delete-ignore-read-errors" appliesTo {
     principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {}
   };
+  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
   action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
   action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [authentication::ImpersonatedUser], context: {} };
 }
@@ -156,4 +157,25 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
     let impersonate = |name: &str| attributes(user(), "impersonate", "users", name);
     assert_eq!(configuration.conditions_aware_authorize(&impersonate("oidc:bob")), ConditionsAwareDecision::Unconditional(Decision::Allow));
     assert_eq!(configuration.conditions_aware_authorize(&impersonate("bob")), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
+}
+
+#[test]
+fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object() {
+    let configuration = configuration(&[(
+        "by-name",
+        r#"permit (principal, action in k8s::Action::"delete", resource is core::ConfigMap) when { resource has name && resource.name like "ok-*" };"#,
+    )]);
+    let user = || user_with_extra(&[]);
+    // deletecollection: the name is unknown at authorization, so the decision is conditional
+    let issued = configuration.conditions_aware_authorize(&attributes(user(), "deletecollection", "configmaps", ""));
+    assert!(!issued.is_unconditional());
+    // the admission request of each object has no name (the API server keeps the static attributes)
+    let delete = |stored_name: &str| ConditionsData {
+        name: String::new(),
+        operation: "DELETE".into(),
+        old_object: json!({"apiVersion": "v1", "metadata": {"name": stored_name}}),
+        ..data(user(), "v1", serde_json::Value::Null)
+    };
+    assert_eq!(configuration.evaluate_conditions(&issued, &delete("ok-1")), Decision::Allow);
+    assert_eq!(configuration.evaluate_conditions(&issued, &delete("no-1")), Decision::NoOpinion);
 }

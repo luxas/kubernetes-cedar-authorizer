@@ -241,8 +241,12 @@ impl KubernetesEntityBuilder {
             fields.insert("namespace".into(), json!(data.namespace));
         }
         // the name of a create without a subresource is in the object: the admission request's is empty
+        // and the name of a deletecollection is empty in the admission request of each object it deletes
+        // (`AdmissionToValidateObjectDeleteFunc` keeps the static attributes): it is the stored object's
         let name = if data.operation == "CREATE" && data.request_sub_resource.is_empty() {
             data.object["metadata"]["name"].as_str().unwrap_or("")
+        } else if data.operation == "DELETE" && data.name.is_empty() && data.request_sub_resource.is_empty() {
+            data.old_object["metadata"]["name"].as_str().unwrap_or("")
         } else {
             data.name.as_str()
         };
