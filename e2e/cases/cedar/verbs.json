@@ -1,0 +1,1126 @@
+{
+ "cases": [
+  {
+   "id": "cedar-update-stored-object-condition",
+   "title": "update: a condition on the stored object is decided at admission; the name is known at authorization",
+   "source": [
+    "task brief: a condition on the stored object is decided at admission",
+    "PLAN.md 1.3 (update: stored unknown, name known)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-upd-gold",
+       "labels": {
+        "tier": "gold"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-upd-silver",
+       "labels": {
+        "tier": "silver"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-upd-gold"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-upd-gold",
+     "merge": {
+      "data": {
+       "mode": "x"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-upd-silver",
+     "merge": {
+      "data": {
+       "mode": "x"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-update-stored-object-condition.cedar"
+   ]
+  },
+  {
+   "id": "cedar-update-request-object-condition",
+   "title": "update: a condition on the request (new) object is decided at admission",
+   "source": [
+    "task brief: a condition on the request object is decided at admission"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-updreq"
+      },
+      "data": {
+       "mode": "start"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-updreq",
+     "merge": {
+      "data": {
+       "mode": "ok"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-updreq",
+     "merge": {
+      "data": {
+       "mode": "bad"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-update-request-object-condition.cedar"
+   ]
+  },
+  {
+   "id": "cedar-patch-is-in-the-update-group",
+   "title": "patch: a policy on action in update covers patch (D-13); the condition sees the patched object",
+   "source": [
+    "task brief: patch covered",
+    "PLAN.md D-13"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-patch"
+      },
+      "data": {
+       "mode": "start"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "patch",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-patch"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "patch",
+     "resource": "configmaps",
+     "name": "cedar-patch",
+     "patch": {
+      "data": {
+       "mode": "ok"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "patch",
+     "resource": "configmaps",
+     "name": "cedar-patch",
+     "patch": {
+      "data": {
+       "mode": "bad"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "patch",
+     "resource": "configmaps",
+     "name": "cedar-patch",
+     "patch_type": "json",
+     "patch": [
+      {
+       "op": "replace",
+       "path": "/data/mode",
+       "value": "ok"
+      }
+     ],
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-patch-is-in-the-update-group.cedar"
+   ]
+  },
+  {
+   "id": "cedar-update-is-deny-at-authorization",
+   "title": "an action-scoped forbid on update is decided at authorization (Cedar sees the verb, not the admission operation); create stays conditional",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:534 'cel operation-aware deny update' (adapted: the verb is known at authorization)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-op-2"
+      },
+      "data": {
+       "k": "v"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-op-2"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-op-1"
+      },
+      "data": {
+       "k": "v"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-op-2",
+     "merge": {
+      "data": {
+       "k": "w"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-update-is-deny-at-authorization.cedar"
+   ]
+  },
+  {
+   "id": "cedar-delete-stored-object-condition",
+   "title": "delete: no request object; a condition on the stored object is decided at admission",
+   "source": [
+    "task brief: delete covered",
+    "PLAN.md 1.3 (delete: request absent, stored unknown)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-del-yes",
+       "labels": {
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-del-no",
+       "labels": {
+        "disposable": "no"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-del-yes"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-del-no",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-del-no",
+       "exists": true
+      }
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-del-yes",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-del-yes",
+       "exists": false,
+       "exists_inactive": true
+      }
+     ]
+    }
+   ],
+   "policies": [
+    "cedar-delete-stored-object-condition.cedar"
+   ]
+  },
+  {
+   "id": "cedar-delete-request-is-absent",
+   "title": "delete: `resource has request` is false at authorization, so a permit requiring a request object never matches",
+   "source": [
+    "PLAN.md 1.3 (delete: request absent)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-del-absent"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-del-absent"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-del-absent",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-delete-request-is-absent.cedar"
+   ]
+  },
+  {
+   "id": "cedar-create-stored-is-absent",
+   "title": "create: `resource has stored` is false at authorization (no update-to-create on configmaps), so a forbid on it never applies",
+   "source": [
+    "PLAN.md 1.3 (create: stored absent)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-stored-absent"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-create-stored-is-absent.cedar"
+   ]
+  },
+  {
+   "id": "cedar-deletecollection-is-in-the-delete-group",
+   "title": "deletecollection: covered by action in delete (D-13), name unknown, the stored-object condition is evaluated per object",
+   "source": [
+    "task brief: deletecollection covered",
+    "kep.md:3451-3460",
+    "PLAN.md D-9, D-13"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-dc-yes-1",
+       "labels": {
+        "batch": "cedar-dc-yes",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-dc-yes-2",
+       "labels": {
+        "batch": "cedar-dc-yes",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-dc-mixed-yes",
+       "labels": {
+        "batch": "cedar-dc-mixed",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-dc-mixed-no",
+       "labels": {
+        "batch": "cedar-dc-mixed",
+        "disposable": "no"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "deletecollection",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=cedar-dc-yes",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-dc-yes-1",
+       "exists": false,
+       "exists_inactive": true
+      },
+      {
+       "resource": "configmaps",
+       "name": "cedar-dc-yes-2",
+       "exists": false,
+       "exists_inactive": true
+      }
+     ]
+    },
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=cedar-dc-mixed",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "cedar-dc-mixed-no",
+       "exists": true
+      }
+     ]
+    }
+   ],
+   "policies": [
+    "cedar-deletecollection-is-in-the-delete-group.cedar"
+   ]
+  },
+  {
+   "id": "cedar-name-known-for-update-and-delete",
+   "title": "the name is a value at authorization for update and delete: a name policy is an unconditional Allow there",
+   "source": [
+    "PLAN.md 1.3 (name is a value for update, patch, delete)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-named"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-named"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-other"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-named"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-named",
+     "merge": {
+      "data": {
+       "k": "v"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-named",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-name-known-for-update-and-delete.cedar"
+   ]
+  },
+  {
+   "id": "cedar-create-on-subresource-name-known",
+   "title": "create on a subresource (serviceaccounts/token): the name is in the URL, so a name policy is an unconditional Allow at authorization",
+   "source": [
+    "PLAN.md 1.3 table (name is a value for create with a subresource)",
+    "task brief: on create WITHOUT subresource the name is unknown (the contrast)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+       "name": "token-sa"
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+       "name": "other-sa"
+      }
+     },
+     "ignore_conflict": true
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "serviceaccounts",
+      "group": "",
+      "name": "token-sa",
+      "subresource": "token"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "serviceaccounts",
+      "group": "",
+      "name": "other-sa",
+      "subresource": "token"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "subresource": "token",
+     "name": "token-sa",
+     "body": {
+      "apiVersion": "authentication.k8s.io/v1",
+      "kind": "TokenRequest",
+      "spec": {
+       "audiences": [
+        "api"
+       ],
+       "expirationSeconds": 600
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "subresource": "token",
+     "name": "other-sa",
+     "body": {
+      "apiVersion": "authentication.k8s.io/v1",
+      "kind": "TokenRequest",
+      "spec": {
+       "audiences": [
+        "api"
+       ],
+       "expirationSeconds": 600
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-create-on-subresource-name-known.cedar"
+   ]
+  },
+  {
+   "id": "cedar-deletecollection-name-unknown",
+   "title": "deletecollection: the name is unknown at authorization (D-9), so a name policy is conditional and judged per object; delete of one object is decided at authorization",
+   "source": [
+    "PLAN.md 1.3 table (name unknown for deletecollection)",
+    "PLAN.md D-9"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "dcn-ok-1",
+       "labels": {
+        "batch": "cedar-dcn-ok"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "dcn-ok-2",
+       "labels": {
+        "batch": "cedar-dcn-ok"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "dcn-ok-3",
+       "labels": {
+        "batch": "cedar-dcn-mixed"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "dcn-no-1",
+       "labels": {
+        "batch": "cedar-dcn-mixed"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "deletecollection",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "dcn-ok-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "dcn-no-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=cedar-dcn-ok",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "dcn-ok-1",
+       "exists": false,
+       "exists_inactive": true
+      },
+      {
+       "resource": "configmaps",
+       "name": "dcn-ok-2",
+       "exists": false,
+       "exists_inactive": true
+      }
+     ]
+    },
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=cedar-dcn-mixed",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "dcn-no-1",
+       "exists": true
+      }
+     ]
+    }
+   ],
+   "policies": [
+    "cedar-deletecollection-name-unknown.cedar"
+   ]
+  },
+  {
+   "id": "cedar-update-to-create-conditional-create-is-denied",
+   "title": "PUT of a missing Lease: the update is allowed, the create it becomes is only conditional, which v1.38 denies (unconditional Authorize)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:662,717,768 (commented-out update-to-create cases)",
+    "PLAN.md 1.3 (update-to-create)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "body": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "cedar-u2c-existing"
+      },
+      "spec": {
+       "holderIdentity": "x"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io",
+      "name": "cedar-u2c-existing"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "name": "cedar-u2c-existing",
+     "merge": {
+      "spec": {
+       "holderIdentity": "y"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "title": "the update half is allowed"
+    },
+    {
+     "verb": "update",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "name": "cedar-u2c-1",
+     "create_if_missing": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "cedar-u2c-1"
+      },
+      "spec": {
+       "holderIdentity": "x"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "title": "PUT of a missing Lease becomes a create, denied"
+    }
+   ],
+   "policies": [
+    "cedar-update-to-create-conditional-create-is-denied.cedar"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1398 @@
+{
+ "cases": [
+  {
+   "id": "cedar-legacy-localdev-serviceaccount-secret-type",
+   "title": "localdev/mount/e2e.cedar policy 1 with demo/secret.yaml: the default ServiceAccount may create Secrets in its namespace only of type crossplane.io/connection-secret",
+   "source": [
+    "legacy-pre-1.38 localdev/mount/e2e.cedar:1-10",
+    "legacy-pre-1.38 demo/secret.yaml (type crossplane.io/connection-secret1: forbidden)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "secrets",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "my-secret"
+      },
+      "stringData": {
+       "hello": "hello"
+      },
+      "type": "crossplane.io/connection-secret1"
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "demo/secret.yaml as shipped"
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "my-secret-ok"
+      },
+      "stringData": {
+       "hello": "hello"
+      },
+      "type": "crossplane.io/connection-secret"
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "user": "system:serviceaccount:e2e-ns:default",
+   "groups": [
+    "system:serviceaccounts",
+    "system:serviceaccounts:e2e-ns",
+    "system:authenticated"
+   ],
+   "policies": [
+    "cedar-legacy-localdev-serviceaccount-secret-type.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-localdev-selfsubjectaccessreview",
+   "title": "localdev/mount/e2e.cedar policy 2: any principal may create selfsubjectaccessreviews (the SubjectAccessReview carries no system:authenticated group, so RBAC's system:basic-user cannot be what allows)",
+   "source": [
+    "legacy-pre-1.38 localdev/mount/e2e.cedar:15-22"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "selfsubjectaccessreviews",
+      "group": "authorization.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "endpoint": "SelfSubjectAccessReview",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps"
+     },
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-legacy-localdev-selfsubjectaccessreview.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-superadmin-writes",
+   "title": "superadmin: permitted any action; the forbid on the e2e-supersecret namespace (unless superadmin) is now Deny (was NoOpinion before the rebuild)",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'superadmin can do anything on any verb'",
+    "legacy-pre-1.38 src/cedar_authorizer/testfiles/simple.cedar:1-20"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "namespaces",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+       "name": "e2e-supersecret"
+      }
+     },
+     "ignore_conflict": true
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-superadmin-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-superadmin-1",
+     "merge": {
+      "data": {
+       "k": "v"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-superadmin-1",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-superadmin-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "namespace": "e2e-supersecret"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-supersecret"
+     },
+     "expect": {
+      "decision": "Allow"
+     }
+    }
+   ],
+   "groups": [
+    "e2e-superadmin"
+   ],
+   "note": "adapted from Verb::Any (no such request exists) to create, update and delete; the superadmin exception uses a group because the username is per case",
+   "policies": [
+    "cedar-legacy-superadmin-writes.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-admin-writes",
+   "title": "admin: permitted any action; the forbid on the e2e-supersecret namespace (unless superadmin) is now Deny (was NoOpinion before the rebuild)",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'admin can't do anything on any verb, as they are forbidden ... supersecret namespace'",
+    "legacy-pre-1.38 src/cedar_authorizer/testfiles/simple.cedar:1-20"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "namespaces",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+       "name": "e2e-supersecret"
+      }
+     },
+     "ignore_conflict": true
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-admin-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "cedar-admin-1",
+     "merge": {
+      "data": {
+       "k": "v"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-admin-1",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-admin-2"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "namespace": "e2e-supersecret"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-supersecret"
+     },
+     "expect": {
+      "decision": "Deny"
+     }
+    }
+   ],
+   "groups": [],
+   "note": "adapted from Verb::Any (no such request exists) to create, update and delete; the superadmin exception uses a group because the username is per case",
+   "policies": [
+    "cedar-legacy-admin-writes.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-serviceaccount-own-namespace",
+   "title": "a ServiceAccount may create in its own namespace (namespace label part skipped: no namespace object, D-5), not in another; the forbid on e2e-supersecret is Deny",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'serviceaccount can create pods in its own namespace, if the namespace has the label' (label part skipped)",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'serviceaccount cannot create pods in another namespace'",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'serviceaccount cannot create pods in the supersecret namespace'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "namespaces",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+       "name": "e2e-other"
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "verb": "create",
+     "resource": "namespaces",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+       "name": "e2e-supersecret"
+      }
+     },
+     "ignore_conflict": true
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-sa-own"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-sa-other"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "namespace": "e2e-other"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-other"
+     },
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-supersecret"
+     },
+     "expect": {
+      "decision": "Deny"
+     }
+    }
+   ],
+   "user": "system:serviceaccount:e2e-ns:legacy-sa",
+   "groups": [
+    "system:serviceaccounts",
+    "system:serviceaccounts:e2e-ns",
+    "system:authenticated"
+   ],
+   "note": "pods replaced by configmaps (no pod spec needed); the namespace-label condition needs the namespace object, which v1.38 does not send (D-5)",
+   "policies": [
+    "cedar-legacy-serviceaccount-own-namespace.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-group-namespace-scope",
+   "title": "group lucas may write in the notinstorage namespace (adapted: e2e-ns), not elsewhere",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'lucas can get pods in the notinstorage namespace' (adapted to create)",
+    "legacy-pre-1.38 simple.cedar 'notinstorage' policy",
+    "docs/legacy/GETTING_STARTED.md:389 'Scoping authorizations to a given namespace'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "namespaces",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+       "name": "e2e-other"
+      }
+     },
+     "ignore_conflict": true
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-lucas-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-lucas-2"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "namespace": "e2e-other"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "namespace": "e2e-other"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    }
+   ],
+   "groups": [
+    "lucas"
+   ],
+   "policies": [
+    "cedar-legacy-group-namespace-scope.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-explicit-wildcard-never-matches",
+   "title": "a policy that compares apiGroup to the literal \"*\" never matches a real request; a policy without a resource condition matches every group",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'user should not be able to get resource foo across all API groups when resource.apiGroup='*'' (adapted to create)",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'user should be able to get resource foo across all API groups when resource.apiGroup is omitted' (adapted to create)",
+    "docs/legacy/GETTING_STARTED.md:332"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-wildcard-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "leases",
+      "group": "coordination.k8s.io"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "deployments",
+      "group": "apps"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-omitted-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "user": "e2e-cedar-legacy-omitted-group"
+    },
+    {
+     "verb": "create",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "user": "e2e-cedar-legacy-omitted-group",
+     "body": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "cedar-omitted-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-legacy-explicit-wildcard-never-matches.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-cluster-admin-group",
+   "title": "the cluster-admin example: a group that may do any write anywhere (group e2e-masters stands in for system:masters, which RBAC already allows)",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:332 'Expressing wildcards and the cluster-admin Role'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-admin-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-admin-1",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "body": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "cedar-admin-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "groups": [
+    "e2e-masters"
+   ],
+   "policies": [
+    "cedar-legacy-cluster-admin-group.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-scale-subresource-replicas",
+   "title": "deployments/scale: the request object is an autoscaling/v1 Scale; the autoscaler may scale up to 50 replicas",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:438 'Authorizing access to subresources'",
+    "docs/legacy/GETTING_STARTED.md:940 'Restricting a subresource write'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "group": "apps",
+     "resource": "deployments",
+     "body": {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+       "name": "cedar-scale"
+      },
+      "spec": {
+       "replicas": 0,
+       "selector": {
+        "matchLabels": {
+         "app": "cedar-scale"
+        }
+       },
+       "template": {
+        "metadata": {
+         "labels": {
+          "app": "cedar-scale"
+         }
+        },
+        "spec": {
+         "containers": [
+          {
+           "name": "c",
+           "image": "registry.k8s.io/pause:3.10"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "group": "apps",
+     "resource": "deployments",
+     "subresource": "scale",
+     "name": "cedar-scale",
+     "merge": {
+      "spec": {
+       "replicas": 10
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "patch",
+     "group": "apps",
+     "resource": "deployments",
+     "subresource": "scale",
+     "name": "cedar-scale",
+     "patch": {
+      "spec": {
+       "replicas": 60
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "user": "system:serviceaccount:e2e-ns:my-autoscaler",
+   "groups": [
+    "system:serviceaccounts",
+    "system:serviceaccounts:e2e-ns",
+    "system:authenticated"
+   ],
+   "policies": [
+    "cedar-legacy-scale-subresource-replicas.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-extra-mfa-delete",
+   "title": "delete only with userinfo extra mfa-authenticated=true and the namespace as a group",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:553 'Using principal UID or extra information'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-mfa-1"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-mfa-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-mfa-1",
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "groups": [
+    "admin",
+    "e2e-ns"
+   ],
+   "extra": {
+    "mfa-authenticated": [
+     "true"
+    ]
+   },
+   "policies": [
+    "cedar-legacy-extra-mfa-delete.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-extra-mfa-missing",
+   "title": "the same policy without the mfa extra: NoOpinion, forbidden",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:553 (negative)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-mfa-2"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-mfa-2"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-mfa-2",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "groups": [
+    "admin",
+    "e2e-ns"
+   ],
+   "policies": [
+    "cedar-legacy-extra-mfa-missing.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-anded-groups-delete",
+   "title": "ANDed principal constraints: delete needs both the namespace group and oncall",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:629 'ANDed principal constraints' (pods adapted to configmaps)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-oncall-1"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "groups": [
+      "oncall"
+     ]
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "cedar-oncall-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "groups": [
+      "e2e-ns"
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-oncall-1",
+     "groups": [
+      "oncall"
+     ],
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "title": "only oncall"
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-oncall-1",
+     "groups": [
+      "e2e-ns"
+     ],
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "title": "only the namespace group"
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "cedar-oncall-1",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "title": "both groups"
+    }
+   ],
+   "groups": [
+    "e2e-ns",
+    "oncall"
+   ],
+   "policies": [
+    "cedar-legacy-anded-groups-delete.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-pvc-storage-class",
+   "title": "PVCs of storage class development only: create (request), update (request and stored), delete (stored)",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:837 'Only allowing usage of a certain class'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "persistentvolumeclaims",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+       "name": "cedar-pvc-dev0"
+      },
+      "spec": {
+       "storageClassName": "development",
+       "accessModes": [
+        "ReadWriteOnce"
+       ],
+       "resources": {
+        "requests": {
+         "storage": "1Mi"
+        }
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "persistentvolumeclaims",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+       "name": "cedar-pvc-prod0"
+      },
+      "spec": {
+       "storageClassName": "production",
+       "accessModes": [
+        "ReadWriteOnce"
+       ],
+       "resources": {
+        "requests": {
+         "storage": "1Mi"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "persistentvolumeclaims",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+       "name": "cedar-pvc-dev"
+      },
+      "spec": {
+       "storageClassName": "development",
+       "accessModes": [
+        "ReadWriteOnce"
+       ],
+       "resources": {
+        "requests": {
+         "storage": "1Mi"
+        }
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "persistentvolumeclaims",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+       "name": "cedar-pvc-prod"
+      },
+      "spec": {
+       "storageClassName": "production",
+       "accessModes": [
+        "ReadWriteOnce"
+       ],
+       "resources": {
+        "requests": {
+         "storage": "1Mi"
+        }
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "persistentvolumeclaims",
+     "name": "cedar-pvc-dev0",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "persistentvolumeclaims",
+     "name": "cedar-pvc-prod0",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "delete",
+     "resource": "persistentvolumeclaims",
+     "name": "cedar-pvc-prod0",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "delete",
+     "resource": "persistentvolumeclaims",
+     "name": "cedar-pvc-dev0",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "groups": [
+    "engineers",
+    "e2e-ns"
+   ],
+   "policies": [
+    "cedar-legacy-pvc-storage-class.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-secret-name-on-create",
+   "title": "a controller may create, update and delete only the Secret named foo-controller: on create the name is decided at admission (kubernetes#54080)",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:1005 'Restricting a name on a create'"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "foo-controller"
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "bar-controller"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "secrets",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "secrets",
+      "group": "",
+      "name": "foo-controller"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "secrets",
+      "group": "",
+      "name": "bar-controller"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "secrets",
+     "name": "foo-controller",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "update",
+     "resource": "secrets",
+     "name": "bar-controller",
+     "merge": {
+      "metadata": {
+       "labels": {
+        "tier": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "delete",
+     "resource": "secrets",
+     "name": "foo-controller",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0,
+     "after": [
+      {
+       "resource": "secrets",
+       "name": "foo-controller",
+       "exists": false
+      }
+     ]
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "foo-controller"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "secrets",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+       "name": "baz-controller"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "user": "system:serviceaccount:e2e-ns:foo-controller",
+   "groups": [
+    "system:serviceaccounts",
+    "system:serviceaccounts:e2e-ns",
+    "system:authenticated"
+   ],
+   "policies": [
+    "cedar-legacy-secret-name-on-create.cedar"
+   ]
+  },
+  {
+   "id": "cedar-legacy-impersonate-oidc-prefix",
+   "title": "impersonate: a proxy group may impersonate only users with the oidc: prefix; groups get no policy (SubjectAccessReview only, impersonation is not an admission write)",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc-front-proxy group members can impersonate users with the oidc: prefix'",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate users without the oidc: prefix'",
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot impersonate groups with the oidc: prefix'",
+    "docs/legacy/GETTING_STARTED.md:665 'Prefix matching'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "oidc:user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "groups",
+      "group": "",
+      "name": "oidc:group-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "impersonate",
+      "version": "v1",
+      "resource": "users",
+      "group": "",
+      "name": "oidc:user-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "cluster_scoped": true,
+     "groups": [],
+     "title": "without the proxy group"
+    }
+   ],
+   "groups": [
+    "oidc-front-proxy"
+   ],
+   "policies": [
+    "cedar-legacy-impersonate-oidc-prefix.cedar"
+   ]
+  }
+ ]
+}

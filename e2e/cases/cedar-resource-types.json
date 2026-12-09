@@ -1,0 +1,86 @@
+[
+ {
+  "apiGroup": "",
+  "resource": "configmaps",
+  "subresource": "",
+  "entityType": "core::ConfigMap"
+ },
+ {
+  "apiGroup": "",
+  "resource": "secrets",
+  "subresource": "",
+  "entityType": "core::Secret"
+ },
+ {
+  "apiGroup": "",
+  "resource": "persistentvolumeclaims",
+  "subresource": "",
+  "entityType": "core::PersistentVolumeClaim"
+ },
+ {
+  "apiGroup": "",
+  "resource": "serviceaccounts",
+  "subresource": "token",
+  "entityType": "core::ServiceAccountToken"
+ },
+ {
+  "apiGroup": "apps",
+  "resource": "deployments",
+  "subresource": "",
+  "entityType": "apps::Deployment"
+ },
+ {
+  "apiGroup": "apps",
+  "resource": "deployments",
+  "subresource": "scale",
+  "entityType": "apps::DeploymentScale"
+ },
+ {
+  "apiGroup": "coordination.k8s.io",
+  "resource": "leases",
+  "subresource": "",
+  "entityType": "coordination::Lease"
+ },
+ {
+  "apiGroup": "autoscaling",
+  "resource": "horizontalpodautoscalers",
+  "subresource": "",
+  "entityType": "autoscaling::HorizontalPodAutoscaler"
+ },
+ {
+  "apiGroup": "example.com",
+  "resource": "scalablewidgets",
+  "subresource": "",
+  "entityType": "example::ScalableWidget"
+ },
+ {
+  "apiGroup": "example.com",
+  "resource": "loosewidgets",
+  "subresource": "",
+  "entityType": "example::LooseWidget"
+ },
+ {
+  "apiGroup": "authorization.k8s.io",
+  "resource": "subjectaccessreviews",
+  "subresource": "",
+  "entityType": "authorization::SubjectAccessReview"
+ },
+ {
+  "apiGroup": "authorization.k8s.io",
+  "resource": "selfsubjectaccessreviews",
+  "subresource": "",
+  "entityType": "authorization::SelfSubjectAccessReview"
+ },
+ {
+  "apiGroup": "",
+  "resource": "users",
+  "subresource": "",
+  "entityType": "authentication::ImpersonatedUser"
+ },
+ {
+  "apiGroup": "",
+  "resource": "groups",
+  "subresource": "",
+  "entityType": "authentication::ImpersonatedGroup"
+ }
+]

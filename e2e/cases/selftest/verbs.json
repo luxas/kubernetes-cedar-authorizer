@@ -1,0 +1,926 @@
+{
+ "cases": [
+  {
+   "id": "st-update-operation-aware",
+   "title": "a condition on the admission operation: CREATE allowed, UPDATE denied",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:534 'cel operation-aware deny update'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "operation:UPDATE"
+      ],
+      "allow": [
+       "operation:CREATE"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-op-2"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-op-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-op-2",
+     "merge": {
+      "data": {
+       "k": "v"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-update-checks-stored-object",
+   "title": "update: a condition on the stored object (oldObject), decided at admission",
+   "source": [
+    "task brief: a condition on the stored object is decided at admission",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:151 'hpa v1 cpu utilization - update allowed' (old object)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "update"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "old-label:tier=gold"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-upd-gold",
+       "labels": {
+        "tier": "gold"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-upd-silver",
+       "labels": {
+        "tier": "silver"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "update",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "st-upd-gold"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-upd-gold",
+     "merge": {
+      "data": {
+       "k": "1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-upd-silver",
+     "merge": {
+      "data": {
+       "k": "1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-update-checks-request-object",
+   "title": "update: a condition on the request object (the new object), decided at admission",
+   "source": [
+    "task brief: a condition on the request object is decided at admission"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "update"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "data:mode=ok"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-updreq-1"
+      },
+      "data": {
+       "mode": "start"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-updreq-1",
+     "merge": {
+      "data": {
+       "mode": "ok"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-updreq-1",
+     "merge": {
+      "data": {
+       "mode": "bad"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-patch-condition-on-patched-object",
+   "title": "patch: the condition sees the object after the patch is applied",
+   "source": [
+    "task brief: update, patch covered",
+    "PLAN.md 1.3 action mapping (patch is in the update group)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "patch"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "data:mode=ok"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-patch-1"
+      },
+      "data": {
+       "mode": "start"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "patch",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "st-patch-1"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "patch",
+     "resource": "configmaps",
+     "name": "st-patch-1",
+     "patch": {
+      "data": {
+       "mode": "ok"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "patch",
+     "resource": "configmaps",
+     "name": "st-patch-1",
+     "patch": {
+      "data": {
+       "mode": "bad"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-delete-checks-stored-object",
+   "title": "delete: no request object, a condition on the stored object is decided at admission",
+   "source": [
+    "task brief: delete covered; PLAN.md 1.3 (delete has stored, no request)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "delete"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "old-label:disposable=yes"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-del-yes",
+       "labels": {
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-del-no",
+       "labels": {
+        "disposable": "no"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "delete",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "st-del-yes"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-del-no",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-del-no",
+       "exists": true
+      }
+     ]
+    },
+    {
+     "verb": "delete",
+     "resource": "configmaps",
+     "name": "st-del-yes",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-del-yes",
+       "exists": false,
+       "exists_inactive": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "st-deletecollection-name-unknown-and-per-object-conditions",
+   "title": "deletecollection: authorized without a name, conditions evaluated per stored object",
+   "source": [
+    "task brief: deletecollection covered",
+    "kep.md:3451-3460 delete conditions apply to deletecollection"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "deletecollection"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "old-label:disposable=yes"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-dc-yes-1",
+       "labels": {
+        "batch": "st-dc-yes",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-dc-yes-2",
+       "labels": {
+        "batch": "st-dc-yes",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-dc-mixed-yes",
+       "labels": {
+        "batch": "st-dc-mixed",
+        "disposable": "yes"
+       }
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-dc-mixed-no",
+       "labels": {
+        "batch": "st-dc-mixed",
+        "disposable": "no"
+       }
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "deletecollection",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "title": "all objects match the condition",
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=st-dc-yes",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-dc-yes-1",
+       "exists": false,
+       "exists_inactive": true
+      },
+      {
+       "resource": "configmaps",
+       "name": "st-dc-yes-2",
+       "exists": false,
+       "exists_inactive": true
+      }
+     ]
+    },
+    {
+     "title": "one object does not match the condition",
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=st-dc-mixed",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "after": [
+      {
+       "resource": "configmaps",
+       "name": "st-dc-mixed-no",
+       "exists": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "st-create-name-unknown-at-authorization",
+   "title": "create without a subresource: the webhook sees no name at authorization time",
+   "source": [
+    "task brief: on create without subresource the name is unknown at authorization time",
+    "PLAN.md 1.3 table (resource.name unknown for create)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-name-known-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"create\" name=\"\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-create-subresource-name-known-at-authorization",
+   "title": "create on a subresource (serviceaccounts/token): the webhook sees the name at authorization time",
+   "source": [
+    "PLAN.md 1.3 table (name is a value for create with a subresource)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "create"
+     ],
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+       "name": "st-token-sa"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "serviceaccounts",
+     "subresource": "token",
+     "name": "st-token-sa",
+     "body": {
+      "apiVersion": "authentication.k8s.io/v1",
+      "kind": "TokenRequest",
+      "spec": {
+       "audiences": [
+        "api"
+       ]
+      }
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"create\" name=\"st-token-sa\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-deletecollection-name-unknown-at-authorization",
+   "title": "deletecollection: the webhook sees no name at authorization time",
+   "source": [
+    "PLAN.md 1.3 table (name unknown for deletecollection)",
+    "PLAN.md D-9"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "deletecollection"
+     ],
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "deletecollection",
+     "resource": "configmaps",
+     "label_selector": "batch=st-dcn",
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"deletecollection\" name=\"\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-update-name-known-at-authorization",
+   "title": "update: the webhook sees the name at authorization time",
+   "source": [
+    "PLAN.md 1.3 table (resource.name is a value for update)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "update"
+     ],
+     "decision": {
+      "type": "Deny",
+      "reason": "denied"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-nameupd-1"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "resource": "configmaps",
+     "name": "st-nameupd-1",
+     "merge": {
+      "data": {
+       "k": "1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden",
+      "message_contains": [
+       "[seen verb=\"update\" name=\"st-nameupd-1\"]"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-create-generatename-decided-at-admission",
+   "title": "create with generateName: the generated name is judged at admission",
+   "source": [
+    "task brief: on create without subresource the name is unknown at authorization time"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "name-prefix:gen-"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "generateName": "gen-"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "generateName": "other-"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  },
+  {
+   "id": "st-update-to-create-conditional-create-is-denied",
+   "title": "PUT of a missing Lease: update is allowed but the create it becomes is only conditionally allowed, which v1.38 denies",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:650 TODO 'update-to-create conditional allow by label' (commented out in the tag)",
+    "PLAN.md 1.3 (secondary check is unconditional Authorize in v1.38)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "update",
+      "patch"
+     ],
+     "decision": {
+      "type": "Allow",
+      "reason": "updates allowed"
+     }
+    },
+    {
+     "verbs": [
+      "create"
+     ],
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "name": "st-u2c-1",
+     "create_if_missing": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "st-u2c-1"
+      },
+      "spec": {
+       "holderIdentity": "x"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-update-to-create-unconditional-create-is-allowed",
+   "title": "PUT of a missing Lease with an unconditional create Allow succeeds",
+   "source": [
+    "PLAN.md 1.3 (update-to-create)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "verbs": [
+      "update",
+      "patch"
+     ],
+     "decision": {
+      "type": "Allow",
+      "reason": "updates allowed"
+     }
+    },
+    {
+     "verbs": [
+      "create"
+     ],
+     "decision": {
+      "type": "Allow",
+      "reason": "creates allowed"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "update",
+     "resource": "leases",
+     "group": "coordination.k8s.io",
+     "version": "v1",
+     "name": "st-u2c-2",
+     "create_if_missing": {
+      "apiVersion": "coordination.k8s.io/v1",
+      "kind": "Lease",
+      "metadata": {
+       "name": "st-u2c-2"
+      },
+      "spec": {
+       "holderIdentity": "x"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ]
+  }
+ ]
+}

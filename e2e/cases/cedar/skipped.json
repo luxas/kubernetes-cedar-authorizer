@@ -1,0 +1,401 @@
+{
+ "cases": [
+  {
+   "id": "skip-k8s-cel-variants-in-process",
+   "title": "variant in-process-eval-only of every celConditionalAuthorizerVariants case (conditions of type authorizer.kubernetes.io/cel evaluated by the API server)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1702-1730 celConditionalAuthorizerVariants",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1713"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); Cedar conditions have their own type and always go to the webhook (the using-webhook-only variant is the one adapted)",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-variants-fallback",
+   "title": "variant if-in-process-fails-call-webhook of every celConditionalAuthorizerVariants case (in-tree CEL fails, the webhook evaluates)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1702-1730 celConditionalAuthorizerVariants",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1718"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); needs conditions of the built-in CEL type",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-hpa-v2-metrics-list",
+   "title": "hpa v2 cpu utilization: the condition iterates spec.metrics (metrics.exists(...))",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:84",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/hpa_conversion_test.go:299-325 hpaCPUUtilizationDecision"
+   ],
+   "status": "skipped",
+   "reason": "Cedar has no loops over lists (spike R-9; list typing is D-14, open); the version-selection part is adapted in cedar-hpa-version-specific-policies with a scalar v2 field",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-compound-authorization-allow",
+   "title": "cel authorizer compound authorization - allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:839"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); the condition calls the CEL authorizer() library, evaluated in-process only",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-compound-authorization-deny",
+   "title": "cel authorizer compound authorization - deny",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:857"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); in-process only",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-namespaceobject-positive",
+   "title": "cel namespaceObject - positive match",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:877"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); namespaceObject exists only in the in-process CEL evaluator, AdmissionRequest has no namespace object, and D-5 excludes it",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-namespaceobject-negative",
+   "title": "cel namespaceObject - negative match",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:901"
+   ],
+   "status": "skipped",
+   "reason": "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3); as above",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-cel-noopinion-overrides-allow",
+   "title": "cel noopinion overrides allow",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:616"
+   ],
+   "status": "skipped",
+   "reason": "not expressible: Cedar has no NoOpinion-effect policies, so a Cedar ConditionsMap never has NoOpinion conditions (PLAN.md 3.2); the NoOpinion precedence is covered by the self-test case st-conditional-noopinion-overrides-allow",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-fold-down-get-deny",
+   "title": "fold down for non-admission verb (GET configmap): conditional with deny condition folds to deny",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1340"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-fold-down-get-noopinion",
+   "title": "fold down for non-admission verb (GET configmap): without deny folds to no-opinion, RBAC allows",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1363"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); covered by st-fold-down-get-without-deny-falls-through-to-rbac",
+   "steps": []
+  },
+  {
+   "id": "skip-k8s-update-to-create-allow",
+   "title": "update-to-create conditional allow by label (and the two sibling cases)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:662",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:717",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:768"
+   ],
+   "status": "skipped",
+   "reason": "commented out at the tag (TODO(luxas): update/patch to create conditions); the v1.38 behaviour (conditional create is denied) is pinned by cedar-update-to-create-conditional-create-is-denied",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-admin-get",
+   "title": "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'admin can't do anything on the get verb ...'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); the write part of the same policies is cedar-legacy-admin-writes",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-namespace-label-create",
+   "title": "serviceaccount can create pods in its own namespace, if the namespace has the label",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized case 4"
+   ],
+   "status": "skipped",
+   "reason": "needs the namespace object (resource.namespaceMetadata), which v1.38 does not send (D-5); the namespace part is in cedar-legacy-serviceaccount-own-namespace",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-nonresource-1",
+   "title": "anonymous user can get openapi v2",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user can get openapi v2'"
+   ],
+   "status": "skipped",
+   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-nonresource-2",
+   "title": "anonymous user can get openapi v3",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user can get openapi v3'"
+   ],
+   "status": "skipped",
+   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-nonresource-3",
+   "title": "anonymous user cannot get other paths",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user cannot get other paths'"
+   ],
+   "status": "skipped",
+   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-nonresource-4",
+   "title": "anonymous user cannot get any path",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user cannot get any path'"
+   ],
+   "status": "skipped",
+   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-1",
+   "title": "a node can only get its own node object",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'a node can only get its own node object'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-2",
+   "title": "a node cannot get other nodes",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'a node cannot get other nodes'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-3",
+   "title": "node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 can watch its own pods cluster-wide, except in the supersecret namespace'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-4",
+   "title": "node-1 cannot watch all pods cluster-wide",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 cannot watch all pods cluster-wide'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-5",
+   "title": "node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-6",
+   "title": "lucas should not be able to get pods in all namespaces",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'lucas should not be able to get pods in all namespaces'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-7",
+   "title": "singleitemwatch can watch pod bar in the foo namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'singleitemwatch can watch pod bar in the foo namespace'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-8",
+   "title": "singleitemwatch cannot get pod bar in the foo namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'singleitemwatch cannot get pod bar in the foo namespace'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-9",
+   "title": "contour can list secrets cluster-wide ... correct labels",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour can list secrets cluster-wide ... correct labels'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-10",
+   "title": "contour cannot list istio's secrets cluster-wide",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list istio's secrets cluster-wide'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-11",
+   "title": "contour cannot list secrets cluster-wide, if confidential secrets could match",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list secrets cluster-wide, if confidential secrets could match'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-12",
+   "title": "contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match (clearancelevel omitted)",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match (clearancelevel omitted)'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-read-13",
+   "title": "oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace'"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-impersonate-4",
+   "title": "... can constrained impersonate users with the oidc: prefix",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate users with the oidc: prefix'"
+   ],
+   "status": "skipped",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-impersonate-5",
+   "title": "... cannot constrained impersonate users without the oidc: prefix",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... cannot constrained impersonate users without the oidc: prefix'"
+   ],
+   "status": "skipped",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-impersonate-6",
+   "title": "... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix",
+   "source": [
+    "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized '... can constrained impersonate groups ... when the impersonated user also has the oidc: prefix'"
+   ],
+   "status": "skipped",
+   "reason": "constrained impersonation (KEP-5284, verbs impersonate-on:*) is 'Later' in PLAN.md and needs its own context (the impersonated principal), which the schema does not have; plain impersonate is covered by cedar-legacy-impersonate-oidc-prefix",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-readers",
+   "title": "allowing two subjects to get, list and watch pods and deployments",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:258"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-readonly-connect",
+   "title": "readonly Role vs pods/exec connect",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:438 (connect part)",
+    "docs/legacy/GETTING_STARTED.md:970 'Restricting a connect request'"
+   ],
+   "status": "skipped",
+   "reason": "CONNECT (pods/exec, nodes/proxy) needs a running pod or the kubelet proxy, and connect is dropped from the first schema build (PLAN.md section 4, src/schema/connect.rs)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-node-agent",
+   "title": "using principal data for restricting authorized resources (node agent gets its node)",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:596"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-namespace-metadata",
+   "title": "utilizing namespace metadata for write requests (DRA adminAccess)",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:1085"
+   ],
+   "status": "skipped",
+   "reason": "needs the namespace object (D-5) and loops over a list (pseudo-code in the guide)",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-selectors",
+   "title": "label and field selectors for reads",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:1148"
+   ],
+   "status": "skipped",
+   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "steps": []
+  },
+  {
+   "id": "skip-legacy-getting-started-constrained-impersonation",
+   "title": "constraining impersonation",
+   "source": [
+    "docs/legacy/GETTING_STARTED.md:1143",
+    "legacy-pre-1.38 docs/impersonation.md"
+   ],
+   "status": "skipped",
+   "reason": "constrained impersonation is 'Later' (PLAN.md)",
+   "steps": []
+  }
+ ]
+}

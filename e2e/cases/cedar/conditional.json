@@ -1,0 +1,1050 @@
+{
+ "cases": [
+  {
+   "id": "cedar-name-on-create-decided-at-admission",
+   "title": "create without a subresource: the name is unknown at authorization, so a name condition is decided at admission",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:388 'cel allow by name pattern'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:414 'cel deny by name pattern mismatch'",
+    "task brief: on create without subresource the name is unknown",
+    "PLAN.md D-9"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "safe-cedar-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "unsafe-cedar-1"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "generateName": "safe-"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-name-on-create-decided-at-admission.cedar"
+   ]
+  },
+  {
+   "id": "cedar-request-data-condition",
+   "title": "a permit on the request object's data: allowed only with data.approved == yes",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:477 'cel allow by data content'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:506 'cel deny by data content missing'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:288 'conditional allow - condition evaluates to allow'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-data-yes"
+      },
+      "data": {
+       "approved": "yes"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-data-no"
+      },
+      "data": {
+       "approved": "no"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-data-none"
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-request-data-condition.cedar"
+   ]
+  },
+  {
+   "id": "cedar-forbid-label-overrides-permit",
+   "title": "a forbid on a request label beats a matching permit: the forbid becomes a Deny condition",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:439 'cel deny by label overrides allow'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:316 'conditional deny - condition evaluates to deny'"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "classic",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-restricted",
+       "labels": {
+        "restricted": "true"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-unrestricted",
+       "labels": {
+        "restricted": "no"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-forbid-label-overrides-permit.cedar"
+   ]
+  },
+  {
+   "id": "cedar-forbid-only-conditional-deny-survives",
+   "title": "a forbid with a residual and no permit: a map with only Deny conditions; true at admission is Deny even though RBAC allows",
+   "source": [
+    "PLAN.md 3.2 case split (a map with only Deny conditions is intended)",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:576 'cel deny overrides allow and noopinion' (adapted: Cedar has no NoOpinion effect)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-forbid-only-conditional-deny-survives"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-forbid-only-conditional-deny-survives"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-forbid-only-conditional-deny-survives"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-forbid-only-conditional-deny-survives"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-fonly-restricted",
+       "labels": {
+        "restricted": "x"
+       }
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "cedar-fonly-free"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "policies": [
+    "cedar-forbid-only-conditional-deny-survives.cedar"
+   ]
+  },
+  {
+   "id": "cedar-forbid-error-at-admission-is-deny",
+   "title": "a forbid whose residual errors at admission (Long overflow on the request object) fails closed to Deny; depends-on-D-2",
+   "source": [
+    "task brief: a forbid that errors fails closed to Deny in both phases",
+    "PLAN.md D-2, D-10"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "customresourcedefinitions",
+     "group": "apiextensions.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+       "name": "scalablewidgets.example.com"
+      },
+      "spec": {
+       "group": "example.com",
+       "scope": "Namespaced",
+       "names": {
+        "plural": "scalablewidgets",
+        "singular": "scalablewidget",
+        "kind": "ScalableWidget",
+        "listKind": "ScalableWidgetList"
+       },
+       "conversion": {
+        "strategy": "Webhook",
+        "webhook": {
+         "conversionReviewVersions": [
+          "v1"
+         ],
+         "clientConfig": {
+          "url": "https://127.0.0.1:8444/convert",
+          "caBundle": "${CA_BUNDLE}"
+         }
+        }
+       },
+       "versions": [
+        {
+         "name": "v1",
+         "served": true,
+         "storage": true,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "integer"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "name": "v2",
+         "served": true,
+         "storage": false,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "object",
+               "properties": {
+                "max": {
+                 "type": "integer"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "resource": "scalablewidgets",
+     "group": "example.com",
+     "version": "v1",
+     "dry_run": true,
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "probe"
+      },
+      "spec": {
+       "replicas": 1
+      }
+     },
+     "until": {
+      "outcome": "allowed"
+     },
+     "timeout": 90
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-forbid-error-at-admission-is-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         "example.com"
+        ],
+        "resources": [
+         "scalablewidgets"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-forbid-error-at-admission-is-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-forbid-error-at-admission-is-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-forbid-error-at-admission-is-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "group": "example.com",
+     "resource": "scalablewidgets",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-ferr-1"
+      },
+      "spec": {
+       "replicas": 1
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "replicas 1: no overflow, the forbid is false"
+    },
+    {
+     "verb": "create",
+     "group": "example.com",
+     "resource": "scalablewidgets",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-ferr-2"
+      },
+      "spec": {
+       "replicas": 4
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "replicas 4: the forbid overflows"
+    }
+   ],
+   "depends_on": "PLAN.md D-2, 3.2/D-10",
+   "policies": [
+    "cedar-forbid-error-at-admission-is-deny.cedar"
+   ]
+  },
+  {
+   "id": "cedar-permit-error-at-admission-never-allows",
+   "title": "a permit whose residual errors at admission never allows",
+   "source": [
+    "task brief: an erroring permit never allows",
+    "k8s evaluate.go:183"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "verb": "create",
+     "group": "example.com",
+     "resource": "scalablewidgets",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-perr-1"
+      },
+      "spec": {
+       "replicas": 1
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "replicas 1: true"
+    },
+    {
+     "verb": "create",
+     "group": "example.com",
+     "resource": "scalablewidgets",
+     "version": "v1",
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "cedar-perr-2"
+      },
+      "spec": {
+       "replicas": 4
+      }
+     },
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1,
+     "title": "replicas 4: overflow, never Allow"
+    }
+   ],
+   "policies": [
+    "cedar-permit-error-at-admission-never-allows.cedar"
+   ],
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "customresourcedefinitions",
+     "group": "apiextensions.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+       "name": "scalablewidgets.example.com"
+      },
+      "spec": {
+       "group": "example.com",
+       "scope": "Namespaced",
+       "names": {
+        "plural": "scalablewidgets",
+        "singular": "scalablewidget",
+        "kind": "ScalableWidget",
+        "listKind": "ScalableWidgetList"
+       },
+       "conversion": {
+        "strategy": "Webhook",
+        "webhook": {
+         "conversionReviewVersions": [
+          "v1"
+         ],
+         "clientConfig": {
+          "url": "https://127.0.0.1:8444/convert",
+          "caBundle": "${CA_BUNDLE}"
+         }
+        }
+       },
+       "versions": [
+        {
+         "name": "v1",
+         "served": true,
+         "storage": true,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "integer"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        {
+         "name": "v2",
+         "served": true,
+         "storage": false,
+         "schema": {
+          "openAPIV3Schema": {
+           "type": "object",
+           "properties": {
+            "spec": {
+             "type": "object",
+             "properties": {
+              "replicas": {
+               "type": "object",
+               "properties": {
+                "max": {
+                 "type": "integer"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     "ignore_conflict": true
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "resource": "scalablewidgets",
+     "group": "example.com",
+     "version": "v1",
+     "dry_run": true,
+     "body": {
+      "apiVersion": "example.com/v1",
+      "kind": "ScalableWidget",
+      "metadata": {
+       "name": "probe"
+      },
+      "spec": {
+       "replicas": 1
+      }
+     },
+     "until": {
+      "outcome": "allowed"
+     },
+     "timeout": 90
+    }
+   ]
+  },
+  {
+   "id": "cedar-false-permit-with-rbac-is-allowed",
+   "title": "a permit residual followed by an RBAC Allow: allowed, and the residual is not even evaluated (whatever it gives, RBAC allows)",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:349 'conditional no-opinion falls through to RBAC allow'",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:414 (with RBAC)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-false-permit-with-rbac-is-allowed"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-false-permit-with-rbac-is-allowed"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-false-permit-with-rbac-is-allowed"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-false-permit-with-rbac-is-allowed"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "expect_inactive": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Conditional",
+      "members": {
+       "cedar": "ConditionsMap"
+      }
+     },
+     "expect_inactive": {
+      "decision": "NoOpinion"
+     },
+     "user": "e2e-cedar-false-permit-without-rbac",
+     "title": "the same policy without RBAC is conditional"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "unsafe-cedar-rbac"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     },
+     "acr_reviews": 0
+    }
+   ],
+   "policies": [
+    "cedar-false-permit-with-rbac-is-allowed.cedar"
+   ]
+  },
+  {
+   "id": "cedar-vap-runs-before-conditions-enforcer",
+   "title": "a ValidatingAdmissionPolicy rejects before the Cedar conditions are sent for evaluation",
+   "source": [
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:123",
+    "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/vap_ordering_test.go:137"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "validatingadmissionpolicies",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicy",
+      "metadata": {
+       "name": "cedar-vap"
+      },
+      "spec": {
+       "failurePolicy": "Fail",
+       "matchConstraints": {
+        "resourceRules": [
+         {
+          "apiGroups": [
+           ""
+          ],
+          "apiVersions": [
+           "v1"
+          ],
+          "operations": [
+           "CREATE"
+          ],
+          "resources": [
+           "configmaps"
+          ]
+         }
+        ]
+       },
+       "validations": [
+        {
+         "expression": "!object.metadata.name.startsWith('vap-denied-')",
+         "message": "rejected by the cedar-vap policy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "validatingadmissionpolicybindings",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "body": {
+      "apiVersion": "admissionregistration.k8s.io/v1",
+      "kind": "ValidatingAdmissionPolicyBinding",
+      "metadata": {
+       "name": "cedar-vap"
+      },
+      "spec": {
+       "policyName": "cedar-vap",
+       "validationActions": [
+        "Deny"
+       ]
+      }
+     }
+    },
+    {
+     "type": "wait",
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-denied-probe"
+      }
+     },
+     "dry_run": true,
+     "until": {
+      "outcome": "status-422",
+      "message_contains": [
+       "rejected by the cedar-vap policy"
+      ]
+     },
+     "timeout": 60
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-denied-cedar-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-422",
+      "message_contains": [
+       "rejected by the cedar-vap policy"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 0
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "vap-allowed-cedar-1"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ],
+   "cleanup": [
+    {
+     "verb": "delete",
+     "resource": "validatingadmissionpolicybindings",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "name": "cedar-vap"
+    },
+    {
+     "verb": "delete",
+     "resource": "validatingadmissionpolicies",
+     "group": "admissionregistration.k8s.io",
+     "version": "v1",
+     "cluster_scoped": true,
+     "name": "cedar-vap"
+    }
+   ],
+   "policies": [
+    "cedar-vap-runs-before-conditions-enforcer.cedar"
+   ]
+  }
+ ]
+}

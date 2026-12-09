@@ -1,0 +1,487 @@
+{
+ "cases": [
+  {
+   "id": "st-webhook-error-fails-closed",
+   "title": "the webhook fails the SubjectAccessReview: failurePolicy Deny refuses the request (500, the error is surfaced) even though RBAC allows",
+   "source": [
+    "task brief: webhook down (PLAN.md stage 6)",
+    "k8s webhook.go failurePolicy handling"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "behavior": "http500",
+     "decision": {
+      "type": "Allow"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-webhook-error-fails-closed"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-webhook-error-fails-closed"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-webhook-error-fails-closed"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-webhook-error-fails-closed"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-whfail-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-500",
+      "message_contains": [
+       "stand-in: injected failure"
+      ]
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "create",
+      "version": "v1",
+      "resource": "configmaps"
+     },
+     "expect": {
+      "decision": "Deny"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-webhook-down-fails-closed",
+   "title": "the webhook is down: failurePolicy Deny refuses the e2e users' writes even where RBAC allows; other users are unaffected; back up, requests work again",
+   "source": [
+    "PLAN.md stage 6 'webhook down'",
+    "k8s staging/src/k8s.io/apiserver/plugin/pkg/authorizer/webhook/webhook.go (failurePolicy)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "decision": {
+      "type": "Allow"
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-webhook-down-fails-closed"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-webhook-down-fails-closed"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-0"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-down"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-500"
+     },
+     "expect_inactive": {
+      "outcome": "status-500"
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-admin"
+      }
+     },
+     "as": "admin",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "type": "webhook-up"
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-down-2"
+      }
+     },
+     "expect": {
+      "outcome": "allowed"
+     },
+     "expect_inactive": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "cleanup": [
+    {
+     "type": "webhook-up"
+    }
+   ]
+  },
+  {
+   "id": "st-conditions-review-error-allow-only-never-allows",
+   "title": "AuthorizationConditionsReview fails for an allow-only map whose condition is true: the request is refused, never allowed",
+   "source": [
+    "k8s webhook.go:520-530 (FailureDecision of the decision being evaluated)",
+    "docs/interface.md Change 1 clause 5 (Deny-faithful)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "acrBehavior": "http500",
+     "decision": {
+      "type": "ConditionsMap",
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-acrfail-1"
+      }
+     },
+     "expect": {
+      "outcome": "status-500"
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-conditions-review-error-with-deny-condition-is-deny",
+   "title": "AuthorizationConditionsReview fails for a map with a Deny condition: refused (failure decision Deny) even though RBAC allows",
+   "source": [
+    "k8s webhook.go:520-530 (FailureDecision of the decision being evaluated)",
+    "docs/interface.md Change 1 clause 5 (Deny-faithful)"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "acrBehavior": "http500",
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "label:restricted=true"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-conditions-review-error-with-deny-condition-is-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-conditions-review-error-with-deny-condition-is-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-conditions-review-error-with-deny-condition-is-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-conditions-review-error-with-deny-condition-is-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-acrfail-2"
+      }
+     },
+     "expect": {
+      "outcome": "status-500",
+      "message_contains": [
+       "stand-in: injected failure"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     }
+    }
+   ]
+  },
+  {
+   "id": "st-conditions-review-without-response-with-deny-condition-is-deny",
+   "title": "AuthorizationConditionsReview answered without a response: fails closed to Deny",
+   "source": [
+    "k8s webhook.go:525 'must be set in AuthorizationConditionsReview responses'"
+   ],
+   "status": "run",
+   "standin": [
+    {
+     "acrBehavior": "malformed",
+     "decision": {
+      "type": "ConditionsMap",
+      "deny": [
+       "label:restricted=true"
+      ],
+      "allow": [
+       "true"
+      ]
+     }
+    }
+   ],
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-st-conditions-review-without-response-with-deny-condition-is-deny"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "create"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-st-conditions-review-without-response-with-deny-condition-is-deny"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-st-conditions-review-without-response-with-deny-condition-is-deny"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-st-conditions-review-without-response-with-deny-condition-is-deny"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "st-acrfail-3"
+      }
+     },
+     "expect": {
+      "outcome": "status-500",
+      "message_contains": [
+       "must be set in AuthorizationConditionsReview responses"
+      ]
+     },
+     "expect_inactive": {
+      "outcome": "forbidden"
+     },
+     "acr_reviews": 1
+    }
+   ]
+  }
+ ]
+}
