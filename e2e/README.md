@@ -144,7 +144,11 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   optional attribute it does not carry stays open and is decided at admission from the
   AdmissionRequest. That is the case for a `uid` the user does not have and for an empty namespace
   (a cluster-scoped request): then `userInfo.uid` and `namespace` of the AdmissionRequest are read.
-  The API server takes both reviews from the same request, so they agree.
+  The API server takes both reviews from the same request, so they agree, except when a Namespace
+  is created: the SubjectAccessReview then has no namespace and no name, and the AdmissionRequest
+  carries the object's name as both (`handlers/create.go` in v1.38.0-rc.0). A policy on the
+  namespace of a Namespace create is therefore decided at admission, and a client that does not
+  handle conditions gets the fold.
 
 Harness unit tests that need no cluster: `python3 e2e/harness/test_run.py` (the one retry of an
 `update` step on 409 Conflict).
