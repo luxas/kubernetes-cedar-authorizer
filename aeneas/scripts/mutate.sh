@@ -17,8 +17,7 @@ if s.count(old) != 1:
     sys.exit(1)
 open(path, "w").write(s.replace(old, new))
 EOF
-if ! (cd "$repo" && cargo build -q -p kca-core >/dev/null 2>&1); then echo "NOT APPLIED: the mutant does not compile"; exit 2; fi
-"$here/extract.sh" > "$here/.lake/mutate-extract.log" 2>&1 || { echo "EXTRACTION FAILED (see .lake/mutate-extract.log)"; exit 3; }
+"$here/extract.sh" > "$here/.lake/mutate-extract.log" 2>&1 || { echo "NOT APPLIED or EXTRACTION FAILED: the mutant does not compile under Charon, or Aeneas failed (.lake/mutate-extract.log)"; exit 3; }
 source "$here/scripts/env.sh"
 if (cd "$here" && lake build KcaAeneas > "$here/.lake/mutate-build.log" 2>&1); then
   echo "SURVIVED"
