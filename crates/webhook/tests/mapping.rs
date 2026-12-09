@@ -251,10 +251,30 @@ fn residual_policies_carry_no_principal_reference() {
             let text = condition["condition"].as_str().unwrap();
             texts += 1;
             assert!(!text.contains(r#"{"Var":"principal"}"#) && !text.contains("k8s::User"), "{text}");
-            // the namespace is always known at authorization: no residual reads it, so the
-            // AdmissionRequest's `namespace` cannot change an evaluation either
+            // a namespace the SubjectAccessReview carries is folded: no residual reads it (an empty one
+            // stays open and is read from the AdmissionRequest, see the next test)
             assert!(!text.contains(r#""attr":"namespace""#), "{text}");
         }
     }
     assert_eq!(texts, 3, "{map}");
+}
+
+/// The namespace: when the SubjectAccessReview has none (`""`), the resource entity has no
+/// `namespace` attribute at authorization, Cedar leaves `resource has namespace` open, and the
+/// residual is decided by the AdmissionRequest's `namespace` (blind review 2, MINOR-1). The API server
+/// takes both from the same request, so such a pair does not occur; the test shows that the field
+/// is mapped.
+#[test]
+fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
+    let service = service();
+    let issued = status(&service, &sar("e2e-sar", "update", "status", "n9", ""));
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let mut with_namespace = admission("UPDATE", "status", "n9", labelled("v2", "new9"), labelled("v2", "old9"));
+    with_namespace["userInfo"]["username"] = json!("e2e-sar");
+    assert_eq!(with_namespace["namespace"], "ns9");
+    assert_eq!(evaluate(&service, &decision, &with_namespace), "Allow");
+    let mut without = with_namespace.clone();
+    without["namespace"] = json!("");
+    assert_eq!(evaluate(&service, &decision, &without), "Deny");
 }
