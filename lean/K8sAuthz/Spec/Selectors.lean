@@ -74,9 +74,10 @@ def LabelSelectorRequirement.AllMatch (requirements : List LabelSelectorRequirem
 def FieldSelectorRequirement.AllMatch (requirements : List FieldSelectorRequirement) (fields : String → String) : Prop :=
   ∀ requirement ∈ requirements, requirement.Matches fields
 
-/-- **Dropping requirements only enlarges the set of matching objects**: if all requirements match, every
-sub-list of them matches. The webhook client drops a requirement it cannot express, and so does the
-builder: the read is then judged as the broader read, never as a narrower one. -/
+/-- **A sub-list of the requirements only broadens**: if all requirements match, every sub-list of them matches. Go
+drops a requirement the webhook client cannot express (`webhook.go:594-626`: only `In` and `NotIn` of the equality
+operators, label `Gt` and `Lt` dropped), and the builder drops one the schema cannot express; the read is then judged as
+the broader read, never as a narrower one. The conversion itself is not modelled, only this property of its result. -/
 abbrev SelectorsOnlyNarrow : Prop :=
   (∀ (requirements kept : List LabelSelectorRequirement) (labels : String → Option String),
     (∀ requirement ∈ kept, requirement ∈ requirements) →

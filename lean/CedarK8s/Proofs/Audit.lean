@@ -44,6 +44,7 @@ example : CedarReadNoOpenForbidNeverDenies := cedar_read_noOpenForbid_neverDenie
 example : CedarReadServedIsSubset := cedar_read_served_isSubset
 example : CedarReadDenyIsVisible := cedar_read_deny_isVisible
 example : CedarUnionReadServedIsSubset := cedar_union_read_served_isSubset
+example : CedarReadServedIsSubsetOfReturned := cedar_read_served_isSubsetOfReturned
 example : OracleSoundOfNoReads := oracleSound_of_no_reads
 
 end CedarK8s

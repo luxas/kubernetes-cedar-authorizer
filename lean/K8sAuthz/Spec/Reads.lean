@@ -93,7 +93,7 @@ abbrev ReadDecisionNoAnswerNeverAllows : Prop :=
 abbrev ReadDecisionDenyOfForbid : Prop :=
   ∀ forbid permit, forbid ≠ .holds → readDecision forbid permit = .deny
 
-/-- **If no `forbid` can apply, the read is not denied**: NoOpinion when the `permit` query does not hold. -/
+/-- **NoOpinion exactly when no `forbid` can apply and the `permit` query does not hold.** -/
 abbrev ReadDecisionNoOpinionIff : Prop :=
   ∀ forbid permit, readDecision forbid permit = .noOpinion ↔ forbid = .holds ∧ permit ≠ .holds
 

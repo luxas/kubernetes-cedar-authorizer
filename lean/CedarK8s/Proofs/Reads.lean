@@ -73,6 +73,11 @@ theorem cedar_union_read_served_isSubset : CedarUnionReadServedIsSubset := by
   intro configuration name others hO hnames hothers a hs d hc
   exact read_served_isSubset _ (cedar_union_sound configuration name others hO hnames hothers) a hs d hc
 
+theorem cedar_read_served_isSubsetOfReturned : CedarReadServedIsSubsetOfReturned := by
+  intro configuration Request Object attributesOf returns dataOf hO hE request hserved object hreturned
+  exact read_served_isSubsetOfReturned (cedarAuthorizer configuration) Request Object attributesOf returns dataOf
+    (cedarAuthorizer_sound configuration hO) hE request hserved object hreturned
+
 theorem oracleSound_of_no_reads : OracleSoundOfNoReads := by
   intro configuration h a ha
   rw [h a] at ha

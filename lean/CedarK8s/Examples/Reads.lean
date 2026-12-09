@@ -194,6 +194,32 @@ def consistent (a : Attributes) (d : ConditionsData) : Bool :=
     | .error _ => false
   | _, _ => false
 
+/-- The computed `consistent` is the `Consistent` of the spec (`cedarWorld`), so the guards below are about the real definition,
+selection conjunct included. -/
+theorem consistent_iff (a : Attributes) (d : ConditionsData) :
+    consistent a d = true ↔ (cedarWorld configuration).Consistent a d := by
+  unfold consistent cedarWorld configuration configurationWith
+  cases hp : builder.toPartial a with
+  | none => simp [hp]
+  | some partialInput =>
+    cases hc : builder.toConcrete d with
+    | none => simp [hp, hc]
+    | some concreteInput =>
+      simp only [hp, hc]
+      cases hv : Adapter.isValidAndConsistent schema (Adapter.withAction concreteInput.1 partialInput.1.action)
+          concreteInput.2 partialInput.1 partialInput.2 with
+      | error e => simp
+      | ok u =>
+        cases u
+        simp [builder, selectionPolicy]
+
+/-- **`OracleSound` has an instance for a configuration with reads**: the oracle that never answers satisfies it (no answer is
+never `holds`). The model oracle is a probe of the guards below, not an instance: it enumerates three tiers while `Consistent`
+admits any tier. -/
+theorem oracleSound_of_silent : OracleSound silentConfiguration := by
+  intro a _
+  refine ⟨fun h => ?_, fun h => ?_⟩ <;> simp [silentConfiguration, configurationWith, silentOracle] at h
+
 /-! ## `Consistent`: an object is one the read can return only if the selector matches it -/
 
 #guard consistent ⟨"list", "dev", some ["a"]⟩ ⟨"dev", "a"⟩

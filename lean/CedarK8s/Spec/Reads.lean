@@ -99,6 +99,19 @@ abbrev CedarUnionReadServedIsSubset : Prop :=
     ∀ d, (cedarWorld configuration).Consistent a d →
       unionFull (cedarUnionMember configuration name :: others) a d = .allow
 
+/-- **A served Cedar read is allowed for every object the server returns**, under `OracleSound` and
+`ReadConsistencyEstablished` (the builder's obligation: selection covers the selectors, the object converts, the
+selection does not error on it). -/
+abbrev CedarReadServedIsSubsetOfReturned : Prop :=
+  ∀ (configuration : CedarConfiguration) (Request Object : Type)
+    (attributesOf : Request → (cedarWorld configuration).Attributes) (returns : Request → Object → Prop)
+    (dataOf : Request → Object → (cedarWorld configuration).ConditionsData),
+    OracleSound configuration →
+    ReadConsistencyEstablished (cedarWorld configuration) Request Object attributesOf returns dataOf →
+    ∀ request, servedRead (cedarAuthorizer configuration) (attributesOf request) = true →
+    ∀ object, returns request object →
+      full configuration (attributesOf request) (dataOf request object) = .allow
+
 /-- **A configuration with no read satisfies `OracleSound`**: the hypothesis constrains reads only. -/
 abbrev OracleSoundOfNoReads : Prop :=
   ∀ configuration : CedarConfiguration, (∀ a, configuration.builder.isRead a = false) → OracleSound configuration

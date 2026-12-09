@@ -72,7 +72,9 @@ structure EntityBuilder where
   /-- The request is a read (`get`, `list`, `watch`, or a non-resource request): the conditions-aware filter does
   not classify it conditional (`conditionalRequestClassifier`, `config.go:299-326`: false for every verb outside
   `admissionVerbs`), so the authorizer is asked `Authorize` and no enforcement point evaluates conditions. Its decision
-  is unconditional. A request the classifier does not mark for another reason (a write on a resource excluded from
+  is unconditional. Marking a request `isRead` that the classifier marks conditional gives a stricter answer (unconditional),
+and leaving a read unmarked makes it take the write path, whose conditions the filter folds fail-closed for a caller
+that did not ask for them (`UnawareFailClosed`): both are safe. A request the classifier does not mark for another reason (a write on a resource excluded from
   admission) is not `isRead`: it keeps the write path, and a caller that did not opt in gets the fold of its conditions
   (`UnawareFailClosed`), as before. -/
   isRead : Attributes → Bool := fun _ => false
@@ -219,7 +221,8 @@ def issueFromResiduals (residualPolicies : List Cedar.TPE.ResidualPolicy) :
   limitConditions configuration
     ((conditionsMapOfResiduals configuration residualPolicies).partiallyEvaluate (staticConditionResult configuration))
 
-/-- The decision for a read that partial evaluation left open (a `ConditionsMap`): the table of
+/-- The decision for a read that partial evaluation left open (a `ConditionsMap`; the condition limit applies to a read as to a
+write: a map over it is already the failure decision, which costs availability for large policy sets and is fail-closed): the table of
 `K8sAuthz.readDecision` on the two answers of the oracle. With no Deny condition left there is no `forbid` that
 could apply, so the first answer is `holds` without a query. Anything else partial evaluation decided is
 unconditional and stays (`foldDown` of an unconditional decision is itself). -/

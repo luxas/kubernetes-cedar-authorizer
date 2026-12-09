@@ -463,5 +463,9 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.cedar_read_served_isSubset
 #print axioms CedarK8s.cedar_read_deny_isVisible
 #print axioms CedarK8s.cedar_union_read_served_isSubset
+#print axioms CedarK8s.cedar_read_served_isSubsetOfReturned
+#print axioms K8sAuthz.Examples.readWorld_readConsistencyEstablished
 #print axioms CedarK8s.oracleSound_of_no_reads
 #print axioms K8sAuthz.Examples.readAuthorizer_sound
+#print axioms CedarK8s.Examples.Reads.consistent_iff
+#print axioms CedarK8s.Examples.Reads.oracleSound_of_silent
