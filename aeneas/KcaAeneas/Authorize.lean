@@ -486,13 +486,13 @@ def FullBoundary {Builder Attributes ConditionsData : Type}
     (attributes : Attributes) (data : ConditionsData)
     (a : (CedarK8s.cedarWorld configuration).Attributes) (d : (CedarK8s.cedarWorld configuration).ConditionsData) :
     Prop :=
-  (∃ o, builderInst.to_concrete self.builder data = ok o ∧ o.map concreteInput = configuration.builder.toConcrete d) ∧
+  ∃ o, builderInst.to_concrete self.builder data = ok o ∧ o.map concreteInput = configuration.builder.toConcrete d ∧
   ∃ tp, builderInst.to_partial self.builder attributes = ok tp ∧
     match tp with
     | .OutOfScope => configuration.builder.toPartial a = none
     | .Built pi => configuration.builder.toPartial a = some (partialInput pi) ∧
         ∃ u, cedar_adapter.PartialInput.action pi = ok u ∧ uid u = (partialInput pi).1.action ∧
-          ∀ ci, ∃ v, cedar_adapter.Policies.outcomes self.policies ci u = ok v ∧
+          ∀ ci, o = some ci → ∃ v, cedar_adapter.Policies.outcomes self.policies ci u = ok v ∧
             OutcomesOfPolicies v.val configuration.policies
               (CedarK8s.Adapter.withAction (concreteInput ci).1 (uid u)) (concreteInput ci).2
     | .Failed _ => False
@@ -509,7 +509,7 @@ theorem full_eq {Builder Attributes ConditionsData : Type}
     (hfull : FullBoundary configuration builderInst self partialInput concreteInput uid attributes data a d) :
     toDecision <$> authorizer.CedarConfiguration.full builderInst self attributes data =
       ok (CedarK8s.full configuration a d) := by
-  obtain ⟨⟨o, ho, hoTo⟩, tp, htp, hcorr⟩ := hfull
+  obtain ⟨o, ho, hoTo, tp, htp, hcorr⟩ := hfull
   simp only [authorizer.CedarConfiguration.full, htp, ho, Std.bind_ok, CedarK8s.full, ← hoTo]
   cases tp with
   | OutOfScope =>
@@ -522,7 +522,7 @@ theorem full_eq {Builder Attributes ConditionsData : Type}
     cases o with
     | none => simp [toDecision]
     | some ci =>
-      obtain ⟨v, hv, hvo⟩ := hout ci
+      obtain ⟨v, hv, hvo⟩ := hout ci rfl
       simp only [hu, Std.bind_ok, hv, Option.map_some]
       rw [← huid]
       simpa [vec_deref_val] using fullDecision_eq (alloc.vec.Vec.deref v) configuration.policies _ _
