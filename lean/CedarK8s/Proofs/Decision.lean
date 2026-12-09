@@ -1,3 +1,4 @@
+import K8sAuthz.Proofs.Reads
 import CedarK8s.Proofs.Issued
 
 /-!
@@ -50,7 +51,9 @@ theorem conditionsAwareAuthorize_good (a : (cedarWorld configuration).Attributes
   · exact ConditionsAwareDecision.good_unconditional _
   · split
     · exact ConditionsAwareDecision.good_unconditional _
-    · exact issueFromResiduals_good _
+    · split
+      · exact ConditionsAwareDecision.good_unconditional _
+      · exact issueFromResiduals_good _
 
 theorem partiallyEvaluate_ne_union {ConditionsData : Type}
     (r : Condition ConditionsData → ConditionEvaluationResult) (m : ConditionsMap ConditionsData) (inner) :
@@ -80,7 +83,9 @@ theorem conditionsAwareAuthorize_ne_union (a : (cedarWorld configuration).Attrib
   · intro h; cases h
   · split
     · intro h; cases h
-    · exact limitConditions_ne_union _ _ (partiallyEvaluate_ne_union _ _ _)
+    · split
+      · intro h; cases h
+      · exact limitConditions_ne_union _ _ (partiallyEvaluate_ne_union _ _ _)
 
 /-- What the issued decision is, in terms of `full`, for every shape it can take. -/
 structure IssuedFaithful (f : Decision) (fn : Condition (cedarWorld configuration).ConditionsData → BooleanOrError)
@@ -155,7 +160,43 @@ theorem issueFromResiduals_faithful {d : (cedarWorld configuration).ConditionsDa
           DecisionSet.has] at hposs ⊢
         simp [hposs]
 
-theorem issued_faithful {a : (cedarWorld configuration).Attributes} {d : (cedarWorld configuration).ConditionsData}
+theorem issueFromResiduals_ne_union (rps : List Cedar.TPE.ResidualPolicy) (inner) :
+    issueFromResiduals configuration rps ≠ .union inner :=
+  limitConditions_ne_union _ _ (partiallyEvaluate_ne_union _ _ _)
+
+/-- A read that partial evaluation left open is answered by the table on the two answers of the oracle, and the
+answer is `Faithful` to `full`: it allows only what `full` allows and keeps its Deny. The map that is left is
+faithful (`hm`), which settles the first answer when no Deny condition is left; otherwise the oracle is sound. -/
+theorem readDecision_faithful (hO : OracleSound configuration) {a : (cedarWorld configuration).Attributes}
+    {d : (cedarWorld configuration).ConditionsData} (hc : (cedarWorld configuration).Consistent a d)
+    (hread : configuration.builder.isRead a = true)
+    {m : ConditionsMap (cedarWorld configuration).ConditionsData}
+    (hm : Faithful (full configuration a d) (m.evaluate (conditionOutcome configuration d))) :
+    Faithful (full configuration a d)
+      (readDecision (if m.denyConditions.isEmpty then .holds else configuration.readOracle.forbidAnswer a)
+        (configuration.readOracle.permitAnswer a)) := by
+  have hforbid : (if m.denyConditions.isEmpty then QueryAnswer.holds else configuration.readOracle.forbidAnswer a) = .holds →
+      full configuration a d ≠ .deny := by
+    intro h hdeny
+    by_cases he : m.denyConditions.isEmpty = true
+    · have hev := hm.2 hdeny
+      simp only [ConditionsMap.evaluate, List.isEmpty_iff.mp he, List.any_nil, Bool.false_eq_true, ite_false] at hev
+      revert hev
+      split <;> (try split) <;> intro h <;> cases h
+    · simp only [he, Bool.false_eq_true, ite_false] at h
+      exact (hO a hread).1 h d hc hdeny
+  refine ⟨fun hallow => ?_, fun hdeny => ?_⟩
+  · have hboth := (readDecision_allow_iff _ _).mp hallow
+    have hne := hforbid hboth.1
+    rcases (hO a hread).2 hboth.2 d hc with h | h
+    · exact h
+    · exact absurd h hne
+  · by_cases hf : (if m.denyConditions.isEmpty then QueryAnswer.holds else configuration.readOracle.forbidAnswer a) = .holds
+    · exact absurd hdeny (hforbid hf)
+    · exact readDecision_deny_of_forbid _ _ hf
+
+theorem issued_faithful (hO : OracleSound configuration) {a : (cedarWorld configuration).Attributes}
+    {d : (cedarWorld configuration).ConditionsData}
     (hc : (cedarWorld configuration).Consistent a d) :
     IssuedFaithful (full configuration a d) (conditionOutcome configuration d) (conditionsAwareAuthorize configuration a) := by
   obtain ⟨partialInput, concreteInput, hpartial, hconcrete, hvalid⟩ := builder_of_consistent configuration hc
@@ -168,7 +209,22 @@ theorem issued_faithful {a : (cedarWorld configuration).Attributes} {d : (cedarW
     have hfull := full_eq_fullOfResiduals configuration hpartial hconcrete hvalid hrps
     have hv := map_faithful hconcrete partialInput.1.action rps
     rw [← hfull] at hv
-    exact issueFromResiduals_faithful hconcrete rps _ hv
+    have hx := issueFromResiduals_faithful hconcrete rps _ hv
+    by_cases hread : configuration.builder.isRead a = true
+    · simp only [hread, ite_true]
+      refine ⟨fun decision h => ?_, fun m h => (by cases h)⟩
+      cases hy : issueFromResiduals configuration rps with
+      | unconditional y =>
+        simp only [readOfIssued, hy, ConditionsAwareDecision.foldDown] at h
+        cases h
+        exact hx.unconditional _ hy
+      | conditionsMap m =>
+        simp only [readOfIssued, hy] at h
+        cases h
+        exact readDecision_faithful hO hc hread (hx.conditionsMap m hy).2
+      | union inner => exact absurd hy (issueFromResiduals_ne_union rps inner)
+    · simp only [hread, Bool.false_eq_true, ite_false] at *
+      exact hx
 
 theorem refined_all_length_le {m refined : ConditionsMap (cedarWorld configuration).ConditionsData}
     {fn : Condition (cedarWorld configuration).ConditionsData → BooleanOrError} (h : refined.Refines fn m) :
@@ -182,14 +238,14 @@ theorem issued_exact {a : (cedarWorld configuration).Attributes} {d : (cedarWorl
     (hc : (cedarWorld configuration).Consistent a d) (hD : Domain configuration a d) :
     IssuedExact (full configuration a d) (conditionOutcome configuration d) (conditionsAwareAuthorize configuration a) := by
   obtain ⟨partialInput, concreteInput, hpartial, hconcrete, hvalid⟩ := builder_of_consistent configuration hc
-  obtain ⟨partialInput', rps0, hpartial', hrps0, henc, hfit⟩ := hD
+  obtain ⟨hread, partialInput', rps0, hpartial', hrps0, henc, hfit⟩ := hD
   rw [hpartial] at hpartial'
   cases hpartial'
   unfold conditionsAwareAuthorize
   rw [hpartial]
   simp only
   rw [hrps0]
-  simp only
+  simp only [hread, Bool.false_eq_true, ite_false]
   have hfull := full_eq_fullOfResiduals configuration hpartial hconcrete hvalid hrps0
   have hv := map_exact hconcrete partialInput.1.action rps0 henc
   rw [← hfull] at hv

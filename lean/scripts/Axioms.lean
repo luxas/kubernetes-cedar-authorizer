@@ -442,3 +442,24 @@ elab "#audit_own_declarations" : command => do
 #print axioms CedarK8s.Examples.issues_allow_next_to_erroring_permit
 #print axioms CedarK8s.Examples.condition_of_forbidOpenTrue
 #print axioms CedarK8s.Examples.domain_inhabited
+
+-- reads (Spec/Selectors.lean, Spec/Reads.lean, CedarK8s/Spec/Reads.lean)
+#print axioms K8sAuthz.selectors_only_narrow
+#print axioms K8sAuthz.exactMatch_is_named
+#print axioms K8sAuthz.read_served_isSubset
+#print axioms K8sAuthz.read_deny_isVisible
+#print axioms K8sAuthz.readDecision_allow_iff
+#print axioms K8sAuthz.readDecision_noAnswer_neverAllows
+#print axioms K8sAuthz.readDecision_deny_of_forbid
+#print axioms K8sAuthz.readDecision_noOpinion_iff
+#print axioms CedarK8s.write_issued_unchanged
+#print axioms CedarK8s.read_is_unconditional
+#print axioms CedarK8s.readOfUnconditional_is_itself
+#print axioms CedarK8s.cedar_read_noAnswer_neverAllows
+#print axioms CedarK8s.cedar_read_openForbid_isDeny
+#print axioms CedarK8s.cedar_read_noOpenForbid_neverDenies
+#print axioms CedarK8s.cedar_read_served_isSubset
+#print axioms CedarK8s.cedar_read_deny_isVisible
+#print axioms CedarK8s.cedar_union_read_served_isSubset
+#print axioms CedarK8s.oracleSound_of_no_reads
+#print axioms K8sAuthz.Examples.readAuthorizer_sound

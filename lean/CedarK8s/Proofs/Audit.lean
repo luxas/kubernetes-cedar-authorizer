@@ -1,4 +1,5 @@
 import CedarK8s.Proofs.Statements
+import CedarK8s.Proofs.Reads
 
 /-!
 # `CedarK8s.Proofs.Audit`: every statement in `CedarK8s/Spec` has a proof
@@ -32,5 +33,17 @@ example : CedarEnforcementExact := cedar_enforcement_exact
 example : CedarUnionMemberIs := cedarUnionMember_is
 example : CedarUnionSound := cedar_union_sound
 example : CedarUnionLawful := cedar_union_lawful
+
+-- Spec/Reads.lean
+example : WriteIssuedUnchanged := write_issued_unchanged
+example : ReadIsUnconditional := read_is_unconditional
+example : ReadOfUnconditionalIsItself := readOfUnconditional_is_itself
+example : CedarReadNoAnswerNeverAllows := cedar_read_noAnswer_neverAllows
+example : CedarReadOpenForbidIsDeny := cedar_read_openForbid_isDeny
+example : CedarReadNoOpenForbidNeverDenies := cedar_read_noOpenForbid_neverDenies
+example : CedarReadServedIsSubset := cedar_read_served_isSubset
+example : CedarReadDenyIsVisible := cedar_read_deny_isVisible
+example : CedarUnionReadServedIsSubset := cedar_union_read_served_isSubset
+example : OracleSoundOfNoReads := oracleSound_of_no_reads
 
 end CedarK8s

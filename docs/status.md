@@ -9,13 +9,13 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 889 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 910 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 38 |
-| K8sAuthz theorems / examples | 349 / 89 |
-| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
-| K8sAuthz headline theorems audited (standard axioms only) | 201 |
-| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 175 / 114 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 45 |
+| K8sAuthz theorems / examples | 358 / 98 |
+| Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 69 |
+| K8sAuthz headline theorems audited (standard axioms only) | 210 |
+| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 187 / 124 |
 | Cedar conformance vectors from Lean (`conformance/cedar-authorizer/vectors.json`) | 3933 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 169 / 1 / 0 |
@@ -294,7 +294,7 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 2305 declarations in 40 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+environment audit: 2673 declarations in 47 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 11 modules under K8sAuthz.Spec, 69 statements, 0 violations
 'CedarK8s.Adapter.residualPolicies_equivalent' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.conditionOf_carries_policy' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.fullDecision_le_isAuthorized' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -409,4 +409,23 @@ environment audit: 2305 declarations in 40 modules of K8sAuthz and CedarK8s, 235
 'CedarK8s.Examples.issues_allow_next_to_erroring_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.Examples.condition_of_forbidOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.Examples.domain_inhabited' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.selectors_only_narrow' does not depend on any axioms
+'K8sAuthz.exactMatch_is_named' depends on axioms: [propext]
+'K8sAuthz.read_served_isSubset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.read_deny_isVisible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.readDecision_allow_iff' depends on axioms: [propext]
+'K8sAuthz.readDecision_noAnswer_neverAllows' depends on axioms: [propext]
+'K8sAuthz.readDecision_deny_of_forbid' depends on axioms: [propext]
+'K8sAuthz.readDecision_noOpinion_iff' depends on axioms: [propext]
+'CedarK8s.write_issued_unchanged' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.read_is_unconditional' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.readOfUnconditional_is_itself' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_noAnswer_neverAllows' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_openForbid_isDeny' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_noOpenForbid_neverDenies' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_served_isSubset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_deny_isVisible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_union_read_served_isSubset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.oracleSound_of_no_reads' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.readAuthorizer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```

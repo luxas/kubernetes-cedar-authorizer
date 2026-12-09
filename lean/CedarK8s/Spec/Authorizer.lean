@@ -1,5 +1,6 @@
 import CedarK8s.Adapter
 import K8sAuthz.Spec.Hypotheses
+import K8sAuthz.Spec.Reads
 
 /-!
 # `CedarK8s.Spec.Authorizer`: Cedar as an `Authorizer` of the strengthened interface, for writes
@@ -68,6 +69,20 @@ structure EntityBuilder where
   ConditionsData : Type
   toPartial : Attributes → Option (Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
   toConcrete : ConditionsData → Option (Cedar.Spec.Request × Cedar.Spec.Entities)
+  /-- The request is a read (`get`, `list`, `watch`, or a non-resource request): the conditions-aware filter does
+  not classify it conditional (`conditionalRequestClassifier`), so the authorizer is asked `Authorize` and no
+  enforcement point evaluates conditions. Its decision is unconditional. -/
+  isRead : Attributes → Bool := fun _ => false
+  /-- For a read, the selection policy: the Cedar policy whose `when` clause holds exactly for the objects the
+  request can return (selectors, version and scope). `none` for a write. See `READS_PLAN.md` R-5. -/
+  selection : Attributes → Option Cedar.Spec.Policy := fun _ => none
+
+/-- The answers of the solver to the two queries about the objects a read can return (`K8sAuthz.QueryAnswer`):
+that no `forbid` is true or errors on any of them, and that some `permit` is true on every one of them. The
+default answers nothing, which never allows a read. -/
+structure ReadOracle (Attributes : Type) where
+  forbidAnswer : Attributes → QueryAnswer
+  permitAnswer : Attributes → QueryAnswer
 
 /-- Two residual policies mean the same to the authorizer: the same id and effect, the same answer
 of Cedar's partial evaluation (`true`, `false`, `error`, or still open), and the same outcome on every
@@ -105,6 +120,7 @@ structure CedarConfiguration where
   builder : EntityBuilder
   codec : ResidualCodec
   conditionLimit : Nat
+  readOracle : ReadOracle builder.Attributes := ⟨fun _ => .noAnswer, fun _ => .noAnswer⟩
 
 variable (configuration : CedarConfiguration)
 
@@ -119,7 +135,10 @@ def cedarWorld : World where
     | some partialInput, some concreteInput =>
       Adapter.isValidAndConsistent configuration.schema
         (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2
-        partialInput.1 partialInput.2 = .ok ()
+        partialInput.1 partialInput.2 = .ok () ∧
+      (configuration.builder.isRead a = true → ∃ policy, configuration.builder.selection a = some policy ∧
+        (Adapter.evaluationOutcome (Cedar.Spec.evaluate policy.toExpr
+          (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2)).isTrue = true)
     | _, _ => False
 
 /-- Condition type of an encoded residual policy. -/
@@ -194,9 +213,22 @@ def issueFromResiduals (residualPolicies : List Cedar.TPE.ResidualPolicy) :
   limitConditions configuration
     ((conditionsMapOfResiduals configuration residualPolicies).partiallyEvaluate (staticConditionResult configuration))
 
+/-- The decision for a read that partial evaluation left open (a `ConditionsMap`): the table of
+`K8sAuthz.readDecision` on the two answers of the oracle. With no Deny condition left there is no `forbid` that
+could apply, so the first answer is `holds` without a query. Anything else partial evaluation decided is
+unconditional and stays (`foldDown` of an unconditional decision is itself). -/
+def readOfIssued (a : (cedarWorld configuration).Attributes)
+    (x : ConditionsAwareDecision (cedarWorld configuration).ConditionsData) : Decision :=
+  match x with
+  | .conditionsMap m =>
+    readDecision (if m.denyConditions.isEmpty then .holds else configuration.readOracle.forbidAnswer a)
+      (configuration.readOracle.permitAnswer a)
+  | x => x.foldDown
+
 /-- Partially evaluate the policies, then the conditions: the decision the authorizer issues. A request
 out of scope gets no opinion. A failure of Cedar's partial evaluation is a Deny: it is not known which
-`forbid` it hides. -/
+`forbid` it hides. **A read gets no conditions**: what partial evaluation leaves open is answered by the
+subset check (`readOfIssued`), so the decision is unconditional. -/
 def conditionsAwareAuthorize (a : (cedarWorld configuration).Attributes) :
     ConditionsAwareDecision (cedarWorld configuration).ConditionsData :=
   match configuration.builder.toPartial a with
@@ -204,7 +236,10 @@ def conditionsAwareAuthorize (a : (cedarWorld configuration).Attributes) :
   | some partialInput =>
     match Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 with
     | .error _ => .unconditional .deny
-    | .ok residualPolicies => issueFromResiduals configuration residualPolicies
+    | .ok residualPolicies =>
+      if configuration.builder.isRead a = true then
+        .unconditional (readOfIssued configuration a (issueFromResiduals configuration residualPolicies))
+      else issueFromResiduals configuration residualPolicies
 
 /-- Evaluate the conditions of a decision on concrete data: a map is folded under the interpretation
 (a Deny condition that is true or errors denies); anything else is no decision of this authorizer
@@ -250,12 +285,25 @@ def full (a : (cedarWorld configuration).Attributes) (d : (cedarWorld configurat
     fullDecision configuration.policies (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2
   | _, _ => .noOpinion
 
+/-- **The oracle is sound** (named hypothesis, see `READS_PLAN.md` 3.2). When the oracle says `holds` for a read, the
+property holds for **every object the read can return** (every `d` with `Consistent a d`): for the first query no
+`forbid` is true or errors (`full` is not Deny), for the second some `permit` is true (`full` is Allow or Deny). Its
+justification is Cedar's SymCC soundness (`verifyAlwaysMatches_is_sound`, `verifyImplies_is_sound`) together with the
+trust in the solver that no theorem covers. A configuration with no read satisfies it
+(`oracleSound_of_no_reads`). -/
+def OracleSound : Prop :=
+  ∀ a : (cedarWorld configuration).Attributes, configuration.builder.isRead a = true →
+    (configuration.readOracle.forbidAnswer a = .holds →
+      ∀ d, (cedarWorld configuration).Consistent a d → full configuration a d ≠ .deny) ∧
+    (configuration.readOracle.permitAnswer a = .holds →
+      ∀ d, (cedarWorld configuration).Consistent a d → full configuration a d = .allow ∨ full configuration a d = .deny)
+
 /-- **`Domain`**: the request is in scope, Cedar's partial evaluation succeeds, every residual policy that
 is neither `false` nor exactly `error` is encodable (also one that is `true`: its condition is in the
 map), and the conditions fit the limit. A residual that is exactly `error` needs no encoding: its
 condition means `error` either way. Off the domain the authorizer fails closed. -/
 def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configuration).ConditionsData) : Prop :=
-  ∃ partialInput residualPolicies,
+  configuration.builder.isRead a = false ∧ ∃ partialInput residualPolicies,
     configuration.builder.toPartial a = some partialInput ∧
     Adapter.residualPolicies configuration.schema configuration.policies partialInput.1 partialInput.2 =
       .ok residualPolicies ∧
@@ -300,12 +348,12 @@ abbrev FullEqIsAuthorizedWithoutErroringForbid : Prop :=
 
 /-- **The authorizer is `Sound`** on every consistent request, whatever fails closed. -/
 abbrev CedarAuthorizerSound : Prop :=
-  ∀ configuration : CedarConfiguration,
+  ∀ configuration : CedarConfiguration, OracleSound configuration →
     Sound (full configuration) (plainRefinements (cedarAuthorizer configuration)) (cedarAuthorizer configuration)
 
 /-- **The authorizer is `Lawful` on its `Domain`**. -/
 abbrev CedarAuthorizerLawful : Prop :=
-  ∀ configuration : CedarConfiguration,
+  ∀ configuration : CedarConfiguration, OracleSound configuration →
     Lawful (Domain configuration) (full configuration) (plainRefinements (cedarAuthorizer configuration))
       (cedarAuthorizer configuration)
 
@@ -341,6 +389,7 @@ unconditional and `full`, or the authorizer evaluates it to `full`. -/
 abbrev CedarPartialEvaluationExact : Prop :=
   ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes)
     (d : (cedarWorld configuration).ConditionsData),
+    OracleSound configuration →
     (cedarWorld configuration).Consistent a d → Domain configuration a d →
     (∀ decision, partiallyEvaluated configuration a = .unconditional decision →
       decision = full configuration a d) ∧
@@ -352,6 +401,7 @@ abbrev CedarPartialEvaluationExact : Prop :=
 abbrev CedarPartialEvaluationAllowSound : Prop :=
   ∀ (configuration : CedarConfiguration) (a : (cedarWorld configuration).Attributes)
     (d : (cedarWorld configuration).ConditionsData),
+    OracleSound configuration →
     (cedarWorld configuration).Consistent a d →
     (partiallyEvaluated configuration a = .unconditional .allow → full configuration a d = .allow) ∧
     ((partiallyEvaluated configuration a).isUnconditional = false →
@@ -421,6 +471,7 @@ abbrev CedarEnforcementForward : Prop :=
   ∀ (configuration : CedarConfiguration) (Request : Type)
     (attributesOf : Request → (cedarWorld configuration).Attributes)
     (conditionsDataOf : Request → (cedarWorld configuration).ConditionsData),
+    OracleSound configuration →
     ConsistencyEstablished (cedarWorld configuration) Request attributesOf conditionsDataOf →
     ∀ request, served (cedarAuthorizer configuration) (attributesOf request) (conditionsDataOf request) = true →
       full configuration (attributesOf request) (conditionsDataOf request) = .allow
@@ -431,6 +482,7 @@ abbrev CedarEnforcementExact : Prop :=
   ∀ (configuration : CedarConfiguration) (Request : Type)
     (attributesOf : Request → (cedarWorld configuration).Attributes)
     (conditionsDataOf : Request → (cedarWorld configuration).ConditionsData),
+    OracleSound configuration →
     ConsistencyEstablished (cedarWorld configuration) Request attributesOf conditionsDataOf →
     ∀ request, Domain configuration (attributesOf request) (conditionsDataOf request) →
       served (cedarAuthorizer configuration) (attributesOf request) (conditionsDataOf request) =
@@ -457,6 +509,7 @@ abbrev CedarUnionMemberIs : Prop :=
 /-- **A union with a Cedar member is `Sound`**, when its other members are and the names are valid. -/
 abbrev CedarUnionSound : Prop :=
   ∀ (configuration : CedarConfiguration) (name : String) (others : List (UnionMember (cedarWorld configuration))),
+    OracleSound configuration →
     namesAreValid ((cedarUnionMember configuration name :: others).map (·.authorizerName)) = true →
     (∀ member ∈ others, Sound member.full member.refinements member.authorizer) →
     Sound (unionFull (cedarUnionMember configuration name :: others)) (unionRefinements (cedarUnionMember configuration name :: others))
@@ -465,6 +518,7 @@ abbrev CedarUnionSound : Prop :=
 /-- **A union with a Cedar member is `Lawful`**, on the domain where every member is exact. -/
 abbrev CedarUnionLawful : Prop :=
   ∀ (configuration : CedarConfiguration) (name : String) (others : List (UnionMember (cedarWorld configuration))),
+    OracleSound configuration →
     namesAreValid ((cedarUnionMember configuration name :: others).map (·.authorizerName)) = true →
     (∀ member ∈ others, Lawful member.Domain member.full member.refinements member.authorizer) →
     Lawful (unionDomain (cedarUnionMember configuration name :: others)) (unionFull (cedarUnionMember configuration name :: others))
