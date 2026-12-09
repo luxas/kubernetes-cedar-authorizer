@@ -1,0 +1,34 @@
+# Charon --start-from items of the KcaCore extraction (one per line). `./extract.sh` reads this file.
+kca_core::decision
+kca_core::conditions_map::ConditionsMap::possible_decisions
+kca_core::conditions_map::ConditionsMap::failure_decision
+kca_core::conditions_map::ConditionsMap::well_formed
+kca_core::conditions_map::ConditionsMap::evaluate
+kca_core::conditions_map::ConditionsMap::partially_evaluate
+kca_core::conditions_aware_decision::ConditionsAwareDecision::of_conditions_map
+kca_core::conditions_aware_decision::ConditionsAwareDecision::is_unconditional
+kca_core::conditions_aware_decision::ConditionsAwareDecision::possible_decisions
+kca_core::conditions_aware_decision::ConditionsAwareDecision::contains_unconditional_allow_or_deny
+kca_core::conditions_aware_decision::ConditionsAwareDecision::failure_decision
+kca_core::conditions_aware_decision::ConditionsAwareDecision::fold_down
+kca_core::authorizer::full_decision
+kca_core::authorizer::decode_condition
+kca_core::authorizer::condition_outcome
+kca_core::authorizer::CedarConfiguration::evaluate_conditions
+# The Cedar adapter is the boundary: its types and functions stay opaque (FunsExternal.lean,
+# TypesExternal.lean), except the plain enum Effect.
+--opaque kca_core::cedar_adapter
+--include kca_core::cedar_adapter::Effect
+--include kca_core::cedar_adapter::{impl core::cmp::PartialEq<kca_core::cedar_adapter::Effect> for kca_core::cedar_adapter::Effect}
+kca_core::authorizer::condition_of
+kca_core::authorizer::static_condition_result
+kca_core::authorizer::conditions_map_of_residuals
+kca_core::authorizer::CedarConfiguration::limit_conditions
+kca_core::authorizer::CedarConfiguration::issue_from_residuals
+kca_core::authorizer::CedarConfiguration::conditions_aware_authorize
+kca_core::authorizer::CedarConfiguration::authorize
+kca_core::authorizer::CedarConfiguration::full
+# ResidualPolicy is a plain struct of the adapter whose fields the authorizer reads; its field
+# `residual` is a cedar-policy value and stays opaque. condition_id hashes with sha2: opaque.
+--include kca_core::cedar_adapter::ResidualPolicy
+--opaque kca_core::authorizer::condition_id

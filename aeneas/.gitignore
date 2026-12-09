@@ -1,0 +1,3 @@
+/.lake/
+/llbc/*
+!/llbc/mathlib-imports.txt

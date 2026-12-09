@@ -77,13 +77,13 @@ pub fn condition_of(residual_policy: &ResidualPolicy) -> Condition {
     match cedar_adapter::encode(residual_policy) {
         Some(text) => Condition {
             id: condition_id(&residual_policy.id),
-            r#type: RESIDUAL_POLICY_TYPE.to_string(),
+            r#type: String::from(RESIDUAL_POLICY_TYPE),
             condition: text,
             description: residual_policy.id.clone(),
         },
         None => Condition {
             id: condition_id(&residual_policy.id),
-            r#type: UNENCODABLE_RESIDUAL_POLICY_TYPE.to_string(),
+            r#type: String::from(UNENCODABLE_RESIDUAL_POLICY_TYPE),
             condition: String::new(),
             description: residual_policy.id.clone(),
         },
@@ -122,12 +122,18 @@ pub fn static_condition_result(condition: &Condition) -> ConditionEvaluationResu
 /// The conditions of the residual policies that are not `false`: `forbid` into Deny, `permit` into
 /// Allow. Lean `conditionsMapOfResiduals`.
 pub fn conditions_map_of_residuals(residual_policies: &[ResidualPolicy]) -> ConditionsMap {
-    let kept: Vec<&ResidualPolicy> = residual_policies.iter().filter(|r| !r.is_false).collect();
-    ConditionsMap {
-        deny_conditions: kept.iter().filter(|r| r.effect == Effect::Forbid).map(|r| condition_of(r)).collect(),
-        no_opinion_conditions: vec![],
-        allow_conditions: kept.iter().filter(|r| r.effect == Effect::Permit).map(|r| condition_of(r)).collect(),
+    // one loop, in order, not filter/map/collect: Aeneas translates no iterator adapters
+    let mut deny_conditions = Vec::new();
+    let mut allow_conditions = Vec::new();
+    for r in residual_policies {
+        if !r.is_false {
+            match r.effect {
+                Effect::Forbid => deny_conditions.push(condition_of(r)),
+                Effect::Permit => allow_conditions.push(condition_of(r)),
+            }
+        }
     }
+    ConditionsMap { deny_conditions, no_opinion_conditions: vec![], allow_conditions }
 }
 
 /// **`full`**: Deny if some `forbid` is satisfied or errors; else Allow if some `permit` is satisfied;
@@ -149,23 +155,26 @@ pub fn full_decision(policy_outcomes: &[(Effect, BooleanOrError)]) -> Decision {
 impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
     /// A map over the limit of conditions fails closed to its failure decision; anything else stays.
     /// Lean `limitConditions`.
-    pub fn limit_conditions(&self, decision: ConditionsAwareDecision) -> ConditionsAwareDecision {
-        match &decision {
-            ConditionsAwareDecision::ConditionsMap(conditions_map) => {
-                if conditions_map.all().len() <= self.condition_limit {
-                    decision
+    pub fn limit_conditions(&self, x: ConditionsAwareDecision) -> ConditionsAwareDecision {
+        match &x {
+            ConditionsAwareDecision::ConditionsMap(m) => {
+                // the length of `m.all()`, without collecting it (Aeneas: no iterator adapters)
+                if m.deny_conditions.len() + m.no_opinion_conditions.len() + m.allow_conditions.len()
+                    <= self.condition_limit
+                {
+                    x
                 } else {
-                    ConditionsAwareDecision::Unconditional(decision.failure_decision())
+                    ConditionsAwareDecision::Unconditional(x.failure_decision())
                 }
             }
-            _ => decision,
+            _ => x,
         }
     }
 
     /// The decision issued for the residual policies Cedar's partial evaluation produced: the partial
     /// evaluation of their conditions, limited to the condition limit. Lean `issueFromResiduals`.
     pub fn issue_from_residuals(&self, residual_policies: &[ResidualPolicy]) -> ConditionsAwareDecision {
-        self.limit_conditions(conditions_map_of_residuals(residual_policies).partially_evaluate(static_condition_result))
+        self.limit_conditions(conditions_map_of_residuals(residual_policies).partially_evaluate(|c| static_condition_result(c)))
     }
 
     /// Partially evaluate the policies, then the conditions: the decision the authorizer issues. A
@@ -194,13 +203,13 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
     /// of this authorizer and fails closed. Lean `evaluateConditions`.
     pub fn evaluate_conditions(
         &self,
-        decision: &ConditionsAwareDecision,
+        x: &ConditionsAwareDecision,
         conditions_data: &Builder::ConditionsData,
     ) -> Decision {
-        match decision {
-            ConditionsAwareDecision::ConditionsMap(conditions_map) => {
+        match x {
+            ConditionsAwareDecision::ConditionsMap(m) => {
                 let concrete_input = self.builder.to_concrete(conditions_data);
-                conditions_map.evaluate(|condition| condition_outcome(concrete_input.as_ref(), condition))
+                m.evaluate(|condition| condition_outcome(concrete_input.as_ref(), condition))
             }
             other => other.failure_decision(),
         }

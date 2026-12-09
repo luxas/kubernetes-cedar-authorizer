@@ -21,8 +21,8 @@ pub struct DecisionSet {
 
 impl DecisionSet {
     /// Lean `DecisionSet.has`.
-    pub fn has(&self, decision: Decision) -> bool {
-        match decision {
+    pub fn has(&self, d: Decision) -> bool {
+        match d {
             Decision::Allow => self.allow,
             Decision::Deny => self.deny,
             Decision::NoOpinion => self.no_opinion,
@@ -30,8 +30,8 @@ impl DecisionSet {
     }
 
     /// Lean `DecisionSet.singleton`.
-    pub fn singleton(decision: Decision) -> DecisionSet {
-        match decision {
+    pub fn singleton(d: Decision) -> DecisionSet {
+        match d {
             Decision::Allow => DecisionSet { allow: true, deny: false, no_opinion: false },
             Decision::Deny => DecisionSet { allow: false, deny: true, no_opinion: false },
             Decision::NoOpinion => DecisionSet { allow: false, deny: false, no_opinion: true },
