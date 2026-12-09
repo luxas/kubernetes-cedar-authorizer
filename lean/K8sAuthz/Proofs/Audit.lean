@@ -1,3 +1,4 @@
+import K8sAuthz.Proofs.Reads
 import K8sAuthz.Proofs.Enforcement
 import K8sAuthz.Proofs.EvaluateDecision
 
@@ -92,5 +93,15 @@ example : FailClosedIsDenyOfSound := @failClosedIsDeny_of_sound
 example : RequestEnforcementForward := @request_enforcement_forward
 example : RequestEnforcementExact := @request_enforcement_exact
 example : CommittedEnforcementForward := @committed_enforcement_forward
+
+-- Spec/Selectors.lean, Spec/Reads.lean
+example : SelectorsOnlyNarrow := selectors_only_narrow
+example : ExactMatchIsNamed := exactMatch_is_named
+example : ReadServedIsSubset := read_served_isSubset
+example : ReadDenyIsVisible := read_deny_isVisible
+example : ReadDecisionAllowIff := readDecision_allow_iff
+example : ReadDecisionNoAnswerNeverAllows := readDecision_noAnswer_neverAllows
+example : ReadDecisionDenyOfForbid := readDecision_deny_of_forbid
+example : ReadDecisionNoOpinionIff := readDecision_noOpinion_iff
 
 end K8sAuthz

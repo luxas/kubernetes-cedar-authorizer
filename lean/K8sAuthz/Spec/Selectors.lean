@@ -1,0 +1,105 @@
+import K8sAuthz.Spec.Decision
+
+/-!
+# `K8sAuthz.Spec.Selectors`: the label and field selectors of a read
+
+Go: `k8s.io/api/authorization/v1` `ResourceAttributes.FieldSelector` / `LabelSelector`
+(`FieldSelectorAttributes`, `LabelSelectorAttributes`), whose `requirements` are
+`metav1.FieldSelectorRequirement` and `metav1.LabelSelectorRequirement`
+(`webhook.go`: `resourceAttributesFrom`, `fieldSelectorToAuthorizationAPI`,
+`labelSelectorToAuthorizationAPI`). The API server returns only the objects that match every
+requirement of the selectors of a `list` or `watch`; the requirements are AND'd.
+
+This file states what the wire requirements mean for one object, and the two facts the read
+decision relies on: a requirement only narrows the set of objects, so dropping one (what the webhook
+client does with an operator it cannot express, and what the Cedar builder does with a field it does
+not know) can only enlarge it (`SelectorsOnlyNarrow`); and an exact match on `metadata.name` is the
+name of the request (Go `fields.Selector.RequiresExactMatch`, used by `requestinfo.go` to put the name
+of a single-item `list` or `watch` into the request).
+-/
+
+namespace K8sAuthz
+
+/-- Go `metav1.LabelSelectorOperator`. -/
+inductive LabelSelectorOperator
+  | LabelSelectorOpIn
+  | LabelSelectorOpNotIn
+  | LabelSelectorOpExists
+  | LabelSelectorOpDoesNotExist
+  deriving DecidableEq, Repr
+
+/-- Go `metav1.FieldSelectorOperator`. -/
+inductive FieldSelectorOperator
+  | FieldSelectorOpIn
+  | FieldSelectorOpNotIn
+  | FieldSelectorOpExists
+  | FieldSelectorOpDoesNotExist
+  deriving DecidableEq, Repr
+
+/-- Go `metav1.LabelSelectorRequirement`. -/
+structure LabelSelectorRequirement where
+  key : String
+  operator : LabelSelectorOperator
+  values : List String
+
+/-- Go `metav1.FieldSelectorRequirement`. -/
+structure FieldSelectorRequirement where
+  key : String
+  operator : FieldSelectorOperator
+  values : List String
+
+/-- A label requirement holds for the labels of an object (`labels key = none`: no such label). `NotIn` holds
+for an object without the key, as in Go (`labels.Requirement.Matches`). -/
+def LabelSelectorRequirement.Matches (requirement : LabelSelectorRequirement) (labels : String → Option String) : Prop :=
+  match requirement.operator with
+  | .LabelSelectorOpIn => ∃ value, labels requirement.key = some value ∧ value ∈ requirement.values
+  | .LabelSelectorOpNotIn => ∀ value, labels requirement.key = some value → value ∉ requirement.values
+  | .LabelSelectorOpExists => labels requirement.key ≠ none
+  | .LabelSelectorOpDoesNotExist => labels requirement.key = none
+
+/-- A field requirement holds for the fields of an object. A field the object does not have is the empty
+string (Go `fields.Set.Get`), so `fields` is total. -/
+def FieldSelectorRequirement.Matches (requirement : FieldSelectorRequirement) (fields : String → String) : Prop :=
+  match requirement.operator with
+  | .FieldSelectorOpIn => fields requirement.key ∈ requirement.values
+  | .FieldSelectorOpNotIn => fields requirement.key ∉ requirement.values
+  | .FieldSelectorOpExists => fields requirement.key ≠ ""
+  | .FieldSelectorOpDoesNotExist => fields requirement.key = ""
+
+/-- All requirements hold (they are AND'd). -/
+def LabelSelectorRequirement.AllMatch (requirements : List LabelSelectorRequirement) (labels : String → Option String) : Prop :=
+  ∀ requirement ∈ requirements, requirement.Matches labels
+
+/-- All requirements hold (they are AND'd). -/
+def FieldSelectorRequirement.AllMatch (requirements : List FieldSelectorRequirement) (fields : String → String) : Prop :=
+  ∀ requirement ∈ requirements, requirement.Matches fields
+
+/-- **Dropping requirements only enlarges the set of matching objects**: if all requirements match, every
+sub-list of them matches. The webhook client drops a requirement it cannot express, and so does the
+builder: the read is then judged as the broader read, never as a narrower one. -/
+abbrev SelectorsOnlyNarrow : Prop :=
+  (∀ (requirements kept : List LabelSelectorRequirement) (labels : String → Option String),
+    (∀ requirement ∈ kept, requirement ∈ requirements) →
+    LabelSelectorRequirement.AllMatch requirements labels → LabelSelectorRequirement.AllMatch kept labels) ∧
+  (∀ (requirements kept : List FieldSelectorRequirement) (fields : String → String),
+    (∀ requirement ∈ kept, requirement ∈ requirements) →
+    FieldSelectorRequirement.AllMatch requirements fields → FieldSelectorRequirement.AllMatch kept fields)
+
+/-- Go `fields.Selector.RequiresExactMatch(field)`: the value of the first requirement that is `field In [value]`. -/
+def requiresExactMatch (requirements : List FieldSelectorRequirement) (field : String) : Option String :=
+  match requirements with
+  | [] => none
+  | requirement :: rest =>
+    match requirement.operator, requirement.values with
+    | .FieldSelectorOpIn, [value] => if requirement.key = field then some value else requiresExactMatch rest field
+    | _, _ => requiresExactMatch rest field
+
+/-- **An exact match names the object**: if the selector requires `field = value`, every matching object has
+that value. With `field = "metadata.name"` this is why a `list` or `watch` of one name carries the name
+(`requestinfo.go:246-249`), and why a policy sees a known `resource.name`. -/
+abbrev ExactMatchIsNamed : Prop :=
+  ∀ (requirements : List FieldSelectorRequirement) (field value : String) (fields : String → String),
+    requiresExactMatch requirements field = some value →
+    FieldSelectorRequirement.AllMatch requirements fields → fields field = value
+
+end K8sAuthz

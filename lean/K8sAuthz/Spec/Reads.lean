@@ -1,0 +1,80 @@
+import K8sAuthz.Spec.Enforcement
+import K8sAuthz.Spec.Selectors
+
+/-!
+# `K8sAuthz.Spec.Reads`: a read is answered without conditions, from its selectors
+
+Go: `pkg/controlplane/apiserver/config.go` (`conditionalRequestClassifier`) and
+`pkg/endpoints/filters/authorization.go` (`withConditionsAwareAuthorization`). The classifier is true only
+for the verbs of `admissionVerbs`, which are writes. A read, `get`, `list` or `watch`, is authorized with
+`Authorize` lifted by `ConditionsAwareDecisionFromParts`: unconditional, and no enforcement point evaluates
+conditions for it (the `AuthorizationConditionsEnforcer` runs in admission). So a read is **served** exactly
+when `authorize` says Allow (`servedRead`), and what an authorizer owes a read is an unconditional Allow,
+Deny or NoOpinion.
+
+For a read, the data of the world (`World.ConditionsData`) is **one object the read may return**, and
+`Consistent a d` says the object is one the request can return, selectors included. `Sound` then says
+what a read needs, with no new clause: an unconditional Allow is an Allow of `full` for **every** such
+object (the set the selectors match is a subset of the set `full` allows), and if some such object is
+denied by `full`, the decision is Deny. The two statements below name this for reads.
+
+A read that depends on the stored object is decided by two yes/no queries about the set of objects
+the selectors can match: does a `forbid` possibly apply to one of them (`forbid`), and is some `permit` true on
+all of them (`permit`). `readDecision` is the table that turns the two answers into a decision. An answer
+is `noAnswer` when the query could not be decided (solver error, timeout), and then the read is never allowed.
+-/
+
+namespace K8sAuthz
+
+variable {W : World}
+
+/-- Whether a read with attributes `a` is served: the authorization filter calls `Authorize` and lets the request
+through iff it is Allow. A write is `served` (conditions-aware); a read is not classified conditional. -/
+def servedRead (A : Authorizer W) (a : W.Attributes) : Bool := A.authorize a == .allow
+
+/-- **An allowed read is allowed for every object it can return**, for a `Sound` authorizer: if the read is
+served, `full` is Allow on every object consistent with the request. The set of objects the selectors
+match is a subset of the set `full` allows. -/
+abbrev ReadServedIsSubset : Prop :=
+  ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    (A : Authorizer W), Sound full refinements A → ∀ a, servedRead A a = true →
+    ∀ d, W.Consistent a d → full a d = .allow
+
+/-- **A denied object denies the read**, for a `Sound` authorizer: if `full` is Deny on some object the read can
+return, `authorize` is Deny, so the read is not served and no other authorizer's Allow can serve it. -/
+abbrev ReadDenyIsVisible : Prop :=
+  ∀ {W : World} {full : W.Attributes → W.ConditionsData → Decision} {refinements : Refinements W}
+    (A : Authorizer W), Sound full refinements A → ∀ a d, W.Consistent a d → full a d = .deny →
+    A.authorize a = .deny
+
+/-- The answer to one yes/no query about the objects a read can return. `holds`: it holds for all of them.
+`fails`: a counterexample exists. `noAnswer`: not decided (solver error, timeout, unsupported policy). -/
+inductive QueryAnswer
+  | holds
+  | fails
+  | noAnswer
+  deriving DecidableEq, Repr
+
+/-- The decision of a read that depends on the stored object, from the answers of the two queries
+(`forbid`: no `forbid` is true or errors on any matching object; `permit`: some `permit` is true on every matching
+object). Deny if the first does not hold, Allow if both do, else NoOpinion. -/
+def readDecision (forbid permit : QueryAnswer) : Decision :=
+  if forbid ≠ .holds then .deny else if permit = .holds then .allow else .noOpinion
+
+/-- **A read is allowed exactly when both queries hold.** -/
+abbrev ReadDecisionAllowIff : Prop :=
+  ∀ forbid permit, readDecision forbid permit = .allow ↔ forbid = .holds ∧ permit = .holds
+
+/-- **A query that was not decided never allows a read.** -/
+abbrev ReadDecisionNoAnswerNeverAllows : Prop :=
+  ∀ forbid permit, forbid = .noAnswer ∨ permit = .noAnswer → readDecision forbid permit ≠ .allow
+
+/-- **A `forbid` that may apply denies the read**, also when the query was not decided. -/
+abbrev ReadDecisionDenyOfForbid : Prop :=
+  ∀ forbid permit, forbid ≠ .holds → readDecision forbid permit = .deny
+
+/-- **If no `forbid` can apply, the read is not denied**: NoOpinion when the `permit` query does not hold. -/
+abbrev ReadDecisionNoOpinionIff : Prop :=
+  ∀ forbid permit, readDecision forbid permit = .noOpinion ↔ forbid = .holds ∧ permit ≠ .holds
+
+end K8sAuthz

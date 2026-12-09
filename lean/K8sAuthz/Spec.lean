@@ -6,3 +6,5 @@ import K8sAuthz.Spec.Authorizer
 import K8sAuthz.Spec.Union
 import K8sAuthz.Spec.Enforcement
 import K8sAuthz.Spec.Hypotheses
+import K8sAuthz.Spec.Selectors
+import K8sAuthz.Spec.Reads
