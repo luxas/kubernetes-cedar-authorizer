@@ -20,6 +20,9 @@ fi
 tail -1 "$LOG/lake.log"; [ $lake_rc -eq 0 ] || fail=1
 
 echo "== cargo test --workspace"
+# the read solver tests (crates/symcc, crates/webhook) run the real cvc5: CVC5 names it
+export CVC5="${CVC5:-$(command -v cvc5 || true)}"
+[ -x "${CVC5:-/nonexistent}" ] || { echo "cvc5 not found: set CVC5 (the read solver tests need it)"; fail=1; }
 cargo test --workspace >"$LOG/cargo.log" 2>&1; cargo_rc=$?
 [ $cargo_rc -eq 0 ] || { fail=1; tail -30 "$LOG/cargo.log"; }
 rust_pass=$(grep -E '^test result' "$LOG/cargo.log" | sed -E 's/.* ([0-9]+) passed.*/\1/' | awk '{s+=$1} END {print s+0}')
