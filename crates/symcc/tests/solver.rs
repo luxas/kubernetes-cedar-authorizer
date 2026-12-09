@@ -290,3 +290,54 @@ async fn a_timeout_leaves_no_stale_verdict_for_the_next_read() {
     assert_eq!(decide(&configuration, &patient, &list("ns", selector())).await, Decision::Allow);
     assert_eq!(decide(&configuration, &patient, &list("ns", vec![requirement("tier", "In", &["a", "b"])])).await, Decision::NoOpinion);
 }
+
+#[tokio::test]
+async fn solvers_that_timed_out_do_not_hold_later_reads_for_ever() {
+    // one slot, and a solver that never answers: the first read times out and its slot stays taken (cvc5 may still run);
+    // a later read is answered within its own bound (no answer: Deny with a forbid open), it does not wait for the slot
+    let policies = [("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)];
+    let configuration = configuration(&policies);
+    let oracle = SymccOracle::new(CommandSource("sleep", &["30"]), Duration::from_millis(300), 1);
+    let selector = || vec![requirement("tier", "In", &["a"]), requirement("restricted", "DoesNotExist", &[])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", selector())).await, Decision::Deny);
+    let second = tokio::time::timeout(Duration::from_secs(5), decide(&configuration, &oracle, &list("ns", selector())))
+        .await
+        .expect("the second read is answered, not blocked on the slot");
+    assert_eq!(second, Decision::Deny);
+}
+
+#[tokio::test]
+async fn a_solver_that_errors_does_not_keep_its_slot() {
+    // `false` closes its pipes: an error, not a timeout. With one slot, every read still reaches a solver (and fails at once)
+    let policies = [("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)];
+    let configuration = configuration(&policies);
+    let oracle = SymccOracle::new(CommandSource("false", &[]), Duration::from_secs(5), 1);
+    for _ in 0..3 {
+        let started = std::time::Instant::now();
+        assert_eq!(decide(&configuration, &oracle, &list("ns", vec![requirement("tier", "In", &["a"])])).await, Decision::Deny);
+        assert!(started.elapsed() < Duration::from_secs(3), "the read waited for a slot an errored solver kept");
+    }
+}
+
+#[tokio::test]
+async fn the_whole_answer_has_one_deadline() {
+    // a source that is slow to give a solver, in both queries: the answer is bounded by about twice the query timeout
+    let policies = [("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)];
+    let configuration = configuration(&policies);
+    let oracle = SymccOracle::new(Exhausted, Duration::from_millis(400), 4);
+    let started = std::time::Instant::now();
+    let decision = decide(&configuration, &oracle, &list("ns", vec![requirement("tier", "In", &["a"])])).await;
+    assert_eq!(decision, Decision::Deny);
+    assert!(started.elapsed() < Duration::from_millis(2500), "took {:?}", started.elapsed());
+}
+
+#[tokio::test]
+async fn a_permit_that_errors_takes_nothing_from_the_permit_that_allows() {
+    // the first permit is exactly `error` after partial evaluation (an overflow of constants): it never allows (Lean
+    // `fullDecision`), and it must not make the permit query fail for the second
+    let erroring = r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when { 9223372036854775807 + 1 == 0 };"#;
+    let configuration = configuration(&[("erroring", erroring), ("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)]);
+    let oracle = oracle().await;
+    let selector = vec![requirement("tier", "In", &["a"]), requirement("restricted", "DoesNotExist", &[])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", selector)).await, Decision::Allow);
+}

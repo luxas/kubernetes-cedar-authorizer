@@ -261,8 +261,14 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
                     Ok(residual_policies) => match self.issue_from_residuals(&residual_policies) {
                         ConditionsAwareDecision::ConditionsMap(map) => {
                             let (principal, action, resource) = partial_input.request_uids();
+                            // a permit that is exactly `error` never allows (Lean `fullDecision`): it is left out of the permit set,
+                            // so that it cannot make the whole query fail. A forbid that errors was decided Deny before this point.
                             let open = |effect: Effect| -> Vec<ResidualPolicy> {
-                                residual_policies.iter().filter(|r| r.effect == effect && !r.is_false).cloned().collect()
+                                residual_policies
+                                    .iter()
+                                    .filter(|r| r.effect == effect && !r.is_false && !(effect == Effect::Permit && r.has_error))
+                                    .cloned()
+                                    .collect()
                             };
                             ReadPlan::Open(OpenRead {
                                 forbids: open(Effect::Forbid),

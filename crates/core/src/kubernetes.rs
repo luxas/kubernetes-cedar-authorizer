@@ -237,8 +237,9 @@ impl KubernetesEntityBuilder {
         if !attributes.namespace.is_empty() {
             fields.insert("namespace".into(), json!(attributes.namespace));
         } else if READ_VERBS.contains(&verb) {
-            // for a read, namespace "" means ALL namespaces (SubjectAccessReview `namespace`): unknown, not absent. Absent
-            // would let Cedar's partial evaluation prune every `forbid when resource.namespace == "x"` to false.
+            // for a read, namespace "" means ALL namespaces (SubjectAccessReview `namespace`): unknown, not absent. At the
+            // pinned Cedar rev a missing optional attribute of a partial entity is kept open by partial evaluation anyway
+            // (crates/symcc/tests/selection.rs pins that); the marker states the meaning and does not depend on it.
             fields.insert("namespace".into(), partial_marker("unknown"));
         }
         fields.insert("name".into(), if name_known { json!(attributes.name) } else { partial_marker("unknown") });
@@ -471,7 +472,9 @@ impl KubernetesEntityBuilder {
                     }
                 }
             }
-            // field requirements: the field path below the object; the field of a missing object is "" (Go)
+            // field requirements: the field path below the object; the field of a missing object is "" (Go). The key is taken
+            // to be the JSON path of the object, as the schema generator names attributes (a built-in whose field selector
+            // key differs from its JSON path, such as Event `source`, is not expressed: no declared String at that path).
             for requirement in &attributes.field_selector {
                 let path: Vec<&str> = requirement.key.split('.').collect();
                 let mut full_path = vec!["stored", version];

@@ -27,8 +27,9 @@ pub struct Config {
     pub client_ca_file: Option<PathBuf>,
     /// `GET /debug/counters`: off unless `CEDAR_DEBUG_COUNTERS=1`.
     pub debug_counters: bool,
-    /// The bound on one solver query of a read, `CEDAR_READ_SOLVER_TIMEOUT_MS` (default 2000). It must stay below the
-    /// `timeout` of the webhook entry in the API server's authorization configuration.
+    /// The bound on one solver query of a read, `CEDAR_READ_SOLVER_TIMEOUT_MS` (default 2000). A read asks up to two
+    /// queries, and its whole answer is bounded by twice this plus half a second: that must stay below the `timeout` of
+    /// the webhook entry in the API server's authorization configuration (10 s by default).
     pub read_solver_timeout_milliseconds: u64,
 }
 

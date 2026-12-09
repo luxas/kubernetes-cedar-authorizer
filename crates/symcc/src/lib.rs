@@ -87,7 +87,9 @@ impl SolverSource for PoolSource {
 /// The oracle: answers the two queries of an open read.
 pub struct SymccOracle<Source: SolverSource> {
     source: Source,
-    /// The bound on one query (acquiring a solver is bounded by the pool's own `acquire_timeout`).
+    /// The bound on one query, and on each wait for a slot and for a solver. A read asks at most two queries and the
+    /// whole answer is bounded by `2 * query_timeout` plus the compile of its policies, which is why
+    /// `CEDAR_READ_SOLVER_TIMEOUT_MS` is half of what the API server's webhook timeout leaves.
     query_timeout: Duration,
     /// One slot per solver that may be running: a slot of a solver that timed out is held for
     /// `DISCARDED_SOLVER_LIFETIME`, so that a burst of timeouts cannot start more cvc5 processes than `slots`.
@@ -180,7 +182,10 @@ impl<Source: SolverSource> SymccOracle<Source> {
     /// Run one query on a solver, with the timeout; a solver that timed out or errored is discarded and its slot
     /// held for the time it may keep running.
     async fn run(&self, query: Query<'_>) -> QueryAnswer {
-        let Ok(permit) = self.slots.clone().acquire_owned().await else { return QueryAnswer::NoAnswer };
+        // no slot (solvers that timed out may still be running) must not hold a read for ever either
+        let Ok(Ok(permit)) = tokio::time::timeout(self.query_timeout, self.slots.clone().acquire_owned()).await else {
+            return QueryAnswer::NoAnswer;
+        };
         // a pool with no free solver must not hold a read for ever
         let Ok(Ok(solver)) = tokio::time::timeout(self.query_timeout, self.source.acquire()).await else {
             return QueryAnswer::NoAnswer;
@@ -197,7 +202,12 @@ impl<Source: SolverSource> SymccOracle<Source> {
         match outcome {
             Ok(Ok(true)) => QueryAnswer::Holds,
             Ok(Ok(false)) => QueryAnswer::Fails,
-            Ok(Err(_)) | Err(_) => {
+            Ok(Err(_)) => {
+                // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
+                Source::discard(compiler.solver_mut());
+                QueryAnswer::NoAnswer
+            }
+            Err(_) => {
                 Source::discard(compiler.solver_mut());
                 // the discarded cvc5 may keep running: keep its slot taken until it must have stopped
                 tokio::spawn(async move {
@@ -213,6 +223,14 @@ impl<Source: SolverSource> SymccOracle<Source> {
     /// Deny condition is left (`OpenRead::forbid_open`; otherwise `Holds`), the `permit` query only if the first
     /// holds (otherwise the read is Deny whatever it answers, and `NoAnswer` is returned for it).
     pub async fn answer(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
+        // one deadline for the whole read: compiling, the wait for a slot and a solver, and both queries
+        match tokio::time::timeout(self.query_timeout * 2 + Duration::from_millis(500), self.answer_within(schema, open)).await {
+            Ok(answers) => answers,
+            Err(_) => (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer),
+        }
+    }
+
+    async fn answer_within(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
         let Ok(queries) = Self::compile(schema, open, open.forbid_open) else {
             return (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer);
         };
