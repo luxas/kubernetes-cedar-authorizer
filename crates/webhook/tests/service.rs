@@ -348,3 +348,15 @@ fn configuration_needs_certificate_key_and_inputs_and_binds_loopback_by_default(
     // a certificate that is not there: the TLS configuration is an error, not plain HTTP
     assert!(kca_webhook::server::tls_config(&config).is_err());
 }
+
+/// Two calls for the same test name get two directories, and the second leaves the first alone
+/// (blind review 2, MAJOR-1: parallel tests deleted each other's files).
+#[test]
+fn test_directories_are_unique_per_call() {
+    let first = common::directory("same-name");
+    common::write(&first, "marker", "kept");
+    let second = common::directory("same-name");
+    assert_ne!(first, second);
+    assert_eq!(std::fs::read_to_string(first.join("marker")).unwrap(), "kept");
+    assert!(first.starts_with(env!("CARGO_TARGET_TMPDIR")), "{first:?}");
+}
