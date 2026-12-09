@@ -92,6 +92,25 @@ impl Schema {
     }
 }
 
+/// Split the text of a policy file into the texts of its policies, in file order. Comments are not
+/// kept. An error if the text does not parse.
+pub fn split_policies(text: &str) -> Result<Vec<String>, AdapterError> {
+    let policy_set = PolicySet::from_str(text).map_err(adapter_error)?;
+    // Cedar names the policies of a text policy0, policy1, ... in file order
+    let mut numbered: Vec<(usize, String)> = Vec::new();
+    for policy in policy_set.policies() {
+        let number = policy
+            .id()
+            .to_string()
+            .strip_prefix("policy")
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .ok_or_else(|| AdapterError("a policy without a numbered id".into()))?;
+        numbered.push((number, policy.to_string()));
+    }
+    numbered.sort();
+    Ok(numbered.into_iter().map(|(_, text)| text).collect())
+}
+
 /// The policies, in the order they were given. Lean `CedarConfiguration.policies` (a list).
 pub struct Policies {
     policy_set: PolicySet,
@@ -112,6 +131,25 @@ impl Policies {
             ids.push(policy_id);
         }
         Ok(Policies { policy_set, ids })
+    }
+
+    /// Check every policy against the schema (Cedar's validator, strict mode). An error names the ids
+    /// of the policies that do not validate: one such policy would otherwise make the partial
+    /// evaluation fail, and so deny every request in scope.
+    pub fn validate(&self, schema: &Schema) -> Result<(), AdapterError> {
+        let validator = cedar_policy::Validator::new(schema.0.clone());
+        let result = validator.validate(&self.policy_set, cedar_policy::ValidationMode::default());
+        if result.validation_passed() {
+            return Ok(());
+        }
+        let mut failed: BTreeSet<String> = BTreeSet::new();
+        for error in result.validation_errors() {
+            failed.insert(error.policy_id().to_string());
+        }
+        Err(AdapterError(format!(
+            "policies that do not validate against the schema: {}",
+            failed.into_iter().collect::<Vec<_>>().join(", ")
+        )))
     }
 
     /// The policy ids, in order.
@@ -602,5 +640,32 @@ mod tests {
         assert!(bad_attribute.is_err());
         assert!(Schema::parse("entity").is_err());
         assert!(Policies::parse(&[("p", "permit")]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod loading_tests {
+    use super::*;
+
+    const SCHEMA: &str = r#"entity User = { name: String }; entity Doc; action "read" appliesTo { principal: User, resource: Doc, context: {} };"#;
+
+    #[test]
+    fn a_policy_file_is_split_in_file_order() {
+        let texts = split_policies("permit(principal, action, resource);\nforbid(principal, action == Action::\"read\", resource);").unwrap();
+        assert_eq!(texts.len(), 2);
+        assert!(texts[0].starts_with("permit"), "{texts:?}");
+        assert!(texts[1].starts_with("forbid"), "{texts:?}");
+        assert!(split_policies("permit(").is_err());
+    }
+
+    #[test]
+    fn validation_names_the_policies_that_do_not_fit_the_schema() {
+        let schema = Schema::parse(SCHEMA).unwrap();
+        let good = "permit(principal is User, action == Action::\"read\", resource is Doc) when { principal.name == \"a\" };";
+        let bad = "permit(principal is User, action == Action::\"read\", resource is Doc) when { principal.nme == \"a\" };";
+        let policies = Policies::parse(&[("f.policy0", good), ("f.policy1", bad)]).unwrap();
+        let error = policies.validate(&schema).unwrap_err();
+        assert!(error.0.contains("f.policy1") && !error.0.contains("f.policy0"), "{error}");
+        assert!(Policies::parse(&[("f.policy0", good)]).unwrap().validate(&schema).is_ok());
     }
 }
