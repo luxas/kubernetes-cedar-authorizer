@@ -100,8 +100,9 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   `spec.authorizationOptions.handledDecisionTypes` is a superset of all five types (`Allow`, `Deny`,
   `NoOpinion`, `ConditionsMap`, `Union`; Go `SupportsConditionalAuthorization`), otherwise the
   fail-closed fold (Deny if there is a Deny condition, else NoOpinion). `apiVersion` and `kind` are
-  echoed. A map beyond the limits of the API server (ids, 10240 bytes, 1024 bytes, 128 per list)
-  is folded too. A body that is no SubjectAccessReview of that version is a 400.
+  echoed. A map beyond the limits of the API server (ids and types domain-prefixed keys, condition
+  at most 10240 bytes, description at most 1024, at most 128 conditions in total over the three
+  lists, at least one Deny or Allow condition; Go `conditionsmap.go`) is folded too. A body that is no SubjectAccessReview of that version is a 400.
 - `POST /conditionsreview`: AuthorizationConditionsReview `authorization.k8s.io/v1alpha1` with
   `response.uid` copied from `request.admissionRequest.uid` and an unconditional `response.decision`
   that the decision it answers allows (`PossibleDecisions`); `apiVersion` and `kind` are echoed. Errors
@@ -112,8 +113,20 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   total; an endpoint that does not answer is a failure. Without the flag those checks are not
   made: the summary counts them (`acr_checks_skipped`) and the run exits 4 (`PARTIAL`) unless
   `--allow-no-counters` is given.
+- The webhook requires `subjectAccessReviewVersion: v1` (a SubjectAccessReview of another version
+  is a 400) and `failurePolicy: Deny` in the authorization configuration: the answers that are not
+  a decision (400 for a body that is no review, 413 for one above 8 MiB, 408 for a body slower than
+  30 s) are then a Deny. With `failurePolicy: NoOpinion` they would be NoOpinion where a forbid could
+  apply. The conditions endpoint fails closed in the API server either way. The harness uses both.
+- The webhook refuses to start with no policy, and with a `LISTEN_ADDR` that is not loopback unless
+  `CEDAR_CLIENT_CA_FILE` is set or `CEDAR_ALLOW_UNAUTHENTICATED=1` is given. A client certificate is
+  checked against the CA only: any certificate that CA signs may call, so the CA should be one only
+  the API server's certificate comes from.
 - The webhook kubeconfig carries the API server's client certificate (`users: apiserver:
   client-certificate/client-key`, made by `gen_certs` from the harness CA). The stand-in ignores it.
+  The kubelet cannot present that certificate, so the static pod's readiness probe is a TCP probe;
+  the harness itself waits for `GET /readyz` (with the client certificate) before the cases run, and
+  the webhook opens its port only after everything is loaded.
 - The decision semantics fixed by the Cedar cases: a satisfied forbid is Deny; no permit is
   NoOpinion; a permit and forbid residuals become Allow and Deny conditions (PLAN.md 3.2); an
   erroring permit never allows; an erroring forbid is Deny in both phases (see E-7); name unknown on
