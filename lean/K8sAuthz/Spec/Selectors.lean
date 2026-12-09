@@ -102,4 +102,25 @@ abbrev ExactMatchIsNamed : Prop :=
     requiresExactMatch requirements field = some value →
     FieldSelectorRequirement.AllMatch requirements fields → fields field = value
 
+/-- **The selection covers the selectors** (the part of the builder's trusted gap that is about selectors): the set of
+objects a builder's selection policy accepts contains every object that matches all the wire requirements. The builder
+drops a requirement it cannot express and keeps the others, so what it can promise is this, for the requirements it kept
+(`SelectionOfKeptRequirementsCoversAll`). `labelsOf` and `fieldsOf` read an object. -/
+def SelectionCoversSelectors {Object : Type} (labelsOf : Object → String → Option String)
+    (fieldsOf : Object → String → String) (labelRequirements : List LabelSelectorRequirement)
+    (fieldRequirements : List FieldSelectorRequirement) (selected : Object → Prop) : Prop :=
+  ∀ object, LabelSelectorRequirement.AllMatch labelRequirements (labelsOf object) →
+    FieldSelectorRequirement.AllMatch fieldRequirements (fieldsOf object) → selected object
+
+/-- **Dropping requirements keeps the selection covering**: if a selection covers the requirements the builder kept, it
+covers all the requirements of the request, because each requirement only narrows (`SelectorsOnlyNarrow`). -/
+abbrev SelectionOfKeptRequirementsCoversAll : Prop :=
+  ∀ {Object : Type} (labelsOf : Object → String → Option String) (fieldsOf : Object → String → String)
+    (labelRequirements keptLabelRequirements : List LabelSelectorRequirement)
+    (fieldRequirements keptFieldRequirements : List FieldSelectorRequirement) (selected : Object → Prop),
+    (∀ requirement ∈ keptLabelRequirements, requirement ∈ labelRequirements) →
+    (∀ requirement ∈ keptFieldRequirements, requirement ∈ fieldRequirements) →
+    SelectionCoversSelectors labelsOf fieldsOf keptLabelRequirements keptFieldRequirements selected →
+    SelectionCoversSelectors labelsOf fieldsOf labelRequirements fieldRequirements selected
+
 end K8sAuthz

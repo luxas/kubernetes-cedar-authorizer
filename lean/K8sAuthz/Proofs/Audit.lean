@@ -97,7 +97,9 @@ example : CommittedEnforcementForward := @committed_enforcement_forward
 -- Spec/Selectors.lean, Spec/Reads.lean
 example : SelectorsOnlyNarrow := selectors_only_narrow
 example : ExactMatchIsNamed := exactMatch_is_named
+example : SelectionOfKeptRequirementsCoversAll := selectionOfKeptRequirements_coversAll
 example : ReadServedIsSubset := read_served_isSubset
+example : ReadServedIsSubsetOfReturned := read_served_isSubsetOfReturned
 example : ReadDenyIsVisible := read_deny_isVisible
 example : ReadDecisionAllowIff := readDecision_allow_iff
 example : ReadDecisionNoAnswerNeverAllows := readDecision_noAnswer_neverAllows

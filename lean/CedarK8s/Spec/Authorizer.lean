@@ -70,12 +70,20 @@ structure EntityBuilder where
   toPartial : Attributes → Option (Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
   toConcrete : ConditionsData → Option (Cedar.Spec.Request × Cedar.Spec.Entities)
   /-- The request is a read (`get`, `list`, `watch`, or a non-resource request): the conditions-aware filter does
-  not classify it conditional (`conditionalRequestClassifier`), so the authorizer is asked `Authorize` and no
-  enforcement point evaluates conditions. Its decision is unconditional. -/
+  not classify it conditional (`conditionalRequestClassifier`, `config.go:299-326`: false for every verb outside
+  `admissionVerbs`), so the authorizer is asked `Authorize` and no enforcement point evaluates conditions. Its decision
+  is unconditional. A request the classifier does not mark for another reason (a write on a resource excluded from
+  admission) is not `isRead`: it keeps the write path, and a caller that did not opt in gets the fold of its conditions
+  (`UnawareFailClosed`), as before. -/
   isRead : Attributes → Bool := fun _ => false
   /-- For a read, the selection policy: the Cedar policy whose `when` clause holds exactly for the objects the
   request can return (selectors, version and scope). `none` for a write. See `READS_PLAN.md` R-5. -/
   selection : Attributes → Option Cedar.Spec.Policy := fun _ => none
+  /-- A read has a selection policy. Without one no object is consistent with the request (`Consistent` asks the selection
+  to hold), and every statement about "every consistent object" would be empty. -/
+  selectionDefined : ∀ a, isRead a = true → (selection a).isSome = true := by
+    intro a h
+    simp_all
 
 /-- The answers of the solver to the two queries about the objects a read can return (`K8sAuthz.QueryAnswer`):
 that no `forbid` is true or errors on any of them, and that some `permit` is true on every one of them. The

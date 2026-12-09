@@ -97,6 +97,7 @@ def builder : EntityBuilder where
           default, default⟩)])
   isRead _ := true
   selection a := some (selectionPolicy a)
+  selectionDefined _ _ := rfl
 
 def textOf (r : ResidualPolicy) : String := r.id ++ " " ++ toString (repr r.residual)
 

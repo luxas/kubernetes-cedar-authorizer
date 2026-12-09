@@ -446,7 +446,9 @@ elab "#audit_own_declarations" : command => do
 -- reads (Spec/Selectors.lean, Spec/Reads.lean, CedarK8s/Spec/Reads.lean)
 #print axioms K8sAuthz.selectors_only_narrow
 #print axioms K8sAuthz.exactMatch_is_named
+#print axioms K8sAuthz.selectionOfKeptRequirements_coversAll
 #print axioms K8sAuthz.read_served_isSubset
+#print axioms K8sAuthz.read_served_isSubsetOfReturned
 #print axioms K8sAuthz.read_deny_isVisible
 #print axioms K8sAuthz.readDecision_allow_iff
 #print axioms K8sAuthz.readDecision_noAnswer_neverAllows

@@ -35,10 +35,20 @@ theorem exactMatch_is_named : ExactMatchIsNamed := by
           exact ih h hrest
       | cons _ _ => exact ih h hrest
 
+theorem selectionOfKeptRequirements_coversAll : SelectionOfKeptRequirementsCoversAll := by
+  intro Object labelsOf fieldsOf labelRequirements keptLabelRequirements fieldRequirements keptFieldRequirements selected
+    hlabels hfields hcover object hl hf
+  obtain ⟨hnarrowLabels, hnarrowFields⟩ := selectors_only_narrow
+  exact hcover object (hnarrowLabels _ _ _ hlabels hl) (hnarrowFields _ _ _ hfields hf)
+
 theorem read_served_isSubset : ReadServedIsSubset := by
   intro W full refinements A hS a hserved d hc
   have h : A.authorize a = .allow := by simpa [servedRead] using hserved
   exact unaware_allow_is_full A hS a d hc h
+
+theorem read_served_isSubsetOfReturned : ReadServedIsSubsetOfReturned := by
+  intro W full refinements A Request Object attributesOf returns dataOf hS hE request hserved object hreturned
+  exact read_served_isSubset A hS (attributesOf request) hserved _ (hE request object hreturned)
 
 theorem read_deny_isVisible : ReadDenyIsVisible := by
   intro W full refinements A hS a d hc hfull
