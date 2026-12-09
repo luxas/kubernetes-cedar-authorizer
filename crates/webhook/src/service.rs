@@ -1,0 +1,129 @@
+//! The two review endpoints as functions from a request body to an answer: no sockets here.
+//!
+//! Failing closed. A body that is no review of the expected kind is a 400 (the API server never
+//! sends one). Everything after that answers 200 with an unconditional decision the API server
+//! accepts: a 5xx would be retried and counted again (README E-11). The fold of a conditional
+//! decision for a client that does not handle conditions is `CedarConfiguration::authorize`; this
+//! file does not repeat it.
+
+use crate::wire::*;
+use kca_core::authorizer::CedarConfiguration;
+use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+use kca_core::decision::Decision;
+use kca_core::kubernetes::KubernetesEntityBuilder;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Mutex;
+
+/// An HTTP answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(status: u16, value: &Value) -> Reply {
+        Reply { status, body: serde_json::to_vec(value).unwrap_or_default() }
+    }
+
+    /// A fixed message: nothing of the request is echoed.
+    fn error(status: u16, message: &str) -> Reply {
+        Reply::json(status, &json!({"error": message}))
+    }
+}
+
+pub struct Service {
+    configuration: CedarConfiguration<KubernetesEntityBuilder>,
+    /// `Some` only with `CEDAR_DEBUG_COUNTERS=1`.
+    counters: Option<Mutex<BTreeMap<String, u64>>>,
+}
+
+impl Service {
+    pub fn new(configuration: CedarConfiguration<KubernetesEntityBuilder>, debug_counters: bool) -> Service {
+        Service { configuration, counters: debug_counters.then(|| Mutex::new(BTreeMap::new())) }
+    }
+
+    /// `GET /debug/counters`; `None` if the counters are off.
+    pub fn counters(&self) -> Option<Reply> {
+        let counters = self.counters.as_ref()?;
+        let by_user = counters.lock().map(|map| map.clone()).unwrap_or_default();
+        Some(Reply::json(200, &json!({"conditionsReviewsByUser": by_user})))
+    }
+
+    /// `POST /authorize`: a `SubjectAccessReview`.
+    pub fn authorize(&self, body: &[u8]) -> Reply {
+        let Ok(review) = serde_json::from_slice::<SubjectAccessReview>(body) else {
+            return Reply::error(400, "not a SubjectAccessReview");
+        };
+        if review.type_meta.api_version != SAR_API_VERSION || review.type_meta.kind != SAR_KIND {
+            return Reply::error(400, "expected authorization.k8s.io/v1 SubjectAccessReview");
+        }
+        let aware = AuthorizationOptions::supports_conditional_authorization(&review.spec.authorization_options);
+        let status = match review.spec.into_attributes() {
+            // a non-resource request: not what this authorizer describes
+            None => unconditional_status(Decision::NoOpinion),
+            Some(attributes) => {
+                // a panic in Cedar or the builder is a Deny, not a dropped connection
+                catch_unwind(AssertUnwindSafe(|| {
+                    if aware {
+                        match self.configuration.conditions_aware_authorize(&attributes) {
+                            ConditionsAwareDecision::Unconditional(decision) => unconditional_status(decision),
+                            ConditionsAwareDecision::ConditionsMap(map) if conditions_map_is_valid(&map) => conditional_status(&map),
+                            // a map the API server would reject (limits), or a union: what the fold gives
+                            other => unconditional_status(other.fold_down()),
+                        }
+                    } else {
+                        unconditional_status(self.configuration.authorize(&attributes))
+                    }
+                }))
+                .unwrap_or_else(|_| unconditional_status(Decision::Deny))
+            }
+        };
+        Reply::json(
+            200,
+            &json!({"apiVersion": review.type_meta.api_version, "kind": review.type_meta.kind, "status": status}),
+        )
+    }
+
+    /// `POST /conditionsreview`: an `AuthorizationConditionsReview`.
+    pub fn conditions_review(&self, body: &[u8]) -> Reply {
+        let Ok(review) = serde_json::from_slice::<AuthorizationConditionsReview>(body) else {
+            return Reply::error(400, "not an AuthorizationConditionsReview");
+        };
+        if review.type_meta.api_version != ACR_API_VERSION || review.type_meta.kind != ACR_KIND {
+            return Reply::error(400, "expected authorization.k8s.io/v1alpha1 AuthorizationConditionsReview");
+        }
+        let Some(AuthorizationConditionsRequest { decision: Some(wire_decision), admission_request: Some(admission_request) }) =
+            review.request
+        else {
+            return Reply::error(400, "the request has no decision or no admissionRequest");
+        };
+        if let Some(counters) = &self.counters {
+            if let Ok(mut map) = counters.lock() {
+                *map.entry(admission_request.username()).or_default() += 1;
+            }
+        }
+        let uid = admission_request.uid.clone();
+        let decision = match wire_decision.into_core() {
+            Some(decision) => decision,
+            // a decision this version cannot read: the API server accepts Deny only if it was possible
+            None => return self.answer(&review.type_meta, &uid, Decision::Deny, None),
+        };
+        let conditions_data = admission_request.into_conditions_data();
+        let evaluated = catch_unwind(AssertUnwindSafe(|| self.configuration.evaluate_conditions(&decision, &conditions_data)))
+            .unwrap_or_else(|_| decision.failure_decision());
+        self.answer(&review.type_meta, &uid, evaluated, Some(&decision))
+    }
+
+    /// The answer, never a decision the API server would refuse: it checks it against
+    /// `PossibleDecisions` of the decision it sent, and a refused answer is an error to the caller.
+    fn answer(&self, type_meta: &TypeMeta, uid: &str, decision: Decision, sent: Option<&ConditionsAwareDecision>) -> Reply {
+        let decision = match sent {
+            Some(sent) if !sent.possible_decisions().has(decision) => sent.failure_decision(),
+            _ => decision,
+        };
+        Reply::json(200, &conditions_response(&type_meta.api_version, &type_meta.kind, uid, decision))
+    }
+}
