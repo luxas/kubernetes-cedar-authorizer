@@ -309,7 +309,11 @@ def OracleSound : Prop :=
 /-- **`Domain`**: the request is in scope, Cedar's partial evaluation succeeds, every residual policy that
 is neither `false` nor exactly `error` is encodable (also one that is `true`: its condition is in the
 map), and the conditions fit the limit. A residual that is exactly `error` needs no encoding: its
-condition means `error` either way. Off the domain the authorizer fails closed. -/
+condition means `error` either way. Off the domain the authorizer fails closed.
+**A read is in no domain**: `full` of a read varies with the object, and an unconditional decision cannot equal it for
+every object (`READS_PLAN.md` R-2); a read is `Sound`, not `Lawful`. The write statements `CedarAuthorizerLawful`,
+`CedarEnforcementExact` and `CedarUnionLawful` still take `OracleSound`, because `Lawful` contains `Sound`, which now
+covers reads; a configuration with no read satisfies it (`OracleSoundOfNoReads`). -/
 def Domain (a : (cedarWorld configuration).Attributes) (_d : (cedarWorld configuration).ConditionsData) : Prop :=
   configuration.builder.isRead a = false ∧ ∃ partialInput residualPolicies,
     configuration.builder.toPartial a = some partialInput ∧

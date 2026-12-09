@@ -85,6 +85,11 @@ abbrev SelectorsOnlyNarrow : Prop :=
     (∀ requirement ∈ kept, requirement ∈ requirements) →
     FieldSelectorRequirement.AllMatch requirements fields → FieldSelectorRequirement.AllMatch kept fields)
 
+/-! Not modelled: a selector that fails to parse. Go returns the requirements it could read together with the error
+(`GetFieldSelector`, `GetLabelSelector`), and the webhook client sends them (`webhook.go:575-583`): fewer requirements, so a
+broader selection, which `SelectorsOnlyNarrow` covers. The field operators `Exists` and `DoesNotExist` are never sent (the
+client emits `In` and `NotIn` with one value, `webhook.go:594-626`); their meaning here treats an empty field as absent. -/
+
 /-- Go `fields.Selector.RequiresExactMatch(field)`: the value of the first requirement that is `field In [value]`. -/
 def requiresExactMatch (requirements : List FieldSelectorRequirement) (field : String) : Option String :=
   match requirements with
