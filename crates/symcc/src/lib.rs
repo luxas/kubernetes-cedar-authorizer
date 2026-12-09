@@ -245,6 +245,8 @@ impl<Source: SolverSource> SymccOracle<Source> {
                 QueryAnswer::Fails
             }
             Ok(Err(_)) => {
+                // (assumes that the verifier returns an error only when cvc5 is not solving: a dead pipe, `unknown`, an encoding
+                // error. None of the pinned cedar-policy-symcc returns one while the solver runs.)
                 // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
                 running.discard_now();
                 QueryAnswer::NoAnswer
@@ -273,6 +275,9 @@ impl<Source: SolverSource> SymccOracle<Source> {
             return (forbid, QueryAnswer::NoAnswer);
         }
         let permit = match &queries.permit {
+            // no permit that is not false: nothing allows the read. The query "the selection implies a permit" would hold for a
+            // selection that matches no object (contradictory selectors) and Allow it with no grant at all
+            Ok(_) if open.permits.is_empty() => QueryAnswer::Fails,
             Ok((selected, permits)) => self.run(Query::Permit(selected, permits), deadline).await,
             Err(()) => QueryAnswer::NoAnswer,
         };
@@ -309,17 +314,23 @@ impl<Source: SolverSource> Drop for Running<Source> {
     fn drop(&mut self) {
         let Some(mut compiler) = self.compiler.take() else { return };
         Source::discard(compiler.solver_mut());
-        drop(compiler);
-        if let Some(permit) = self.permit.take() {
-            match tokio::runtime::Handle::try_current() {
-                Ok(handle) => {
+        match tokio::runtime::Handle::try_current() {
+            Ok(handle) => {
+                drop(compiler);
+                if let Some(permit) = self.permit.take() {
                     handle.spawn(async move {
                         tokio::time::sleep(DISCARDED_SOLVER_LIFETIME).await;
                         drop(permit);
                     });
                 }
-                // no runtime to time the hold: keep the slot for good (fewer solvers, never more)
-                Err(_) => std::mem::forget(permit),
+            }
+            // no runtime: dropping a pooled solver spawns a task (it would panic), and nothing can time the hold. Leak both:
+            // the slot stays taken and the solver is never put back (fewer solvers, never more)
+            Err(_) => {
+                std::mem::forget(compiler);
+                if let Some(permit) = self.permit.take() {
+                    std::mem::forget(permit);
+                }
             }
         }
     }

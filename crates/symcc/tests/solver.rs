@@ -541,3 +541,37 @@ async fn a_solver_cancelled_from_outside_in_the_middle_of_a_query_is_discarded()
     assert!(cancelled.is_err(), "the answer was still running");
     assert_eq!(CANCEL_DISCARDS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn contradictory_selectors_are_not_allowed_without_a_permit() {
+    // the selection matches no object, so "the selection implies a permit" would hold with no permit at all
+    let configuration = configuration(&[("forbid-restricted", FORBID_RESTRICTED)]);
+    let oracle = oracle().await;
+    let contradictory = vec![requirement("tier", "In", &["a"]), requirement("tier", "In", &["b"])];
+    assert_ne!(decide(&configuration, &oracle, &list("ns", contradictory.clone())).await, Decision::Allow);
+    let with_permit = self::configuration(&[("tier-a", TIER_A)]);
+    // a permit exists, and the selection is empty: judged as before (the solver says every object of the empty set is allowed)
+    assert_eq!(decide(&with_permit, &oracle, &list("ns", contradictory)).await, Decision::Allow);
+    // a name that contradicts the field selector
+    let mut named = list("ns", vec![]);
+    named.name = "x".into();
+    named.field_selector = vec![requirement("metadata.name", "In", &["y"])];
+    assert_ne!(decide(&configuration, &oracle, &named).await, Decision::Allow);
+}
+
+#[test]
+fn dropping_an_unfinished_answer_outside_a_runtime_does_not_panic() {
+    // the guard of a running query is dropped by a plain thread: no runtime to spawn the slot hold on
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let configuration = Box::leak(Box::new(configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)])));
+    let open = Box::leak(Box::new(open_read(configuration, &list("ns", vec![requirement("tier", "In", &["a"])]))));
+    let oracle = Box::leak(Box::new(SymccOracle::new(SleepingCounting, Duration::from_secs(30), 2)));
+    let schema = &configuration.schema;
+    let mut answer = Box::pin(oracle.answer(schema, open));
+    runtime.block_on(async {
+        let _ = tokio::time::timeout(Duration::from_millis(400), &mut answer).await;
+    });
+    drop(runtime);
+    let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(answer)));
+    assert!(dropped.is_ok(), "dropping the answer outside a runtime panicked");
+}
