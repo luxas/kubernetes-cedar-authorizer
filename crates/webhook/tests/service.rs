@@ -207,7 +207,42 @@ fn conditions_beyond_the_limits_of_the_api_server_are_not_sent() {
 }
 
 #[test]
-fn an_issued_map_beyond_the_limits_is_folded_not_sent() {
+fn a_map_the_api_server_would_refuse_is_folded_not_sent() {
+    use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+    use kca_core::conditions_map::{Condition, ConditionsMap};
+    use kca_webhook::service::aware_status;
+    let condition = |id: &str, text: usize| Condition { id: id.into(), r#type: "kubernetes.cedarpolicy.com/residual-policy".into(), condition: "x".repeat(text), description: String::new() };
+    let map = |deny: Vec<Condition>, allow: Vec<Condition>| ConditionsAwareDecision::ConditionsMap(ConditionsMap { deny_conditions: deny, no_opinion_conditions: vec![], allow_conditions: allow });
+    // a valid map is sent as it is
+    let sent = aware_status(map(vec![condition("example.com/d", 10)], vec![]));
+    assert_eq!(sent["conditionalDecision"]["type"], "ConditionsMap");
+    // an oversized Deny condition: the fold is Deny
+    let folded = aware_status(map(vec![condition("example.com/d", 10241)], vec![condition("example.com/a", 1)]));
+    assert_eq!(folded, json!({"allowed": false, "denied": true, "reason": "denied by the Cedar policies"}));
+    // an oversized Allow condition and no Deny condition: the fold is NoOpinion
+    let folded = aware_status(map(vec![], vec![condition("example.com/a", 10241)]));
+    assert_eq!(folded, json!({"allowed": false}));
+}
+
+#[test]
+fn an_answer_outside_the_possible_decisions_becomes_the_failure_decision() {
+    use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+    use kca_core::conditions_map::{Condition, ConditionsMap};
+    use kca_core::decision::Decision;
+    use kca_webhook::service::possible_answer;
+    let condition = Condition { id: "example.com/c".into(), r#type: String::new(), condition: String::new(), description: String::new() };
+    let allow_only = ConditionsAwareDecision::ConditionsMap(ConditionsMap { deny_conditions: vec![], no_opinion_conditions: vec![], allow_conditions: vec![condition.clone()] });
+    let deny_only = ConditionsAwareDecision::ConditionsMap(ConditionsMap { deny_conditions: vec![condition], no_opinion_conditions: vec![], allow_conditions: vec![] });
+    assert_eq!(possible_answer(&allow_only, Decision::Deny), Decision::NoOpinion);
+    assert_eq!(possible_answer(&allow_only, Decision::Allow), Decision::Allow);
+    assert_eq!(possible_answer(&deny_only, Decision::Allow), Decision::Deny);
+    assert_eq!(possible_answer(&deny_only, Decision::NoOpinion), Decision::NoOpinion);
+}
+
+/// Through `authorize`: core does not encode a residual above 10240 bytes (`cedar_adapter::encode`);
+/// a forbid that cannot be encoded is a Deny at authorization, so nothing oversized is ever sent.
+#[test]
+fn an_oversized_residual_is_denied_through_authorize() {
     // a forbid whose residual is above 10240 bytes: a long literal compared with the object
     let long = "x".repeat(11000);
     let policies = format!(
@@ -217,7 +252,7 @@ fn an_issued_map_beyond_the_limits_is_folded_not_sent() {
     let dir = common::directory("oversized");
     let service = kca_webhook::service::Service::new(config::load(&common::config_in(&dir, &policies)).unwrap(), false);
     let status = status_of(&service.authorize(&sar("e2e-big", "create", "", Some(&FIVE))));
-    // the client handles conditions, but the map cannot be sent: the fold (Deny, there is a Deny condition)
+    // the client handles conditions, but the forbid cannot be sent: Deny
     assert_eq!(status, json!({"allowed": false, "denied": true, "reason": "denied by the Cedar policies"}));
 }
 

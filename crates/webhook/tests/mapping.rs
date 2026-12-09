@@ -210,10 +210,32 @@ fn every_admission_request_field_reaches_the_entities() {
     assert_eq!(evaluate(&service, &decision, &other_operation), "NoOpinion", "AdmissionRequest field operation");
 }
 
-/// The principal fields of the AdmissionRequest (`userInfo.uid`, `groups`, `extra`) are mapped, but
-/// Cedar's partial evaluation already resolved every principal attribute at authorization: the
-/// residual policies carry no reference to the principal, so these fields cannot change an
-/// evaluation. This test pins that premise: the residuals of the update above mention no principal.
+/// An optional principal attribute the SubjectAccessReview does not carry (no `uid`) is left open by
+/// Cedar's partial evaluation, and the residual names the principal by its id (the digest of the
+/// username when there is no uid). At admission the principal is built from `userInfo`: the same user
+/// gives the same id; another uid gives another entity, the residual errors, and the forbid denies.
+#[test]
+fn a_principal_left_open_at_authorization_is_rebuilt_from_the_user_info() {
+    let service = service();
+    let mut body = sar("e2e-acr", "update", "status", "", "ns9");
+    body["spec"]["uid"] = json!("");
+    let issued = status(&service, &body);
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let mut same_user = admission("UPDATE", "status", "n9", labelled("v2", "new9"), labelled("v2", "old9"));
+    same_user["userInfo"]["uid"] = json!("");
+    // the same user without a uid: the forbid on the uid applies
+    assert_eq!(evaluate(&service, &decision, &same_user), "Deny");
+    let mut other_uid = same_user.clone();
+    other_uid["userInfo"]["uid"] = json!("u-9");
+    assert_eq!(evaluate(&service, &decision, &other_uid), "Deny", "another principal than the one authorized");
+}
+
+/// When the SubjectAccessReview carries every principal attribute, partial evaluation resolves them
+/// all at authorization and the residual policies carry no reference to the principal: then the
+/// AdmissionRequest principal fields cannot change an evaluation. `groups` and `extra` are required
+/// attributes, always present at authorization (an `extra` key that is absent is known absent), so
+/// `userInfo.groups` and `userInfo.extra` can never change one. This test pins that premise.
 #[test]
 fn residual_policies_carry_no_principal_reference() {
     let service = service();
@@ -225,6 +247,9 @@ fn residual_policies_carry_no_principal_reference() {
             let text = condition["condition"].as_str().unwrap();
             texts += 1;
             assert!(!text.contains(r#"{"Var":"principal"}"#) && !text.contains("k8s::User"), "{text}");
+            // the namespace is always known at authorization: no residual reads it, so the
+            // AdmissionRequest's `namespace` cannot change an evaluation either
+            assert!(!text.contains(r#""attr":"namespace""#), "{text}");
         }
     }
     assert_eq!(texts, 3, "{map}");

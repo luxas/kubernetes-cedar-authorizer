@@ -84,12 +84,7 @@ impl Service {
                 catch_unwind(AssertUnwindSafe(|| {
                     self.maybe_panic();
                     if aware {
-                        match self.configuration.conditions_aware_authorize(&attributes) {
-                            ConditionsAwareDecision::Unconditional(decision) => unconditional_status(decision),
-                            ConditionsAwareDecision::ConditionsMap(map) if conditions_map_is_valid(&map) => conditional_status(&map),
-                            // a map the API server would reject (limits), or a union: what the fold gives
-                            other => unconditional_status(other.fold_down()),
-                        }
+                        aware_status(self.configuration.conditions_aware_authorize(&attributes))
                     } else {
                         unconditional_status(self.configuration.authorize(&attributes))
                     }
@@ -140,9 +135,31 @@ impl Service {
     /// `PossibleDecisions` of the decision it sent, and a refused answer is an error to the caller.
     fn answer(&self, type_meta: &TypeMeta, uid: &str, decision: Decision, sent: Option<&ConditionsAwareDecision>) -> Reply {
         let decision = match sent {
-            Some(sent) if !sent.possible_decisions().has(decision) => sent.failure_decision(),
-            _ => decision,
+            Some(sent) => possible_answer(sent, decision),
+            None => decision,
         };
         Reply::json(200, &conditions_response(&type_meta.api_version, &type_meta.kind, uid, decision))
+    }
+}
+
+/// The `status` for a client that handles conditions. A map the API server would reject (its limits,
+/// `conditions_map_is_valid`) or a union is not sent: the client gets what the fold gives. Core never
+/// issues either today; this is the guard if it ever did.
+pub fn aware_status(decision: ConditionsAwareDecision) -> Value {
+    match decision {
+        ConditionsAwareDecision::Unconditional(decision) => unconditional_status(decision),
+        ConditionsAwareDecision::ConditionsMap(map) if conditions_map_is_valid(&map) => conditional_status(&map),
+        other => unconditional_status(other.fold_down()),
+    }
+}
+
+/// The answer to a conditions review: `evaluated`, unless the API server would refuse it because it is
+/// not in `PossibleDecisions` of the decision it sent (`webhook.go`); then the failure decision. Core's
+/// evaluation of a map never gives such an answer; this is the guard if it ever did.
+pub fn possible_answer(sent: &ConditionsAwareDecision, evaluated: Decision) -> Decision {
+    if sent.possible_decisions().has(evaluated) {
+        evaluated
+    } else {
+        sent.failure_decision()
     }
 }
