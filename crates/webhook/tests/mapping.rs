@@ -279,10 +279,11 @@ fn residual_policies_carry_no_principal_reference() {
 /// The namespace: when the SubjectAccessReview has none (`""`), the resource entity has no
 /// `namespace` attribute at authorization, Cedar leaves `resource has namespace` open, and the
 /// residual is decided by the AdmissionRequest's `namespace` (blind review 2, MINOR-1). The API server
-/// sends the same namespace in both reviews except when a Namespace is created: the
-/// SubjectAccessReview then has none and the AdmissionRequest carries the object's name as its
-/// namespace (`handlers/create.go`, see the next test). This pair (a ConfigMapStatus with namespaces
-/// that differ) does not occur; it shows that the field is mapped.
+/// sends the same namespace in both reviews except when a Namespace is created with
+/// `metadata.name`: the SubjectAccessReview then has none and the AdmissionRequest carries the
+/// object's name as its namespace (`handlers/create.go:152-157`, see the next test). With
+/// `generateName` both stay empty. This pair (a ConfigMapStatus with namespaces that differ) does not
+/// occur; it shows that the field is mapped.
 #[test]
 fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
     let service = service();
@@ -298,10 +299,14 @@ fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
     assert_eq!(evaluate(&service, &decision, &without), "Deny");
 }
 
-/// Creating a Namespace: the SubjectAccessReview has no namespace and no name (`POST
-/// /api/v1/namespaces`), the AdmissionRequest has both set to the object's name (`create.go`: the
-/// name from the object, then `namespace = name` for the namespaces resource). The forbid on the
-/// namespace is decided at admission from that value (blind review 3, MINOR-1).
+/// Creating a Namespace with `metadata.name`: the SubjectAccessReview has no namespace and no name
+/// (`POST /api/v1/namespaces`), the AdmissionRequest has both set to the object's name
+/// (`create.go:152-154` takes the name from the object, `:155-157` sets `namespace = name` for the
+/// namespaces resource). The forbid on the namespace is decided at admission from that value (blind
+/// review 3, MINOR-1). With `generateName` and no `metadata.name` both stay empty in the
+/// AdmissionRequest (the name is generated later, `registry/generic/registry/store.go:619-625`); only
+/// the object has the name, so a policy on a Namespace create should test `resource.name`, not
+/// `resource.namespace` (blind review 4, MINOR-1).
 #[test]
 fn a_namespace_create_gets_its_namespace_from_the_admission_request() {
     let service = service();
