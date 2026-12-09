@@ -187,3 +187,25 @@ async fn a_panic_while_deciding_a_read_is_a_deny() {
     let reply = status(&service, sar("reader", "list", tier_a(), true)).await;
     assert!(denied(&reply), "{reply}");
 }
+
+#[test]
+fn the_solver_timeout_is_validated() {
+    let lookup = |timeout: Option<&'static str>| {
+        let mut environment = vec![
+            ("TLS_CERT_PATH", "/unused/c"),
+            ("TLS_KEY_PATH", "/unused/k"),
+            ("CEDAR_SCHEMA_FILE", "/unused/s"),
+            ("CEDAR_POLICY_DIR", "/unused/p"),
+            ("CEDAR_RESOURCE_TYPES_FILE", "/unused/r"),
+        ];
+        if let Some(timeout) = timeout {
+            environment.push(("CEDAR_READ_SOLVER_TIMEOUT_MS", timeout));
+        }
+        Config::from_lookup(move |name| environment.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string()))
+    };
+    assert_eq!(lookup(None).unwrap().read_solver_timeout_milliseconds, 2000);
+    assert_eq!(lookup(Some("4749")).unwrap().read_solver_timeout_milliseconds, 4749);
+    for bad in ["0", "4750", "60000", "abc", "-1"] {
+        assert!(lookup(Some(bad)).is_err(), "{bad}");
+    }
+}

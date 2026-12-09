@@ -26,10 +26,10 @@ async fn run() -> Result<(), String> {
     let mut service = service::Service::new(configuration, config.debug_counters);
     // the solver of the reads (cvc5 through the SolverPool). Without it a read that needs it is answered Deny (a forbid
     // is open) or NoOpinion, never Allow
-    match kca_symcc::PoolSource::new(Default::default()).await {
+    match kca_symcc::PoolSource::new(cedar_policy_symcc_pool_config()).await {
         Ok(source) => {
             let timeout = std::time::Duration::from_millis(config.read_solver_timeout_milliseconds);
-            service = service.with_read_oracle(Arc::new(kca_symcc::SymccOracle::new(source, timeout, 4)));
+            service = service.with_read_oracle(Arc::new(kca_symcc::SymccOracle::new(source, timeout, kca_symcc::SOLVER_SLOTS)));
             eprintln!("kca-webhook: read solver ready (timeout {} ms)", config.read_solver_timeout_milliseconds);
         }
         Err(error) => eprintln!("kca-webhook: warning: no read solver ({error}): reads that need one are not allowed"),
@@ -44,4 +44,9 @@ async fn run() -> Result<(), String> {
         }
     };
     server::serve(listener, tls, service, shutdown).await.map_err(|error| error.to_string())
+}
+
+/// The pool and the oracle have the same number of solvers.
+fn cedar_policy_symcc_pool_config() -> kca_symcc::PoolConfig {
+    kca_symcc::PoolConfig { max_solvers: kca_symcc::SOLVER_SLOTS, ..Default::default() }
 }

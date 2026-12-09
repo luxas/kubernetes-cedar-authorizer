@@ -412,6 +412,11 @@ impl KubernetesEntityBuilder {
     /// objects, and the answer is the answer for the broader read. Lean: `EntityBuilder.selection`.
     pub fn selection_policy(&self, attributes: &Attributes, entity_type: &str) -> String {
         let resource = format!("{entity_type}::{}", cedar_string(RESERVED_RESOURCE_ID));
+        // a type the schema gives no `stored` (a subresource, a review) has no object to select: the selection is everything
+        // of that type. Requiring `has "stored"` there would make it empty and every question about it vacuously true.
+        if !matches!(self.schema_types.path_type(entity_type, &["stored"]), Some(SchemaType::Record { .. })) {
+            return "permit (principal, action, resource) when { true };".to_string();
+        }
         let mut clauses: Vec<String> = vec![format!("{resource} has \"stored\"")];
         let version = attributes.api_version.as_str();
         let declared = |path: &[&str]| self.schema_types.path_type(entity_type, path);

@@ -341,3 +341,129 @@ async fn a_permit_that_errors_takes_nothing_from_the_permit_that_allows() {
     let selector = vec![requirement("tier", "In", &["a"]), requirement("restricted", "DoesNotExist", &[])];
     assert_eq!(decide(&configuration, &oracle, &list("ns", selector)).await, Decision::Allow);
 }
+
+// ---- a type with no `stored`: no object to select, the selection is everything of the type
+
+fn token_list() -> kca_core::kubernetes::Attributes {
+    kca_core::kubernetes::Attributes {
+        user: alice(),
+        verb: "list".into(),
+        resource: "serviceaccounts".into(),
+        subresource: "token".into(),
+        namespace: "ns".into(),
+        api_version: "v1".into(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_type_without_stored_is_judged_on_everything_of_the_type() {
+    // `core::ServiceAccountToken` has no `stored`: a selection that required it would be empty and make every question vacuously true
+    let permit_x = r#"permit (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken) when { resource has name && resource.name == "x" };"#;
+    let configuration = configuration(&[("permit-x", permit_x)]);
+    let oracle = oracle().await;
+    // the name is unknown: names other than x are not permitted
+    assert_eq!(decide(&configuration, &oracle, &token_list()).await, Decision::NoOpinion);
+    let forbid_x = r#"forbid (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken) when { resource has name && resource.name == "x" };"#;
+    let permit_all = r#"permit (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken);"#;
+    let configuration = self::configuration(&[("permit", permit_all), ("forbid-x", forbid_x)]);
+    // a forbid on the name applies to the objects of the type: it is not ignored
+    assert_eq!(decide(&configuration, &oracle, &token_list()).await, Decision::Deny);
+}
+
+// ---- two forbids: every one of them counts
+
+#[tokio::test]
+async fn every_open_forbid_counts_not_only_the_first() {
+    let sensitive = r#"forbid (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+      resource has stored && resource.stored has v1 && resource.stored.v1 has metadata && resource.stored.v1.metadata has labels &&
+      resource.stored.v1.metadata.labels has sensitive && resource.stored.v1.metadata.labels.sensitive == "yes" };"#;
+    let configuration = configuration(&[("permit", PERMIT_LIST), ("forbid-restricted", FORBID_RESTRICTED), ("forbid-sensitive", sensitive)]);
+    let oracle = oracle().await;
+    // excluding the first forbid's objects leaves the second
+    let only_first = vec![requirement("restricted", "DoesNotExist", &[])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", only_first)).await, Decision::Deny);
+    let only_second = vec![requirement("sensitive", "DoesNotExist", &[])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", only_second)).await, Decision::Deny);
+    let both = vec![requirement("restricted", "DoesNotExist", &[]), requirement("sensitive", "DoesNotExist", &[])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", both)).await, Decision::Allow);
+}
+
+// ---- the slot of a solver that timed out is held, and the answer never outlives its deadline with a solver in an unknown state
+
+static HELD_ACQUIRES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct CountingSleep;
+
+impl SolverSource for CountingSleep {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        HELD_ACQUIRES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        LocalSolver::from_command(Command::new("sleep").args(["30"])).map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {}
+}
+
+#[tokio::test]
+async fn the_slot_of_a_solver_that_timed_out_stays_taken() {
+    let policies = [("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)];
+    let configuration = configuration(&policies);
+    let oracle = SymccOracle::new(CountingSleep, Duration::from_millis(300), 1);
+    let selector = || vec![requirement("tier", "In", &["a"])];
+    assert_eq!(decide(&configuration, &oracle, &list("ns", selector())).await, Decision::Deny);
+    assert_eq!(HELD_ACQUIRES.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // the only slot is held by the solver that may still be running: the second read does not start another one
+    assert_eq!(decide(&configuration, &oracle, &list("ns", selector())).await, Decision::Deny);
+    assert_eq!(HELD_ACQUIRES.load(std::sync::atomic::Ordering::SeqCst), 1, "a second solver was started while the first may still run");
+}
+
+static DISCARDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static ALTERNATING_ACQUIRES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The first solver is cvc5 (answers at once), the second never answers; each is slow to be handed out.
+struct Alternating(Duration);
+
+impl SolverSource for Alternating {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        tokio::time::sleep(self.0).await;
+        if ALTERNATING_ACQUIRES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            LocalSolver::cvc5().map_err(|error| error.to_string())
+        } else {
+            LocalSolver::from_command(Command::new("sleep").args(["30"])).map_err(|error| error.to_string())
+        }
+    }
+    fn discard(_: &mut LocalSolver) {
+        DISCARDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn the_deadline_of_the_whole_answer_falls_inside_a_query_and_the_solver_is_discarded() {
+    // T = 1 s, the answer's deadline is 2.5 s. The forbid query is answered at about 0.9 s; the permit query gets its solver at
+    // about 1.9 s and hangs: the deadline (2.5 s) falls inside it, and the solver must be discarded, not dropped back into a pool
+    let policies = [("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)];
+    let configuration = configuration(&policies);
+    let oracle = SymccOracle::new(Alternating(Duration::from_millis(900)), Duration::from_secs(1), 4);
+    let started = std::time::Instant::now();
+    let selector = vec![requirement("tier", "In", &["a"]), requirement("restricted", "DoesNotExist", &[])];
+    let decision = decide(&configuration, &oracle, &list("ns", selector)).await;
+    assert_eq!(decision, Decision::NoOpinion, "the forbid query held, the permit query got no answer");
+    assert!(started.elapsed() < Duration::from_millis(2800), "took {:?}", started.elapsed());
+    assert_eq!(DISCARDS.load(std::sync::atomic::Ordering::SeqCst), 1, "the solver cut off by the deadline was not discarded");
+}
+
+#[tokio::test]
+async fn a_policy_that_does_not_compile_gives_no_answer_for_each_query() {
+    // a selection that parses but is not well typed against the schema: the forbid query and the permit query cannot be compiled
+    let ill_typed = Some(r#"permit (principal, action, resource) when { resource.nonexistent == 1 };"#.to_string());
+    let both = configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)]);
+    let mut open = open_read(&both, &list("ns", vec![requirement("tier", "In", &["a"])]));
+    open.selection = ill_typed.clone();
+    assert_eq!(oracle().await.answer(&both.schema, &open).await.0, QueryAnswer::NoAnswer, "the forbid query");
+    let only_permits = configuration(&[("tier-a", TIER_A)]);
+    let mut open = open_read(&only_permits, &list("ns", vec![requirement("tier", "In", &["a"])]));
+    assert!(!open.forbid_open);
+    open.selection = ill_typed;
+    assert_eq!(oracle().await.answer(&only_permits.schema, &open).await, (QueryAnswer::Holds, QueryAnswer::NoAnswer), "the permit query");
+}

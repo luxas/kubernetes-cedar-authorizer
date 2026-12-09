@@ -29,9 +29,10 @@ use kca_core::cedar_adapter::{Schema, Uid};
 use serde_json::{json, Value};
 use std::future::Future;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::Semaphore;
+use tokio::time::Instant;
 
 /// How long a solver that timed out may still be running: cvc5 of `SolverPool` is started with `--tlimit=60000`
 /// and the pool cannot change it, and a discarded solver is not killed.
@@ -94,7 +95,15 @@ pub struct SymccOracle<Source: SolverSource> {
     /// One slot per solver that may be running: a slot of a solver that timed out is held for
     /// `DISCARDED_SOLVER_LIFETIME`, so that a burst of timeouts cannot start more cvc5 processes than `slots`.
     slots: Arc<Semaphore>,
+    /// The schema compiled once: it is the same for every read (a webhook has one schema). `None`: it does not compile.
+    compiled_schema: OnceLock<Option<CompiledSchema>>,
 }
+
+/// The number of solvers the webhook runs at most, and the slots of the oracle: one number for both.
+pub const SOLVER_SLOTS: usize = 4;
+
+/// The configuration of the `SolverPool` (re-exported so that the webhook need not depend on `cedar-policy-symcc`).
+pub use cedar_policy_symcc::solver_pool::SolverPoolConfig as PoolConfig;
 
 /// One compiled question.
 struct Queries {
@@ -138,13 +147,19 @@ fn disjunction(bodies: Vec<Value>) -> Option<Value> {
 
 impl<Source: SolverSource> SymccOracle<Source> {
     pub fn new(source: Source, query_timeout: Duration, slots: usize) -> SymccOracle<Source> {
-        SymccOracle { source, query_timeout, slots: Arc::new(Semaphore::new(slots.max(1))) }
+        SymccOracle { source, query_timeout, slots: Arc::new(Semaphore::new(slots.max(1))), compiled_schema: OnceLock::new() }
     }
 
     /// Compile the queries. A failure is `Err(())` for that query: `NoAnswer`.
-    fn compile(schema: &Schema, open: &OpenRead, forbid_needed: bool) -> Result<Queries, ()> {
+    /// shortcut: compiling the policies of a read is CPU work on the calling thread, outside every deadline (the schema is
+    /// compiled once, but the residual policies of each read are not); move it to `spawn_blocking` if policy sets grow large.
+    fn compile(&self, schema: &Schema, open: &OpenRead, forbid_needed: bool) -> Result<Queries, ()> {
         let env = request_env(open)?;
-        let compiled_schema = CompiledSchema::new(schema.cedar_schema()).map_err(|_| ())?;
+        let compiled_schema = self
+            .compiled_schema
+            .get_or_init(|| CompiledSchema::new(schema.cedar_schema()).ok())
+            .as_ref()
+            .ok_or(())?;
         let selection_text = open.selection.as_deref().ok_or(())?;
         let selection = Policy::parse(Some(PolicyId::new("selection")), selection_text).map_err(|_| ())?;
         let forbid = if forbid_needed {
@@ -158,7 +173,7 @@ impl<Source: SolverSource> SymccOracle<Source> {
                     "forbid-checker",
                     json!({"!": {"arg": {"&&": {"left": body_of(&selection)?, "right": any_forbid}}}}),
                 )?;
-                CompiledPolicy::compile(&checker, &env, &compiled_schema).map_err(|_| ())
+                CompiledPolicy::compile(&checker, &env, compiled_schema).map_err(|_| ())
             })())
         } else {
             None
@@ -172,27 +187,33 @@ impl<Source: SolverSource> SymccOracle<Source> {
                 permits.add(permit).map_err(|_| ())?;
             }
             Ok((
-                CompiledPolicySet::compile(&selected, &env, &compiled_schema).map_err(|_| ())?,
-                CompiledPolicySet::compile(&permits, &env, &compiled_schema).map_err(|_| ())?,
+                CompiledPolicySet::compile(&selected, &env, compiled_schema).map_err(|_| ())?,
+                CompiledPolicySet::compile(&permits, &env, compiled_schema).map_err(|_| ())?,
             ))
         })();
         Ok(Queries { forbid, permit })
     }
 
-    /// Run one query on a solver, with the timeout; a solver that timed out or errored is discarded and its slot
-    /// held for the time it may keep running.
-    async fn run(&self, query: Query<'_>) -> QueryAnswer {
+    /// The time a step may take: at most `query_timeout`, and never past the deadline of the whole answer.
+    fn step_deadline(&self, deadline: Instant) -> Instant {
+        (Instant::now() + self.query_timeout).min(deadline)
+    }
+
+    /// Run one query on a solver, every step bounded by `step_deadline`; a solver that timed out or errored is discarded
+    /// and, after a timeout, its slot held for the time it may keep running. No step outlives `deadline`, so the future is
+    /// never cancelled from outside with a solver in an unknown state.
+    async fn run(&self, query: Query<'_>, deadline: Instant) -> QueryAnswer {
         // no slot (solvers that timed out may still be running) must not hold a read for ever either
-        let Ok(Ok(permit)) = tokio::time::timeout(self.query_timeout, self.slots.clone().acquire_owned()).await else {
+        let Ok(Ok(permit)) = tokio::time::timeout_at(self.step_deadline(deadline), self.slots.clone().acquire_owned()).await else {
             return QueryAnswer::NoAnswer;
         };
         // a pool with no free solver must not hold a read for ever
-        let Ok(Ok(solver)) = tokio::time::timeout(self.query_timeout, self.source.acquire()).await else {
+        let Ok(Ok(solver)) = tokio::time::timeout_at(self.step_deadline(deadline), self.source.acquire()).await else {
             return QueryAnswer::NoAnswer;
         };
         let Ok(mut compiler) = CedarSymCompiler::new(solver) else { return QueryAnswer::NoAnswer };
         // the compiler lives outside the timed future: on a timeout the caller still holds the solver
-        let outcome = tokio::time::timeout(self.query_timeout, async {
+        let outcome = tokio::time::timeout_at(self.step_deadline(deadline), async {
             match query {
                 Query::Forbid(policy) => compiler.check_always_matches_opt(policy).await,
                 Query::Permit(selected, permits) => compiler.check_implies_opt(selected, permits).await,
@@ -221,29 +242,23 @@ impl<Source: SolverSource> SymccOracle<Source> {
 
     /// The answers to the two queries of an open read: `(forbid, permit)`. The `forbid` query is asked only if a
     /// Deny condition is left (`OpenRead::forbid_open`; otherwise `Holds`), the `permit` query only if the first
-    /// holds (otherwise the read is Deny whatever it answers, and `NoAnswer` is returned for it).
+    /// holds (otherwise the read is Deny whatever it answers, and `NoAnswer` is returned for it). The whole answer
+    /// has one deadline, `2 * query_timeout + 500 ms` after the call, that every step respects.
     pub async fn answer(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
-        // one deadline for the whole read: compiling, the wait for a slot and a solver, and both queries
-        match tokio::time::timeout(self.query_timeout * 2 + Duration::from_millis(500), self.answer_within(schema, open)).await {
-            Ok(answers) => answers,
-            Err(_) => (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer),
-        }
-    }
-
-    async fn answer_within(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
-        let Ok(queries) = Self::compile(schema, open, open.forbid_open) else {
+        let deadline = Instant::now() + self.query_timeout * 2 + Duration::from_millis(500);
+        let Ok(queries) = self.compile(schema, open, open.forbid_open) else {
             return (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer);
         };
         let forbid = match &queries.forbid {
             None => QueryAnswer::Holds,
-            Some(Ok(policy)) => self.run(Query::Forbid(policy)).await,
+            Some(Ok(policy)) => self.run(Query::Forbid(policy), deadline).await,
             Some(Err(())) => QueryAnswer::NoAnswer,
         };
         if forbid != QueryAnswer::Holds {
             return (forbid, QueryAnswer::NoAnswer);
         }
         let permit = match &queries.permit {
-            Ok((selected, permits)) => self.run(Query::Permit(selected, permits)).await,
+            Ok((selected, permits)) => self.run(Query::Permit(selected, permits), deadline).await,
             Err(()) => QueryAnswer::NoAnswer,
         };
         (forbid, permit)

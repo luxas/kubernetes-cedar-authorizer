@@ -19,30 +19,34 @@ use std::str::FromStr;
 struct Object {
     labels: BTreeMap<String, String>,
     name: String,
-    namespace: String,
+    /// `None`: the object has no namespace (a cluster-scoped object seen by a read over all namespaces).
+    namespace: Option<String>,
+    /// `data.mode`, an optional String field the schema declares.
+    mode: Option<String>,
 }
 
 fn objects() -> Vec<Object> {
     let label_sets: Vec<Vec<(&str, &str)>> = vec![
         vec![],
         vec![("tier", "a")],
-        vec![("tier", "b")],
         vec![("tier", "")],
         vec![("tier", "a\"b")],
         vec![("tier", "back\\slash")],
         vec![("tier", "line\nbreak")],
         vec![("tier", "a"), ("restricted", "yes")],
-        vec![("restricted", "yes")],
     ];
     let mut objects = Vec::new();
     for labels in &label_sets {
         for name in ["web", "db"] {
-            for namespace in ["ns1", "ns2"] {
-                objects.push(Object {
-                    labels: labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-                    name: name.into(),
-                    namespace: namespace.into(),
-                });
+            for namespace in [Some("ns1"), Some("ns2"), None] {
+                for mode in [None, Some("x"), Some("")] {
+                    objects.push(Object {
+                        labels: labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                        name: name.into(),
+                        namespace: namespace.map(String::from),
+                        mode: mode.map(String::from),
+                    });
+                }
             }
         }
     }
@@ -67,9 +71,12 @@ fn matches(object: &Object, label: &[SelectorRequirement], field: &[SelectorRequ
         }
     });
     let field_ok = field.iter().all(|r| {
+        // an absent field is the empty string (Go `fields.Set.Get`)
+        let empty = String::new();
         let value = match r.key.as_str() {
             "metadata.name" => &object.name,
-            "metadata.namespace" => &object.namespace,
+            "metadata.namespace" => object.namespace.as_ref().unwrap_or(&empty),
+            "data.mode" => object.mode.as_ref().unwrap_or(&empty),
             _ => return true,
         };
         match r.operator.as_str() {
@@ -81,21 +88,34 @@ fn matches(object: &Object, label: &[SelectorRequirement], field: &[SelectorRequ
     label_ok && field_ok
 }
 
-/// Whether the selection policy is true for the object: Cedar allows iff the policy's `when` is true (an error skips it).
-fn selects(configuration: &kca_core::authorizer::CedarConfiguration<kca_core::kubernetes::KubernetesEntityBuilder>, attributes: &Attributes, object: &Object) -> bool {
+/// The selection policy of the attributes, parsed once.
+fn selection_of(configuration: &kca_core::authorizer::CedarConfiguration<kca_core::kubernetes::KubernetesEntityBuilder>, attributes: &Attributes) -> PolicySet {
     let text = configuration.builder.selection(attributes).expect("a selection for a configmap read");
-    let policies = PolicySet::from_str(&text).unwrap_or_else(|error| panic!("the selection does not parse: {error}\n{text}"));
-    let mut metadata = json!({"name": object.name, "namespace": object.namespace});
+    PolicySet::from_str(&text).unwrap_or_else(|error| panic!("the selection does not parse: {error}\n{text}"))
+}
+
+/// Whether the selection policy is true for the object: Cedar allows iff the policy's `when` is true (an error skips it).
+/// The attributes of the resource entity are the object's own (the ties of the selection hold by construction).
+fn selects(configuration: &kca_core::authorizer::CedarConfiguration<kca_core::kubernetes::KubernetesEntityBuilder>, policies: &PolicySet, object: &Object) -> bool {
+    let mut metadata = json!({"name": object.name});
+    if let Some(namespace) = &object.namespace {
+        metadata["namespace"] = json!(namespace);
+    }
     if !object.labels.is_empty() {
         metadata["labels"] = json!(object.labels);
+    }
+    let mut version = json!({"metadata": metadata});
+    if let Some(mode) = &object.mode {
+        version["data"] = json!({"mode": mode});
+    }
+    let mut resource = json!({"apiGroup": "", "resource": "configmaps", "name": object.name, "stored": {"v1": version}});
+    if let Some(namespace) = &object.namespace {
+        resource["namespace"] = json!(namespace);
     }
     let entities = Entities::from_json_value(
         json!([
             {"uid": {"type": "k8s::User", "id": "u"}, "attrs": {"username": "u", "groups": [], "extra": {}}, "parents": []},
-            {"uid": {"type": "core::ConfigMap", "id": "@conditional-request"},
-             "attrs": {"apiGroup": "", "resource": "configmaps", "namespace": object.namespace, "name": object.name,
-                       "stored": {"v1": {"metadata": metadata}}},
-             "parents": []},
+            {"uid": {"type": "core::ConfigMap", "id": "@conditional-request"}, "attrs": resource, "parents": []},
         ]),
         Some(configuration.schema.cedar_schema()),
     )
@@ -108,7 +128,7 @@ fn selects(configuration: &kca_core::authorizer::CedarConfiguration<kca_core::ku
         None,
     )
     .expect("request");
-    Authorizer::new().is_authorized(&request, &policies, &entities).decision() == Decision::Allow
+    Authorizer::new().is_authorized(&request, policies, &entities).decision() == Decision::Allow
 }
 
 fn label_templates() -> Vec<SelectorRequirement> {
@@ -138,6 +158,14 @@ fn field_templates() -> Vec<SelectorRequirement> {
         requirement("metadata.name", "NotIn", &[""]),
         requirement("metadata.namespace", "In", &["ns1"]),
         requirement("metadata.namespace", "NotIn", &["ns1"]),
+        requirement("metadata.namespace", "In", &[""]),
+        requirement("metadata.namespace", "NotIn", &[""]),
+        // an optional String field the objects may lack
+        requirement("data.mode", "In", &["x"]),
+        requirement("data.mode", "NotIn", &["x"]),
+        requirement("data.mode", "In", &[""]),
+        requirement("data.mode", "NotIn", &[""]),
+        requirement("data.mode", "In", &["x", ""]),
     ]
 }
 
@@ -171,16 +199,17 @@ fn the_selection_is_exactly_what_the_selectors_match_for_requirements_the_schema
     let mut rejected_some = 0;
     for (label, field) in &sets {
         let attributes = attributes_with(label.clone(), field.clone(), "v1");
+        let policies = selection_of(&configuration, &attributes);
         for object in &objects {
             let expected = matches(object, label, field);
-            let got = selects(&configuration, &attributes, object);
+            let got = selects(&configuration, &policies, object);
             assert_eq!(got, expected, "label {label:?} field {field:?} object {object:?}");
             compared += 1;
             if got { selected_some += 1 } else { rejected_some += 1 }
         }
     }
     println!("compared {compared} (selector, object) pairs: {selected_some} selected, {rejected_some} not");
-    assert!(compared > 4000 && selected_some > 500 && rejected_some > 500, "vacuity guard");
+    assert!(compared > 10000 && selected_some > 1000 && rejected_some > 1000, "vacuity guard");
 }
 
 #[test]
@@ -188,8 +217,13 @@ fn a_known_name_and_namespace_are_ties_to_the_object() {
     let configuration = configuration_for_selection();
     let mut attributes = list("ns1", vec![]);
     attributes.name = "web".into();
+    let policies = selection_of(&configuration, &attributes);
     for object in objects() {
-        assert_eq!(selects(&configuration, &attributes, &object), object.name == "web" && object.namespace == "ns1", "{object:?}");
+        assert_eq!(
+            selects(&configuration, &policies, &object),
+            object.name == "web" && object.namespace.as_deref() == Some("ns1"),
+            "{object:?}"
+        );
     }
 }
 
@@ -207,9 +241,10 @@ fn a_requirement_the_schema_cannot_express_only_broadens_the_selection() {
     ];
     for (label, field) in inexpressible {
         let attributes = attributes_with(label.clone(), field.clone(), "v1");
+        let policies = selection_of(&configuration, &attributes);
         for object in objects() {
             // an unexpressed requirement constrains nothing: the selection is the one of no requirement
-            assert!(selects(&configuration, &attributes, &object), "{label:?} {field:?} {object:?}");
+            assert!(selects(&configuration, &policies, &object), "{label:?} {field:?} {object:?}");
         }
     }
 }
