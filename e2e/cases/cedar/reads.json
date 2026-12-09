@@ -401,8 +401,9 @@
      },
      "handled": "conditional",
      "expect": {
-      "decision": "NoOpinion"
-     }
+      "decision": "Allow"
+     },
+     "title": "the webhook says NoOpinion (the read is not provably allowed, no forbid applies); RBAC allows"
     },
     {
      "verb": "list",

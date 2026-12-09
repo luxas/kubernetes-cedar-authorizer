@@ -927,7 +927,7 @@ add("reads", cid, "list: not provably allowed and no forbid applies is NoOpinion
     f'''
 permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
 when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.tier && {LABELS}.tier == "a" }};''',
-    [rsar("list", "NoOpinion", labels=[lbl("tier", "In", "a", "b")]),
+    [rsar("list", "Allow", labels=[lbl("tier", "In", "a", "b")], title="the webhook says NoOpinion (the read is not provably allowed, no forbid applies); RBAC allows"),
      read("list", "allowed", label="tier in (a,b)"),
      read("list", "allowed", label="tier=a"),
      read("list", "allowed")],

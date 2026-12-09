@@ -203,7 +203,9 @@ refused at load). The summary line counts cases run, steps, assertions and revie
   Cedar's reference semantics (an erroring policy does not apply). The two cases are tagged
   `depends_on: PLAN.md D-2, 3.2/D-10`; under D-2 and D-10 as written (an erroring forbid does not apply, an exactly-`error` residual is dropped) the permit in each case would make them Allow. The brief wins here; the plan owner has to confirm.
 - **E-8a Impersonation** is covered by SubjectAccessReview steps (`impersonate` on users and groups); constrained impersonation stays skipped (Later, needs the impersonated principal as context).
-- **E-8 Reads are listed and skipped** (writes only for now); CEL-specific cases are skipped (D-4);
+- **E-8 Reads are cases** (`cases/cedar/reads.json`, `docs/reads/READS_PLAN.md`): get, list and watch get an unconditional decision, never a
+  conditional one, in every profile; what partial evaluation leaves open is answered by a SymCC check through the `SolverPool` (cvc5 is in the
+  webhook image). Legacy read cases over types the schema lacks and non-resource requests stay skipped, with a reason; CEL-specific cases are skipped (D-4);
   namespace-object cases are skipped (D-5). Each has a reason in `cases/cedar/skipped.json`.
 - **E-9 Adaptations where Cedar differs from the CEL test webhook:** Cedar sees the verb at
   authorization, so the "operation-aware" case is a Deny at authorization; Cedar has no NoOpinion
