@@ -7,13 +7,14 @@ policies, runs a table of cases and deletes the cluster.
 
 ```sh
 e2e/run.sh selftest                                  # harness self-test, stand-in webhook (runs now)
-e2e/run.sh cedar --webhook-image IMG --webhook-counters   # the Cedar cases, real webhook (once it exists)
+e2e/run.sh cedar --webhook-image IMG --webhook-counters   # the Cedar cases, real webhook
 e2e/run.sh cedar                                     # validate the Cedar policies, list the pending cases
 e2e/run.sh selftest --profile gate-off               # also: enforcer-off; see harness/run.py --help
 ```
 
-Nothing under `e2e/` is a Cedar implementation. The Cedar webhook (`crates/webhook`) does not
-exist yet; the harness takes its image as a parameter. `e2e/standin/` is a **stand-in webhook for
+Nothing under `e2e/` is a Cedar implementation. The Cedar webhook is `crates/webhook`
+(`crates/webhook/build-image.sh` builds the image `kca-webhook:<git sha>`); the harness takes its image
+as a parameter. `e2e/standin/` is a **stand-in webhook for
 the harness self-test only**: it answers from a static per-user rule table and evaluates a toy
 condition language, so that every Kubernetes path (both phases, fold-down, failures) can be shown
 to work end to end without Cedar.
@@ -78,31 +79,54 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
 
 - A docker image in the local docker (`kind load` copies it), runnable with these environment
   variables (extra ones with `--webhook-env K=V`, arguments with `--webhook-arg`):
-  `TLS_CERT_PATH`, `TLS_KEY_PATH` (PEM, under `/kca/certs`), `LISTEN_ADDR=127.0.0.1:8443`,
+  `TLS_CERT_PATH`, `TLS_KEY_PATH` (PEM, under `/kca/certs`; the webhook refuses to start without them),
+  `LISTEN_ADDR=127.0.0.1:8443` (default: loopback),
   `CEDAR_SCHEMA_FILE=/kca/schema.cedarschema`, `CEDAR_POLICY_DIR=/kca/policies` (one `.cedar` file
-  per case; all are one policy set; policies carry no `@id`, so the webhook must give them ids that
-  are unique across files, for example `<file stem>.policy<n>`, before deriving condition ids, D-3).
+  per case; all are one policy set; policies carry no `@id`, so the webhook gives them the ids
+  `<file stem>.policy<n>`, n from 0 in file order, files in the order of their names, before deriving
+  condition ids, D-3),
+  `CEDAR_RESOURCE_TYPES_FILE=/kca/resource-types.json` (a copy of `cases/cedar-resource-types.json`: a
+  JSON list of `{apiGroup, resource, subresource, entityType}`, which resource is which entity type
+  of the schema; the schema itself carries no group or resource),
+  `CEDAR_CLIENT_CA_FILE=/kca/certs/ca.crt` (the API server must present a client certificate this CA
+  signed; the harness's webhook kubeconfig carries `client.crt`/`client.key`),
+  `CEDAR_DEBUG_COUNTERS=1` (set by the harness when `--webhook-counters` is given; without it
+  `/debug/counters` answers 404).
+  Every policy is validated against the schema at start; one that does not stops the webhook with
+  an error naming the policy ids.
 - `GET /readyz` returning 200 when ready.
 - `POST /authorize`: SubjectAccessReview `authorization.k8s.io/v1`; a conditional answer in
-  `status.conditionalDecision` only when `spec.authorizationOptions.handledDecisionTypes` contains
-  `ConditionsMap`, otherwise the fail-closed fold (Deny if there is a Deny condition, else NoOpinion).
+  `status.conditionalDecision` (`allowed` false, `denied` false, no `reason`) only when
+  `spec.authorizationOptions.handledDecisionTypes` is a superset of all five types (`Allow`, `Deny`,
+  `NoOpinion`, `ConditionsMap`, `Union`; Go `SupportsConditionalAuthorization`), otherwise the
+  fail-closed fold (Deny if there is a Deny condition, else NoOpinion). `apiVersion` and `kind` are
+  echoed. A map beyond the limits of the API server (ids, 10240 bytes, 1024 bytes, 128 per list)
+  is folded too. A body that is no SubjectAccessReview of that version is a 400.
 - `POST /conditionsreview`: AuthorizationConditionsReview `authorization.k8s.io/v1alpha1` with
-  `response.uid` copied from `request.admissionRequest.uid` and an unconditional `response.decision`.
-- Optional `GET /debug/counters` returning `{"conditionsReviewsByUser": {"<user>": n}}`; with
+  `response.uid` copied from `request.admissionRequest.uid` and an unconditional `response.decision`
+  that the decision it answers allows (`PossibleDecisions`); `apiVersion` and `kind` are echoed. Errors
+  answer 200 with such a decision, not 5xx (the client retries a 5xx, E-11).
+- `GET /debug/counters` (only with `CEDAR_DEBUG_COUNTERS=1`) returning `{"conditionsReviewsByUser": {"<user>": n}}`; with
   `--webhook-counters` the harness then also checks how many AuthorizationConditionsReviews each
   step caused (`acr_reviews`), as the Kubernetes test does with `webhookEvaluations`, and the run
   total; an endpoint that does not answer is a failure. Without the flag those checks are not
   made: the summary counts them (`acr_checks_skipped`) and the run exits 4 (`PARTIAL`) unless
   `--allow-no-counters` is given.
-- The webhook kubeconfig carries no client credentials (`users: apiserver: {}`); the API server's
-  client certificate required by PLAN.md stage 5 is not exercised yet. Add it to
-  `harness/cluster.py:webhook_kubeconfig` when the real webhook checks it.
+- The webhook kubeconfig carries the API server's client certificate (`users: apiserver:
+  client-certificate/client-key`, made by `gen_certs` from the harness CA). The stand-in ignores it.
 - The decision semantics fixed by the Cedar cases: a satisfied forbid is Deny; no permit is
   NoOpinion; a permit and forbid residuals become Allow and Deny conditions (PLAN.md 3.2); an
   erroring permit never allows; an erroring forbid is Deny in both phases (see E-7); name unknown on
   create and deletecollection (D-9); `patch` in `update`, `deletecollection` in `delete` (D-13);
   more than 128 conditions or an object that does not fit the schema fail closed
   (Deny if a forbid could apply, else NoOpinion).
+- The shape the schema asks of the entities (`cases/cedar/schema.cedarschema`): the principal has
+  `username`, `groups`, `uid` (if the request has one) and `extra` (a record of the declared keys; others are dropped), a
+  service account `serviceAccountNamespace` and `serviceAccountName`, a node `nodeName`;
+  `request` and `stored` are a record with one attribute per API version, and the object is under the
+  version of the admission request's `requestKind` (an error, so Deny or NoOpinion by the usual fold, if the schema has no
+  such version); `unsafe-delete-ignore-read-errors` and `impersonate` are actions like the others; the
+  name of an object a deletecollection deletes is its stored object's.
 
 ## Cases are data
 
@@ -174,8 +198,8 @@ refused at load). The summary line counts cases run, steps, assertions and revie
 
 - `scripts/check.sh` could run `python3 e2e/harness/inventory.py check` and `e2e/validate.sh`
   (no cluster, seconds; `validate.sh` needs a cargo build of cedar-policy the first time).
-- When `crates/webhook` exists: a Dockerfile producing the image above, and a CI job running
-  `e2e/run.sh cedar --webhook-image ... --webhook-counters` in the three profiles.
+- A CI job running `e2e/run.sh cedar --webhook-image ... --webhook-counters` in the three profiles
+  (the image: `crates/webhook/build-image.sh`).
 - The provisional schema should be replaced by the generator's output (stage 3), and the policies
   under `cases/cedar/policies` re-validated.
 
