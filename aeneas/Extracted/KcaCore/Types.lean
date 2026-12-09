@@ -153,4 +153,69 @@ inductive decision.ConditionEvaluationResult where
 | Error : decision.ConditionEvaluationResult
 | Unevaluatable : decision.ConditionEvaluationResult
 
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}]
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_10 (T0 : Type _) :=
+Unit
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#9}]
+    Source: 'crates/core/src/conditions_map.rs', lines 120:51-120:106 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_9 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#8}]
+    Source: 'crates/core/src/conditions_map.rs', lines 118:51-118:97 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_8 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}]
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_7 (T0 : Type _) :=
+Unit
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#6}]
+    Source: 'crates/core/src/conditions_map.rs', lines 112:56-112:111 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_6 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#5}]
+    Source: 'crates/core/src/conditions_map.rs', lines 110:56-110:103 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_5 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#4}]
+    Source: 'crates/core/src/conditions_map.rs', lines 108:56-108:102 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_4 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}]
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_3 (T0 : Type _) :=
+Unit
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#2}]
+    Source: 'crates/core/src/conditions_map.rs', lines 102:50-102:105 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_2 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#1}]
+    Source: 'crates/core/src/conditions_map.rs', lines 100:50-100:97 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure_1 (T0 : Type _) :=
+  T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure}]
+    Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
+@[reducible]
+def conditions_map.ConditionsMap.partially_evaluate.closure (T0 : Type _) := T0
+
 end kca_core

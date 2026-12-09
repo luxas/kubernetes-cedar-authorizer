@@ -95,42 +95,55 @@ impl ConditionsMap {
         &self,
         maybe_evaluate_condition_func: impl Fn(&Condition) -> ConditionEvaluationResult,
     ) -> ConditionsAwareDecision {
-        let result = |c: &Condition| maybe_evaluate_condition_func(c);
-        let keep = |conditions: &[Condition], keep: &dyn Fn(ConditionEvaluationResult) -> bool| -> Vec<Condition> {
-            conditions.iter().filter(|c| keep(result(c))).cloned().collect()
-        };
-        if self.deny_conditions.iter().any(|c| result(c).is_true()) {
+        if self.deny_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_true()) {
             ConditionsAwareDecision::Unconditional(Decision::Deny)
-        } else if self.deny_conditions.iter().any(|c| result(c).is_error()) {
+        } else if self.deny_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_error()) {
             ConditionsAwareDecision::Unconditional(Decision::Deny)
-        } else if self.deny_conditions.iter().any(|c| result(c).is_unevaluatable()) {
+        } else if self.deny_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_unevaluatable()) {
             ConditionsAwareDecision::of_conditions_map(ConditionsMap {
-                deny_conditions: keep(&self.deny_conditions, &|r| r.is_unevaluatable()),
+                deny_conditions: keep_conditions(&self.deny_conditions, &maybe_evaluate_condition_func, |r| r.is_unevaluatable()),
                 no_opinion_conditions: self.no_opinion_conditions.clone(),
                 allow_conditions: self.allow_conditions.clone(),
             })
-        } else if self.no_opinion_conditions.iter().any(|c| result(c).is_true()) {
+        } else if self.no_opinion_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_true()) {
             ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
-        } else if self.no_opinion_conditions.iter().any(|c| result(c).is_error()) {
+        } else if self.no_opinion_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_error()) {
             ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
-        } else if self.no_opinion_conditions.iter().any(|c| result(c).is_unevaluatable()) {
+        } else if self.no_opinion_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_unevaluatable()) {
             ConditionsAwareDecision::of_conditions_map(ConditionsMap {
                 deny_conditions: vec![],
-                no_opinion_conditions: keep(&self.no_opinion_conditions, &|r| r.is_unevaluatable()),
+                no_opinion_conditions: keep_conditions(&self.no_opinion_conditions, &maybe_evaluate_condition_func, |r| r.is_unevaluatable()),
                 allow_conditions: self.allow_conditions.clone(),
             })
-        } else if self.allow_conditions.iter().any(|c| result(c).is_true()) {
+        } else if self.allow_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_true()) {
             ConditionsAwareDecision::Unconditional(Decision::Allow)
-        } else if self.allow_conditions.iter().any(|c| result(c).is_unevaluatable()) {
+        } else if self.allow_conditions.iter().any(|c| maybe_evaluate_condition_func(c).is_unevaluatable()) {
             ConditionsAwareDecision::of_conditions_map(ConditionsMap {
                 deny_conditions: vec![],
                 no_opinion_conditions: vec![],
-                allow_conditions: keep(&self.allow_conditions, &|r| r.is_unevaluatable() || r.is_error()),
+                allow_conditions: keep_conditions(&self.allow_conditions, &maybe_evaluate_condition_func, |r| r.is_unevaluatable() || r.is_error()),
             })
         } else {
             ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
         }
     }
+}
+
+/// The conditions whose result `keep` accepts, in order. A function with a loop, not a closure taking
+/// `&dyn Fn` over `filter().cloned().collect()`: Aeneas translates neither a closure whose argument is a
+/// trait object nor those iterator adapters.
+fn keep_conditions<F: Fn(&Condition) -> ConditionEvaluationResult>(
+    conditions: &[Condition],
+    result: &F,
+    keep: impl Fn(ConditionEvaluationResult) -> bool,
+) -> Vec<Condition> {
+    let mut kept = Vec::new();
+    for c in conditions {
+        if keep((*result)(c)) {
+            kept.push(c.clone());
+        }
+    }
+    kept
 }
 
 #[cfg(test)]

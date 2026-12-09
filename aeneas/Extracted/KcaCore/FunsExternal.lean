@@ -55,6 +55,10 @@ reference is its value in Aeneas's model. -/
 @[rust_fun "core::option::{core::option::Option<@T>}::as_ref"]
 def core.option.Option.as_ref {T : Type _} : Option T → Result (Option T) := fun o => ok o
 
+/-- [alloc::string::{impl Clone for String}::clone]: a copy of the string, which is its value. -/
+@[rust_fun "alloc::string::{core::clone::Clone<alloc::string::String>}::clone"]
+def alloc.string.String.Insts.CoreCloneClone.clone : String → Result String := fun s => ok s
+
 /-- The UTF-8 bytes of a string, as Aeneas's `toStr` computes them for literals. -/
 def kca_core.utf8Bytes (s : String) : List U8 :=
   s.toByteArray.toList.map

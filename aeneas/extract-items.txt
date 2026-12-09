@@ -4,6 +4,8 @@ kca_core::conditions_map::ConditionsMap::possible_decisions
 kca_core::conditions_map::ConditionsMap::failure_decision
 kca_core::conditions_map::ConditionsMap::well_formed
 kca_core::conditions_map::ConditionsMap::evaluate
+kca_core::conditions_map::ConditionsMap::partially_evaluate
+kca_core::conditions_aware_decision::ConditionsAwareDecision::of_conditions_map
 kca_core::conditions_aware_decision::ConditionsAwareDecision::is_unconditional
 kca_core::conditions_aware_decision::ConditionsAwareDecision::possible_decisions
 kca_core::conditions_aware_decision::ConditionsAwareDecision::contains_unconditional_allow_or_deny

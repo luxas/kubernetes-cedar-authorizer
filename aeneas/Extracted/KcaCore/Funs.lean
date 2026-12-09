@@ -730,6 +730,31 @@ def conditions_aware_decision.ConditionsAwareDecision.is_unconditional
     ok false
   | conditions_aware_decision.ConditionsAwareDecision.Union _ => ok false
 
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::well_formed]:
+    Source: 'crates/core/src/conditions_map.rs', lines 61:4-63:5
+    Visibility: public -/
+def conditions_map.ConditionsMap.well_formed
+  (self : conditions_map.ConditionsMap) : Result Bool := do
+  let b ← alloc.vec.Vec.is_empty self.deny_conditions
+  if b
+  then let b1 ← alloc.vec.Vec.is_empty self.allow_conditions
+       ok (¬ b1)
+  else ok true
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::of_conditions_map]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 32:4-38:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
+  (m : conditions_map.ConditionsMap) :
+  Result conditions_aware_decision.ConditionsAwareDecision
+  := do
+  let b ← conditions_map.ConditionsMap.well_formed m
+  if b
+  then ok (conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m)
+  else
+    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+      decision.Decision.NoOpinion)
+
 /-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::fold_down]:
     Source: 'crates/core/src/conditions_aware_decision.rs', lines 78:4-83:5
     Visibility: public -/
@@ -744,6 +769,25 @@ def conditions_aware_decision.ConditionsAwareDecision.fold_down
   | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
     conditions_aware_decision.ConditionsAwareDecision.failure_decision self
 
+/-- [kca_core::conditions_map::{impl core::clone::Clone for kca_core::conditions_map::Condition}::clone]:
+    Source: 'crates/core/src/conditions_map.rs', lines 15:16-15:21
+    Visibility: public -/
+def conditions_map.Condition.Insts.CoreCloneClone.clone
+  (self : conditions_map.Condition) : Result conditions_map.Condition := do
+  let s ← alloc.string.String.Insts.CoreCloneClone.clone self.id
+  let s1 ← alloc.string.String.Insts.CoreCloneClone.clone self.type
+  let s2 ← alloc.string.String.Insts.CoreCloneClone.clone self.condition
+  let s3 ← alloc.string.String.Insts.CoreCloneClone.clone self.description
+  ok { id := s, type := s1, condition := s2, description := s3 }
+
+/-- Trait implementation: [kca_core::conditions_map::{impl core::clone::Clone for kca_core::conditions_map::Condition}]
+    Source: 'crates/core/src/conditions_map.rs', lines 15:16-15:21 -/
+@[reducible]
+def conditions_map.Condition.Insts.CoreCloneClone : core.clone.Clone
+  conditions_map.Condition := {
+  clone := conditions_map.Condition.Insts.CoreCloneClone.clone
+}
+
 /-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::failure_decision]:
     Source: 'crates/core/src/conditions_map.rs', lines 52:4-58:5
     Visibility: public -/
@@ -754,16 +798,1163 @@ def conditions_map.ConditionsMap.failure_decision
   then ok decision.Decision.Deny
   else ok decision.Decision.NoOpinion
 
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::well_formed]:
-    Source: 'crates/core/src/conditions_map.rs', lines 61:4-63:5
+/-- [kca_core::conditions_map::keep_conditions]: loop body 0:
+    Source: 'crates/core/src/conditions_map.rs', lines 141:4-145:5 -/
+@[rust_loop_body]
+def conditions_map.keep_conditions_loop.body
+  {F : Type _} {T1 : Type _}
+  (coreopsfunctionFnFTupleSharedConditionConditionEvaluationResultInst :
+  core.ops.function.Fn F conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst :
+  core.ops.function.Fn T1 decision.ConditionEvaluationResult Bool) (result : F)
+  (keep : T1) (iter : core.slice.iter.Iter conditions_map.Condition)
+  (kept : alloc.vec.Vec conditions_map.Condition) :
+  Result (ControlFlow ((core.slice.iter.Iter conditions_map.Condition) ×
+    (alloc.vec.Vec conditions_map.Condition)) (alloc.vec.Vec
+    conditions_map.Condition))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (done kept)
+  | some c =>
+    let cer ←
+      coreopsfunctionFnFTupleSharedConditionConditionEvaluationResultInst.call
+        result c
+    let b ←
+      coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst.call keep cer
+    if b
+    then
+      let c1 ← conditions_map.Condition.Insts.CoreCloneClone.clone c
+      let kept1 ← alloc.vec.Vec.push kept c1
+      ok (cont (iter1, kept1))
+    else ok (cont (iter1, kept))
+
+/-- [kca_core::conditions_map::keep_conditions]: loop 0:
+    Source: 'crates/core/src/conditions_map.rs', lines 141:4-145:5 -/
+@[rust_loop]
+def conditions_map.keep_conditions_loop
+  {F : Type _} {T1 : Type _}
+  (coreopsfunctionFnFTupleSharedConditionConditionEvaluationResultInst :
+  core.ops.function.Fn F conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst :
+  core.ops.function.Fn T1 decision.ConditionEvaluationResult Bool)
+  (iter : core.slice.iter.Iter conditions_map.Condition) (result : F)
+  (keep : T1) (kept : alloc.vec.Vec conditions_map.Condition) :
+  Result (alloc.vec.Vec conditions_map.Condition)
+  := do
+  loop
+    (fun (iter1, kept1) => conditions_map.keep_conditions_loop.body
+      coreopsfunctionFnFTupleSharedConditionConditionEvaluationResultInst
+      coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst result keep
+      iter1 kept1)
+    (iter, kept)
+
+/-- [kca_core::conditions_map::keep_conditions]:
+    Source: 'crates/core/src/conditions_map.rs', lines 135:0-147:1 -/
+def conditions_map.keep_conditions
+  {F : Type _} {T1 : Type _}
+  (coreopsfunctionFnFTupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn F conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst :
+  core.ops.function.Fn T1 decision.ConditionEvaluationResult Bool)
+  (conditions : Slice conditions_map.Condition) (result : F) (keep : T1) :
+  Result (alloc.vec.Vec conditions_map.Condition)
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      conditions
+  conditions_map.keep_conditions_loop
+    coreopsfunctionFnFTupleShared0ConditionConditionEvaluationResultInst
+    coreopsfunctionFnT1TupleConditionEvaluationResultBoolInst iter result keep
+    (alloc.vec.Vec.new conditions_map.Condition)
+
+/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_unevaluatable]:
+    Source: 'crates/core/src/decision.rs', lines 73:4-75:5
     Visibility: public -/
-def conditions_map.ConditionsMap.well_formed
-  (self : conditions_map.ConditionsMap) : Result Bool := do
-  let b ← alloc.vec.Vec.is_empty self.deny_conditions
+def decision.ConditionEvaluationResult.is_unevaluatable
+  (self : decision.ConditionEvaluationResult) : Result Bool := do
+  match self with
+  | decision.ConditionEvaluationResult.True => ok false
+  | decision.ConditionEvaluationResult.False => ok false
+  | decision.ConditionEvaluationResult.Error => ok false
+  | decision.ConditionEvaluationResult.Unevaluatable => ok true
+
+/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_error]:
+    Source: 'crates/core/src/decision.rs', lines 70:4-72:5
+    Visibility: public -/
+def decision.ConditionEvaluationResult.is_error
+  (self : decision.ConditionEvaluationResult) : Result Bool := do
+  match self with
+  | decision.ConditionEvaluationResult.True => ok false
+  | decision.ConditionEvaluationResult.False => ok false
+  | decision.ConditionEvaluationResult.Error => ok true
+  | decision.ConditionEvaluationResult.Unevaluatable => ok false
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}::call]:
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  (tupled_args : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  let b ← decision.ConditionEvaluationResult.is_unevaluatable tupled_args
   if b
-  then let b1 ← alloc.vec.Vec.is_empty self.allow_conditions
-       ok (¬ b1)
-  else ok true
+  then ok true
+  else decision.ConditionEvaluationResult.is_error tupled_args
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (state : conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  (args : decision.ConditionEvaluationResult) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_10
+    T0))
+  := do
+  let b ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      args
+  ok (b, ())
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  (cer : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      cer
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  decision.ConditionEvaluationResult Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.Fn
+  (conditions_map.ConditionsMap.partially_evaluate.closure_10 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnMutInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#9}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 120:51-120:106 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_9 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_9
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_unevaluatable cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#9}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 120:51-120:106 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_9 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#9}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 120:51-120:106 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_9 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#9}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 120:51-120:106 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_9 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_true]:
+    Source: 'crates/core/src/decision.rs', lines 67:4-69:5
+    Visibility: public -/
+def decision.ConditionEvaluationResult.is_true
+  (self : decision.ConditionEvaluationResult) : Result Bool := do
+  match self with
+  | decision.ConditionEvaluationResult.True => ok true
+  | decision.ConditionEvaluationResult.False => ok false
+  | decision.ConditionEvaluationResult.Error => ok false
+  | decision.ConditionEvaluationResult.Unevaluatable => ok false
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#8}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 118:51-118:97 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_8 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_8
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_true cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#8}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 118:51-118:97 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_8 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#8}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 118:51-118:97 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_8 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#8}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 118:51-118:97 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_8 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}::call]:
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  (tupled_args : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  decision.ConditionEvaluationResult.is_unevaluatable tupled_args
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (state : conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  (args : decision.ConditionEvaluationResult) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_7
+    T0))
+  := do
+  let b ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      args
+  ok (b, ())
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  (cer : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      cer
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  decision.ConditionEvaluationResult Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#7}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 115:116-115:140 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.Fn
+  (conditions_map.ConditionsMap.partially_evaluate.closure_7 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnMutInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#6}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 112:56-112:111 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_6 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_6
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_unevaluatable cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#6}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 112:56-112:111 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_6 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#6}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 112:56-112:111 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_6 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#6}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 112:56-112:111 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_6 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#5}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 110:56-110:103 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_5 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_5
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_error cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#5}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 110:56-110:103 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_5 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#5}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 110:56-110:103 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_5 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#5}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 110:56-110:103 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_5 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#4}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 108:56-108:102 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_4 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_4
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_true cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#4}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 108:56-108:102 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_4 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#4}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 108:56-108:102 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_4 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#4}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 108:56-108:102 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_4 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}::call]:
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  (tupled_args : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  decision.ConditionEvaluationResult.is_unevaluatable tupled_args
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (state : conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  (args : decision.ConditionEvaluationResult) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_3
+    T0))
+  := do
+  let b ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      args
+  ok (b, ())
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  (cer : decision.ConditionEvaluationResult) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst ()
+      cer
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  decision.ConditionEvaluationResult Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnOnceTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::Fn<(kca_core::decision::ConditionEvaluationResult,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#3}<'_0, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 104:104-104:128 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.Fn
+  (conditions_map.ConditionsMap.partially_evaluate.closure_3 T0)
+  decision.ConditionEvaluationResult Bool := {
+  FnMutInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnMutTupleConditionEvaluationResultBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool.call
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#2}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 102:50-102:105 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_2 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_2
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_unevaluatable cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#2}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 102:50-102:105 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_2 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#2}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 102:50-102:105 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_2 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#2}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 102:50-102:105 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_2 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 100:50-100:97 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_1 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure_1
+    T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_error cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 100:50-100:97 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure_1 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 100:50-100:97 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure_1 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 100:50-100:97 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure_1 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.partially_evaluate.closure T0))
+  := do
+  let cer ←
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst.call
+      c tupled_args
+  let b ← decision.ConditionEvaluationResult.is_true cer
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult)
+  (c : conditions_map.ConditionsMap.partially_evaluate.closure T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst c
+      c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnOnce
+  (conditions_map.ConditionsMap.partially_evaluate.closure T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) : core.ops.function.FnMut
+  (conditions_map.ConditionsMap.partially_evaluate.closure T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+  call_mut :=
+    conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate]:
+    Source: 'crates/core/src/conditions_map.rs', lines 94:4-129:5
+    Visibility: public -/
+def conditions_map.ConditionsMap.partially_evaluate
+  {T0 : Type _}
+  (coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst :
+  core.ops.function.Fn T0 conditions_map.Condition
+  decision.ConditionEvaluationResult) (self : conditions_map.ConditionsMap)
+  (maybe_evaluate_condition_func : T0) :
+  Result conditions_aware_decision.ConditionsAwareDecision
+  := do
+  let s := alloc.vec.Vec.deref self.deny_conditions
+  let i ← core.slice.Slice.iter s
+  let (b, _) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+      (conditions_map.ConditionsMap.partially_evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst) i
+      maybe_evaluate_condition_func
+  if b
+  then
+    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+      decision.Decision.Deny)
+  else
+    let s1 := alloc.vec.Vec.deref self.deny_conditions
+    let i1 ← core.slice.Slice.iter s1
+    let (b1, _) ←
+      core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+        (conditions_map.ConditionsMap.partially_evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+        coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+        i1 maybe_evaluate_condition_func
+    if b1
+    then
+      ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+        decision.Decision.Deny)
+    else
+      let s2 := alloc.vec.Vec.deref self.deny_conditions
+      let i2 ← core.slice.Slice.iter s2
+      let (b2, _) ←
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+          (conditions_map.ConditionsMap.partially_evaluate.closure_2.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+          coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+          i2 maybe_evaluate_condition_func
+      if b2
+      then
+        let s3 := alloc.vec.Vec.deref self.deny_conditions
+        let v ←
+          conditions_map.keep_conditions
+            coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+            (conditions_map.ConditionsMap.partially_evaluate.closure_3.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+            coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+            s3 maybe_evaluate_condition_func ()
+        let v1 ←
+          alloc.vec.CloneVec.clone
+            conditions_map.Condition.Insts.CoreCloneClone
+            self.no_opinion_conditions
+        let v2 ←
+          alloc.vec.CloneVec.clone
+            conditions_map.Condition.Insts.CoreCloneClone self.allow_conditions
+        conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
+          {
+            deny_conditions := v,
+            no_opinion_conditions := v1,
+            allow_conditions := v2
+          }
+      else
+        let s3 := alloc.vec.Vec.deref self.no_opinion_conditions
+        let i3 ← core.slice.Slice.iter s3
+        let (b3, _) ←
+          core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+            (conditions_map.ConditionsMap.partially_evaluate.closure_4.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+            coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+            i3 maybe_evaluate_condition_func
+        if b3
+        then
+          ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+            decision.Decision.NoOpinion)
+        else
+          let s4 := alloc.vec.Vec.deref self.no_opinion_conditions
+          let i4 ← core.slice.Slice.iter s4
+          let (b4, _) ←
+            core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+              (conditions_map.ConditionsMap.partially_evaluate.closure_5.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+              coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+              i4 maybe_evaluate_condition_func
+          if b4
+          then
+            ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+              decision.Decision.NoOpinion)
+          else
+            let s5 := alloc.vec.Vec.deref self.no_opinion_conditions
+            let i5 ← core.slice.Slice.iter s5
+            let (b5, _) ←
+              core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+                (conditions_map.ConditionsMap.partially_evaluate.closure_6.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+                coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+                i5 maybe_evaluate_condition_func
+            if b5
+            then
+              let s6 := alloc.vec.Vec.deref self.no_opinion_conditions
+              let v ←
+                conditions_map.keep_conditions
+                  coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+                  (conditions_map.ConditionsMap.partially_evaluate.closure_7.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+                  coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+                  s6 maybe_evaluate_condition_func ()
+              let v1 ←
+                alloc.vec.CloneVec.clone
+                  conditions_map.Condition.Insts.CoreCloneClone
+                  self.allow_conditions
+              conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
+                {
+                  deny_conditions :=
+                    (alloc.vec.Vec.new conditions_map.Condition),
+                  no_opinion_conditions := v,
+                  allow_conditions := v1
+                }
+            else
+              let s6 := alloc.vec.Vec.deref self.allow_conditions
+              let i6 ← core.slice.Slice.iter s6
+              let (b6, _) ←
+                core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+                  (conditions_map.ConditionsMap.partially_evaluate.closure_8.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+                  coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+                  i6 maybe_evaluate_condition_func
+              if b6
+              then
+                ok
+                  (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+                  decision.Decision.Allow)
+              else
+                let s7 := alloc.vec.Vec.deref self.allow_conditions
+                let i7 ← core.slice.Slice.iter s7
+                let (b7, _) ←
+                  core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+                    (conditions_map.ConditionsMap.partially_evaluate.closure_9.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+                    coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+                    i7 maybe_evaluate_condition_func
+                if b7
+                then
+                  let s8 := alloc.vec.Vec.deref self.allow_conditions
+                  let v ←
+                    conditions_map.keep_conditions
+                      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
+                      (conditions_map.ConditionsMap.partially_evaluate.closure_10.Insts.CoreOpsFunctionFnTupleConditionEvaluationResultBool
+                      coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst)
+                      s8 maybe_evaluate_condition_func ()
+                  conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
+                    {
+                      deny_conditions :=
+                        (alloc.vec.Vec.new conditions_map.Condition),
+                      no_opinion_conditions :=
+                        (alloc.vec.Vec.new conditions_map.Condition),
+                      allow_conditions := v
+                    }
+                else
+                  ok
+                    (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+                    decision.Decision.NoOpinion)
 
 /-- [kca_core::decision::{impl core::fmt::Debug for kca_core::decision::Decision}::fmt]:
     Source: 'crates/core/src/decision.rs', lines 7:9-7:14
@@ -1041,39 +2232,6 @@ impl_def decision.ConditionEvaluationResult.Insts.CoreCmpEq : core.cmp.Eq
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     decision.ConditionEvaluationResult.Insts.CoreCmpEq
 }
-
-/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_true]:
-    Source: 'crates/core/src/decision.rs', lines 67:4-69:5
-    Visibility: public -/
-def decision.ConditionEvaluationResult.is_true
-  (self : decision.ConditionEvaluationResult) : Result Bool := do
-  match self with
-  | decision.ConditionEvaluationResult.True => ok true
-  | decision.ConditionEvaluationResult.False => ok false
-  | decision.ConditionEvaluationResult.Error => ok false
-  | decision.ConditionEvaluationResult.Unevaluatable => ok false
-
-/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_error]:
-    Source: 'crates/core/src/decision.rs', lines 70:4-72:5
-    Visibility: public -/
-def decision.ConditionEvaluationResult.is_error
-  (self : decision.ConditionEvaluationResult) : Result Bool := do
-  match self with
-  | decision.ConditionEvaluationResult.True => ok false
-  | decision.ConditionEvaluationResult.False => ok false
-  | decision.ConditionEvaluationResult.Error => ok true
-  | decision.ConditionEvaluationResult.Unevaluatable => ok false
-
-/-- [kca_core::decision::{kca_core::decision::ConditionEvaluationResult}::is_unevaluatable]:
-    Source: 'crates/core/src/decision.rs', lines 73:4-75:5
-    Visibility: public -/
-def decision.ConditionEvaluationResult.is_unevaluatable
-  (self : decision.ConditionEvaluationResult) : Result Bool := do
-  match self with
-  | decision.ConditionEvaluationResult.True => ok false
-  | decision.ConditionEvaluationResult.False => ok false
-  | decision.ConditionEvaluationResult.Error => ok false
-  | decision.ConditionEvaluationResult.Unevaluatable => ok true
 
 /-- [kca_core::decision::{impl core::fmt::Debug for kca_core::decision::BooleanOrError}::fmt]:
     Source: 'crates/core/src/decision.rs', lines 79:9-79:14
