@@ -72,8 +72,8 @@ def alloc.string.String.Insts.CoreCmpPartialEqShared0Str.eq
   : String → Str → Result Bool := fun s t => ok (decide (kca_core.utf8Bytes s = t.val))""",
 
 "alloc.string.String.Insts.CoreOpsDerefDerefStr.deref": """/-- `Deref<Target = str> for String`: the bytes of the string. A Rust `String` has at most
-`isize::MAX` bytes; a Lean `String` with more than `usize::MAX` bytes is no Rust value, and the
-model panics on it. -/
+`isize::MAX` bytes. The model panics only above `usize::MAX` bytes (a weaker bound; every Rust
+string is below it, and the theorems assume it as `IsRustString`). -/
 @[rust_fun
   "alloc::string::{core::ops::deref::Deref<alloc::string::String, str>}::deref"]
 def alloc.string.String.Insts.CoreOpsDerefDerefStr.deref

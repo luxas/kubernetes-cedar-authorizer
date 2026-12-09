@@ -13,7 +13,8 @@ method (the trusted gap of PLAN.md 3.3). The theorem assumes:
 * `CedarBoundary`: there is a reading of the adapter's opaque values as Cedar spec values under which
   `decode` is the Lean authorizer's `codec.decode` and `evaluation_outcome` is
   `Adapter.evaluationOutcome` of Cedar's `evaluate` of the residual.
-* `to_concrete` returns, read the same way, what the Lean builder's `toConcrete` returns for the data.
+* `to_concrete` returns, read the same way, what the Lean builder's `toConcrete` returns for the data
+  (asked only when the decision is a map: the Rust calls `to_concrete` only then).
 * The texts of the map's conditions are Rust strings: at most `usize::MAX` UTF-8 bytes (a Lean
   `String` can be longer; a Rust `String` cannot).
 -/
@@ -106,7 +107,7 @@ theorem evaluateConditions_eq {Builder Attributes ConditionsData : Type}
     (boundary : CedarBoundary configuration)
     (x : conditions_aware_decision.ConditionsAwareDecision)
     (data : ConditionsData) (d : (CedarK8s.cedarWorld configuration).ConditionsData)
-    (hconcrete : ∃ concrete, builderInst.to_concrete self.builder data = ok concrete ∧
+    (hconcrete : ∀ m, x = .ConditionsMap m → ∃ concrete, builderInst.to_concrete self.builder data = ok concrete ∧
       concrete.map boundary.concreteInput = configuration.builder.toConcrete d)
     (hstrings : ∀ m, x = .ConditionsMap m →
       ∀ c ∈ m.deny_conditions.val ++ m.no_opinion_conditions.val ++ m.allow_conditions.val, IsRustString c.condition) :
@@ -123,7 +124,7 @@ theorem evaluateConditions_eq {Builder Attributes ConditionsData : Type}
       CedarK8s.evaluateConditions] using failureDecision_eq (ConditionsData := (CedarK8s.cedarWorld configuration).ConditionsData)
         (.Union ⟨⟨n, l, hbound⟩⟩)
   | ConditionsMap m =>
-    obtain ⟨concrete, hto, hmeaning⟩ := hconcrete
+    obtain ⟨concrete, hto, hmeaning⟩ := hconcrete m rfl
     simp only [authorizer.CedarConfiguration.evaluate_conditions, hto, Std.bind_ok, toConditionsAwareDecision,
       CedarK8s.evaluateConditions]
     apply conditionsMap_evaluate_eq _ concrete (CedarK8s.conditionOutcome configuration d) m

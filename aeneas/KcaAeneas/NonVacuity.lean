@@ -7,7 +7,16 @@ import KcaAeneas.Authorize
 `conditionsMap_evaluate_eq` assumes a closure that returns, on every condition, a result standing for
 `evaluateConditionFn`. Every pure function of conditions gives one (`pureClosure`), so the theorem says
 something about every interpretation. `fullDecision_eq` assumes `OutcomesOfPolicies`; the outcomes
-built from the policies by the correspondence meet it.
+built from the policies by the inverse of the correspondence meet it (`outcomesOfPolicies_spec`).
+
+The clauses that speak of the opaque adapter functions (`CedarBoundaryOf`, `ResidualPolicyBoundaryOf`,
+`StaticResultBoundaryOf`) are met here by constructed functions of the same type. The hypotheses that
+name an opaque constant applied to an opaque value (`PartialBoundary` in its `Built` case through
+`residual_policies`, `FullBoundary` through `PartialInput::action` and `Policies::outcomes`) cannot be
+instantiated in Lean at all: no value of the opaque types `PartialInput`, `ConcreteInput`, `Uid` exists
+in Lean. They are what the Rust adapter is trusted to do; the differential tests in `crates/core/tests`
+check them on concrete inputs. `PartialBoundary` is met for an out-of-scope builder, and in its `Failed`
+case for any Lean builder and request Cedar rejects (`partialBoundary_failed`).
 -/
 
 namespace KcaAeneas
@@ -126,5 +135,36 @@ theorem partialBoundary_outOfScope (configuration : CedarK8s.CedarConfiguration)
 theorem residualStrings_nil (configuration : CedarK8s.CedarConfiguration) (residuals : ResidualPolicyBoundary configuration) :
     ResidualStrings configuration residuals [] := by
   intro r hr; cases hr
+
+def ofEffect : Cedar.Spec.Effect → cedar_adapter.Effect
+  | .permit => .Permit
+  | .forbid => .Forbid
+
+/-- `OutcomesOfPolicies` can be met: by the outcomes read back from the policies themselves. -/
+theorem outcomesOfPolicies_spec (policies : List Cedar.Spec.Policy) (req : Cedar.Spec.Request)
+    (es : Cedar.Spec.Entities) :
+    OutcomesOfPolicies (policies.map (fun p => (ofEffect p.effect, ofBooleanOrError (CedarK8s.policyOutcome p req es))))
+      policies req es := by
+  simp only [OutcomesOfPolicies, List.map_map]
+  apply List.map_congr_left
+  intro p _
+  simp only [Function.comp_def]
+  congr 1
+  · cases p.effect <;> rfl
+  · cases CedarK8s.policyOutcome p req es <;> rfl
+
+/-- `PartialBoundary` can be met in its `Failed` case: for a builder that fails, whenever the Lean
+builder gives a partial request that Cedar's partial evaluation rejects. -/
+theorem partialBoundary_failed (configuration : CedarK8s.CedarConfiguration)
+    (self : authorizer.CedarConfiguration Unit Unit Unit) (residuals : ResidualPolicyBoundary configuration)
+    (partialInput : cedar_adapter.PartialInput → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
+    (a : (CedarK8s.cedarWorld configuration).Attributes) (p e)
+    (hp : configuration.builder.toPartial a = some p)
+    (he : CedarK8s.Adapter.residualPolicies configuration.schema configuration.policies p.1 p.2 = .error e) :
+    PartialBoundary configuration
+      ({ to_partial := fun _ _ => ok (.Failed ""), to_concrete := fun _ _ => ok none } :
+        authorizer.EntityBuilder Unit Unit Unit)
+      self residuals partialInput () a :=
+  ⟨.Failed "", rfl, p, e, hp, he⟩
 
 end KcaAeneas
