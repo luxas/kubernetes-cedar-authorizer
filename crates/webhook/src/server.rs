@@ -26,10 +26,10 @@ use tokio_rustls::TlsAcceptor;
 /// The greatest request body: an `AuthorizationConditionsReview` carries two objects, and the API
 /// server accepts objects up to about 3 MiB.
 pub const MAXIMUM_BODY_BYTES: usize = 8 * 1024 * 1024;
-const MAXIMUM_CONNECTIONS: usize = 256;
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
-const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+pub const MAXIMUM_CONNECTIONS: usize = 256;
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+pub const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+pub const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn load_certificates(path: &std::path::Path) -> Result<Vec<CertificateDer<'static>>, String> {
     let certificates: Vec<_> = CertificateDer::pem_file_iter(path)
