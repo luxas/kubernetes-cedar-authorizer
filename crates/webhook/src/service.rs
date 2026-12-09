@@ -41,6 +41,11 @@ impl Reply {
 /// What answers the two questions about the objects a read can return (`kca_symcc::SymccOracle`; tests use doubles).
 /// `(forbid, permit)`: see `kca_core::authorizer::read_decision`.
 pub trait ReadOracle: Send + Sync {
+    /// Get ready for this schema (compile it once, at start). `false`: it cannot be used, every answer will be `NoAnswer`.
+    fn warm(&self, _schema: &Schema) -> bool {
+        true
+    }
+
     fn answer<'a>(
         &'a self,
         schema: &'a Schema,
@@ -49,6 +54,10 @@ pub trait ReadOracle: Send + Sync {
 }
 
 impl<Source: kca_symcc::SolverSource + 'static> ReadOracle for kca_symcc::SymccOracle<Source> {
+    fn warm(&self, schema: &Schema) -> bool {
+        kca_symcc::SymccOracle::warm(self, schema)
+    }
+
     fn answer<'a>(
         &'a self,
         schema: &'a Schema,
@@ -75,6 +84,9 @@ impl Service {
 
     /// The solver that answers reads partial evaluation leaves open.
     pub fn with_read_oracle(mut self, oracle: Arc<dyn ReadOracle>) -> Service {
+        if !oracle.warm(&self.configuration.schema) {
+            eprintln!("kca-webhook: warning: the schema does not compile for the solver: reads that need it are not allowed");
+        }
         self.read_oracle = Some(oracle);
         self
     }

@@ -77,7 +77,8 @@ def FieldSelectorRequirement.AllMatch (requirements : List FieldSelectorRequirem
 /-- **A sub-list of the requirements only broadens**: if all requirements match, every sub-list of them matches. Go
 drops a requirement the webhook client cannot express (`webhook.go:594-626`: only `In` and `NotIn` of the equality
 operators, label `Gt` and `Lt` dropped), and the builder drops one the schema cannot express; the read is then judged as
-the broader read, never as a narrower one. The conversion itself is not modelled, only this property of its result. -/
+the broader read, never as a narrower one. The conversion itself is not modelled, only this property of its result: this is a lemma that
+the builder's dropping is safe, not a statement about what Go returns. -/
 abbrev SelectorsOnlyNarrow : Prop :=
   (∀ (requirements kept : List LabelSelectorRequirement) (labels : String → Option String),
     (∀ requirement ∈ kept, requirement ∈ requirements) →
@@ -89,7 +90,8 @@ abbrev SelectorsOnlyNarrow : Prop :=
 /-! Not modelled: a selector that fails to parse. Go returns the requirements it could read together with the error
 (`GetFieldSelector`, `GetLabelSelector`), and the webhook client sends them (`webhook.go:575-583`): fewer requirements, so a
 broader selection, which `SelectorsOnlyNarrow` covers. The field operators `Exists` and `DoesNotExist` are never sent (the
-client emits `In` and `NotIn` with one value, `webhook.go:594-626`); their meaning here treats an empty field as absent. -/
+client emits `In` and `NotIn` with one value, `webhook.go:594-626`); their meaning here treats an empty field as absent (a guess: no theorem depends on it, since `Matches` only enters through `AllMatch`
+hypotheses). -/
 
 /-- Go `fields.Selector.RequiresExactMatch(field)`: the value of the first requirement that is `field In [value]`. -/
 def requiresExactMatch (requirements : List FieldSelectorRequirement) (field : String) : Option String :=

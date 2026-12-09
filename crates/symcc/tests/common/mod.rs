@@ -72,7 +72,11 @@ pub async fn decide<Source: SolverSource>(
     match configuration.plan_read(attributes) {
         ReadPlan::Decided(decision) => decision,
         ReadPlan::Open(open) => {
-            let (forbid, permit): (QueryAnswer, QueryAnswer) = oracle.answer(&configuration.schema, &open).await;
+            // a regression that makes a step wait for ever is a failed test, not a hung suite
+            let (forbid, permit): (QueryAnswer, QueryAnswer) =
+                tokio::time::timeout(std::time::Duration::from_secs(60), oracle.answer(&configuration.schema, &open))
+                    .await
+                    .expect("the oracle answers within a minute");
             CedarConfiguration::<KubernetesEntityBuilder>::finish_read(&open, forbid, permit)
         }
     }

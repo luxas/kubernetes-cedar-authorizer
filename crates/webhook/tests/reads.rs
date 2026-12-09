@@ -204,8 +204,8 @@ fn the_solver_timeout_is_validated() {
         Config::from_lookup(move |name| environment.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string()))
     };
     assert_eq!(lookup(None).unwrap().read_solver_timeout_milliseconds, 2000);
-    assert_eq!(lookup(Some("4749")).unwrap().read_solver_timeout_milliseconds, 4749);
-    for bad in ["0", "4750", "60000", "abc", "-1"] {
+    assert_eq!(lookup(Some("3000")).unwrap().read_solver_timeout_milliseconds, 3000);
+    for bad in ["0", "3001", "60000", "abc", "-1"] {
         assert!(lookup(Some(bad)).is_err(), "{bad}");
     }
 }

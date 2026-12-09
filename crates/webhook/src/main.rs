@@ -29,7 +29,8 @@ async fn run() -> Result<(), String> {
     match kca_symcc::PoolSource::new(cedar_policy_symcc_pool_config()).await {
         Ok(source) => {
             let timeout = std::time::Duration::from_millis(config.read_solver_timeout_milliseconds);
-            service = service.with_read_oracle(Arc::new(kca_symcc::SymccOracle::new(source, timeout, kca_symcc::SOLVER_SLOTS)));
+            let oracle = kca_symcc::SymccOracle::new(source, timeout, kca_symcc::SOLVER_SLOTS);
+            service = service.with_read_oracle(Arc::new(oracle));
             eprintln!("kca-webhook: read solver ready (timeout {} ms)", config.read_solver_timeout_milliseconds);
         }
         Err(error) => eprintln!("kca-webhook: warning: no read solver ({error}): reads that need one are not allowed"),

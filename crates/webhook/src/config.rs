@@ -56,8 +56,8 @@ impl Config {
         .and_then(|config: Config| {
             // a read asks up to two queries, and its whole answer takes up to 2T + 500 ms: under the API server's webhook timeout
             let timeout = config.read_solver_timeout_milliseconds;
-            if timeout == 0 || timeout * 2 + 500 >= 10_000 {
-                return Err(format!("CEDAR_READ_SOLVER_TIMEOUT_MS {timeout}: must be between 1 and 4749 (a read takes up to twice this plus half a second, and the API server's webhook timeout is 10 s)"));
+            if timeout == 0 || timeout > 3000 {
+                return Err(format!("CEDAR_READ_SOLVER_TIMEOUT_MS {timeout}: must be between 1 and 3000 (a read takes up to twice this plus half a second, plus compiling its policies, and the API server's webhook timeout is 10 s)"));
             }
             Ok(config)
         })

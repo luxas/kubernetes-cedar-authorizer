@@ -75,6 +75,11 @@ inductive QueryAnswer
   | noAnswer
   deriving DecidableEq, Repr
 
+/-! Deny and not NoOpinion when the `forbid` query has no answer (a solver error or timeout) and a `forbid` is open: `Sound.denyFaithful` obliges
+Deny whenever some consistent object may be denied, and an unanswered query cannot rule that out. A Deny stops the union (a later
+authorizer cannot allow the read), where a webhook failure in Go is an error that falls through; that is the cost of failing closed
+and the ruling of `READS_PLAN.md` section 0. -/
+
 /-- The decision of a read that depends on the stored object, from the answers of the two queries
 (`forbid`: no `forbid` is true or errors on any matching object; `permit`: some `permit` is true on every matching
 object). Deny if the first does not hold, Allow if both do, else NoOpinion. -/

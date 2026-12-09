@@ -17,6 +17,11 @@
 //! A solver that timed out or errored is discarded (`mark_failed`) so that its late answer cannot be read as the
 //! answer to the next query.
 //!
+//! Limits, stated: the solver quantifies over objects that satisfy the schema, so an object the schema types more narrowly than the
+//! stored data (a CRD that preserves unknown fields) is outside what a `Holds` covers. One compiled schema serves every read of an
+//! oracle (a webhook has one schema; `warm` compiles it at start). The slots of timed-out queries are held for a minute, so
+//! four slow queries make the reads that need a solver wait one timeout and then fail closed for that minute.
+//!
 //! Trust: the verdict `Holds` is trusted exactly as `K8sAuthz`'s named hypothesis `SolverTrust` says: cvc5, Cedar's
 //! SMT encoder and this Rust port of the verifier.
 
@@ -194,6 +199,12 @@ impl<Source: SolverSource> SymccOracle<Source> {
         Ok(Queries { forbid, permit })
     }
 
+    /// Compile the schema now (at start), so that no read pays for it inside its deadline. `false`: it does not compile (every
+    /// read is then answered `NoAnswer`).
+    pub fn warm(&self, schema: &Schema) -> bool {
+        self.compiled_schema.get_or_init(|| CompiledSchema::new(schema.cedar_schema()).ok()).is_some()
+    }
+
     /// The time a step may take: at most `query_timeout`, and never past the deadline of the whole answer.
     fn step_deadline(&self, deadline: Instant) -> Instant {
         (Instant::now() + self.query_timeout).min(deadline)
@@ -211,9 +222,13 @@ impl<Source: SolverSource> SymccOracle<Source> {
         let Ok(Ok(solver)) = tokio::time::timeout_at(self.step_deadline(deadline), self.source.acquire()).await else {
             return QueryAnswer::NoAnswer;
         };
-        let Ok(mut compiler) = CedarSymCompiler::new(solver) else { return QueryAnswer::NoAnswer };
-        // the compiler lives outside the timed future: on a timeout the caller still holds the solver
+        // (`CedarSymCompiler::new` takes the solver and cannot fail today; if it did, the solver would be dropped with it)
+        let Ok(compiler) = CedarSymCompiler::new(solver) else { return QueryAnswer::NoAnswer };
+        // the guard owns the solver and the slot: whatever ends this function (a timeout, an error, the future being dropped,
+        // a panic), a solver that was not seen to finish its query is discarded and its slot held while cvc5 may still run
+        let mut running = Running::<Source> { compiler: Some(compiler), permit: Some(permit) };
         let outcome = tokio::time::timeout_at(self.step_deadline(deadline), async {
+            let compiler = running.compiler.as_mut().expect("the compiler is in the guard");
             match query {
                 Query::Forbid(policy) => compiler.check_always_matches_opt(policy).await,
                 Query::Permit(selected, permits) => compiler.check_implies_opt(selected, permits).await,
@@ -221,22 +236,21 @@ impl<Source: SolverSource> SymccOracle<Source> {
         })
         .await;
         match outcome {
-            Ok(Ok(true)) => QueryAnswer::Holds,
-            Ok(Ok(false)) => QueryAnswer::Fails,
+            Ok(Ok(true)) => {
+                running.finish();
+                QueryAnswer::Holds
+            }
+            Ok(Ok(false)) => {
+                running.finish();
+                QueryAnswer::Fails
+            }
             Ok(Err(_)) => {
                 // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
-                Source::discard(compiler.solver_mut());
+                running.discard_now();
                 QueryAnswer::NoAnswer
             }
-            Err(_) => {
-                Source::discard(compiler.solver_mut());
-                // the discarded cvc5 may keep running: keep its slot taken until it must have stopped
-                tokio::spawn(async move {
-                    tokio::time::sleep(DISCARDED_SOLVER_LIFETIME).await;
-                    drop(permit);
-                });
-                QueryAnswer::NoAnswer
-            }
+            // a timeout: dropping the guard discards the solver and holds the slot
+            Err(_) => QueryAnswer::NoAnswer,
         }
     }
 
@@ -245,10 +259,11 @@ impl<Source: SolverSource> SymccOracle<Source> {
     /// holds (otherwise the read is Deny whatever it answers, and `NoAnswer` is returned for it). The whole answer
     /// has one deadline, `2 * query_timeout + 500 ms` after the call, that every step respects.
     pub async fn answer(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
-        let deadline = Instant::now() + self.query_timeout * 2 + Duration::from_millis(500);
         let Ok(queries) = self.compile(schema, open, open.forbid_open) else {
             return (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer);
         };
+        // the deadline starts after the compile (CPU on this thread, see `compile`): the waits and the solver get all of it
+        let deadline = Instant::now() + self.query_timeout * 2 + Duration::from_millis(500);
         let forbid = match &queries.forbid {
             None => QueryAnswer::Holds,
             Some(Ok(policy)) => self.run(Query::Forbid(policy), deadline).await,
@@ -262,6 +277,51 @@ impl<Source: SolverSource> SymccOracle<Source> {
             Err(()) => QueryAnswer::NoAnswer,
         };
         (forbid, permit)
+    }
+}
+
+/// A solver and a slot in use by one query. Dropped before `finish` or `discard_now`, it discards the solver (it may be in the
+/// middle of a query: a pooled cvc5 that went back would answer the next query with the old verdict) and holds the slot for
+/// `DISCARDED_SOLVER_LIFETIME`, since the discarded cvc5 may keep running.
+struct Running<Source: SolverSource> {
+    compiler: Option<CedarSymCompiler<Source::Solver>>,
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+}
+
+impl<Source: SolverSource> Running<Source> {
+    /// The query ended with an answer: the solver is idle and goes back to where it came from.
+    fn finish(&mut self) {
+        self.compiler.take();
+        self.permit.take();
+    }
+
+    /// The solver answered with an error: discard it; it is not running, so the slot is free.
+    fn discard_now(&mut self) {
+        if let Some(compiler) = self.compiler.as_mut() {
+            Source::discard(compiler.solver_mut());
+        }
+        self.compiler.take();
+        self.permit.take();
+    }
+}
+
+impl<Source: SolverSource> Drop for Running<Source> {
+    fn drop(&mut self) {
+        let Some(mut compiler) = self.compiler.take() else { return };
+        Source::discard(compiler.solver_mut());
+        drop(compiler);
+        if let Some(permit) = self.permit.take() {
+            match tokio::runtime::Handle::try_current() {
+                Ok(handle) => {
+                    handle.spawn(async move {
+                        tokio::time::sleep(DISCARDED_SOLVER_LIFETIME).await;
+                        drop(permit);
+                    });
+                }
+                // no runtime to time the hold: keep the slot for good (fewer solvers, never more)
+                Err(_) => std::mem::forget(permit),
+            }
+        }
     }
 }
 

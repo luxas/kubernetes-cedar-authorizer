@@ -16,6 +16,8 @@ if [ ! -x "$cvc5_dir/cvc5" ]; then
   unzip -q -o -j "$work/cvc5.zip" "cvc5-Linux-x86_64-static/bin/cvc5" -d "$cvc5_dir"
   chmod 0755 "$cvc5_dir/cvc5"
 fi
+cvc5_binary_sha256=bb4eb7d260e620d778bc864214f64c964618cebc8a391685d47a17a936d70890
+echo "$cvc5_binary_sha256  $cvc5_dir/cvc5" | sha256sum -c - >/dev/null
 sha="$(git -C "$root" rev-parse --short=12 HEAD)"
 if [ -n "$(git -C "$root" status --porcelain --untracked-files=no -- crates Cargo.toml Cargo.lock spike)" ]; then
   sha="$sha-dirty"

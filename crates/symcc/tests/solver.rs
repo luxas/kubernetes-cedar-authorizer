@@ -467,3 +467,77 @@ async fn a_policy_that_does_not_compile_gives_no_answer_for_each_query() {
     open.selection = ill_typed;
     assert_eq!(oracle().await.answer(&only_permits.schema, &open).await, (QueryAnswer::Holds, QueryAnswer::NoAnswer), "the permit query");
 }
+
+// ---- review 3: two permits that cover the selection together, the name tie, a solver cancelled from outside
+
+#[tokio::test]
+async fn two_permits_together_cover_the_selection() {
+    let tier_b = TIER_A.replace(r#"== "a""#, r#"== "b""#);
+    let configuration = configuration(&[("tier-a", TIER_A), ("tier-b", &tier_b)]);
+    let oracle = oracle().await;
+    assert_eq!(decide(&configuration, &oracle, &list("ns", vec![requirement("tier", "In", &["a", "b"])])).await, Decision::Allow);
+    assert_eq!(decide(&configuration, &oracle, &list("ns", vec![requirement("tier", "In", &["a", "b", "c"])])).await, Decision::NoOpinion);
+}
+
+#[tokio::test]
+async fn the_name_of_a_list_comes_from_the_field_selector_through_the_tie() {
+    // no name on the request (a client that asks a SubjectAccessReview with a selector only): resource.name is tied to the object's
+    let configuration = configuration(&[(
+        "named-web",
+        r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when { resource has name && resource.name == "web" };"#,
+    )]);
+    let oracle = oracle().await;
+    let mut web = list("ns", vec![]);
+    web.field_selector = vec![requirement("metadata.name", "In", &["web"])];
+    assert_eq!(decide(&configuration, &oracle, &web).await, Decision::Allow);
+    let mut other = list("ns", vec![]);
+    other.field_selector = vec![requirement("metadata.name", "In", &["web", "db"])];
+    assert_eq!(decide(&configuration, &oracle, &other).await, Decision::NoOpinion);
+}
+
+static ERROR_DISCARDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct ErroringCounting;
+
+impl SolverSource for ErroringCounting {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        LocalSolver::from_command(&mut Command::new("false")).map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {
+        ERROR_DISCARDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn a_solver_that_answered_with_an_error_is_discarded() {
+    let configuration = configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)]);
+    let oracle = SymccOracle::new(ErroringCounting, Duration::from_secs(5), 2);
+    assert_eq!(decide(&configuration, &oracle, &list("ns", vec![requirement("tier", "In", &["a"])])).await, Decision::Deny);
+    assert_eq!(ERROR_DISCARDS.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+static CANCEL_DISCARDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct SleepingCounting;
+
+impl SolverSource for SleepingCounting {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        LocalSolver::from_command(Command::new("sleep").args(["30"])).map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {
+        CANCEL_DISCARDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn a_solver_cancelled_from_outside_in_the_middle_of_a_query_is_discarded() {
+    // the caller drops the answer (a panic, a cancelled task) while cvc5 is solving: the solver must not go back to a pool
+    let configuration = configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)]);
+    let open = open_read(&configuration, &list("ns", vec![requirement("tier", "In", &["a"])]));
+    let oracle = SymccOracle::new(SleepingCounting, Duration::from_secs(30), 2);
+    let cancelled = tokio::time::timeout(Duration::from_millis(400), oracle.answer(&configuration.schema, &open)).await;
+    assert!(cancelled.is_err(), "the answer was still running");
+    assert_eq!(CANCEL_DISCARDS.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
