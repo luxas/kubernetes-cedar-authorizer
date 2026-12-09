@@ -1,0 +1,231 @@
+//! Every wire field the webhook maps into `kca-core` reaches the entities: one SubjectAccessReview
+//! and one set of AuthorizationConditionsReviews with a distinct, non-default value in each field,
+//! and a `forbid` per field that applies when the field is lost (blind review 1, M-1).
+
+mod common;
+
+use kca_webhook::config::{self, Config};
+use kca_webhook::service::Service;
+use serde_json::{json, Value};
+
+const SCHEMA: &str = r#"
+namespace meta {
+  type Labels = { "tier"?: String };
+  type ObjectMeta = { "name"?: String, "labels"?: Labels };
+  type Extra = { "k"?: Set<String> };
+}
+namespace k8s {
+  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
+  entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "serviceAccountNamespace": String, "serviceAccountName": String };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
+  action "create", "update", "delete" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {} };
+}
+namespace core {
+  type V = { "metadata"?: meta::ObjectMeta };
+  entity ConfigMap = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+                       "request"?: { "v1"?: V }, "stored"?: { "v1"?: V } };
+  entity ConfigMapStatus = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+                             "request"?: { "v1"?: V, "v2"?: V }, "stored"?: { "v1"?: V, "v2"?: V } };
+}
+"#;
+
+const RESOURCE_TYPES: &str = r#"[
+  {"apiGroup": "", "resource": "configmaps", "entityType": "core::ConfigMap"},
+  {"apiGroup": "", "resource": "configmaps", "subresource": "status", "entityType": "core::ConfigMapStatus"}
+]"#;
+
+/// `e2e-sar`: decided at authorization, one forbid per SubjectAccessReview field.
+/// `e2e-acr`: decided at admission, one forbid per AdmissionRequest field.
+const POLICIES: &str = r#"
+permit(principal is k8s::User, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-sar" };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal has uid && principal.uid == "u-9" };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal.groups.contains("g9") };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal.extra has k && principal.extra.k.contains("v9") };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { resource has name && resource.name == "n9" };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { resource has namespace && resource.namespace == "ns9" };
+forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { resource has subresource && resource.subresource == "status" };
+
+permit(principal is k8s::User, action == k8s::Action::"update", resource is core::ConfigMapStatus)
+  when { principal.username == "e2e-acr" && resource has request && resource.request has v2 && resource.request.v2 has metadata
+         && resource.request.v2.metadata has labels && resource.request.v2.metadata.labels has tier && resource.request.v2.metadata.labels.tier == "new9" };
+forbid(principal, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-acr" }
+  unless { resource has stored && resource.stored has v2 && resource.stored.v2 has metadata && resource.stored.v2.metadata has labels
+           && resource.stored.v2.metadata.labels has tier && resource.stored.v2.metadata.labels.tier == "old9" };
+forbid(principal, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-acr" }
+  unless { resource has name && resource.name == "n9" };
+forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal has uid && principal.uid == "u-9" };
+forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal.groups.contains("g9") };
+forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal.extra has k && principal.extra.k.contains("v9") };
+
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
+  when { principal.username == "e2e-acr" && resource has name && resource.name == "obj9" };
+"#;
+
+fn service() -> Service {
+    let dir = common::directory("mapping");
+    common::write(&dir, "schema.cedarschema", SCHEMA);
+    common::write(&dir, "resource-types.json", RESOURCE_TYPES);
+    common::write(&dir.join("policies"), "mapping.cedar", POLICIES);
+    let environment = [
+        ("TLS_CERT_PATH", "/unused".to_string()),
+        ("TLS_KEY_PATH", "/unused".to_string()),
+        ("CEDAR_SCHEMA_FILE", dir.join("schema.cedarschema").display().to_string()),
+        ("CEDAR_POLICY_DIR", dir.join("policies").display().to_string()),
+        ("CEDAR_RESOURCE_TYPES_FILE", dir.join("resource-types.json").display().to_string()),
+    ];
+    let config = Config::from_lookup(|name| environment.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone())).unwrap();
+    Service::new(config::load(&config).unwrap(), false)
+}
+
+const FIVE: [&str; 5] = ["Allow", "Deny", "NoOpinion", "ConditionsMap", "Union"];
+
+fn sar(user: &str, verb: &str, subresource: &str, name: &str, namespace: &str) -> Value {
+    sar_for(user, verb, subresource, name, namespace, true)
+}
+
+/// `aware`: the client handles conditions; otherwise it gets the fold.
+fn sar_for(user: &str, verb: &str, subresource: &str, name: &str, namespace: &str, aware: bool) -> Value {
+    let mut body = json!({"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": {
+        "user": user, "uid": "u-9", "groups": ["g9"], "extra": {"k": ["v9"]},
+        "resourceAttributes": {"verb": verb, "group": "", "version": "v1", "resource": "configmaps",
+                               "subresource": subresource, "name": name, "namespace": namespace},
+        "authorizationOptions": {"handledDecisionTypes": FIVE},
+    }});
+    if !aware {
+        body["spec"].as_object_mut().unwrap().remove("authorizationOptions");
+    }
+    body
+}
+
+fn status(service: &Service, body: &Value) -> Value {
+    let reply = service.authorize(&serde_json::to_vec(body).unwrap());
+    assert_eq!(reply.status, 200);
+    serde_json::from_slice::<Value>(&reply.body).unwrap()["status"].clone()
+}
+
+fn decision_of_status(status: &Value) -> &'static str {
+    if status.get("conditionalDecision").is_some() {
+        "Conditional"
+    } else if status["allowed"] == true {
+        "Allow"
+    } else if status["denied"] == true {
+        "Deny"
+    } else {
+        "NoOpinion"
+    }
+}
+
+#[test]
+fn every_subject_access_review_field_reaches_the_principal_and_the_resource() {
+    let service = service();
+    let decide = |body: Value| decision_of_status(&status(&service, &body));
+    // a client without conditions: the decision is the fold (an attribute the partial request
+    // leaves out, such as an absent uid, can leave a residual, which then folds)
+    let all = sar_for("e2e-sar", "update", "status", "n9", "ns9", false);
+    assert_eq!(decide(all.clone()), "Allow", "every field as the policies want it");
+    // each row: one field lost or changed, the decision it must give
+    let rows: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
+        ("uid", Box::new(|b| b["spec"]["uid"] = json!("")), "Deny"),
+        ("groups", Box::new(|b| b["spec"]["groups"] = json!([])), "Deny"),
+        ("extra", Box::new(|b| b["spec"]["extra"] = json!({})), "Deny"),
+        ("name", Box::new(|b| b["spec"]["resourceAttributes"]["name"] = json!("other")), "Deny"),
+        ("namespace", Box::new(|b| b["spec"]["resourceAttributes"]["namespace"] = json!("other")), "Deny"),
+        // without the subresource the request is on core::ConfigMap, where no permit is
+        ("subresource", Box::new(|b| b["spec"]["resourceAttributes"]["subresource"] = json!("")), "Deny"),
+        ("verb", Box::new(|b| b["spec"]["resourceAttributes"]["verb"] = json!("delete")), "NoOpinion"),
+        ("resource", Box::new(|b| b["spec"]["resourceAttributes"]["resource"] = json!("secrets")), "NoOpinion"),
+        ("group", Box::new(|b| b["spec"]["resourceAttributes"]["group"] = json!("apps")), "NoOpinion"),
+        ("user", Box::new(|b| b["spec"]["user"] = json!("e2e-other")), "NoOpinion"),
+    ];
+    for (field, change, expected) in rows {
+        let mut body = all.clone();
+        change(&mut body);
+        assert_eq!(decide(body), expected, "SubjectAccessReview field {field}");
+    }
+}
+
+fn admission(operation: &str, sub_resource: &str, name: &str, object: Value, old_object: Value) -> Value {
+    json!({
+        "uid": "req-9", "operation": operation, "name": name, "namespace": "ns9",
+        // a converted request: the kind's version is not the resource's (Kubernetes does this for
+        // a resource served in several versions)
+        "requestKind": {"group": "", "version": object["apiVersion"].as_str().unwrap_or("v1"), "kind": "ConfigMap"},
+        "requestResource": {"group": "", "version": "v1", "resource": "configmaps"},
+        "requestSubResource": sub_resource,
+        "userInfo": {"username": "e2e-acr", "uid": "u-9", "groups": ["g9"], "extra": {"k": ["v9"]}},
+        "object": object, "oldObject": old_object,
+    })
+}
+
+fn evaluate(service: &Service, decision: &Value, admission_request: &Value) -> String {
+    let body = json!({"apiVersion": "authorization.k8s.io/v1alpha1", "kind": "AuthorizationConditionsReview",
+                      "request": {"decision": decision, "admissionRequest": admission_request}});
+    let reply = service.conditions_review(&serde_json::to_vec(&body).unwrap());
+    assert_eq!(reply.status, 200);
+    let answer: Value = serde_json::from_slice(&reply.body).unwrap();
+    assert_eq!(answer["response"]["uid"], "req-9");
+    answer["response"]["decision"]["type"].as_str().unwrap().to_string()
+}
+
+fn labelled(version: &str, tier: &str) -> Value {
+    json!({"apiVersion": version, "kind": "ConfigMap", "metadata": {"labels": {"tier": tier}}})
+}
+
+#[test]
+fn every_admission_request_field_reaches_the_entities() {
+    let service = service();
+    // an update of configmaps/status whose name is not known at authorization: everything about
+    // the object, the name and the stored object is decided at admission
+    let issued = status(&service, &sar("e2e-acr", "update", "status", "", "ns9"));
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let all = admission("UPDATE", "status", "n9", labelled("v2", "new9"), labelled("v2", "old9"));
+    assert_eq!(all["requestKind"]["version"], "v2");
+    assert_eq!(all["requestResource"]["version"], "v1");
+    assert_eq!(evaluate(&service, &decision, &all), "Allow", "every field as the policies want it");
+    let rows: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
+        ("name", Box::new(|a| a["name"] = json!("other")), "Deny"),
+        ("oldObject", Box::new(|a| a["oldObject"] = labelled("v2", "other")), "Deny"),
+        ("object", Box::new(|a| a["object"] = labelled("v2", "other")), "NoOpinion"),
+        // the object is in the version of requestKind, not requestResource
+        ("requestKind", Box::new(|a| a["requestKind"]["version"] = json!("v1")), "Deny"),
+        ("requestResource", Box::new(|a| a["requestResource"]["resource"] = json!("secrets")), "Deny"),
+        ("requestSubResource", Box::new(|a| a["requestSubResource"] = json!("")), "Deny"),
+    ];
+    for (field, change, expected) in rows {
+        let mut body = all.clone();
+        change(&mut body);
+        assert_eq!(evaluate(&service, &decision, &body), expected, "AdmissionRequest field {field}");
+    }
+
+    // a create: the name comes from the object because the operation is CREATE
+    let issued = status(&service, &sar("e2e-acr", "create", "", "", "ns9"));
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let named = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "obj9"}});
+    let create = admission("CREATE", "", "", named, Value::Null);
+    assert_eq!(evaluate(&service, &decision, &create), "Allow");
+    let mut other_operation = create.clone();
+    other_operation["operation"] = json!("UPDATE");
+    assert_eq!(evaluate(&service, &decision, &other_operation), "NoOpinion", "AdmissionRequest field operation");
+}
+
+/// The principal fields of the AdmissionRequest (`userInfo.uid`, `groups`, `extra`) are mapped, but
+/// Cedar's partial evaluation already resolved every principal attribute at authorization: the
+/// residual policies carry no reference to the principal, so these fields cannot change an
+/// evaluation. This test pins that premise: the residuals of the update above mention no principal.
+#[test]
+fn residual_policies_carry_no_principal_reference() {
+    let service = service();
+    let issued = status(&service, &sar("e2e-acr", "update", "status", "", "ns9"));
+    let map = &issued["conditionalDecision"]["conditionsMap"];
+    let mut texts = 0;
+    for list in ["denyConditions", "allowConditions"] {
+        for condition in map[list].as_array().into_iter().flatten() {
+            let text = condition["condition"].as_str().unwrap();
+            texts += 1;
+            assert!(!text.contains(r#"{"Var":"principal"}"#) && !text.contains("k8s::User"), "{text}");
+        }
+    }
+    assert_eq!(texts, 3, "{map}");
+}
