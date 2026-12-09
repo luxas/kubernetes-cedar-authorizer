@@ -23,7 +23,18 @@ async fn run() -> Result<(), String> {
         if config.client_ca_file.is_some() { "required" } else { "not required" },
         if config.debug_counters { "on" } else { "off" }
     );
-    let service = Arc::new(service::Service::new(configuration, config.debug_counters));
+    let mut service = service::Service::new(configuration, config.debug_counters);
+    // the solver of the reads (cvc5 through the SolverPool). Without it a read that needs it is answered Deny (a forbid
+    // is open) or NoOpinion, never Allow
+    match kca_symcc::PoolSource::new(Default::default()).await {
+        Ok(source) => {
+            let timeout = std::time::Duration::from_millis(config.read_solver_timeout_milliseconds);
+            service = service.with_read_oracle(Arc::new(kca_symcc::SymccOracle::new(source, timeout, 4)));
+            eprintln!("kca-webhook: read solver ready (timeout {} ms)", config.read_solver_timeout_milliseconds);
+        }
+        Err(error) => eprintln!("kca-webhook: warning: no read solver ({error}): reads that need one are not allowed"),
+    }
+    let service = Arc::new(service);
     // PID 1 in a container gets SIGTERM, not SIGINT
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).map_err(|error| error.to_string())?;
     let shutdown = async move {

@@ -27,6 +27,9 @@ pub struct Config {
     pub client_ca_file: Option<PathBuf>,
     /// `GET /debug/counters`: off unless `CEDAR_DEBUG_COUNTERS=1`.
     pub debug_counters: bool,
+    /// The bound on one solver query of a read, `CEDAR_READ_SOLVER_TIMEOUT_MS` (default 2000). It must stay below the
+    /// `timeout` of the webhook entry in the API server's authorization configuration.
+    pub read_solver_timeout_milliseconds: u64,
 }
 
 impl Config {
@@ -43,6 +46,11 @@ impl Config {
             resource_types_file: required("CEDAR_RESOURCE_TYPES_FILE")?.into(),
             client_ca_file: lookup("CEDAR_CLIENT_CA_FILE").filter(|value| !value.is_empty()).map(PathBuf::from),
             debug_counters: lookup("CEDAR_DEBUG_COUNTERS").as_deref() == Some("1"),
+            read_solver_timeout_milliseconds: lookup("CEDAR_READ_SOLVER_TIMEOUT_MS")
+                .filter(|value| !value.is_empty())
+                .map(|value| value.parse().map_err(|error| format!("CEDAR_READ_SOLVER_TIMEOUT_MS {value:?}: {error}")))
+                .transpose()?
+                .unwrap_or(2000),
         })
         .and_then(|config: Config| {
             // off loopback, a caller must prove who it is, unless the operator says otherwise

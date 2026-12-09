@@ -244,6 +244,11 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
         }
     }
 
+    /// Whether the request is a read (no conditions, an unconditional decision).
+    pub fn builder_is_read(&self, attributes: &Builder::Attributes) -> bool {
+        self.builder.is_read(attributes)
+    }
+
     /// The plan for a read: what partial evaluation decided, or the open read to hand to the solver. Lean
     /// `conditionsAwareAuthorize` for `isRead a`, up to `readOfIssued`.
     pub fn plan_read(&self, attributes: &Builder::Attributes) -> ReadPlan {
