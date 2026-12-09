@@ -44,6 +44,19 @@ impl Config {
             client_ca_file: lookup("CEDAR_CLIENT_CA_FILE").filter(|value| !value.is_empty()).map(PathBuf::from),
             debug_counters: lookup("CEDAR_DEBUG_COUNTERS").as_deref() == Some("1"),
         })
+        .and_then(|config: Config| {
+            // off loopback, a caller must prove who it is, unless the operator says otherwise
+            if !config.listen_address.ip().is_loopback()
+                && config.client_ca_file.is_none()
+                && lookup("CEDAR_ALLOW_UNAUTHENTICATED").as_deref() != Some("1")
+            {
+                return Err(format!(
+                    "LISTEN_ADDR {} is not loopback: set CEDAR_CLIENT_CA_FILE, or CEDAR_ALLOW_UNAUTHENTICATED=1 to serve any client",
+                    config.listen_address
+                ));
+            }
+            Ok(config)
+        })
     }
 }
 
@@ -101,6 +114,10 @@ pub fn load(config: &Config) -> Result<CedarConfiguration<KubernetesEntityBuilde
     let schema = Schema::parse(&schema_text).map_err(|error| format!("schema: {error}"))?;
     let builder = KubernetesEntityBuilder::new(&schema_text, resource_types).map_err(|error| format!("schema: {error}"))?;
     let texts = read_policies(&config.policy_directory)?;
+    // an empty directory (or a mount that failed) would serve NoOpinion for everything in scope
+    if texts.is_empty() {
+        return Err(format!("{}: no policies (no *.cedar file with a policy)", config.policy_directory.display()));
+    }
     let pairs: Vec<(&str, &str)> = texts.iter().map(|(id, text)| (id.as_str(), text.as_str())).collect();
     let policies = Policies::parse(&pairs).map_err(|error| format!("policies: {error}"))?;
     policies.validate(&schema).map_err(|error| format!("policies: {error}"))?;

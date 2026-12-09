@@ -14,7 +14,7 @@ async fn run() -> Result<(), String> {
     let configuration = config::load(&config)?;
     let tls = server::tls_config(&config)?;
     if !config.listen_address.ip().is_loopback() && config.client_ca_file.is_none() {
-        eprintln!("kca-webhook: warning: listening on {} without CEDAR_CLIENT_CA_FILE: any client that reaches the port is served", config.listen_address);
+        eprintln!("kca-webhook: warning: CEDAR_ALLOW_UNAUTHENTICATED=1: any client that reaches {} is served", config.listen_address);
     }
     let listener = tokio::net::TcpListener::bind(config.listen_address).await.map_err(|error| format!("{}: {error}", config.listen_address))?;
     eprintln!(

@@ -19,8 +19,8 @@ pub const SAR_KIND: &str = "SubjectAccessReview";
 pub const ACR_API_VERSION: &str = "authorization.k8s.io/v1alpha1";
 pub const ACR_KIND: &str = "AuthorizationConditionsReview";
 
-/// `types.go`: `maxItems=128` per list of a `ConditionsMap` (the total is limited by the authorizer).
-pub const MAXIMUM_CONDITIONS_PER_LIST: usize = 128;
+/// `conditionsmap.go` `MaxConditionsPerMap`: at most 128 conditions in the three lists together.
+pub const MAXIMUM_CONDITIONS: usize = 128;
 /// `types.go` `Condition.condition`: `maxBytes=10240`.
 pub const MAXIMUM_CONDITION_BYTES: usize = 10240;
 /// `types.go` `Condition.description`: `maxBytes=1024`.
@@ -166,8 +166,8 @@ pub fn unconditional_decision_json(decision: Decision) -> Value {
     }
 }
 
-/// Is `value` a Kubernetes label key (`[prefix/]name`, `validation.IsQualifiedName`)?
-fn is_label_key(value: &str) -> bool {
+/// Is `value` a domain-prefixed label key (`prefix/name`, Go `validation.IsDomainPrefixedKey`)?
+fn is_domain_prefixed_key(value: &str) -> bool {
     let name_ok = |name: &str| {
         let bytes = name.as_bytes();
         !bytes.is_empty()
@@ -189,25 +189,27 @@ fn is_label_key(value: &str) -> bool {
     };
     match value.split_once('/') {
         Some((prefix, name)) => prefix_ok(prefix) && name_ok(name),
-        None => name_ok(value),
+        None => false,
     }
 }
 
-/// Do the conditions of the map satisfy the limits the API server validates (`types.go`,
-/// `validation.go`)? Condition ids are unique across the three lists, ids and types are label keys,
-/// the text is at most 10240 bytes, the description at most 1024, and a list has at most 128
-/// conditions. A map that does not is not sent: the caller fails closed instead.
+/// Is the map one the API server accepts as it is (Go `ConditionsAwareDecisionConditionsMap` and
+/// `validateConditions`, `conditionsmap.go`)? At most 128 conditions in total, at least one Deny or
+/// Allow condition (a map of NoOpinion conditions only is NoOpinion), ids unique across the three
+/// lists, ids and set types domain-prefixed label keys, the text at most 10240 bytes, the
+/// description at most 1024. A map that is not is not sent: the caller folds it instead.
 pub fn conditions_map_is_valid(conditions_map: &ConditionsMap) -> bool {
     let lists = [&conditions_map.deny_conditions, &conditions_map.no_opinion_conditions, &conditions_map.allow_conditions];
+    let total: usize = lists.iter().map(|list| list.len()).sum();
+    if total > MAXIMUM_CONDITIONS || (conditions_map.deny_conditions.is_empty() && conditions_map.allow_conditions.is_empty()) {
+        return false;
+    }
     let mut ids = BTreeSet::new();
     for list in lists {
-        if list.len() > MAXIMUM_CONDITIONS_PER_LIST {
-            return false;
-        }
         for condition in list {
-            if !is_label_key(&condition.id)
+            if !is_domain_prefixed_key(&condition.id)
                 || !ids.insert(condition.id.as_str())
-                || !(condition.r#type.is_empty() || is_label_key(&condition.r#type))
+                || !(condition.r#type.is_empty() || is_domain_prefixed_key(&condition.r#type))
                 || condition.condition.len() > MAXIMUM_CONDITION_BYTES
                 || condition.description.len() > MAXIMUM_DESCRIPTION_BYTES
             {

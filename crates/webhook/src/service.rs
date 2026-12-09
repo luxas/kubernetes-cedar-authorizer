@@ -38,11 +38,26 @@ pub struct Service {
     configuration: CedarConfiguration<KubernetesEntityBuilder>,
     /// `Some` only with `CEDAR_DEBUG_COUNTERS=1`.
     counters: Option<Mutex<BTreeMap<String, u64>>>,
+    /// Tests only: panic inside the evaluation, to show that a panic fails closed.
+    panic_in_evaluation: bool,
 }
 
 impl Service {
     pub fn new(configuration: CedarConfiguration<KubernetesEntityBuilder>, debug_counters: bool) -> Service {
-        Service { configuration, counters: debug_counters.then(|| Mutex::new(BTreeMap::new())) }
+        Service { configuration, counters: debug_counters.then(|| Mutex::new(BTreeMap::new())), panic_in_evaluation: false }
+    }
+
+    /// Tests only: every evaluation panics where Cedar or the entity builder would.
+    #[doc(hidden)]
+    pub fn panicking_for_tests(mut self) -> Service {
+        self.panic_in_evaluation = true;
+        self
+    }
+
+    fn maybe_panic(&self) {
+        if self.panic_in_evaluation {
+            panic!("panic injected for a test");
+        }
     }
 
     /// `GET /debug/counters`; `None` if the counters are off.
@@ -67,6 +82,7 @@ impl Service {
             Some(attributes) => {
                 // a panic in Cedar or the builder is a Deny, not a dropped connection
                 catch_unwind(AssertUnwindSafe(|| {
+                    self.maybe_panic();
                     if aware {
                         match self.configuration.conditions_aware_authorize(&attributes) {
                             ConditionsAwareDecision::Unconditional(decision) => unconditional_status(decision),
@@ -112,7 +128,10 @@ impl Service {
             None => return self.answer(&review.type_meta, &uid, Decision::Deny, None),
         };
         let conditions_data = admission_request.into_conditions_data();
-        let evaluated = catch_unwind(AssertUnwindSafe(|| self.configuration.evaluate_conditions(&decision, &conditions_data)))
+        let evaluated = catch_unwind(AssertUnwindSafe(|| {
+            self.maybe_panic();
+            self.configuration.evaluate_conditions(&decision, &conditions_data)
+        }))
             .unwrap_or_else(|_| decision.failure_decision());
         self.answer(&review.type_meta, &uid, evaluated, Some(&decision))
     }

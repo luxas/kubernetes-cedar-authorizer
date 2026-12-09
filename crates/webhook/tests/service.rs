@@ -186,6 +186,89 @@ fn conditions_beyond_the_limits_of_the_api_server_are_not_sent() {
     assert!(!conditions_map_is_valid(&map(vec![big], vec![])));
     let many: Vec<Condition> = (0..129).map(|n| condition(&format!("example.com/c{n}"))).collect();
     assert!(!conditions_map_is_valid(&map(many, vec![])));
+    let exactly: Vec<Condition> = (0..128).map(|n| condition(&format!("example.com/c{n}"))).collect();
+    assert!(conditions_map_is_valid(&map(exactly, vec![])));
+    // Go `IsDomainPrefixedKey`: an id or a type without a domain prefix is refused
+    assert!(!conditions_map_is_valid(&map(vec![condition("foo")], vec![])));
+    let mut unprefixed_type = condition("example.com/t");
+    unprefixed_type.r#type = "bar".into();
+    assert!(!conditions_map_is_valid(&map(vec![unprefixed_type.clone()], vec![])));
+    unprefixed_type.r#type = "not a key/x".into();
+    assert!(!conditions_map_is_valid(&map(vec![unprefixed_type.clone()], vec![])));
+    unprefixed_type.r#type = String::new();
+    assert!(conditions_map_is_valid(&map(vec![unprefixed_type], vec![])), "a type is optional");
+    // a map with NoOpinion conditions only
+    let no_opinion_only = ConditionsMap { deny_conditions: vec![], no_opinion_conditions: vec![condition("example.com/n")], allow_conditions: vec![] };
+    assert!(!conditions_map_is_valid(&no_opinion_only));
+    // 128 in total over the three lists, not per list
+    let deny: Vec<Condition> = (0..100).map(|n| condition(&format!("example.com/d{n}"))).collect();
+    let allow: Vec<Condition> = (0..100).map(|n| condition(&format!("example.com/a{n}"))).collect();
+    assert!(!conditions_map_is_valid(&map(deny, allow)));
+}
+
+#[test]
+fn an_issued_map_beyond_the_limits_is_folded_not_sent() {
+    // a forbid whose residual is above 10240 bytes: a long literal compared with the object
+    let long = "x".repeat(11000);
+    let policies = format!(
+        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-big" && resource has request }};
+           forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-big" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "{long}" }};"#
+    );
+    let dir = common::directory("oversized");
+    let service = kca_webhook::service::Service::new(config::load(&common::config_in(&dir, &policies)).unwrap(), false);
+    let status = status_of(&service.authorize(&sar("e2e-big", "create", "", Some(&FIVE))));
+    // the client handles conditions, but the map cannot be sent: the fold (Deny, there is a Deny condition)
+    assert_eq!(status, json!({"allowed": false, "denied": true, "reason": "denied by the Cedar policies"}));
+}
+
+#[test]
+fn a_panic_in_the_evaluation_fails_closed_on_both_endpoints() {
+    let service = common::service("panic-issue", false);
+    let map = issued_map(&service);
+    let panicking = common::service("panic", false).panicking_for_tests();
+    for handled in [Some(&FIVE[..]), None] {
+        let status = status_of(&panicking.authorize(&sar("e2e-a", "create", "", handled)));
+        assert_eq!((status["allowed"].clone(), status["denied"].clone()), (json!(false), json!(true)), "{status}");
+    }
+    let object = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x"}});
+    // the map has a Deny condition: its failure decision is Deny
+    let reply = response_of(&panicking.conditions_review(&acr(map.clone(), "e2e-a", "u", object.clone(), "v1")));
+    assert_eq!(reply["decision"]["type"], "Deny");
+    // without a Deny condition the failure decision is NoOpinion
+    let mut allow_only = map;
+    allow_only["conditionsMap"].as_object_mut().unwrap().remove("denyConditions");
+    let reply = response_of(&panicking.conditions_review(&acr(allow_only, "e2e-a", "u", object, "v1")));
+    assert_eq!(reply["decision"]["type"], "NoOpinion");
+}
+
+#[test]
+fn an_empty_policy_directory_stops_the_start() {
+    let dir = common::directory("no-policies");
+    let config = common::config_in(&dir, "// only a comment\n");
+    let error = config::load(&config).err().expect("must not load");
+    assert!(error.contains("no policies"), "{error}");
+    std::fs::remove_file(dir.join("policies").join("case.cedar")).unwrap();
+    common::write(&dir.join("policies"), "case.cedar.txt", common::POLICIES);
+    assert!(config::load(&config).err().expect("must not load").contains("no policies"));
+}
+
+#[test]
+fn a_bind_off_loopback_needs_a_client_ca_or_an_explicit_opt_out() {
+    let environment = |extra: &[(&str, &str)]| {
+        let mut all = vec![
+            ("TLS_CERT_PATH", "/c"), ("TLS_KEY_PATH", "/k"), ("CEDAR_SCHEMA_FILE", "/s"), ("CEDAR_POLICY_DIR", "/p"), ("CEDAR_RESOURCE_TYPES_FILE", "/r"),
+        ];
+        all.extend_from_slice(extra);
+        Config::from_lookup(move |name| all.iter().rev().find(|(key, _)| *key == name).map(|(_, value)| value.to_string()))
+    };
+    let error = environment(&[("LISTEN_ADDR", "0.0.0.0:8443")]).unwrap_err();
+    assert!(error.contains("CEDAR_CLIENT_CA_FILE") && error.contains("CEDAR_ALLOW_UNAUTHENTICATED"), "{error}");
+    assert!(environment(&[("LISTEN_ADDR", "10.0.0.1:8443")]).is_err());
+    assert!(environment(&[("LISTEN_ADDR", "0.0.0.0:8443"), ("CEDAR_ALLOW_UNAUTHENTICATED", "true")]).is_err(), "only 1 opts out");
+    assert!(environment(&[("LISTEN_ADDR", "0.0.0.0:8443"), ("CEDAR_CLIENT_CA_FILE", "/ca")]).is_ok());
+    assert!(environment(&[("LISTEN_ADDR", "0.0.0.0:8443"), ("CEDAR_ALLOW_UNAUTHENTICATED", "1")]).is_ok());
+    assert!(environment(&[("LISTEN_ADDR", "127.0.0.1:9443")]).is_ok());
+    assert!(environment(&[("LISTEN_ADDR", "[::1]:9443")]).is_ok());
 }
 
 #[test]

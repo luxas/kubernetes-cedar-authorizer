@@ -89,8 +89,9 @@ async fn the_endpoints_check_method_path_size_and_the_debug_switch() {
     assert_eq!(status(request(address, &client, "GET /nothing HTTP/1.1").await), "HTTP/1.1 404 Not Found");
     // counters are off by default
     assert_eq!(status(request(address, &client, "GET /debug/counters HTTP/1.1").await), "HTTP/1.1 404 Not Found");
-    // a body above the limit is refused from the announced length, before it is read
-    let big = format!("POST /authorize HTTP/1.1\r\nContent-Length: {}", server::MAXIMUM_BODY_BYTES + 1);
+    // a body above the limit (8 MiB) is refused from the announced length, before it is read
+    assert_eq!(server::MAXIMUM_BODY_BYTES, 8 * 1024 * 1024);
+    let big = format!("POST /authorize HTTP/1.1\r\nContent-Length: {}", 8 * 1024 * 1024 + 1);
     assert_eq!(status(request(address, &client, &big).await), "HTTP/1.1 413 Payload Too Large");
     // an empty body is no review
     assert_eq!(status(request(address, &client, "POST /conditionsreview HTTP/1.1\r\nContent-Length: 0").await), "HTTP/1.1 400 Bad Request");
@@ -101,4 +102,42 @@ async fn counters_answer_when_switched_on_and_without_a_ca_no_client_certificate
     let (address, dir) = start("tls-counters", false, true).await;
     let line = request(address, &connector(&dir, false), "GET /debug/counters HTTP/1.1").await;
     assert_eq!(line.as_deref(), Some("HTTP/1.1 200 OK"));
+}
+
+#[test]
+fn the_limits_are_the_documented_ones() {
+    use std::time::Duration;
+    assert_eq!(server::MAXIMUM_BODY_BYTES, 8 * 1024 * 1024);
+    assert_eq!(server::MAXIMUM_CONNECTIONS, 256);
+    assert_eq!(server::HANDSHAKE_TIMEOUT, Duration::from_secs(10));
+    assert_eq!(server::HEADER_TIMEOUT, Duration::from_secs(10));
+    assert_eq!(server::BODY_TIMEOUT, Duration::from_secs(30));
+}
+
+/// An idle client is dropped after the 10 s timeouts: one that never starts the TLS handshake, and
+/// one that completes it and sends no request (hyper's own default header timeout would be 30 s).
+#[tokio::test]
+async fn idle_connections_are_closed_after_the_timeouts() {
+    use std::time::{Duration, Instant};
+    let (address, dir) = start("tls-idle", true, false).await;
+    let client = connector(&dir, true);
+    let no_handshake = async {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let start = Instant::now();
+        let mut buffer = [0u8; 16];
+        let _ = tokio::time::timeout(Duration::from_secs(25), stream.read(&mut buffer)).await;
+        start.elapsed()
+    };
+    let no_request = async {
+        let stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let mut tls = client.connect(ServerName::IpAddress(address.ip().into()), stream).await.unwrap();
+        let start = Instant::now();
+        let mut buffer = [0u8; 16];
+        let _ = tokio::time::timeout(Duration::from_secs(25), tls.read(&mut buffer)).await;
+        start.elapsed()
+    };
+    let (handshake, request) = tokio::join!(no_handshake, no_request);
+    for (what, elapsed) in [("no handshake", handshake), ("no request", request)] {
+        assert!(elapsed >= Duration::from_secs(8) && elapsed <= Duration::from_secs(15), "{what}: closed after {elapsed:?}");
+    }
 }
