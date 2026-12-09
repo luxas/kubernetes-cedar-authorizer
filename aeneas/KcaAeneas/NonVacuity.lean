@@ -31,7 +31,7 @@ theorem conditionsMap_evaluate_eq_of_pure {ConditionsData : Type}
     toDecision <$> conditions_map.ConditionsMap.evaluate pureClosureInst m
         (fun c => ofBooleanOrError (evaluateConditionFn (toCondition c))) =
       ok ((toConditionsMap m).evaluate evaluateConditionFn) :=
-  conditionsMap_evaluate_eq pureClosureInst _ evaluateConditionFn
-    (fun c => ⟨_, rfl, by cases evaluateConditionFn (toCondition c) <;> rfl⟩) m
+  conditionsMap_evaluate_eq pureClosureInst _ evaluateConditionFn m
+    (fun c _ => ⟨_, rfl, by simp only []; cases evaluateConditionFn (toCondition c) <;> rfl⟩)
 
 end KcaAeneas

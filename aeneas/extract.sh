@@ -9,7 +9,13 @@ tools="${AENEAS_TOOLS:-/local/home/luxask/code/aeneas-tools}"
 start=(); extra=()
 if [ $# -eq 0 ]; then
   name=KcaCore
-  while read -r item; do case "$item" in ''|'#'*) ;; *) start+=(--start-from "$item");; esac; done < "$here/extract-items.txt"
+  while read -r item; do
+    case "$item" in
+      ''|'#'*) ;;
+      --*) extra+=(${item%% *} "${item#* }");;
+      *) start+=(--start-from "$item");;
+    esac
+  done < "$here/extract-items.txt"
 else
   name="$1"; shift
 fi

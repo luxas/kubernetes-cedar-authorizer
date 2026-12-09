@@ -12,14 +12,15 @@ namespace KcaAeneas
 open Aeneas Aeneas.Std Result
 
 theorem anyLoop_eq {T F : Type _} (inst : core.ops.function.FnMut F T Bool) (slice : Slice T) (p : T → Bool)
-    (st : F) (hcall : ∀ x, inst.call_mut st x = ok (p x, st)) :
-    ∀ (l : List T) (i : Nat), ∃ it, core.slice.iter.Iter.anyLoop inst slice l i st = ok (l.any p, it) := by
-  intro l
+    (st : F) : ∀ (l : List T), (∀ x ∈ l, inst.call_mut st x = ok (p x, st)) →
+    ∀ (i : Nat), ∃ it, core.slice.iter.Iter.anyLoop inst slice l i st = ok (l.any p, it) := by
+  intro l hcall
   induction l with
   | nil => intro i; exact ⟨_, rfl⟩
   | cons x rest ih =>
     intro i
-    rw [core.slice.iter.Iter.anyLoop, hcall]
+    have ih := ih (fun y hy => hcall y (List.mem_cons_of_mem x hy))
+    rw [core.slice.iter.Iter.anyLoop, hcall x List.mem_cons_self]
     simp only [List.any_cons]
     cases hp : p x
     · simpa using ih (i + 1)
@@ -32,10 +33,10 @@ theorem anyLoop_eq {T F : Type _} (inst : core.ops.function.FnMut F T Bool) (sli
 
 /-- `slice.iter().any(f)` for a closure `f` that is the predicate `p`. -/
 theorem slice_iter_any_eq {T F : Type _} (inst : core.ops.function.FnMut F T Bool) (s : Slice T) (p : T → Bool)
-    (st : F) (hcall : ∀ x, inst.call_mut st x = ok (p x, st)) :
+    (st : F) (hcall : ∀ x ∈ s.val, inst.call_mut st x = ok (p x, st)) :
     ∃ it, core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any inst ⟨s, 0⟩ st =
       ok (s.val.any p, it) := by
-  obtain ⟨it, h⟩ := anyLoop_eq inst s p st hcall s.val 0
+  obtain ⟨it, h⟩ := anyLoop_eq inst s p st s.val hcall 0
   exact ⟨it, by simpa [core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any] using h⟩
 
 end KcaAeneas

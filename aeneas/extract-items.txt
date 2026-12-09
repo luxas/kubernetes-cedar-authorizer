@@ -10,3 +10,11 @@ kca_core::conditions_aware_decision::ConditionsAwareDecision::contains_unconditi
 kca_core::conditions_aware_decision::ConditionsAwareDecision::failure_decision
 kca_core::conditions_aware_decision::ConditionsAwareDecision::fold_down
 kca_core::authorizer::full_decision
+kca_core::authorizer::decode_condition
+kca_core::authorizer::condition_outcome
+kca_core::authorizer::CedarConfiguration::evaluate_conditions
+# The Cedar adapter is the boundary: its types and functions stay opaque (FunsExternal.lean,
+# TypesExternal.lean), except the plain enum Effect.
+--opaque kca_core::cedar_adapter
+--include kca_core::cedar_adapter::Effect
+--include kca_core::cedar_adapter::{impl core::cmp::PartialEq<kca_core::cedar_adapter::Effect> for kca_core::cedar_adapter::Effect}

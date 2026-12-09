@@ -47,35 +47,39 @@ spec's `evaluateConditionFn`. -/
 theorem conditionsMap_evaluate_eq {T0 : Type _}
     (inst : core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) (closure : T0)
     (evaluateConditionFn : K8sAuthz.Condition ConditionsData → K8sAuthz.BooleanOrError)
-    (hcall : ∀ c, ∃ b, inst.call closure c = ok b ∧ toBooleanOrError b = evaluateConditionFn (toCondition c))
-    (m : conditions_map.ConditionsMap) :
+    (m : conditions_map.ConditionsMap)
+    (hcall : ∀ c ∈ m.deny_conditions.val ++ m.no_opinion_conditions.val ++ m.allow_conditions.val,
+      ∃ b, inst.call closure c = ok b ∧ toBooleanOrError b = evaluateConditionFn (toCondition c)) :
     toDecision <$> conditions_map.ConditionsMap.evaluate inst m closure =
       ok ((toConditionsMap m).evaluate evaluateConditionFn) := by
-  choose rust hrust hagree using hcall
-  -- the two closures of `evaluate` are the predicates of the spec
-  have fires : ∀ c, conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
+  -- the two closures of `evaluate` are the predicates of the spec, on the conditions of the map
+  have fires : ∀ c ∈ m.deny_conditions.val ++ m.no_opinion_conditions.val ++ m.allow_conditions.val,
+      conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
       inst closure c = ok ((evaluateConditionFn (toCondition c)).isTrue ||
         (evaluateConditionFn (toCondition c)).isError, closure) := by
-    intro c
+    intro c hc
+    obtain ⟨b, hrust, hagree⟩ := hcall c hc
     simp only [conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut,
       conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionBool.call,
-      hrust, booleanOrError_isTrue_eq, booleanOrError_isError_eq, ← hagree c]
-    cases rust c <;> simp [toBooleanOrError, K8sAuthz.BooleanOrError.isTrue, K8sAuthz.BooleanOrError.isError]
-  have allows : ∀ c, conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      hrust, booleanOrError_isTrue_eq, booleanOrError_isError_eq, ← hagree]
+    cases b <;> simp [toBooleanOrError, K8sAuthz.BooleanOrError.isTrue, K8sAuthz.BooleanOrError.isError]
+  have allows : ∀ c ∈ m.deny_conditions.val ++ m.no_opinion_conditions.val ++ m.allow_conditions.val,
+      conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
       inst closure c = ok ((evaluateConditionFn (toCondition c)).isTrue, closure) := by
-    intro c
+    intro c hc
+    obtain ⟨b, hrust, hagree⟩ := hcall c hc
     simp only [conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut,
-      hrust, booleanOrError_isTrue_eq, ← hagree c]
+      hrust, booleanOrError_isTrue_eq, ← hagree]
     simp
   obtain ⟨_, hdeny⟩ := slice_iter_any_eq
     (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool inst)
-    (alloc.vec.Vec.deref m.deny_conditions) _ closure fires
+    (alloc.vec.Vec.deref m.deny_conditions) _ closure (fun c hc => fires c (by simp_all))
   obtain ⟨_, hnoOpinion⟩ := slice_iter_any_eq
     (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool inst)
-    (alloc.vec.Vec.deref m.no_opinion_conditions) _ closure fires
+    (alloc.vec.Vec.deref m.no_opinion_conditions) _ closure (fun c hc => fires c (by simp_all))
   obtain ⟨_, hallow⟩ := slice_iter_any_eq
     (conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool inst)
-    (alloc.vec.Vec.deref m.allow_conditions) _ closure allows
+    (alloc.vec.Vec.deref m.allow_conditions) _ closure (fun c hc => allows c (by simp_all))
   simp only [conditions_map.ConditionsMap.evaluate, slice_iter_eq]
   simp only [K8sAuthz.ConditionsMap.evaluate, toConditionsMap, List.any_map, Function.comp_def]
   simp only [Std.bind_ok, hdeny, hnoOpinion, hallow, vec_deref_val]

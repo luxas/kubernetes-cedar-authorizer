@@ -1,6 +1,8 @@
 -- Hand-written, from the Aeneas template `FunsExternal_Template.lean`: the models of the
 -- functions of the Rust standard library that Aeneas's library leaves external.
--- TRUSTED: each definition below is assumed to be what the Rust function does.
+-- TRUSTED: each definition below is assumed to be what the Rust function does. The two functions
+-- of the Cedar adapter are `opaque` constants: no definition and no axiom; what the theorems need
+-- of them is a named hypothesis (`KcaAeneas.CedarBoundary`).
 module
 public import Aeneas
 public import KcaCore.Types
@@ -47,3 +49,39 @@ def core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
   core.slice.iter.Iter T → F → Result (Bool × (core.slice.iter.Iter T)) :=
   fun it f => core.slice.iter.Iter.anyLoop opsfunctionFnMutFTupleSharedATBoolInst it.slice
     (it.slice.val.drop it.i) it.i f
+
+/-- [core::option::{core::option::Option<T>}::as_ref]: `&Option<T>` to `Option<&T>`; a shared
+reference is its value in Aeneas's model. -/
+@[rust_fun "core::option::{core::option::Option<@T>}::as_ref"]
+def core.option.Option.as_ref {T : Type _} : Option T → Result (Option T) := fun o => ok o
+
+/-- The UTF-8 bytes of a string, as Aeneas's `toStr` computes them for literals. -/
+def kca_core.utf8Bytes (s : String) : List U8 :=
+  s.toByteArray.toList.map
+    (fun x => ⟨ x.toNat, by cases x; simp only [UInt8.toNat_ofBitVec, UScalarTy.U8_numBits_eq, Nat.reducePow]; omega ⟩)
+
+/-- [alloc::string::{impl PartialEq<&str> for String}::eq]: byte-wise equality
+(`library/alloc/src/string.rs`, `impl_eq!`: `PartialEq::eq(&self[..], &other[..])`). -/
+@[rust_fun
+  "alloc::string::{core::cmp::PartialEq<alloc::string::String, &'0 str>}::eq"]
+def alloc.string.String.Insts.CoreCmpPartialEqShared0Str.eq
+  : String → Str → Result Bool := fun s t => ok (decide (kca_core.utf8Bytes s = t.val))
+
+/-- [alloc::string::{impl Deref<str> for String}::deref]: the bytes of the string. A Rust `String`
+has at most `isize::MAX` bytes; a Lean `String` with more than `usize::MAX` bytes is no Rust value,
+and the model panics on it. -/
+@[rust_fun
+  "alloc::string::{core::ops::deref::Deref<alloc::string::String, str>}::deref"]
+def alloc.string.String.Insts.CoreOpsDerefDerefStr.deref
+  : String → Result Str := fun s =>
+  if h : (kca_core.utf8Bytes s).length ≤ Usize.max then ok (Slice.from (kca_core.utf8Bytes s) h) else fail .panic
+
+/-- [kca_core::cedar_adapter::decode]: Cedar boundary, opaque. -/
+opaque cedar_adapter.decode
+  : Str → Result (Option cedar_adapter.DecodedResidualPolicy) := fun _ => .div
+
+/-- [kca_core::cedar_adapter::DecodedResidualPolicy::evaluation_outcome]: Cedar boundary, opaque. -/
+opaque cedar_adapter.DecodedResidualPolicy.evaluation_outcome
+  :
+  cedar_adapter.DecodedResidualPolicy → cedar_adapter.ConcreteInput →
+    Result decision.BooleanOrError := fun _ _ => .div

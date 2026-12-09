@@ -29,6 +29,13 @@ open kca_core
 axiom Isize.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.Isize → H → Result H
 
+/-- [core::option::{core::option::Option<T>}::as_ref]:
+    Source: '/rustc/library/core/src/option.rs', lines 743:4-743:44
+    Name pattern: [core::option::{core::option::Option<@T>}::as_ref]
+    Visibility: public -/
+@[rust_fun "core::option::{core::option::Option<@T>}::as_ref"]
+axiom core.option.Option.as_ref {T : Type _} : Option T → Result (Option T)
+
 /-- [core::slice::iter::{impl core::iter::traits::iterator::Iterator<&'a T> for core::slice::iter::Iter<'a, T>}::any]:
     Source: '/rustc/library/core/src/slice/iter/macros.rs', lines 321:12-324:45; this code is generated from a macro invocation at: '/rustc/library/core/src/slice/iter.rs', lines 140:0-148:2
     Name pattern: [core::slice::iter::{core::iter::traits::iterator::Iterator<core::slice::iter::Iter<'a, @T>, &'a @T>}::any]
@@ -39,4 +46,36 @@ axiom core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
   {T : Type _} {F : Type _} (opsfunctionFnMutFTupleSharedATBoolInst :
   core.ops.function.FnMut F T Bool) :
   core.slice.iter.Iter T → F → Result (Bool × (core.slice.iter.Iter T))
+
+/-- [alloc::string::{impl core::cmp::PartialEq<&'_0 str> for alloc::string::String}::eq]:
+    Source: '/rustc/library/alloc/src/string.rs', lines 2790:12-2790:46; this code is generated from a macro invocation at: '/rustc/library/alloc/src/string.rs', lines 2814:0-2814:25
+    Name pattern: [alloc::string::{core::cmp::PartialEq<alloc::string::String, &'0 str>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "alloc::string::{core::cmp::PartialEq<alloc::string::String, &'0 str>}::eq"]
+axiom alloc.string.String.Insts.CoreCmpPartialEqShared0Str.eq
+  : String → Str → Result Bool
+
+/-- [alloc::string::{impl core::ops::deref::Deref<str> for alloc::string::String}::deref]:
+    Source: '/rustc/library/alloc/src/string.rs', lines 2946:4-2946:27
+    Name pattern: [alloc::string::{core::ops::deref::Deref<alloc::string::String, str>}::deref]
+    Visibility: public -/
+@[rust_fun
+  "alloc::string::{core::ops::deref::Deref<alloc::string::String, str>}::deref"]
+axiom alloc.string.String.Insts.CoreOpsDerefDerefStr.deref
+  : String → Result Str
+
+/-- [kca_core::cedar_adapter::decode]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 410:0-418:1
+    Visibility: public -/
+axiom cedar_adapter.decode
+  : Str → Result (Option cedar_adapter.DecodedResidualPolicy)
+
+/-- [kca_core::cedar_adapter::{kca_core::cedar_adapter::DecodedResidualPolicy}::evaluation_outcome]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 435:4-440:5
+    Visibility: public -/
+axiom cedar_adapter.DecodedResidualPolicy.evaluation_outcome
+  :
+  cedar_adapter.DecodedResidualPolicy → cedar_adapter.ConcreteInput →
+    Result decision.BooleanOrError
 

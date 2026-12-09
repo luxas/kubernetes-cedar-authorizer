@@ -51,10 +51,10 @@ theorem fullDecision_eq (outcomes : Slice (cedar_adapter.Effect × decision.Bool
         allows, toEffect, toBooleanOrError, Std.Discriminant.read_discriminant, cedar_adapter.Effect.read_discriminant, K8sAuthz.BooleanOrError.isTrue, K8sAuthz.BooleanOrError.isError]
   obtain ⟨_, hd⟩ := slice_iter_any_eq
     authorizer.full_decision.closure.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool
-    outcomes denies () hdenies
+    outcomes denies () (fun o _ => hdenies o)
   obtain ⟨_, ha⟩ := slice_iter_any_eq
     authorizer.full_decision.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool
-    outcomes allows () hallows
+    outcomes allows () (fun o _ => hallows o)
   -- the two predicates read through the correspondence are the spec's, on the policies
   have hD : outcomes.val.any denies = policies.any (fun p => p.effect == .forbid &&
       ((CedarK8s.policyOutcome p req es).isTrue || (CedarK8s.policyOutcome p req es).isError)) := by

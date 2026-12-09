@@ -26,5 +26,5 @@ globs = ["KcaCore.+"]
 [[lean_lib]]
 name = "KcaAeneas"
 roots = ["KcaAeneas"]
-globs = ["KcaAeneas.+"]
+globs = ["KcaAeneas", "KcaAeneas.+"]
 leanOptions = { autoImplicit = false }
