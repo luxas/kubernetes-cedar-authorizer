@@ -1,0 +1,187 @@
+//! The read path of the Rust authorizer against the vectors Lean computes for reads
+//! (`lean/scripts/CedarVectors.lean`, section `reads`, on `lean/CedarK8s/Examples/Reads.lean`): the same schema,
+//! policies, builder and model oracle, the same decisions, with the model oracle and with the oracle that never
+//! answers, and `full` and `Consistent` for each object of the model.
+
+use kca_core::authorizer::{full_decision, CedarConfiguration, EntityBuilder, OpenRead, QueryAnswer, ToPartial};
+use kca_core::cedar_adapter::{consistent, ConcreteInput, PartialInput, Policies, Schema, Uid};
+use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+use kca_core::decision::Decision;
+use serde_json::{json, Value};
+
+/// Lean `CedarK8s.Examples.Reads.schema`.
+const SCHEMA: &str = r#"
+    entity User;
+    entity Secret = { "namespace": String, "tier": String };
+    action list, get appliesTo { principal: [User], resource: [Secret] };
+"#;
+
+/// Lean `CedarK8s.Examples.Reads.policies`, in the same order.
+const POLICIES: &[(&str, &str)] = &[
+    ("permit-a", r#"permit (principal, action == Action::"list", resource) when { resource.tier == "a" };"#),
+    ("permit-b-in-dev", r#"permit (principal, action == Action::"list", resource) when { resource.tier == "b" && resource.namespace == "dev" };"#),
+    ("forbid-restricted", r#"forbid (principal, action == Action::"list", resource) when { resource.tier == "restricted" };"#),
+    ("forbid-kube-system", r#"forbid (principal, action == Action::"list", resource) when { resource.namespace == "kube-system" };"#),
+];
+
+const TIERS: [&str; 3] = ["a", "b", "restricted"];
+
+#[derive(Debug, Clone)]
+struct Attributes {
+    verb: String,
+    namespace: String,
+    tiers: Option<Vec<String>>,
+}
+
+struct Data {
+    namespace: String,
+    tier: String,
+}
+
+struct ReadBuilder {
+    schema: Schema,
+}
+
+fn alice() -> Uid {
+    Uid::new("User", "alice")
+}
+
+fn secret() -> Uid {
+    Uid::new("Secret", "@conditional-request")
+}
+
+impl EntityBuilder for ReadBuilder {
+    type Attributes = Attributes;
+    type ConditionsData = Data;
+
+    fn to_partial(&self, attributes: &Attributes) -> ToPartial {
+        if attributes.verb != "list" && attributes.verb != "get" {
+            return ToPartial::OutOfScope;
+        }
+        let entities = json!([{
+            "uid": {"type": "Secret", "id": "@conditional-request"},
+            "attrs": {"namespace": attributes.namespace, "tier": {"__extn": {"fn": "partial", "arg": "unknown"}}},
+            "parents": []
+        }]);
+        match PartialInput::new(&self.schema, &alice(), &Uid::new("Action", &attributes.verb), &secret(), entities) {
+            Ok(partial_input) => ToPartial::Built(partial_input),
+            Err(error) => ToPartial::Failed(error.to_string()),
+        }
+    }
+
+    fn to_concrete(&self, data: &Data) -> Option<ConcreteInput> {
+        let entities = json!([
+            {"uid": {"type": "User", "id": "alice"}, "attrs": {}, "parents": []},
+            {"uid": {"type": "Secret", "id": "@conditional-request"},
+             "attrs": {"namespace": data.namespace, "tier": data.tier}, "parents": []}
+        ]);
+        ConcreteInput::new(&self.schema, &alice(), &secret(), entities).ok()
+    }
+
+    fn is_read(&self, _: &Attributes) -> bool {
+        true
+    }
+}
+
+fn configuration() -> CedarConfiguration<ReadBuilder> {
+    CedarConfiguration {
+        schema: Schema::parse(SCHEMA).expect("schema"),
+        policies: Policies::parse(POLICIES).expect("policies"),
+        builder: ReadBuilder { schema: Schema::parse(SCHEMA).expect("schema") },
+        condition_limit: 128,
+    }
+}
+
+fn attributes_of(vector: &Value) -> Attributes {
+    Attributes {
+        verb: vector["verb"].as_str().unwrap().into(),
+        namespace: vector["namespace"].as_str().unwrap().into(),
+        tiers: vector["tiers"].as_array().map(|tiers| tiers.iter().map(|t| t.as_str().unwrap().to_string()).collect()),
+    }
+}
+
+/// The tiers a read can return in the model. Lean `selected`.
+fn selected(attributes: &Attributes) -> Vec<&'static str> {
+    TIERS.iter().copied().filter(|tier| attributes.tiers.as_ref().is_none_or(|tiers| tiers.iter().any(|t| t == tier))).collect()
+}
+
+fn name(decision: Decision) -> &'static str {
+    match decision {
+        Decision::Allow => "Allow",
+        Decision::Deny => "Deny",
+        Decision::NoOpinion => "NoOpinion",
+    }
+}
+
+/// `full` on one object of the model. Lean `fullOnObject`.
+fn full_on_object(configuration: &CedarConfiguration<ReadBuilder>, attributes: &Attributes, tier: &str) -> Decision {
+    let data = Data { namespace: attributes.namespace.clone(), tier: tier.into() };
+    configuration.full(attributes, &data)
+}
+
+/// Lean `modelOracle`: the queries answered by enumerating the tiers.
+fn model_oracle(configuration: &CedarConfiguration<ReadBuilder>, attributes: &Attributes) -> (QueryAnswer, QueryAnswer) {
+    let decisions: Vec<Decision> = selected(attributes).iter().map(|tier| full_on_object(configuration, attributes, tier)).collect();
+    let forbid = if decisions.iter().all(|d| *d != Decision::Deny) { QueryAnswer::Holds } else { QueryAnswer::Fails };
+    let permit = if decisions.iter().all(|d| *d != Decision::NoOpinion) { QueryAnswer::Holds } else { QueryAnswer::Fails };
+    (forbid, permit)
+}
+
+fn vectors() -> Value {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../conformance/cedar-authorizer/vectors.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("vectors.json")).expect("JSON")
+}
+
+#[test]
+fn reads_agree_with_lean() {
+    let configuration = configuration();
+    let vectors = vectors();
+    let mut by_decision = std::collections::BTreeMap::<(String, String), usize>::new();
+    let mut compared = 0;
+    for vector in vectors["reads"].as_array().unwrap() {
+        let attributes = attributes_of(vector);
+        // with the model oracle
+        let model = configuration.authorize_read(&attributes, |_: &OpenRead| model_oracle(&configuration, &attributes));
+        assert_eq!(name(model), vector["model"].as_str().unwrap(), "model oracle: {vector}");
+        // with the oracle that never answers: the default of the authorizer, with no oracle at all
+        let silent = configuration.authorize_read(&attributes, |_: &OpenRead| (QueryAnswer::NoAnswer, QueryAnswer::NoAnswer));
+        assert_eq!(name(silent), vector["silent"].as_str().unwrap(), "silent oracle: {vector}");
+        let issued = configuration.conditions_aware_authorize(&attributes);
+        assert_eq!(issued, ConditionsAwareDecision::Unconditional(silent), "a read gets no conditions: {vector}");
+        assert_eq!(configuration.authorize(&attributes), silent);
+        // `full` and `Consistent` of each object of the model
+        for object in vector["objects"].as_array().unwrap() {
+            let tier = object["tier"].as_str().unwrap();
+            let data = Data { namespace: attributes.namespace.clone(), tier: tier.into() };
+            assert_eq!(name(configuration.full(&attributes, &data)), object["full"].as_str().unwrap(), "full of {vector} {object}");
+            // Lean's `consistent` also requires the selector to match the object
+            let relation = match (configuration.builder.to_partial(&attributes), configuration.builder.to_concrete(&data)) {
+                (ToPartial::Built(partial_input), Some(concrete_input)) => consistent(&configuration.schema, &partial_input, &concrete_input),
+                _ => false,
+            };
+            let selector_matches = attributes.tiers.as_ref().is_none_or(|tiers| tiers.iter().any(|t| t == tier));
+            assert_eq!(relation && selector_matches, object["consistent"].as_bool().unwrap(), "consistent of {vector} {object}");
+        }
+        // what Lean proves about reads: an allowed read is allowed for every object it can return, and a denied
+        // object denies the read
+        for object in vector["objects"].as_array().unwrap().iter().filter(|o| o["consistent"].as_bool().unwrap()) {
+            if model == Decision::Allow {
+                assert_eq!(object["full"], "Allow", "{vector} {object}");
+            }
+            if object["full"] == "Deny" {
+                assert_eq!(model, Decision::Deny, "{vector} {object}");
+            }
+        }
+        // `full_decision` is the reference of the objects
+        assert_eq!(full_decision(&[]), Decision::NoOpinion);
+        *by_decision.entry((name(model).into(), name(silent).into())).or_default() += 1;
+        compared += 1;
+    }
+    println!("read vectors compared: {compared}, by (model, silent): {by_decision:?}");
+    assert_eq!(compared, 63, "the number of read vectors changed");
+    for decision in ["Allow", "Deny", "NoOpinion"] {
+        assert!(by_decision.keys().any(|(model, _)| model == decision), "vacuity guard: model {decision} in {by_decision:?}");
+    }
+    // the oracle changes the answer on some reads: the vectors do not agree by accident of ignoring it
+    assert!(by_decision.keys().any(|(model, silent)| model != silent), "vacuity guard: the oracle matters");
+}
