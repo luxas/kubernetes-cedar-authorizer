@@ -385,8 +385,11 @@ def main():
         for c in todo:
             for p in c.get("policies", []):
                 shutil.copy(os.path.join(E2E, "cases", "cedar", "policies", p), policies)
+        if args.webhook_counters:
+            extra_env.setdefault("CEDAR_DEBUG_COUNTERS", "1")  # /debug/counters is off in the webhook unless asked for
         cl = Cluster(cluster_dir, args.profile, args.webhook_image, args.webhook_arg, extra_env, fixture_image=standin_image)
-        up = lambda: cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"))
+        up = lambda: cl.up(policies_dir=policies, schema_file=os.path.join(E2E, "cases", "cedar", "schema.cedarschema"),
+                           resource_types_file=os.path.join(E2E, "cases", "cedar-resource-types.json"))
         counters = args.webhook_counters
     results = []
     total_reviews = None
