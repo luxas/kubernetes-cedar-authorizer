@@ -33,7 +33,8 @@ theorem decisionSet_union_eq (s t : decision.DecisionSet) :
     toDecisionSet <$> decision.DecisionSet.union s t = ok ((toDecisionSet s).union (toDecisionSet t)) := by
   rcases s with ⟨a, d, n⟩
   rcases t with ⟨a', d', n'⟩
-  cases a <;> cases d <;> cases n <;> rust_spec
+  cases a <;> cases d <;> cases n <;> cases a' <;> cases d' <;> cases n' <;>
+    simp [decision.DecisionSet.union, toDecisionSet, K8sAuthz.DecisionSet.union]
 
 theorem decisionSet_empty_eq :
     toDecisionSet <$> decision.DecisionSet.empty = ok K8sAuthz.DecisionSet.empty := by
