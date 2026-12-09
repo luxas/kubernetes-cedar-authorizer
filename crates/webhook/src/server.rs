@@ -1,0 +1,155 @@
+//! The listener: TLS always, an optional required client certificate, bounded bodies, bounded
+//! connections, HTTP/1.1.
+//!
+//! Exposure (builder-security): the default bind is loopback, the server refuses to start without a
+//! certificate and a key, and with `CEDAR_CLIENT_CA_FILE` a client without a certificate of that CA
+//! does not get past the handshake. The endpoints themselves carry no other authentication: the
+//! caller is the API server, identified by that certificate.
+
+use crate::config::Config;
+use crate::service::{Reply, Service};
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::{Bytes, Incoming};
+use hyper::{Method, Request, Response};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::server::WebPkiClientVerifier;
+use rustls::{RootCertStore, ServerConfig};
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+use tokio_rustls::TlsAcceptor;
+
+/// The greatest request body: an `AuthorizationConditionsReview` carries two objects, and the API
+/// server accepts objects up to about 3 MiB.
+pub const MAXIMUM_BODY_BYTES: usize = 8 * 1024 * 1024;
+pub const MAXIMUM_CONNECTIONS: usize = 256;
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+pub const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
+pub const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn load_certificates(path: &std::path::Path) -> Result<Vec<CertificateDer<'static>>, String> {
+    let certificates: Vec<_> = CertificateDer::pem_file_iter(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?
+        .collect::<Result<_, _>>()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    if certificates.is_empty() {
+        return Err(format!("{}: no certificate", path.display()));
+    }
+    Ok(certificates)
+}
+
+/// The TLS configuration. An error if the certificate or key is missing or unreadable.
+pub fn tls_config(config: &Config) -> Result<ServerConfig, String> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let certificates = load_certificates(&config.tls_cert_path)?;
+    let key = PrivateKeyDer::from_pem_file(&config.tls_key_path).map_err(|error| format!("{}: {error}", config.tls_key_path.display()))?;
+    let builder = ServerConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .map_err(|error| error.to_string())?;
+    let builder = match &config.client_ca_file {
+        Some(path) => {
+            let mut roots = RootCertStore::empty();
+            for certificate in load_certificates(path)? {
+                roots.add(certificate).map_err(|error| format!("{}: {error}", path.display()))?;
+            }
+            let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
+                .build()
+                .map_err(|error| error.to_string())?;
+            builder.with_client_cert_verifier(verifier)
+        }
+        None => builder.with_no_client_auth(),
+    };
+    let mut server_config = builder.with_single_cert(certificates, key).map_err(|error| error.to_string())?;
+    server_config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(server_config)
+}
+
+fn respond(reply: Reply) -> Response<Full<Bytes>> {
+    let mut response = Response::new(Full::new(Bytes::from(reply.body)));
+    *response.status_mut() = hyper::StatusCode::from_u16(reply.status).unwrap_or(hyper::StatusCode::INTERNAL_SERVER_ERROR);
+    response.headers_mut().insert(hyper::header::CONTENT_TYPE, hyper::header::HeaderValue::from_static("application/json"));
+    response
+}
+
+async fn handle(service: Arc<Service>, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    let (parts, body) = request.into_parts();
+    let path = parts.uri.path();
+    match (&parts.method, path) {
+        // The authorizer is loaded before the socket is bound: answering at all means it is ready.
+        (&Method::GET, "/readyz") | (&Method::GET, "/healthz") => respond(Reply { status: 200, body: b"ok".to_vec() }),
+        (&Method::GET, "/debug/counters") => match service.counters() {
+            Some(reply) => respond(reply),
+            None => respond(Reply { status: 404, body: Vec::new() }),
+        },
+        (&Method::POST, "/authorize") | (&Method::POST, "/conditionsreview") => {
+            // refuse from the announced length, before a byte is read
+            let announced = parts.headers.get(hyper::header::CONTENT_LENGTH).and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<usize>().ok());
+            if announced.is_some_and(|length| length > MAXIMUM_BODY_BYTES) {
+                return respond(Reply { status: 413, body: Vec::new() });
+            }
+            let bytes = match tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, MAXIMUM_BODY_BYTES).collect()).await {
+                Ok(Ok(collected)) => collected.to_bytes(),
+                Ok(Err(_)) => return respond(Reply { status: 413, body: Vec::new() }),
+                Err(_) => return respond(Reply { status: 408, body: Vec::new() }),
+            };
+            let authorize = path == "/authorize";
+            // Cedar evaluation is CPU work: not on the reactor
+            let reply = tokio::task::spawn_blocking(move || {
+                if authorize {
+                    service.authorize(&bytes)
+                } else {
+                    service.conditions_review(&bytes)
+                }
+            })
+            .await;
+            respond(reply.unwrap_or(Reply { status: 500, body: Vec::new() }))
+        }
+        (_, "/readyz" | "/healthz" | "/debug/counters" | "/authorize" | "/conditionsreview") => respond(Reply { status: 405, body: Vec::new() }),
+        _ => respond(Reply { status: 404, body: Vec::new() }),
+    }
+}
+
+/// Serve until `shutdown` resolves.
+pub async fn serve(
+    listener: TcpListener,
+    tls: ServerConfig,
+    service: Arc<Service>,
+    shutdown: impl std::future::Future<Output = ()>,
+) -> std::io::Result<()> {
+    let acceptor = TlsAcceptor::from(Arc::new(tls));
+    let connections = Arc::new(Semaphore::new(MAXIMUM_CONNECTIONS));
+    tokio::pin!(shutdown);
+    loop {
+        let (stream, _) = tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok(accepted) => accepted,
+                Err(error) => { eprintln!("accept: {error}"); tokio::time::sleep(Duration::from_millis(50)).await; continue }
+            },
+            () = &mut shutdown => return Ok(()),
+        };
+        let Ok(permit) = connections.clone().try_acquire_owned() else {
+            drop(stream);
+            continue;
+        };
+        let acceptor = acceptor.clone();
+        let service = service.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let Ok(Ok(tls_stream)) = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await else {
+                return;
+            };
+            let io = TokioIo::new(tls_stream);
+            let service_fn = hyper::service::service_fn(move |request| {
+                let service = service.clone();
+                async move { Ok::<_, Infallible>(handle(service, request).await) }
+            });
+            let mut http = hyper::server::conn::http1::Builder::new();
+            http.timer(TokioTimer::new()).header_read_timeout(HEADER_TIMEOUT);
+            let _ = http.serve_connection(io, service_fn).await;
+        });
+    }
+}
