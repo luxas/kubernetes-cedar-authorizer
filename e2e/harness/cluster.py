@@ -49,6 +49,14 @@ def gen_certs(certdir):
     sh("openssl", "x509", "-req", "-in", p("server.csr"), "-CA", p("ca.crt"), "-CAkey", p("ca.key"),
        "-CAcreateserial", "-days", "2", "-extfile", p("san.cnf"), "-out", p("server.crt"))
     os.chmod(p("server.key"), 0o644)  # the webhook runs as another user in the node; the key is a throwaway
+    # the API server's client certificate for the webhook (the real webhook requires one when it has a client CA)
+    sh("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=kca-e2e-apiserver",
+       "-keyout", p("client.key"), "-out", p("client.csr"))
+    with open(p("client.cnf"), "w") as f:
+        f.write("extendedKeyUsage=clientAuth\n")
+    sh("openssl", "x509", "-req", "-in", p("client.csr"), "-CA", p("ca.crt"), "-CAkey", p("ca.key"),
+       "-CAcreateserial", "-days", "2", "-extfile", p("client.cnf"), "-out", p("client.crt"))
+    os.chmod(p("client.key"), 0o644)  # read by the API server in the node and by curl through docker exec
 
 
 def webhook_kubeconfig():
@@ -57,7 +65,8 @@ def webhook_kubeconfig():
         "apiVersion": "v1", "kind": "Config",
         "clusters": [{"name": "authorize", "cluster": cluster("/authorize")},
                      {"name": "conditions", "cluster": cluster("/conditionsreview")}],
-        "users": [{"name": "apiserver", "user": {}}],
+        "users": [{"name": "apiserver", "user": {"client-certificate": f"{NODE_DIR}/certs/client.crt",
+                                                  "client-key": f"{NODE_DIR}/certs/client.key"}}],
         "contexts": [{"name": "default", "context": {"cluster": "authorize", "user": "apiserver"}},
                      {"name": "conditions", "context": {"cluster": "conditions", "user": "apiserver"}}],
         "current-context": "default",
@@ -134,8 +143,8 @@ def webhook_pod(image, env, args, name="cedar-authorizer-webhook", port=8443):
             "hostNetwork": True, "priorityClassName": "system-node-critical",
             "containers": [{
                 "name": name, "image": image, "imagePullPolicy": "IfNotPresent", "env": envs, "args": args,
-                "readinessProbe": {"httpGet": {"host": "127.0.0.1", "port": port, "scheme": "HTTPS", "path": "/readyz"},
-                                   "periodSeconds": 1},
+                # a TCP probe: the kubelet cannot present the client certificate the webhook may require
+                "readinessProbe": {"tcpSocket": {"host": "127.0.0.1", "port": port}, "periodSeconds": 1},
                 "volumeMounts": [{"name": "kca", "mountPath": NODE_DIR, "readOnly": True}],
             }],
             "volumes": [{"name": "kca", "hostPath": {"path": NODE_DIR, "type": "Directory"}}],
@@ -165,7 +174,7 @@ class Cluster:
         with open(os.path.join(self.hostdir, rel), "w") as f:
             json.dump(obj, f, indent=1)
 
-    def up(self, policies_dir=None, schema_file=None, standin_rules=None):
+    def up(self, policies_dir=None, schema_file=None, standin_rules=None, resource_types_file=None):
         shutil.rmtree(self.workdir, ignore_errors=True)
         os.makedirs(self.hostdir)
         os.chmod(self.workdir, 0o700)  # the throwaway server key below is world-readable for the node only
@@ -176,6 +185,8 @@ class Cluster:
             shutil.copytree(policies_dir, os.path.join(self.hostdir, "policies"))
         if schema_file:
             shutil.copy(schema_file, os.path.join(self.hostdir, "schema.cedarschema"))
+        if resource_types_file:
+            shutil.copy(resource_types_file, os.path.join(self.hostdir, "resource-types.json"))
         if standin_rules is not None:
             self.write_json("standin-rules.json", standin_rules)
         cfg = os.path.join(self.workdir, "kind-config.json")
@@ -189,6 +200,9 @@ class Cluster:
                "CEDAR_POLICY_DIR": f"{NODE_DIR}/policies"}
         if standin_rules is not None:
             env["STANDIN_RULES_FILE"] = f"{NODE_DIR}/standin-rules.json"
+        if resource_types_file:
+            env["CEDAR_RESOURCE_TYPES_FILE"] = f"{NODE_DIR}/resource-types.json"
+            env["CEDAR_CLIENT_CA_FILE"] = f"{NODE_DIR}/certs/ca.crt"  # the API server must present a client certificate
         env.update(self.extra_env)
         manifest = os.path.join(self.workdir, "webhook-pod.json")
         with open(manifest, "w") as f:
@@ -211,6 +225,7 @@ class Cluster:
 
     def node_curl(self, path, timeout=5):
         r = sh("docker", "exec", self.node, "curl", "-s", "--max-time", str(timeout), "--cacert", f"{NODE_DIR}/certs/ca.crt",
+               "--cert", f"{NODE_DIR}/certs/client.crt", "--key", f"{NODE_DIR}/certs/client.key",
                f"https://127.0.0.1:8443{path}", check=False)
         return r.stdout if r.returncode == 0 else None
 
