@@ -197,11 +197,18 @@ class Runner:
             # PUT of an object that does not exist: the update becomes a create (update-to-create).
             return api.request("PUT", resource_path(group, version, resource, namespace, name, sub), copy.deepcopy(s["create_if_missing"]), who, grp)
         if verb == "update":
-            cur = self.api.request("GET", resource_path(group, version, resource, namespace, name, sub))
-            if cur.status != 200:
-                raise Fail(f"cannot read {name} for update: {cur.status} {cur.message}")
-            body = deep_merge(cur.body, copy.deepcopy(s.get("merge", {})))
-            return api.request("PUT", resource_path(group, version, resource, namespace, name, sub), body, who, grp)
+            # GET then PUT with the resourceVersion read. A controller can write the object in
+            # between (the Deployment controller after a create): the PUT then gets 409 Conflict from
+            # storage, before admission, so no conditions review is sent. Read and write again once;
+            # only a 409 is retried, and the second answer is the one checked.
+            for attempt in (1, 2):
+                cur = self.api.request("GET", resource_path(group, version, resource, namespace, name, sub))
+                if cur.status != 200:
+                    raise Fail(f"cannot read {name} for update: {cur.status} {cur.message}")
+                body = deep_merge(cur.body, copy.deepcopy(s.get("merge", {})))
+                r = api.request("PUT", resource_path(group, version, resource, namespace, name, sub), body, who, grp)
+                if r.status != 409 or attempt == 2:
+                    return r
         if verb == "patch":
             ct = {"merge": "application/merge-patch+json", "json": "application/json-patch+json"}[s.get("patch_type", "merge")]
             return api.request("PATCH", resource_path(group, version, resource, namespace, name, sub), copy.deepcopy(s["patch"]), who, grp, ct)

@@ -19,3 +19,12 @@ type), a client certificate for the API server in `harness/cluster.py` (`gen_cer
 `webhook_kubeconfig`, `node_curl`), a TCP readiness probe (the kubelet cannot present a client
 certificate), and the environment variables `CEDAR_RESOURCE_TYPES_FILE` and `CEDAR_CLIENT_CA_FILE`.
 They are set in cedar mode only (the stand-in is unchanged).
+
+Harness wiring after blind review 1 (m-1), not a case change: an `update` step (GET, then PUT with
+the resourceVersion read) reads and writes again once when the PUT answers 409 Conflict. The
+Deployment controller can write the object between the two requests
+(`cedar-legacy-scale-subresource-replicas` failed this way in 1 of 4 runs of the reviewer). Only a
+409 is retried, once; the second answer is the one checked, and no expectation, `acr_reviews` or
+other case field changed. A 409 Conflict comes from storage before validating admission, so the
+first attempt sends no conditions review and the `acr_reviews` count is unchanged. No case expects a
+409 from an `update` step.
