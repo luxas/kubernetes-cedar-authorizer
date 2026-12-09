@@ -40,9 +40,15 @@ pub fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// A fresh directory for one test.
+/// A fresh directory for one call, under the target directory (not the system temp directory).
+/// Unique per call: the process id and a counter. Tests run in parallel threads of one process, so
+/// a name per test (or per file) would let one test delete what another is loading. The only
+/// directory ever removed is this call's own name, which can only be left over from an earlier
+/// process that had the same id.
 pub fn directory(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("kca-webhook-{test}-{}", std::process::id()));
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("kca-webhook-{test}-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("policies")).unwrap();
     dir
