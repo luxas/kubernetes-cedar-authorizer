@@ -1,4 +1,4 @@
-import KcaAeneas.Authorizer
+import KcaAeneas.EvaluateConditions
 
 /-!
 # `KcaAeneas.NonVacuity`: the hypotheses of the equivalence theorems can be met
@@ -33,5 +33,35 @@ theorem conditionsMap_evaluate_eq_of_pure {ConditionsData : Type}
       ok ((toConditionsMap m).evaluate evaluateConditionFn) :=
   conditionsMap_evaluate_eq pureClosureInst _ evaluateConditionFn m
     (fun c _ => ⟨_, rfl, by simp only []; cases evaluateConditionFn (toCondition c) <;> rfl⟩)
+
+/-- The clauses of `CedarBoundaryOf` can be met together, for every configuration: by a `decode` that
+reads back the text whose bytes it is given and applies the codec, and an `evaluation_outcome` that is
+Cedar's evaluation. So `CedarBoundary` asks of the opaque adapter functions something consistent. -/
+noncomputable def cedarBoundaryOfSpec (configuration : CedarK8s.CedarConfiguration) :
+    CedarBoundaryOf configuration (Decoded := Cedar.TPE.ResidualPolicy)
+      (Concrete := Cedar.Spec.Request × Cedar.Spec.Entities)
+      (fun bytes => open Classical in
+        if h : ∃ text, utf8Bytes text = bytes.val then ok (configuration.codec.decode h.choose) else ok none)
+      (fun residualPolicy concrete =>
+        ok (ofBooleanOrError (CedarK8s.Adapter.evaluationOutcome
+          (residualPolicy.residual.evaluate concrete.1 concrete.2)))) where
+  concreteInput := id
+  decodedResidualPolicy := id
+  decode_eq text bytes h := by
+    have hex : ∃ t, utf8Bytes t = bytes.val := ⟨text, h.symm⟩
+    rw [dif_pos hex, map_ok, Option.map_id, utf8Bytes_inj (hex.choose_spec.trans h)]; rfl
+  evaluationOutcome_eq residualPolicy concrete := by
+    simp only [map_ok, id]
+    cases CedarK8s.Adapter.evaluationOutcome (residualPolicy.residual.evaluate concrete.1 concrete.2) <;> rfl
+
+theorem cedarBoundaryOf_nonempty (configuration : CedarK8s.CedarConfiguration) :
+    Nonempty (CedarBoundaryOf configuration (Decoded := Cedar.TPE.ResidualPolicy)
+      (Concrete := Cedar.Spec.Request × Cedar.Spec.Entities)
+      (fun bytes => open Classical in
+        if h : ∃ text, utf8Bytes text = bytes.val then ok (configuration.codec.decode h.choose) else ok none)
+      (fun residualPolicy concrete =>
+        ok (ofBooleanOrError (CedarK8s.Adapter.evaluationOutcome
+          (residualPolicy.residual.evaluate concrete.1 concrete.2))))) :=
+  ⟨cedarBoundaryOfSpec configuration⟩
 
 end KcaAeneas

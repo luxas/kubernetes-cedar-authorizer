@@ -22,21 +22,30 @@ namespace KcaAeneas
 
 open Aeneas Aeneas.Std Result kca_core
 
-/-- **Named hypothesis (Cedar boundary)** about the opaque functions of `cedar_adapter.rs` used to
-evaluate conditions, for a Lean configuration whose codec they must implement. -/
-structure CedarBoundary (configuration : CedarK8s.CedarConfiguration) where
+/-- The Cedar-boundary hypothesis for any `decode` and `evaluation_outcome` over any types of decoded
+policies and concrete inputs. `CedarBoundary` is this for the opaque functions of the extraction;
+`KcaAeneas.NonVacuity` shows the clauses can be met together. -/
+structure CedarBoundaryOf (configuration : CedarK8s.CedarConfiguration) {Decoded Concrete : Type}
+    (decode : Str → Result (Option Decoded)) (evaluation_outcome : Decoded → Concrete → Result decision.BooleanOrError) where
   /-- What a Rust `ConcreteInput` stands for: a Cedar request and entities. -/
-  concreteInput : cedar_adapter.ConcreteInput → Cedar.Spec.Request × Cedar.Spec.Entities
+  concreteInput : Concrete → Cedar.Spec.Request × Cedar.Spec.Entities
   /-- What a Rust `DecodedResidualPolicy` stands for: a Cedar residual policy. -/
-  decodedResidualPolicy : cedar_adapter.DecodedResidualPolicy → Cedar.TPE.ResidualPolicy
+  decodedResidualPolicy : Decoded → Cedar.TPE.ResidualPolicy
   /-- `decode` of the bytes of a text is the codec's `decode` of the text. -/
-  decode : ∀ (text : String) (bytes : Str), bytes.val = utf8Bytes text →
-    Option.map decodedResidualPolicy <$> cedar_adapter.decode bytes = ok (configuration.codec.decode text)
+  decode_eq : ∀ (text : String) (bytes : Str), bytes.val = utf8Bytes text →
+    Option.map decodedResidualPolicy <$> decode bytes = ok (configuration.codec.decode text)
   /-- `evaluation_outcome` is Cedar's evaluation of the residual on the request and entities. -/
-  evaluationOutcome : ∀ residualPolicy concrete,
-    toBooleanOrError <$> cedar_adapter.DecodedResidualPolicy.evaluation_outcome residualPolicy concrete =
+  evaluationOutcome_eq : ∀ residualPolicy concrete,
+    toBooleanOrError <$> evaluation_outcome residualPolicy concrete =
       ok (CedarK8s.Adapter.evaluationOutcome
         ((decodedResidualPolicy residualPolicy).residual.evaluate (concreteInput concrete).1 (concreteInput concrete).2))
+
+/-- **Named hypothesis (Cedar boundary)** about the opaque functions of `cedar_adapter.rs` used to
+evaluate conditions, for a Lean configuration whose codec they must implement: there is a reading of
+the opaque `DecodedResidualPolicy` and `ConcreteInput` as Cedar values under which `decode` is the
+codec's `decode` and `evaluation_outcome` is `Adapter.evaluationOutcome` of Cedar's `evaluate`. -/
+abbrev CedarBoundary (configuration : CedarK8s.CedarConfiguration) :=
+  CedarBoundaryOf configuration cedar_adapter.decode cedar_adapter.DecodedResidualPolicy.evaluation_outcome
 
 /-- A Rust string: at most `usize::MAX` UTF-8 bytes. -/
 def IsRustString (s : String) : Prop := (utf8Bytes s).length ≤ Usize.max
@@ -68,7 +77,7 @@ theorem decodeCondition_eq (boundary : CedarBoundary configuration) (c : conditi
   by_cases htype : c.type = CedarK8s.residualPolicyType
   · obtain ⟨bytes, hderef, hbytes⟩ := deref_eq c.condition hstring
     simp only [htype, decide_true, ite_true, hderef, Std.bind_ok]
-    exact boundary.decode c.condition bytes hbytes
+    exact boundary.decode_eq c.condition bytes hbytes
   · simp [htype]
 
 /-- `condition_outcome` is `conditionOutcome`, given what `to_concrete` returned for the data. -/
@@ -86,7 +95,7 @@ theorem conditionOutcome_eq (boundary : CedarBoundary configuration)
   | some ci =>
     cases decoded with
     | none => simp [toBooleanOrError]
-    | some rp => simpa using boundary.evaluationOutcome rp ci
+    | some rp => simpa using boundary.evaluationOutcome_eq rp ci
 
 /-- **`evaluate_conditions` is `evaluateConditions`**: a map is folded under the interpretation of its
 conditions, anything else fails closed, given the Cedar boundary, what `to_concrete` returns for the
