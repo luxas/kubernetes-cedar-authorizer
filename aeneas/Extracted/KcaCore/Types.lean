@@ -58,6 +58,25 @@ structure conditions_map.Condition where
   condition : String
   description : String
 
+/-- [kca_core::cedar_adapter::Effect]
+    Source: 'crates/core/src/cedar_adapter.rs', lines 64:0-67:1
+    Visibility: public -/
+@[discriminant isize]
+inductive cedar_adapter.Effect where
+| Permit : cedar_adapter.Effect
+| Forbid : cedar_adapter.Effect
+
+/-- [kca_core::cedar_adapter::ResidualPolicy]
+    Source: 'crates/core/src/cedar_adapter.rs', lines 290:0-297:1
+    Visibility: public -/
+structure cedar_adapter.ResidualPolicy where
+  id : String
+  effect : cedar_adapter.Effect
+  satisfied : Bool
+  is_false : Bool
+  has_error : Bool
+  residual : cedar_policy.api.Policy
+
 /-- [kca_core::decision::BooleanOrError]
     Source: 'crates/core/src/decision.rs', lines 80:0-84:1
     Visibility: public -/
@@ -66,6 +85,24 @@ inductive decision.BooleanOrError where
 | True : decision.BooleanOrError
 | False : decision.BooleanOrError
 | Error : decision.BooleanOrError
+
+/-- [kca_core::decision::ConditionEvaluationResult]
+    Source: 'crates/core/src/decision.rs', lines 59:0-64:1
+    Visibility: public -/
+@[discriminant isize]
+inductive decision.ConditionEvaluationResult where
+| True : decision.ConditionEvaluationResult
+| False : decision.ConditionEvaluationResult
+| Error : decision.ConditionEvaluationResult
+| Unevaluatable : decision.ConditionEvaluationResult
+
+/-- [kca_core::conditions_map::ConditionsMap]
+    Source: 'crates/core/src/conditions_map.rs', lines 25:0-29:1
+    Visibility: public -/
+structure conditions_map.ConditionsMap where
+  deny_conditions : alloc.vec.Vec conditions_map.Condition
+  no_opinion_conditions : alloc.vec.Vec conditions_map.Condition
+  allow_conditions : alloc.vec.Vec conditions_map.Condition
 
 /-- [kca_core::decision::Decision]
     Source: 'crates/core/src/decision.rs', lines 8:0-12:1
@@ -76,41 +113,15 @@ inductive decision.Decision where
 | Deny : decision.Decision
 | NoOpinion : decision.Decision
 
-/-- [kca_core::cedar_adapter::Effect]
-    Source: 'crates/core/src/cedar_adapter.rs', lines 64:0-67:1
-    Visibility: public -/
-@[discriminant isize]
-inductive cedar_adapter.Effect where
-| Permit : cedar_adapter.Effect
-| Forbid : cedar_adapter.Effect
-
 /-- [kca_core::authorizer::full_decision::{closure#1}]
-    Source: 'crates/core/src/authorizer.rs', lines 142:41-142:107 -/
+    Source: 'crates/core/src/authorizer.rs', lines 148:41-148:107 -/
 @[reducible]
 def authorizer.full_decision.closure_1 := Unit
 
 /-- [kca_core::authorizer::full_decision::{closure}]
-    Source: 'crates/core/src/authorizer.rs', lines 139:13-139:103 -/
+    Source: 'crates/core/src/authorizer.rs', lines 145:13-145:103 -/
 @[reducible]
 def authorizer.full_decision.closure := Unit
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}]
-    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
-@[reducible]
-def conditions_map.ConditionsMap.evaluate.closure_1 (T0 : Type _) := T0
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}]
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-@[reducible]
-def conditions_map.ConditionsMap.evaluate.closure (T0 : Type _) := T0
-
-/-- [kca_core::conditions_map::ConditionsMap]
-    Source: 'crates/core/src/conditions_map.rs', lines 25:0-29:1
-    Visibility: public -/
-structure conditions_map.ConditionsMap where
-  deny_conditions : alloc.vec.Vec conditions_map.Condition
-  no_opinion_conditions : alloc.vec.Vec conditions_map.Condition
-  allow_conditions : alloc.vec.Vec conditions_map.Condition
 
 /-- [kca_core::decision::DecisionSet]
     Source: 'crates/core/src/decision.rs', lines 16:0-20:1
@@ -135,23 +146,6 @@ inductive conditions_aware_decision.ConditionsAwareDecision where
   alloc.vec.Vec (String × conditions_aware_decision.ConditionsAwareDecision)
     →
   conditions_aware_decision.ConditionsAwareDecision
-
-/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}]
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-@[reducible]
-def authorizer.CedarConfiguration.evaluate_conditions.closure (Builder :
-  Type _) (Clause0_Attributes : Type _) (Clause0_ConditionsData : Type _) :=
-  Option cedar_adapter.ConcreteInput
-
-/-- [kca_core::decision::ConditionEvaluationResult]
-    Source: 'crates/core/src/decision.rs', lines 59:0-64:1
-    Visibility: public -/
-@[discriminant isize]
-inductive decision.ConditionEvaluationResult where
-| True : decision.ConditionEvaluationResult
-| False : decision.ConditionEvaluationResult
-| Error : decision.ConditionEvaluationResult
-| Unevaluatable : decision.ConditionEvaluationResult
 
 /-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate::{closure#10}]
     Source: 'crates/core/src/conditions_map.rs', lines 124:106-124:146 -/
@@ -217,5 +211,29 @@ def conditions_map.ConditionsMap.partially_evaluate.closure_1 (T0 : Type _) :=
     Source: 'crates/core/src/conditions_map.rs', lines 98:43-98:89 -/
 @[reducible]
 def conditions_map.ConditionsMap.partially_evaluate.closure (T0 : Type _) := T0
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}]
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+@[reducible]
+def authorizer.CedarConfiguration.issue_from_residuals.closure (Builder :
+  Type _) (Clause0_Attributes : Type _) (Clause0_ConditionsData : Type _) :=
+Unit
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}]
+    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
+@[reducible]
+def conditions_map.ConditionsMap.evaluate.closure_1 (T0 : Type _) := T0
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}]
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+@[reducible]
+def conditions_map.ConditionsMap.evaluate.closure (T0 : Type _) := T0
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}]
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+@[reducible]
+def authorizer.CedarConfiguration.evaluate_conditions.closure (Builder :
+  Type _) (Clause0_Attributes : Type _) (Clause0_ConditionsData : Type _) :=
+  Option cedar_adapter.ConcreteInput
 
 end kca_core

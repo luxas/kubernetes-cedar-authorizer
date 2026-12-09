@@ -32,6 +32,44 @@ namespace kca_core
 def authorizer.RESIDUAL_POLICY_TYPE : Str :=
   toStr "kubernetes.cedarpolicy.com/residual-policy"
 
+/-- [kca_core::authorizer::UNENCODABLE_RESIDUAL_POLICY_TYPE]
+    Source: 'crates/core/src/authorizer.rs', lines 28:0-28:108
+    Visibility: public -/
+@[global_simps, irreducible]
+def authorizer.UNENCODABLE_RESIDUAL_POLICY_TYPE : Str :=
+  toStr "kubernetes.cedarpolicy.com/unencodable-residual-policy"
+
+/-- [kca_core::authorizer::condition_of]:
+    Source: 'crates/core/src/authorizer.rs', lines 76:0-91:1
+    Visibility: public -/
+def authorizer.condition_of
+  (residual_policy : cedar_adapter.ResidualPolicy) :
+  Result conditions_map.Condition
+  := do
+  let o ← cedar_adapter.encode residual_policy
+  match o with
+  | none =>
+    let s ←
+      alloc.string.String.Insts.CoreOpsDerefDerefStr.deref residual_policy.id
+    let s1 ← authorizer.condition_id s
+    let s2 ←
+      alloc.string.String.Insts.CoreConvertFromShared0Str.from
+        authorizer.UNENCODABLE_RESIDUAL_POLICY_TYPE
+    let s3 ← alloc.string.String.new
+    let s4 ←
+      alloc.string.String.Insts.CoreCloneClone.clone residual_policy.id
+    ok { id := s1, type := s2, condition := s3, description := s4 }
+  | some text =>
+    let s ←
+      alloc.string.String.Insts.CoreOpsDerefDerefStr.deref residual_policy.id
+    let s1 ← authorizer.condition_id s
+    let s2 ←
+      alloc.string.String.Insts.CoreConvertFromShared0Str.from
+        authorizer.RESIDUAL_POLICY_TYPE
+    let s3 ←
+      alloc.string.String.Insts.CoreCloneClone.clone residual_policy.id
+    ok { id := s1, type := s2, condition := text, description := s3 }
+
 /-- [kca_core::authorizer::decode_condition]:
     Source: 'crates/core/src/authorizer.rs', lines 94:0-100:1
     Visibility: public -/
@@ -67,6 +105,86 @@ def authorizer.condition_outcome
       cedar_adapter.DecodedResidualPolicy.evaluation_outcome residual_policy
         concrete_input1
 
+/-- [kca_core::authorizer::static_condition_result]:
+    Source: 'crates/core/src/authorizer.rs', lines 115:0-120:1
+    Visibility: public -/
+def authorizer.static_condition_result
+  (condition : conditions_map.Condition) :
+  Result decision.ConditionEvaluationResult
+  := do
+  let o ← authorizer.decode_condition condition
+  match o with
+  | none => ok decision.ConditionEvaluationResult.Error
+  | some residual_policy =>
+    cedar_adapter.DecodedResidualPolicy.static_result residual_policy
+
+/-- [kca_core::authorizer::conditions_map_of_residuals]: loop body 0:
+    Source: 'crates/core/src/authorizer.rs', lines 128:4-135:5
+    Visibility: public -/
+@[rust_loop_body]
+def authorizer.conditions_map_of_residuals_loop.body
+  (iter : core.slice.iter.Iter cedar_adapter.ResidualPolicy)
+  (deny_conditions : alloc.vec.Vec conditions_map.Condition)
+  (allow_conditions : alloc.vec.Vec conditions_map.Condition) :
+  Result (ControlFlow ((core.slice.iter.Iter cedar_adapter.ResidualPolicy) ×
+    (alloc.vec.Vec conditions_map.Condition) × (alloc.vec.Vec
+    conditions_map.Condition)) ((alloc.vec.Vec conditions_map.Condition) ×
+    (alloc.vec.Vec conditions_map.Condition)))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (done (deny_conditions, allow_conditions))
+  | some r =>
+    if r.is_false
+    then ok (cont (iter1, deny_conditions, allow_conditions))
+    else
+      match r.effect with
+      | cedar_adapter.Effect.Permit =>
+        let c ← authorizer.condition_of r
+        let allow_conditions1 ← alloc.vec.Vec.push allow_conditions c
+        ok (cont (iter1, deny_conditions, allow_conditions1))
+      | cedar_adapter.Effect.Forbid =>
+        let c ← authorizer.condition_of r
+        let deny_conditions1 ← alloc.vec.Vec.push deny_conditions c
+        ok (cont (iter1, deny_conditions1, allow_conditions))
+
+/-- [kca_core::authorizer::conditions_map_of_residuals]: loop 0:
+    Source: 'crates/core/src/authorizer.rs', lines 128:4-135:5
+    Visibility: public -/
+@[rust_loop]
+def authorizer.conditions_map_of_residuals_loop
+  (iter : core.slice.iter.Iter cedar_adapter.ResidualPolicy)
+  (deny_conditions : alloc.vec.Vec conditions_map.Condition)
+  (allow_conditions : alloc.vec.Vec conditions_map.Condition) :
+  Result ((alloc.vec.Vec conditions_map.Condition) × (alloc.vec.Vec
+    conditions_map.Condition))
+  := do
+  loop
+    (fun (iter1, deny_conditions1, allow_conditions1) =>
+      authorizer.conditions_map_of_residuals_loop.body iter1 deny_conditions1
+      allow_conditions1)
+    (iter, deny_conditions, allow_conditions)
+
+/-- [kca_core::authorizer::conditions_map_of_residuals]:
+    Source: 'crates/core/src/authorizer.rs', lines 124:0-137:1
+    Visibility: public -/
+def authorizer.conditions_map_of_residuals
+  (residual_policies : Slice cedar_adapter.ResidualPolicy) :
+  Result conditions_map.ConditionsMap
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      residual_policies
+  let (deny_conditions, allow_conditions) ←
+    authorizer.conditions_map_of_residuals_loop iter (alloc.vec.Vec.new
+      conditions_map.Condition) (alloc.vec.Vec.new conditions_map.Condition)
+  ok
+    {
+      deny_conditions,
+      no_opinion_conditions := (alloc.vec.Vec.new conditions_map.Condition),
+      allow_conditions
+    }
+
 /-- [kca_core::decision::{kca_core::decision::BooleanOrError}::is_true]:
     Source: 'crates/core/src/decision.rs', lines 87:4-89:5
     Visibility: public -/
@@ -89,7 +207,7 @@ def cedar_adapter.Effect.Insts.CoreCmpPartialEqEffect.eq
   ok (self1 = other1)
 
 /-- [kca_core::authorizer::full_decision::{impl core::ops::function::FnMut<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure#1}<'_0, '_1>}::call_mut]:
-    Source: 'crates/core/src/authorizer.rs', lines 142:41-142:107 -/
+    Source: 'crates/core/src/authorizer.rs', lines 148:41-148:107 -/
 def
   authorizer.full_decision.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool.call_mut
   (c : authorizer.full_decision.closure_1)
@@ -106,7 +224,7 @@ def
   else ok (false, ())
 
 /-- [kca_core::authorizer::full_decision::{impl core::ops::function::FnOnce<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure#1}<'_0, '_1>}::call_once]:
-    Source: 'crates/core/src/authorizer.rs', lines 142:41-142:107 -/
+    Source: 'crates/core/src/authorizer.rs', lines 148:41-148:107 -/
 def
   authorizer.full_decision.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1PairEffectBooleanOrErrorBool.call_once
   (c : authorizer.full_decision.closure_1)
@@ -119,7 +237,7 @@ def
   ok b
 
 /-- Trait implementation: [kca_core::authorizer::full_decision::{impl core::ops::function::FnOnce<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure#1}<'_0, '_1>}]
-    Source: 'crates/core/src/authorizer.rs', lines 142:41-142:107 -/
+    Source: 'crates/core/src/authorizer.rs', lines 148:41-148:107 -/
 @[reducible]
 def
   authorizer.full_decision.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1PairEffectBooleanOrErrorBool
@@ -130,7 +248,7 @@ def
 }
 
 /-- Trait implementation: [kca_core::authorizer::full_decision::{impl core::ops::function::FnMut<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure#1}<'_0, '_1>}]
-    Source: 'crates/core/src/authorizer.rs', lines 142:41-142:107 -/
+    Source: 'crates/core/src/authorizer.rs', lines 148:41-148:107 -/
 @[reducible]
 def
   authorizer.full_decision.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool
@@ -153,7 +271,7 @@ def decision.BooleanOrError.is_error
   | decision.BooleanOrError.Error => ok true
 
 /-- [kca_core::authorizer::full_decision::{impl core::ops::function::FnMut<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure}<'_0, '_1>}::call_mut]:
-    Source: 'crates/core/src/authorizer.rs', lines 139:13-139:103 -/
+    Source: 'crates/core/src/authorizer.rs', lines 145:13-145:103 -/
 def
   authorizer.full_decision.closure.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool.call_mut
   (c : authorizer.full_decision.closure)
@@ -174,7 +292,7 @@ def
   else ok (false, ())
 
 /-- [kca_core::authorizer::full_decision::{impl core::ops::function::FnOnce<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure}<'_0, '_1>}::call_once]:
-    Source: 'crates/core/src/authorizer.rs', lines 139:13-139:103 -/
+    Source: 'crates/core/src/authorizer.rs', lines 145:13-145:103 -/
 def
   authorizer.full_decision.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairEffectBooleanOrErrorBool.call_once
   (c : authorizer.full_decision.closure)
@@ -187,7 +305,7 @@ def
   ok b
 
 /-- Trait implementation: [kca_core::authorizer::full_decision::{impl core::ops::function::FnOnce<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure}<'_0, '_1>}]
-    Source: 'crates/core/src/authorizer.rs', lines 139:13-139:103 -/
+    Source: 'crates/core/src/authorizer.rs', lines 145:13-145:103 -/
 @[reducible]
 def
   authorizer.full_decision.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairEffectBooleanOrErrorBool
@@ -198,7 +316,7 @@ def
 }
 
 /-- Trait implementation: [kca_core::authorizer::full_decision::{impl core::ops::function::FnMut<(&'_1 (kca_core::cedar_adapter::Effect, kca_core::decision::BooleanOrError),), bool> for kca_core::authorizer::full_decision::{closure}<'_0, '_1>}]
-    Source: 'crates/core/src/authorizer.rs', lines 139:13-139:103 -/
+    Source: 'crates/core/src/authorizer.rs', lines 145:13-145:103 -/
 @[reducible]
 def
   authorizer.full_decision.closure.Insts.CoreOpsFunctionFnMutTupleShared1PairEffectBooleanOrErrorBool
@@ -211,7 +329,7 @@ def
 }
 
 /-- [kca_core::authorizer::full_decision]:
-    Source: 'crates/core/src/authorizer.rs', lines 136:0-147:1
+    Source: 'crates/core/src/authorizer.rs', lines 142:0-153:1
     Visibility: public -/
 def authorizer.full_decision
   (policy_outcomes : Slice (cedar_adapter.Effect × decision.BooleanOrError)) :
@@ -232,187 +350,6 @@ def authorizer.full_decision
     if b1
     then ok decision.Decision.Allow
     else ok decision.Decision.NoOpinion
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_mut]:
-    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
-def
-  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (c : conditions_map.ConditionsMap.evaluate.closure_1 T0)
-  (tupled_args : conditions_map.Condition) :
-  Result (Bool × (conditions_map.ConditionsMap.evaluate.closure_1 T0))
-  := do
-  let boe ←
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst.call c
-      tupled_args
-  let b ← decision.BooleanOrError.is_true boe
-  ok (b, c)
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_once]:
-    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
-def
-  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (c : conditions_map.ConditionsMap.evaluate.closure_1 T0)
-  (c1 : conditions_map.Condition) :
-  Result Bool
-  := do
-  let (b, _) ←
-    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
-      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst c c1
-  ok b
-
-/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
-    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
-@[reducible]
-def
-  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
-  core.ops.function.FnOnce (conditions_map.ConditionsMap.evaluate.closure_1 T0)
-  conditions_map.Condition Bool := {
-  call_once :=
-    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-}
-
-/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
-    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
-@[reducible]
-def
-  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
-  core.ops.function.FnMut (conditions_map.ConditionsMap.evaluate.closure_1 T0)
-  conditions_map.Condition Bool := {
-  FnOnceInst :=
-    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-  call_mut :=
-    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-}
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::Fn<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call]:
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-def
-  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionBool.call
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (c : conditions_map.ConditionsMap.evaluate.closure T0)
-  (tupled_args : conditions_map.Condition) :
-  Result Bool
-  := do
-  let result ←
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst.call c
-      tupled_args
-  let b ← decision.BooleanOrError.is_true result
-  if b
-  then ok true
-  else decision.BooleanOrError.is_error result
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call_mut]:
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-def
-  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (state : conditions_map.ConditionsMap.evaluate.closure T0)
-  (args : conditions_map.Condition) :
-  Result (Bool × (conditions_map.ConditionsMap.evaluate.closure T0))
-  := do
-  let b ←
-    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionBool.call
-      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst state args
-  ok (b, state)
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call_once]:
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-def
-  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool.call_once
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (c : conditions_map.ConditionsMap.evaluate.closure T0)
-  (c1 : conditions_map.Condition) :
-  Result Bool
-  := do
-  let (b, _) ←
-    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
-      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst c c1
-  ok b
-
-/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}]
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-@[reducible]
-def
-  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
-  core.ops.function.FnOnce (conditions_map.ConditionsMap.evaluate.closure T0)
-  conditions_map.Condition Bool := {
-  call_once :=
-    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool.call_once
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-}
-
-/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}]
-    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
-@[reducible]
-def
-  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
-  core.ops.function.FnMut (conditions_map.ConditionsMap.evaluate.closure T0)
-  conditions_map.Condition Bool := {
-  FnOnceInst :=
-    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-  call_mut :=
-    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
-    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
-}
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate]:
-    Source: 'crates/core/src/conditions_map.rs', lines 69:4-83:5
-    Visibility: public -/
-def conditions_map.ConditionsMap.evaluate
-  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
-  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
-  (self : conditions_map.ConditionsMap) (evaluate_condition_fn : T0) :
-  Result decision.Decision
-  := do
-  let s := alloc.vec.Vec.deref self.deny_conditions
-  let i ← core.slice.Slice.iter s
-  let (b, _) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
-      (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
-      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i
-      evaluate_condition_fn
-  if b
-  then ok decision.Decision.Deny
-  else
-    let s1 := alloc.vec.Vec.deref self.no_opinion_conditions
-    let i1 ← core.slice.Slice.iter s1
-    let (b1, _) ←
-      core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
-        (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
-        coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i1
-        evaluate_condition_fn
-    if b1
-    then ok decision.Decision.NoOpinion
-    else
-      let s2 := alloc.vec.Vec.deref self.allow_conditions
-      let i2 ← core.slice.Slice.iter s2
-      let (b2, _) ←
-        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
-          (conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
-          coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i2
-          evaluate_condition_fn
-      if b2
-      then ok decision.Decision.Allow
-      else ok decision.Decision.NoOpinion
 
 /-- [kca_core::decision::{kca_core::decision::DecisionSet}::empty]:
     Source: 'crates/core/src/decision.rs', lines 51:4-53:5
@@ -587,187 +524,33 @@ def conditions_aware_decision.ConditionsAwareDecision.failure_decision
   then ok decision.Decision.Deny
   else ok decision.Decision.NoOpinion
 
-/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::Fn<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call]:
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData)
-  (c : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData)
-  (tupled_args : conditions_map.Condition) :
-  Result decision.BooleanOrError
-  := do
-  let o ← core.option.Option.as_ref c
-  authorizer.condition_outcome o tupled_args
-
-/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnMut<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_mut]:
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData)
-  (state : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData) (args : conditions_map.Condition)
-  :
-  Result (decision.BooleanOrError ×
-    (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-    Clause0_Attributes Clause0_ConditionsData))
-  := do
-  let boe ←
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
-      EntityBuilderInst state args
-  ok (boe, state)
-
-/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnOnce<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_once]:
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError.call_once
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData)
-  (c : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData) (c1 : conditions_map.Condition) :
-  Result decision.BooleanOrError
-  := do
-  let (boe, _) ←
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
-      EntityBuilderInst c c1
-  ok boe
-
-/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnOnce<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-@[reducible]
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnOnce
-  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
-  decision.BooleanOrError := {
-  call_once :=
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError.call_once
-    EntityBuilderInst
-}
-
-/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnMut<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-@[reducible]
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnMut
-  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
-  decision.BooleanOrError := {
-  FnOnceInst :=
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError
-    EntityBuilderInst
-  call_mut :=
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
-    EntityBuilderInst
-}
-
-/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::Fn<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
-    Source: 'crates/core/src/authorizer.rs', lines 203:27-203:92 -/
-@[reducible]
-def
-  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError
-  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
-  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
-  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.Fn
-  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
-  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
-  decision.BooleanOrError := {
-  FnMutInst :=
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError
-    EntityBuilderInst
-  call :=
-    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
-    EntityBuilderInst
-}
-
-/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions]:
-    Source: 'crates/core/src/authorizer.rs', lines 195:4-207:5
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::limit_conditions]:
+    Source: 'crates/core/src/authorizer.rs', lines 158:4-172:5
     Visibility: public -/
-def authorizer.CedarConfiguration.evaluate_conditions
+def authorizer.CedarConfiguration.limit_conditions
   {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
   Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
   Clause0_Attributes Clause0_ConditionsData)
   (self : authorizer.CedarConfiguration Builder Clause0_Attributes
   Clause0_ConditionsData)
-  (x : conditions_aware_decision.ConditionsAwareDecision)
-  (conditions_data : Clause0_ConditionsData) :
-  Result decision.Decision
-  := do
-  match x with
-  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ =>
-    conditions_aware_decision.ConditionsAwareDecision.failure_decision x
-  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m =>
-    let concrete_input ←
-      EntityBuilderInst.to_concrete self.builder conditions_data
-    conditions_map.ConditionsMap.evaluate
-      (authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError
-      EntityBuilderInst) m concrete_input
-  | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
-    conditions_aware_decision.ConditionsAwareDecision.failure_decision x
-
-/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::is_unconditional]:
-    Source: 'crates/core/src/conditions_aware_decision.rs', lines 26:4-28:5
-    Visibility: public -/
-def conditions_aware_decision.ConditionsAwareDecision.is_unconditional
-  (self : conditions_aware_decision.ConditionsAwareDecision) :
-  Result Bool
-  := do
-  match self with
-  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ =>
-    ok true
-  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
-    ok false
-  | conditions_aware_decision.ConditionsAwareDecision.Union _ => ok false
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::well_formed]:
-    Source: 'crates/core/src/conditions_map.rs', lines 61:4-63:5
-    Visibility: public -/
-def conditions_map.ConditionsMap.well_formed
-  (self : conditions_map.ConditionsMap) : Result Bool := do
-  let b ← alloc.vec.Vec.is_empty self.deny_conditions
-  if b
-  then let b1 ← alloc.vec.Vec.is_empty self.allow_conditions
-       ok (¬ b1)
-  else ok true
-
-/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::of_conditions_map]:
-    Source: 'crates/core/src/conditions_aware_decision.rs', lines 32:4-38:5
-    Visibility: public -/
-def conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
-  (m : conditions_map.ConditionsMap) :
+  (x : conditions_aware_decision.ConditionsAwareDecision) :
   Result conditions_aware_decision.ConditionsAwareDecision
   := do
-  let b ← conditions_map.ConditionsMap.well_formed m
-  if b
-  then ok (conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m)
-  else
-    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
-      decision.Decision.NoOpinion)
-
-/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::fold_down]:
-    Source: 'crates/core/src/conditions_aware_decision.rs', lines 78:4-83:5
-    Visibility: public -/
-def conditions_aware_decision.ConditionsAwareDecision.fold_down
-  (self : conditions_aware_decision.ConditionsAwareDecision) :
-  Result decision.Decision
-  := do
-  match self with
-  | conditions_aware_decision.ConditionsAwareDecision.Unconditional d => ok d
-  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
-    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
-  | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
-    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
+  match x with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ => ok x
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m =>
+    let i := alloc.vec.Vec.len m.deny_conditions
+    let i1 := alloc.vec.Vec.len m.no_opinion_conditions
+    let i2 ← i + i1
+    let i3 := alloc.vec.Vec.len m.allow_conditions
+    let i4 ← i2 + i3
+    if i4 <= self.condition_limit
+    then ok x
+    else
+      let d ←
+        conditions_aware_decision.ConditionsAwareDecision.failure_decision x
+      ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional d)
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ => ok x
 
 /-- [kca_core::conditions_map::{impl core::clone::Clone for kca_core::conditions_map::Condition}::clone]:
     Source: 'crates/core/src/conditions_map.rs', lines 15:16-15:21
@@ -779,24 +562,6 @@ def conditions_map.Condition.Insts.CoreCloneClone.clone
   let s2 ← alloc.string.String.Insts.CoreCloneClone.clone self.condition
   let s3 ← alloc.string.String.Insts.CoreCloneClone.clone self.description
   ok { id := s, type := s1, condition := s2, description := s3 }
-
-/-- Trait implementation: [kca_core::conditions_map::{impl core::clone::Clone for kca_core::conditions_map::Condition}]
-    Source: 'crates/core/src/conditions_map.rs', lines 15:16-15:21 -/
-@[reducible]
-def conditions_map.Condition.Insts.CoreCloneClone : core.clone.Clone
-  conditions_map.Condition := {
-  clone := conditions_map.Condition.Insts.CoreCloneClone.clone
-}
-
-/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::failure_decision]:
-    Source: 'crates/core/src/conditions_map.rs', lines 52:4-58:5
-    Visibility: public -/
-def conditions_map.ConditionsMap.failure_decision
-  (self : conditions_map.ConditionsMap) : Result decision.Decision := do
-  let ds ← conditions_map.ConditionsMap.possible_decisions self
-  if ds.deny
-  then ok decision.Decision.Deny
-  else ok decision.Decision.NoOpinion
 
 /-- [kca_core::conditions_map::keep_conditions]: loop body 0:
     Source: 'crates/core/src/conditions_map.rs', lines 141:4-145:5 -/
@@ -1797,6 +1562,39 @@ def
     coreopsfunctionFnT0TupleShared0ConditionConditionEvaluationResultInst
 }
 
+/-- Trait implementation: [kca_core::conditions_map::{impl core::clone::Clone for kca_core::conditions_map::Condition}]
+    Source: 'crates/core/src/conditions_map.rs', lines 15:16-15:21 -/
+@[reducible]
+def conditions_map.Condition.Insts.CoreCloneClone : core.clone.Clone
+  conditions_map.Condition := {
+  clone := conditions_map.Condition.Insts.CoreCloneClone.clone
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::well_formed]:
+    Source: 'crates/core/src/conditions_map.rs', lines 61:4-63:5
+    Visibility: public -/
+def conditions_map.ConditionsMap.well_formed
+  (self : conditions_map.ConditionsMap) : Result Bool := do
+  let b ← alloc.vec.Vec.is_empty self.deny_conditions
+  if b
+  then let b1 ← alloc.vec.Vec.is_empty self.allow_conditions
+       ok (¬ b1)
+  else ok true
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::of_conditions_map]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 32:4-38:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.of_conditions_map
+  (m : conditions_map.ConditionsMap) :
+  Result conditions_aware_decision.ConditionsAwareDecision
+  := do
+  let b ← conditions_map.ConditionsMap.well_formed m
+  if b
+  then ok (conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m)
+  else
+    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+      decision.Decision.NoOpinion)
+
 /-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::partially_evaluate]:
     Source: 'crates/core/src/conditions_map.rs', lines 94:4-129:5
     Visibility: public -/
@@ -1955,6 +1753,549 @@ def conditions_map.ConditionsMap.partially_evaluate
                   ok
                     (conditions_aware_decision.ConditionsAwareDecision.Unconditional
                     decision.Decision.NoOpinion)
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::Fn<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call]:
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionConditionEvaluationResult.call
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (c : authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (tupled_args : conditions_map.Condition) :
+  Result decision.ConditionEvaluationResult
+  := do
+  authorizer.static_condition_result tupled_args
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_mut]:
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionConditionEvaluationResult.call_mut
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (state : authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) (args : conditions_map.Condition)
+  :
+  Result (decision.ConditionEvaluationResult ×
+    (authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+    Clause0_Attributes Clause0_ConditionsData))
+  := do
+  let cer ←
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionConditionEvaluationResult.call
+      EntityBuilderInst () args
+  ok (cer, ())
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_once]:
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionConditionEvaluationResult.call_once
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (c : authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) (c1 : conditions_map.Condition) :
+  Result decision.ConditionEvaluationResult
+  := do
+  let (cer, _) ←
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionConditionEvaluationResult.call_mut
+      EntityBuilderInst () c1
+  ok cer
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionConditionEvaluationResult
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnOnce
+  (authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.ConditionEvaluationResult := {
+  call_once :=
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionConditionEvaluationResult.call_once
+    EntityBuilderInst
+}
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionConditionEvaluationResult
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnMut
+  (authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.ConditionEvaluationResult := {
+  FnOnceInst :=
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionConditionEvaluationResult
+    EntityBuilderInst
+  call_mut :=
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionConditionEvaluationResult.call_mut
+    EntityBuilderInst
+}
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{impl core::ops::function::Fn<(&'_2 kca_core::conditions_map::Condition,), kca_core::decision::ConditionEvaluationResult> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals::{closure}<'_0, '_1, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 177:96-177:126 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionConditionEvaluationResult
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.Fn
+  (authorizer.CedarConfiguration.issue_from_residuals.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.ConditionEvaluationResult := {
+  FnMutInst :=
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionConditionEvaluationResult
+    EntityBuilderInst
+  call :=
+    authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionConditionEvaluationResult.call
+    EntityBuilderInst
+}
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::issue_from_residuals]:
+    Source: 'crates/core/src/authorizer.rs', lines 176:4-178:5
+    Visibility: public -/
+def authorizer.CedarConfiguration.issue_from_residuals
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (self : authorizer.CedarConfiguration Builder Clause0_Attributes
+  Clause0_ConditionsData)
+  (residual_policies : Slice cedar_adapter.ResidualPolicy) :
+  Result conditions_aware_decision.ConditionsAwareDecision
+  := do
+  let cm ← authorizer.conditions_map_of_residuals residual_policies
+  let cad ←
+    conditions_map.ConditionsMap.partially_evaluate
+      (authorizer.CedarConfiguration.issue_from_residuals.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionConditionEvaluationResult
+      EntityBuilderInst) cm ()
+  authorizer.CedarConfiguration.limit_conditions EntityBuilderInst self cad
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::conditions_aware_authorize]:
+    Source: 'crates/core/src/authorizer.rs', lines 183:4-194:5
+    Visibility: public -/
+def authorizer.CedarConfiguration.conditions_aware_authorize
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (self : authorizer.CedarConfiguration Builder Clause0_Attributes
+  Clause0_ConditionsData) (attributes : Clause0_Attributes) :
+  Result conditions_aware_decision.ConditionsAwareDecision
+  := do
+  let tp ← EntityBuilderInst.to_partial self.builder attributes
+  match tp with
+  | authorizer.ToPartial.OutOfScope =>
+    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+      decision.Decision.NoOpinion)
+  | authorizer.ToPartial.Built partial_input =>
+    let r ←
+      cedar_adapter.residual_policies self.schema self.policies partial_input
+    match r with
+    | core.result.Result.Ok residual_policies =>
+      let s := alloc.vec.Vec.deref residual_policies
+      authorizer.CedarConfiguration.issue_from_residuals EntityBuilderInst self
+        s
+    | core.result.Result.Err _ =>
+      ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+        decision.Decision.Deny)
+  | authorizer.ToPartial.Failed _ =>
+    ok (conditions_aware_decision.ConditionsAwareDecision.Unconditional
+      decision.Decision.Deny)
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::fold_down]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 78:4-83:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.fold_down
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result decision.Decision
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional d => ok d
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::authorize]:
+    Source: 'crates/core/src/authorizer.rs', lines 197:4-199:5
+    Visibility: public -/
+def authorizer.CedarConfiguration.authorize
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (self : authorizer.CedarConfiguration Builder Clause0_Attributes
+  Clause0_ConditionsData) (attributes : Clause0_Attributes) :
+  Result decision.Decision
+  := do
+  let cad ←
+    authorizer.CedarConfiguration.conditions_aware_authorize EntityBuilderInst
+      self attributes
+  conditions_aware_decision.ConditionsAwareDecision.fold_down cad
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
+def
+  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (c : conditions_map.ConditionsMap.evaluate.closure_1 T0)
+  (tupled_args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.evaluate.closure_1 T0))
+  := do
+  let boe ←
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst.call c
+      tupled_args
+  let b ← decision.BooleanOrError.is_true boe
+  ok (b, c)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
+def
+  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (c : conditions_map.ConditionsMap.evaluate.closure_1 T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst c c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
+  core.ops.function.FnOnce (conditions_map.ConditionsMap.evaluate.closure_1 T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_1 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure#1}<'_0, '_1, '_2, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 78:51-78:89 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
+  core.ops.function.FnMut (conditions_map.ConditionsMap.evaluate.closure_1 T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+  call_mut :=
+    conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::Fn<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call]:
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+def
+  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionBool.call
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (c : conditions_map.ConditionsMap.evaluate.closure T0)
+  (tupled_args : conditions_map.Condition) :
+  Result Bool
+  := do
+  let result ←
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst.call c
+      tupled_args
+  let b ← decision.BooleanOrError.is_true result
+  if b
+  then ok true
+  else decision.BooleanOrError.is_error result
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call_mut]:
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+def
+  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (state : conditions_map.ConditionsMap.evaluate.closure T0)
+  (args : conditions_map.Condition) :
+  Result (Bool × (conditions_map.ConditionsMap.evaluate.closure T0))
+  := do
+  let b ←
+    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnTupleShared2ConditionBool.call
+      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst state args
+  ok (b, state)
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}::call_once]:
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+def
+  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool.call_once
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (c : conditions_map.ConditionsMap.evaluate.closure T0)
+  (c1 : conditions_map.Condition) :
+  Result Bool
+  := do
+  let (b, _) ←
+    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
+      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst c c1
+  ok b
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnOnce<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
+  core.ops.function.FnOnce (conditions_map.ConditionsMap.evaluate.closure T0)
+  conditions_map.Condition Bool := {
+  call_once :=
+    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool.call_once
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+}
+
+/-- Trait implementation: [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{impl core::ops::function::FnMut<(&'_2 kca_core::conditions_map::Condition,), bool> for kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate::{closure}<'_0, '_1, T0>}]
+    Source: 'crates/core/src/conditions_map.rs', lines 70:20-73:9 -/
+@[reducible]
+def
+  conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError) :
+  core.ops.function.FnMut (conditions_map.ConditionsMap.evaluate.closure T0)
+  conditions_map.Condition Bool := {
+  FnOnceInst :=
+    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnOnceTupleShared2ConditionBool
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+  call_mut :=
+    conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool.call_mut
+    coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst
+}
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::evaluate]:
+    Source: 'crates/core/src/conditions_map.rs', lines 69:4-83:5
+    Visibility: public -/
+def conditions_map.ConditionsMap.evaluate
+  {T0 : Type _} (coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst :
+  core.ops.function.Fn T0 conditions_map.Condition decision.BooleanOrError)
+  (self : conditions_map.ConditionsMap) (evaluate_condition_fn : T0) :
+  Result decision.Decision
+  := do
+  let s := alloc.vec.Vec.deref self.deny_conditions
+  let i ← core.slice.Slice.iter s
+  let (b, _) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+      (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
+      coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i
+      evaluate_condition_fn
+  if b
+  then ok decision.Decision.Deny
+  else
+    let s1 := alloc.vec.Vec.deref self.no_opinion_conditions
+    let i1 ← core.slice.Slice.iter s1
+    let (b1, _) ←
+      core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+        (conditions_map.ConditionsMap.evaluate.closure.Insts.CoreOpsFunctionFnMutTupleShared2ConditionBool
+        coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i1
+        evaluate_condition_fn
+    if b1
+    then ok decision.Decision.NoOpinion
+    else
+      let s2 := alloc.vec.Vec.deref self.allow_conditions
+      let i2 ← core.slice.Slice.iter s2
+      let (b2, _) ←
+        core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
+          (conditions_map.ConditionsMap.evaluate.closure_1.Insts.CoreOpsFunctionFnMutTupleShared1ConditionBool
+          coreopsfunctionFnT0TupleShared0ConditionBooleanOrErrorInst) i2
+          evaluate_condition_fn
+      if b2
+      then ok decision.Decision.Allow
+      else ok decision.Decision.NoOpinion
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::Fn<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call]:
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (c : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (tupled_args : conditions_map.Condition) :
+  Result decision.BooleanOrError
+  := do
+  let o ← core.option.Option.as_ref c
+  authorizer.condition_outcome o tupled_args
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnMut<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_mut]:
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (state : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) (args : conditions_map.Condition)
+  :
+  Result (decision.BooleanOrError ×
+    (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+    Clause0_Attributes Clause0_ConditionsData))
+  := do
+  let boe ←
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
+      EntityBuilderInst state args
+  ok (boe, state)
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnOnce<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}::call_once]:
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError.call_once
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (c : authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) (c1 : conditions_map.Condition) :
+  Result decision.BooleanOrError
+  := do
+  let (boe, _) ←
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
+      EntityBuilderInst c c1
+  ok boe
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnOnce<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnOnce
+  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.BooleanOrError := {
+  call_once :=
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError.call_once
+    EntityBuilderInst
+}
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::FnMut<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.FnMut
+  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.BooleanOrError := {
+  FnOnceInst :=
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnOnceTupleShared4ConditionBooleanOrError
+    EntityBuilderInst
+  call_mut :=
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError.call_mut
+    EntityBuilderInst
+}
+
+/-- Trait implementation: [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{impl core::ops::function::Fn<(&'_4 kca_core::conditions_map::Condition,), kca_core::decision::BooleanOrError> for kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions::{closure}<'_0, '_1, '_2, '_3, Builder, Clause0_Attributes, Clause0_ConditionsData>}]
+    Source: 'crates/core/src/authorizer.rs', lines 212:27-212:92 -/
+@[reducible]
+def
+  authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData) : core.ops.function.Fn
+  (authorizer.CedarConfiguration.evaluate_conditions.closure Builder
+  Clause0_Attributes Clause0_ConditionsData) conditions_map.Condition
+  decision.BooleanOrError := {
+  FnMutInst :=
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnMutTupleShared4ConditionBooleanOrError
+    EntityBuilderInst
+  call :=
+    authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError.call
+    EntityBuilderInst
+}
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::evaluate_conditions]:
+    Source: 'crates/core/src/authorizer.rs', lines 204:4-216:5
+    Visibility: public -/
+def authorizer.CedarConfiguration.evaluate_conditions
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (self : authorizer.CedarConfiguration Builder Clause0_Attributes
+  Clause0_ConditionsData)
+  (x : conditions_aware_decision.ConditionsAwareDecision)
+  (conditions_data : Clause0_ConditionsData) :
+  Result decision.Decision
+  := do
+  match x with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision x
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m =>
+    let concrete_input ←
+      EntityBuilderInst.to_concrete self.builder conditions_data
+    conditions_map.ConditionsMap.evaluate
+      (authorizer.CedarConfiguration.evaluate_conditions.closure.Insts.CoreOpsFunctionFnTupleShared4ConditionBooleanOrError
+      EntityBuilderInst) m concrete_input
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision x
+
+/-- [kca_core::authorizer::{kca_core::authorizer::CedarConfiguration<Builder, Clause0_Attributes, Clause0_ConditionsData>}::full]:
+    Source: 'crates/core/src/authorizer.rs', lines 221:4-228:5
+    Visibility: public -/
+def authorizer.CedarConfiguration.full
+  {Builder : Type _} {Clause0_Attributes : Type _} {Clause0_ConditionsData :
+  Type _} (EntityBuilderInst : authorizer.EntityBuilder Builder
+  Clause0_Attributes Clause0_ConditionsData)
+  (self : authorizer.CedarConfiguration Builder Clause0_Attributes
+  Clause0_ConditionsData) (attributes : Clause0_Attributes)
+  (conditions_data : Clause0_ConditionsData) :
+  Result decision.Decision
+  := do
+  let tp ← EntityBuilderInst.to_partial self.builder attributes
+  let o ← EntityBuilderInst.to_concrete self.builder conditions_data
+  match tp with
+  | authorizer.ToPartial.OutOfScope => ok decision.Decision.NoOpinion
+  | authorizer.ToPartial.Built partial_input =>
+    match o with
+    | none => ok decision.Decision.NoOpinion
+    | some concrete_input =>
+      let u ← cedar_adapter.PartialInput.action partial_input
+      let v ← cedar_adapter.Policies.outcomes self.policies concrete_input u
+      let s := alloc.vec.Vec.deref v
+      authorizer.full_decision s
+  | authorizer.ToPartial.Failed _ => ok decision.Decision.NoOpinion
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::is_unconditional]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 26:4-28:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.is_unconditional
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result Bool
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ =>
+    ok true
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
+    ok false
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ => ok false
+
+/-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::failure_decision]:
+    Source: 'crates/core/src/conditions_map.rs', lines 52:4-58:5
+    Visibility: public -/
+def conditions_map.ConditionsMap.failure_decision
+  (self : conditions_map.ConditionsMap) : Result decision.Decision := do
+  let ds ← conditions_map.ConditionsMap.possible_decisions self
+  if ds.deny
+  then ok decision.Decision.Deny
+  else ok decision.Decision.NoOpinion
 
 /-- [kca_core::decision::{impl core::fmt::Debug for kca_core::decision::Decision}::fmt]:
     Source: 'crates/core/src/decision.rs', lines 7:9-7:14

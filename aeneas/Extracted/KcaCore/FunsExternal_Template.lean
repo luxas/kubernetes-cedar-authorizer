@@ -47,6 +47,13 @@ axiom core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.any
   core.ops.function.FnMut F T Bool) :
   core.slice.iter.Iter T → F → Result (Bool × (core.slice.iter.Iter T))
 
+/-- [alloc::string::{alloc::string::String}::new]:
+    Source: '/rustc/library/alloc/src/string.rs', lines 450:4-450:32
+    Name pattern: [alloc::string::{alloc::string::String}::new]
+    Visibility: public -/
+@[rust_fun "alloc::string::{alloc::string::String}::new"]
+axiom alloc.string.String.new : Result String
+
 /-- [alloc::string::{impl core::clone::Clone for alloc::string::String}::clone]:
     Source: '/rustc/library/alloc/src/string.rs', lines 2433:4-2433:27
     Name pattern: [alloc::string::{core::clone::Clone<alloc::string::String>}::clone]
@@ -72,6 +79,26 @@ axiom alloc.string.String.Insts.CoreCmpPartialEqShared0Str.eq
 axiom alloc.string.String.Insts.CoreOpsDerefDerefStr.deref
   : String → Result Str
 
+/-- [alloc::string::{impl core::convert::From<&'_0 str> for alloc::string::String}::from]:
+    Source: '/rustc/library/alloc/src/string.rs', lines 3355:4-3355:30
+    Name pattern: [alloc::string::{core::convert::From<alloc::string::String, &'0 str>}::from]
+    Visibility: public -/
+@[rust_fun
+  "alloc::string::{core::convert::From<alloc::string::String, &'0 str>}::from"]
+axiom alloc.string.String.Insts.CoreConvertFromShared0Str.from
+  : Str → Result String
+
+/-- [kca_core::authorizer::condition_id]:
+    Source: 'crates/core/src/authorizer.rs', lines 69:0-73:1
+    Visibility: public -/
+axiom authorizer.condition_id : Str → Result String
+
+/-- [kca_core::cedar_adapter::encode]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 387:0-405:1
+    Visibility: public -/
+axiom cedar_adapter.encode
+  : cedar_adapter.ResidualPolicy → Result (Option String)
+
 /-- [kca_core::cedar_adapter::decode]:
     Source: 'crates/core/src/cedar_adapter.rs', lines 410:0-418:1
     Visibility: public -/
@@ -85,4 +112,36 @@ axiom cedar_adapter.DecodedResidualPolicy.evaluation_outcome
   :
   cedar_adapter.DecodedResidualPolicy → cedar_adapter.ConcreteInput →
     Result decision.BooleanOrError
+
+/-- [kca_core::cedar_adapter::{kca_core::cedar_adapter::DecodedResidualPolicy}::static_result]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 424:4-430:5
+    Visibility: public -/
+axiom cedar_adapter.DecodedResidualPolicy.static_result
+  :
+  cedar_adapter.DecodedResidualPolicy → Result
+    decision.ConditionEvaluationResult
+
+/-- [kca_core::cedar_adapter::residual_policies]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 302:0-334:1
+    Visibility: public -/
+axiom cedar_adapter.residual_policies
+  :
+  cedar_adapter.Schema → cedar_adapter.Policies →
+    cedar_adapter.PartialInput → Result (core.result.Result (alloc.vec.Vec
+    cedar_adapter.ResidualPolicy) cedar_adapter.AdapterError)
+
+/-- [kca_core::cedar_adapter::{kca_core::cedar_adapter::PartialInput}::action]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 213:4-215:5
+    Visibility: public -/
+axiom cedar_adapter.PartialInput.action
+  : cedar_adapter.PartialInput → Result cedar_adapter.Uid
+
+/-- [kca_core::cedar_adapter::{kca_core::cedar_adapter::Policies}::outcomes]:
+    Source: 'crates/core/src/cedar_adapter.rs', lines 163:4-176:5
+    Visibility: public -/
+axiom cedar_adapter.Policies.outcomes
+  :
+  cedar_adapter.Policies → cedar_adapter.ConcreteInput → cedar_adapter.Uid
+    → Result (alloc.vec.Vec (cedar_adapter.Effect ×
+    decision.BooleanOrError))
 

@@ -33,4 +33,5 @@ mkdir -p "$out"
 "$tools/aeneas/bin/aeneas" -backend lean -split-files -no-progress-bar -subdir "$name" -dest "$out" \
   "$here/llbc/$name.llbc" > "$here/llbc/$name.aeneas.log" 2>&1 || { echo "aeneas failed"; tail -c 4000 "$here/llbc/$name.aeneas.log"; exit 1; }
 grep -cE "Error|Warn" "$here/llbc/$name.aeneas.log" || true
+if [ "$name" = KcaCore ]; then python3 "$here/scripts/gen-externals.py"; fi
 ls "$out/$name"

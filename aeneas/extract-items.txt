@@ -20,3 +20,15 @@ kca_core::authorizer::CedarConfiguration::evaluate_conditions
 --opaque kca_core::cedar_adapter
 --include kca_core::cedar_adapter::Effect
 --include kca_core::cedar_adapter::{impl core::cmp::PartialEq<kca_core::cedar_adapter::Effect> for kca_core::cedar_adapter::Effect}
+kca_core::authorizer::condition_of
+kca_core::authorizer::static_condition_result
+kca_core::authorizer::conditions_map_of_residuals
+kca_core::authorizer::CedarConfiguration::limit_conditions
+kca_core::authorizer::CedarConfiguration::issue_from_residuals
+kca_core::authorizer::CedarConfiguration::conditions_aware_authorize
+kca_core::authorizer::CedarConfiguration::authorize
+kca_core::authorizer::CedarConfiguration::full
+# ResidualPolicy is a plain struct of the adapter whose fields the authorizer reads; its field
+# `residual` is a cedar-policy value and stays opaque. condition_id hashes with sha2: opaque.
+--include kca_core::cedar_adapter::ResidualPolicy
+--opaque kca_core::authorizer::condition_id

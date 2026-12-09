@@ -19,6 +19,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
+/-- [cedar_policy::api::Policy]
+    Source: '/cargo/git/checkouts/cedar-4eb620986d042f8b/99a88d5/cedar-policy/src/api.rs', lines 4075:0-4075:17
+    Name pattern: [cedar_policy::api::Policy]
+    Visibility: public -/
+@[rust_type "cedar_policy::api::Policy"]
+axiom cedar_policy.api.Policy : Type
+
 /-- [kca_core::cedar_adapter::PartialInput]
     Source: 'crates/core/src/cedar_adapter.rs', lines 180:0-184:1
     Visibility: public -/
@@ -43,4 +50,14 @@ axiom cedar_adapter.Schema : Type
     Source: 'crates/core/src/cedar_adapter.rs', lines 378:0-381:1
     Visibility: public -/
 axiom cedar_adapter.DecodedResidualPolicy : Type
+
+/-- [kca_core::cedar_adapter::AdapterError]
+    Source: 'crates/core/src/cedar_adapter.rs', lines 23:0-23:36
+    Visibility: public -/
+axiom cedar_adapter.AdapterError : Type
+
+/-- [kca_core::cedar_adapter::Uid]
+    Source: 'crates/core/src/cedar_adapter.rs', lines 45:0-48:1
+    Visibility: public -/
+axiom cedar_adapter.Uid : Type
 
