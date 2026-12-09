@@ -107,6 +107,23 @@ impl SchemaTypes {
         self.resolve(shape, namespace)
     }
 
+    /// The type at a path of attributes below an entity type (`["stored", "v1", "metadata"]`): `None` if some
+    /// attribute on the way is not declared, or is not a record where the path goes on. Used to decide
+    /// which requirements of a selector the schema can express.
+    pub fn path_type(&self, entity_type: &str, path: &[&str]) -> Option<SchemaType> {
+        let (first, rest) = path.split_first()?;
+        let mut current = self.attribute_type(entity_type, first).ok()??;
+        for name in rest {
+            current = match current {
+                SchemaType::Record { attributes, .. } => {
+                    attributes.into_iter().find(|(attribute, _, _)| attribute == name).map(|(_, schema_type, _)| schema_type)?
+                }
+                _ => return None,
+            };
+        }
+        Some(current)
+    }
+
     /// The type of one attribute of an entity type; `Ok(None)` if the entity type does not declare it.
     /// An error if the shape of the entity type cannot be resolved: that is not "undeclared", and a
     /// caller that took it so would hide the object from every policy.

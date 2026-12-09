@@ -52,6 +52,60 @@ pub trait EntityBuilder {
     /// The concrete request and entities of the data. The request has a placeholder action: the data
     /// does not say the verb. `None`: the data cannot be turned into a request and entities.
     fn to_concrete(&self, conditions_data: &Self::ConditionsData) -> Option<ConcreteInput>;
+
+    /// The request is a read: no conditions, an unconditional decision. Lean `EntityBuilder.isRead`.
+    fn is_read(&self, _attributes: &Self::Attributes) -> bool {
+        false
+    }
+
+    /// For a read, the text of the selection policy: the objects the request can return. Lean
+    /// `EntityBuilder.selection`.
+    fn selection(&self, _attributes: &Self::Attributes) -> Option<String> {
+        None
+    }
+}
+
+/// The answer to one yes/no query about the objects a read can return. Lean `K8sAuthz.QueryAnswer`.
+/// `Holds`: it holds for all of them. `Fails`: a counterexample exists. `NoAnswer`: not decided (solver
+/// error, timeout, unsupported policy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryAnswer {
+    Holds,
+    Fails,
+    NoAnswer,
+}
+
+/// The decision of a read that depends on the stored object, from the two answers: Deny unless the `forbid`
+/// query holds, then Allow if the `permit` query holds, else NoOpinion. Lean `K8sAuthz.readDecision`.
+pub fn read_decision(forbid: QueryAnswer, permit: QueryAnswer) -> Decision {
+    if forbid != QueryAnswer::Holds {
+        Decision::Deny
+    } else if permit == QueryAnswer::Holds {
+        Decision::Allow
+    } else {
+        Decision::NoOpinion
+    }
+}
+
+/// What the solver is asked about a read that partial evaluation left open: the non-false `forbid` and `permit`
+/// residual policies, the selection policy, and the types of the request.
+#[derive(Debug, Clone)]
+pub struct OpenRead {
+    pub forbids: Vec<ResidualPolicy>,
+    pub permits: Vec<ResidualPolicy>,
+    pub selection: Option<String>,
+    /// Some Deny condition is left in the partially evaluated map: only then is the `forbid` query asked.
+    pub forbid_open: bool,
+    pub principal: cedar_adapter::Uid,
+    pub action: cedar_adapter::Uid,
+    pub resource: cedar_adapter::Uid,
+}
+
+/// What to do with a read: it is decided, or the solver has to answer two queries. Lean `readOfIssued`.
+#[derive(Debug, Clone)]
+pub enum ReadPlan {
+    Decided(Decision),
+    Open(OpenRead),
 }
 
 /// Everything that configures the authorizer. Lean `CedarConfiguration` (its `codec` is the Cedar JSON
@@ -172,6 +226,12 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
     /// request out of scope gets no opinion. A failure of Cedar's partial evaluation is a Deny: it is
     /// not known which `forbid` it hides. Lean `conditionsAwareAuthorize`.
     pub fn conditions_aware_authorize(&self, attributes: &Builder::Attributes) -> ConditionsAwareDecision {
+        // a read gets no conditions: what partial evaluation left open is answered by the solver, and with no
+        // solver nothing answers (Lean: the default `readOracle`), which never allows
+        if self.builder.is_read(attributes) {
+            let decision = self.authorize_read(attributes, |_| (QueryAnswer::NoAnswer, QueryAnswer::NoAnswer));
+            return ConditionsAwareDecision::Unconditional(decision);
+        }
         match self.builder.to_partial(attributes) {
             ToPartial::OutOfScope => ConditionsAwareDecision::Unconditional(Decision::NoOpinion),
             ToPartial::Failed(_) => ConditionsAwareDecision::Unconditional(Decision::Deny),
@@ -180,6 +240,59 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
                     Err(_) => ConditionsAwareDecision::Unconditional(Decision::Deny),
                     Ok(residual_policies) => self.issue_from_residuals(&residual_policies),
                 }
+            }
+        }
+    }
+
+    /// The plan for a read: what partial evaluation decided, or the open read to hand to the solver. Lean
+    /// `conditionsAwareAuthorize` for `isRead a`, up to `readOfIssued`.
+    pub fn plan_read(&self, attributes: &Builder::Attributes) -> ReadPlan {
+        match self.builder.to_partial(attributes) {
+            ToPartial::OutOfScope => ReadPlan::Decided(Decision::NoOpinion),
+            ToPartial::Failed(_) => ReadPlan::Decided(Decision::Deny),
+            ToPartial::Built(partial_input) => {
+                match cedar_adapter::residual_policies(&self.schema, &self.policies, &partial_input) {
+                    Err(_) => ReadPlan::Decided(Decision::Deny),
+                    Ok(residual_policies) => match self.issue_from_residuals(&residual_policies) {
+                        ConditionsAwareDecision::ConditionsMap(map) => {
+                            let (principal, action, resource) = partial_input.request_uids();
+                            let open = |effect: Effect| -> Vec<ResidualPolicy> {
+                                residual_policies.iter().filter(|r| r.effect == effect && !r.is_false).cloned().collect()
+                            };
+                            ReadPlan::Open(OpenRead {
+                                forbids: open(Effect::Forbid),
+                                permits: open(Effect::Permit),
+                                selection: self.builder.selection(attributes),
+                                forbid_open: !map.deny_conditions.is_empty(),
+                                principal: principal.clone(),
+                                action: action.clone(),
+                                resource: resource.clone(),
+                            })
+                        }
+                        other => ReadPlan::Decided(other.fold_down()),
+                    },
+                }
+            }
+        }
+    }
+
+    /// The decision of an open read, from the answers of the two queries. With no Deny condition left there is
+    /// no `forbid` that could apply and the first answer is `Holds` without a query. Lean `readOfIssued`.
+    pub fn finish_read(open: &OpenRead, forbid: QueryAnswer, permit: QueryAnswer) -> Decision {
+        read_decision(if open.forbid_open { forbid } else { QueryAnswer::Holds }, permit)
+    }
+
+    /// The decision for a read with the answers of an oracle (`None`: no oracle, nothing answers).
+    pub fn authorize_read(
+        &self,
+        attributes: &Builder::Attributes,
+        oracle: impl FnOnce(&OpenRead) -> (QueryAnswer, QueryAnswer),
+    ) -> Decision {
+        match self.plan_read(attributes) {
+            ReadPlan::Decided(decision) => decision,
+            ReadPlan::Open(open) => {
+                let (forbid, permit) = oracle(&open);
+                Self::finish_read(&open, forbid, permit)
             }
         }
     }

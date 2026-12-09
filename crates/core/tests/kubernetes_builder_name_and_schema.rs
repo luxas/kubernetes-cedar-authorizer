@@ -44,8 +44,12 @@ fn the_name_of_a_create_keeps_its_case() {
         builder: KubernetesEntityBuilder::new(&schema_text, resource_types()).unwrap(),
         condition_limit: 128,
     };
-    let alice = UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() };
-    let attributes = Attributes { user: alice.clone(), verb: "create".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "".into(), namespace: "ns".into() };
+    let alice = UserInfo { username: "alice".into(), uid: String::new(), groups: vec![],
+        ..Default::default()
+    };
+    let attributes = Attributes { user: alice.clone(), verb: "create".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "".into(), namespace: "ns".into(),
+        ..Default::default()
+    };
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)));
     let conditions_data = ConditionsData {

@@ -28,7 +28,9 @@ fn configuration(policies: &[(&str, &str)]) -> CedarConfiguration<KubernetesEnti
     }
 }
 
-fn user() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() } }
+fn user() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![],
+        ..Default::default()
+    } }
 
 #[test]
 fn a_request_without_a_namespace_has_no_namespace_attribute_at_authorization_time() {
@@ -36,7 +38,9 @@ fn a_request_without_a_namespace_has_no_namespace_attribute_at_authorization_tim
         ("allow", r#"permit (principal, action == k8s::Action::"update", resource);"#),
         ("no-cluster-scoped", r#"forbid (principal, action, resource) when { !(resource has namespace) };"#),
     ]);
-    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "".into() };
+    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "".into(),
+        ..Default::default()
+    };
     let issued = configuration.conditions_aware_authorize(&attributes);
     // the forbid is still open (the entity is partial), and it must not have been dropped as false
     assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)), "{issued:?}");
@@ -66,7 +70,9 @@ fn data_without_a_namespace_or_subresource_has_no_such_attribute_when_conditions
         ("allow", r#"permit (principal, action == k8s::Action::"update", resource);"#),
         ("bad-cluster-scoped", r#"forbid (principal, action, resource) when { !(resource has namespace) && !(resource has subresource) && resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "bad" };"#),
     ]);
-    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "".into() };
+    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "".into(),
+        ..Default::default()
+    };
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)), "{issued:?}");
     assert_eq!(configuration.evaluate_conditions(&issued, &data("")), Decision::Deny);
@@ -80,7 +86,9 @@ fn data_without_a_subresource_has_no_subresource_attribute_when_conditions_are_e
         ("allow", r#"permit (principal, action == k8s::Action::"update", resource);"#),
         ("bad-no-subresource", r#"forbid (principal, action, resource) when { !(resource has subresource) && resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "bad" };"#),
     ]);
-    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "ns".into() };
+    let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "ns".into(),
+        ..Default::default()
+    };
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)), "{issued:?}");
     assert_eq!(configuration.evaluate_conditions(&issued, &data("ns")), Decision::Deny);

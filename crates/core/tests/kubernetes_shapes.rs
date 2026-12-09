@@ -89,6 +89,7 @@ fn attributes_of(subject_access_review: &Value) -> Attributes {
         subresource: string(&resource_attributes["subresource"]),
         name: string(&resource_attributes["name"]),
         namespace: string(&resource_attributes["namespace"]),
+        ..Default::default()
     }
 }
 
@@ -186,6 +187,7 @@ fn reads_and_resources_outside_the_schema_are_out_of_scope() {
     let shape = shapes().into_iter().find(|shape| shape["id"] == "create-cm-owner").expect("the shape");
     let attributes = attributes_of(&shape["sar"]);
     assert!(!configuration.conditions_aware_authorize(&attributes).is_unconditional());
+    // this schema declares no read action: a read is out of scope, as before reads existed
     for verb in ["get", "list", "watch", ""] {
         let read = Attributes { verb: verb.into(), ..attributes.clone() };
         assert!(matches!(configuration.builder.to_partial(&read), ToPartial::OutOfScope), "{verb}");
