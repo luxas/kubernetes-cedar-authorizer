@@ -1,4 +1,5 @@
 import KcaAeneas.NonVacuity
+import KcaAeneas.ConditionsAwareDecision
 
 /-!
 # `KcaAeneas.Audit`: the axioms of every equivalence theorem
@@ -23,3 +24,10 @@ other than Lean's three (`propext`, `Classical.choice`, `Quot.sound`).
 #print axioms KcaAeneas.conditionsMap_evaluate_eq
 #print axioms KcaAeneas.fullDecision_eq
 #print axioms KcaAeneas.conditionsMap_evaluate_eq_of_pure
+#print axioms KcaAeneas.containsUnconditionalAllowOrDeny_eq
+#print axioms KcaAeneas.childrenContainUnconditionalAllowOrDeny_eq
+#print axioms KcaAeneas.possibleDecisions_eq
+#print axioms KcaAeneas.childrenPossibleDecisions_eq
+#print axioms KcaAeneas.failureDecision_eq
+#print axioms KcaAeneas.foldDown_eq
+#print axioms KcaAeneas.isUnconditional_eq

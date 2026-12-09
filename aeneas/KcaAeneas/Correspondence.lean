@@ -50,6 +50,22 @@ theorem map_ite {α β : Type _} (f : α → β) (c : Prop) [Decidable c] (x y :
     f <$> (if c then x else y) = if c then f <$> x else f <$> y := by
   split <;> rfl
 
+/-- A specification in Aeneas's weakest-precondition form gives a successful result. -/
+theorem exists_ok_of_spec {α : Type _} {x : Result α} {p : α → Prop} (h : WP.spec x p) :
+    ∃ z, x = ok z ∧ p z := by
+  cases x with
+  | ret r => exact ⟨r, rfl, (WP.spec_ok r).1 h⟩
+  | vis i k => exact ((WP.spec_vis i k).1 h).elim
+  | div => exact (WP.spec_div.1 h).elim
+
+/-- A result whose image under `f` is `ok y` is `ok z` for some `z` with `f z = y`. -/
+theorem exists_of_map_eq_ok {α β : Type _} {f : α → β} {r : Result α} {y : β} (h : f <$> r = ok y) :
+    ∃ z, r = ok z ∧ f z = y := by
+  cases r with
+  | ret c => exact ⟨c, rfl, by simpa using h⟩
+  | vis i k => simp [Functor.map] at h
+  | div => simp [Functor.map] at h
+
 variable {ConditionsData : Type}
 
 def toCondition (c : kca_core.conditions_map.Condition) : K8sAuthz.Condition ConditionsData :=
