@@ -27,7 +27,9 @@ namespace k8s {
 namespace core {
   type ConfigMapV1 = { "data"?: { "mode"?: String } };
   type ConfigMapV2 = { "data"?: { "mode"?: String, "level"?: Long } };
-  type Versioned = { "v1"?: ConfigMapV1, "v2"?: ConfigMapV2 };
+  // `""` is a version key no API version has; it is here so that an empty `requestKind` version
+  // could match a key, and only the guard against an empty version stops it
+  type Versioned = { "v1"?: ConfigMapV1, "v2"?: ConfigMapV2, ""?: ConfigMapV1 };
   entity ConfigMap = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: Versioned, "stored"?: Versioned
