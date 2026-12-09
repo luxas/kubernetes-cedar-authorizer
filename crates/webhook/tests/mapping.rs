@@ -18,7 +18,7 @@ namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
   entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
-  action "create", "update", "delete" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {} };
+  action "create", "update", "delete" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus, core::Namespace, apps::Deployment], context: {} };
 }
 namespace core {
   type V = { "metadata"?: meta::ObjectMeta };
@@ -26,12 +26,20 @@ namespace core {
                        "request"?: { "v1"?: V }, "stored"?: { "v1"?: V } };
   entity ConfigMapStatus = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
                              "request"?: { "v1"?: V, "v2"?: V }, "stored"?: { "v1"?: V, "v2"?: V } };
+  entity Namespace = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+                       "request"?: { "v1"?: V }, "stored"?: { "v1"?: V } };
+}
+namespace apps {
+  entity Deployment = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+                        "request"?: { "v1"?: core::V }, "stored"?: { "v1"?: core::V } };
 }
 "#;
 
 const RESOURCE_TYPES: &str = r#"[
   {"apiGroup": "", "resource": "configmaps", "entityType": "core::ConfigMap"},
-  {"apiGroup": "", "resource": "configmaps", "subresource": "status", "entityType": "core::ConfigMapStatus"}
+  {"apiGroup": "", "resource": "configmaps", "subresource": "status", "entityType": "core::ConfigMapStatus"},
+  {"apiGroup": "", "resource": "namespaces", "entityType": "core::Namespace"},
+  {"apiGroup": "apps", "resource": "deployments", "entityType": "apps::Deployment"}
 ]"#;
 
 /// `e2e-sar`: decided at authorization, one forbid per SubjectAccessReview field.
@@ -59,6 +67,15 @@ forbid(principal, action == k8s::Action::"update", resource) when { principal.us
 
 permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
   when { principal.username == "e2e-acr" && resource has name && resource.name == "obj9" };
+
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::Namespace)
+  when { principal.username == "e2e-ns" && resource has name && resource.name like "team-*" };
+forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::Namespace)
+  when { principal.username == "e2e-ns" && resource has namespace && resource.namespace == "team-locked" };
+
+permit(principal is k8s::User, action == k8s::Action::"create", resource is apps::Deployment)
+  when { principal.username == "e2e-dep" && resource has request && resource.request has v1 && resource.request.v1 has metadata
+         && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "d9" };
 "#;
 
 fn service() -> Service {
@@ -262,8 +279,10 @@ fn residual_policies_carry_no_principal_reference() {
 /// The namespace: when the SubjectAccessReview has none (`""`), the resource entity has no
 /// `namespace` attribute at authorization, Cedar leaves `resource has namespace` open, and the
 /// residual is decided by the AdmissionRequest's `namespace` (blind review 2, MINOR-1). The API server
-/// takes both from the same request, so such a pair does not occur; the test shows that the field
-/// is mapped.
+/// sends the same namespace in both reviews except when a Namespace is created: the
+/// SubjectAccessReview then has none and the AdmissionRequest carries the object's name as its
+/// namespace (`handlers/create.go`, see the next test). This pair (a ConfigMapStatus with namespaces
+/// that differ) does not occur; it shows that the field is mapped.
 #[test]
 fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
     let service = service();
@@ -277,4 +296,57 @@ fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
     let mut without = with_namespace.clone();
     without["namespace"] = json!("");
     assert_eq!(evaluate(&service, &decision, &without), "Deny");
+}
+
+/// Creating a Namespace: the SubjectAccessReview has no namespace and no name (`POST
+/// /api/v1/namespaces`), the AdmissionRequest has both set to the object's name (`create.go`: the
+/// name from the object, then `namespace = name` for the namespaces resource). The forbid on the
+/// namespace is decided at admission from that value (blind review 3, MINOR-1).
+#[test]
+fn a_namespace_create_gets_its_namespace_from_the_admission_request() {
+    let service = service();
+    let mut body = sar("e2e-ns", "create", "", "", "");
+    body["spec"]["resourceAttributes"]["resource"] = json!("namespaces");
+    let issued = status(&service, &body);
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let create = |name: &str| {
+        let mut a = admission("CREATE", "", name, json!({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name}}), Value::Null);
+        a["namespace"] = json!(name);
+        a["requestKind"] = json!({"group": "", "version": "v1", "kind": "Namespace"});
+        a["requestResource"] = json!({"group": "", "version": "v1", "resource": "namespaces"});
+        a["userInfo"]["username"] = json!("e2e-ns");
+        a
+    };
+    assert_eq!(evaluate(&service, &decision, &create("team-a")), "Allow");
+    // the forbid reads the namespace the AdmissionRequest carries
+    assert_eq!(evaluate(&service, &decision, &create("team-locked")), "Deny");
+    assert_eq!(evaluate(&service, &decision, &create("other")), "NoOpinion");
+}
+
+/// A resource in a named API group: `requestResource.group` selects the entity type and
+/// `requestKind.group` is part of the `apiVersion` the object must carry (`apps/v1`). Dropping either
+/// group loses the object (blind review 3, MINOR-2).
+#[test]
+fn the_api_groups_of_the_admission_request_reach_the_entities() {
+    let service = service();
+    let mut body = sar("e2e-dep", "create", "", "", "ns9");
+    body["spec"]["resourceAttributes"]["group"] = json!("apps");
+    body["spec"]["resourceAttributes"]["resource"] = json!("deployments");
+    let issued = status(&service, &body);
+    assert_eq!(decision_of_status(&issued), "Conditional", "{issued}");
+    let decision = issued["conditionalDecision"].clone();
+    let mut create = admission("CREATE", "", "", json!({"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "d9"}}), Value::Null);
+    create["requestKind"] = json!({"group": "apps", "version": "v1", "kind": "Deployment"});
+    create["requestResource"] = json!({"group": "apps", "version": "v1", "resource": "deployments"});
+    create["userInfo"]["username"] = json!("e2e-dep");
+    assert_eq!(evaluate(&service, &decision, &create), "Allow");
+    for (field, change) in [
+        ("requestKind.group", Box::new(|a: &mut Value| a["requestKind"]["group"] = json!("")) as Box<dyn Fn(&mut Value)>),
+        ("requestResource.group", Box::new(|a: &mut Value| a["requestResource"]["group"] = json!(""))),
+    ] {
+        let mut body = create.clone();
+        change(&mut body);
+        assert_eq!(evaluate(&service, &decision, &body), "NoOpinion", "AdmissionRequest field {field}");
+    }
 }
