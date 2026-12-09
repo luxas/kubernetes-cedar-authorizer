@@ -18,7 +18,7 @@ Verdict: **PASS**
 | CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 190 / 127 |
 | Cedar conformance vectors from Lean (`conformance/cedar-authorizer/vectors.json`) | 3996 |
 | `sorry` outside comments | 0 |
-| Rust tests passed / ignored / failed | 206 / 1 / 0 |
+| Rust tests passed / ignored / failed | 212 / 1 / 0 |
 
 ## Axiom audit
 
