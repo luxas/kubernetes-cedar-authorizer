@@ -145,9 +145,12 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   AdmissionRequest. That is the case for a `uid` the user does not have and for an empty namespace
   (a cluster-scoped request): then `userInfo.uid` and `namespace` of the AdmissionRequest are read.
   The API server takes both reviews from the same request, so they agree, except when a Namespace
-  is created: the SubjectAccessReview then has no namespace and no name, and the AdmissionRequest
-  carries the object's name as both (`handlers/create.go` in v1.38.0-rc.0). A policy on the
-  namespace of a Namespace create is therefore decided at admission, and a client that does not
+  is created: the SubjectAccessReview then has no namespace and no name. With `metadata.name` the
+  AdmissionRequest carries the object's name as both (`handlers/create.go:152-157` in
+  v1.38.0-rc.0); with `generateName` both stay empty in the AdmissionRequest, because the name is
+  generated later (`registry/generic/registry/store.go:619-625`), and only the object has it. A
+  policy on a Namespace create should therefore test `resource.name` (which comes from the object),
+  not `resource.namespace`. Either way it is decided at admission, and a client that does not
   handle conditions gets the fold.
 
 Harness unit tests that need no cluster: `python3 e2e/harness/test_run.py` (the one retry of an
