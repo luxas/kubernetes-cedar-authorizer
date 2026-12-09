@@ -9,16 +9,16 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 912 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 916 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
 | Own Lean modules (K8sAuthz, CedarK8s) | 45 |
-| K8sAuthz theorems / examples | 360 / 98 |
+| K8sAuthz theorems / examples | 361 / 118 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 71 |
-| K8sAuthz headline theorems audited (standard axioms only) | 212 |
-| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 187 / 124 |
+| K8sAuthz headline theorems audited (standard axioms only) | 213 |
+| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 190 / 127 |
 | Cedar conformance vectors from Lean (`conformance/cedar-authorizer/vectors.json`) | 3996 |
 | `sorry` outside comments | 0 |
-| Rust tests passed / ignored / failed | 200 / 1 / 0 |
+| Rust tests passed / ignored / failed | 206 / 1 / 0 |
 
 ## Axiom audit
 
@@ -294,7 +294,7 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 2683 declarations in 47 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 11 modules under K8sAuthz.Spec, 71 statements, 0 violations
+environment audit: 2706 declarations in 47 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 11 modules under K8sAuthz.Spec, 71 statements, 0 violations
 'CedarK8s.Adapter.residualPolicies_equivalent' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.conditionOf_carries_policy' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.fullDecision_le_isAuthorized' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -428,6 +428,10 @@ environment audit: 2683 declarations in 47 modules of K8sAuthz and CedarK8s, 235
 'CedarK8s.cedar_read_served_isSubset' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.cedar_read_deny_isVisible' depends on axioms: [propext, Classical.choice, Quot.sound]
 'CedarK8s.cedar_union_read_served_isSubset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_read_served_isSubsetOfReturned' depends on axioms: [propext, Classical.choice, Quot.sound]
+'K8sAuthz.Examples.readWorld_readConsistencyEstablished' does not depend on any axioms
 'CedarK8s.oracleSound_of_no_reads' depends on axioms: [propext, Classical.choice, Quot.sound]
 'K8sAuthz.Examples.readAuthorizer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.Reads.consistent_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.Reads.oracleSound_of_silent' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
