@@ -50,7 +50,11 @@ fn configuration(policies: &[(&str, &str)]) -> CedarConfiguration<KubernetesEnti
         policies: Policies::parse(policies).expect("policies"),
         builder: KubernetesEntityBuilder::new(
             SCHEMA,
-            vec![resource_type("", "configmaps", "core::ConfigMap"), resource_type("", "users", "authentication::ImpersonatedUser")],
+            vec![
+                resource_type("", "configmaps", "core::ConfigMap"),
+                ResourceType { subresource: "status".into(), ..resource_type("", "configmaps", "core::ConfigMap") },
+                resource_type("", "users", "authentication::ImpersonatedUser"),
+            ],
         )
         .expect("builder"),
         condition_limit: 128,
@@ -198,4 +202,36 @@ fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object(
     };
     assert_eq!(configuration.evaluate_conditions(&issued, &delete("ok-1")), Decision::Allow);
     assert_eq!(configuration.evaluate_conditions(&issued, &delete("no-1")), Decision::NoOpinion);
+}
+
+/// The name of a deletecollection object comes from the stored object only for what Kubernetes sends
+/// for one: a DELETE, with no name, on no subresource. Each of the three conditions is pinned by a
+/// request that differs from that in one point: then the stored object's name is not taken.
+#[test]
+fn the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource() {
+    let configuration = configuration(&[(
+        "by-name",
+        r#"permit (principal, action in k8s::Action::"delete", resource is core::ConfigMap) when { resource has name && resource.name like "ok-*" };"#,
+    )]);
+    let user = || user_with_extra(&[]);
+    let delete = |subresource: &str, operation: &str, name: &str| ConditionsData {
+        name: name.into(),
+        operation: operation.into(),
+        request_sub_resource: subresource.into(),
+        old_object: json!({"apiVersion": "v1", "metadata": {"name": "ok-1"}}),
+        ..data(user(), "v1", serde_json::Value::Null)
+    };
+    // deletecollection: the name is open at authorization
+    let collection = configuration.conditions_aware_authorize(&attributes(user(), "deletecollection", "configmaps", ""));
+    assert!(!collection.is_unconditional(), "{collection:?}");
+    assert_eq!(configuration.evaluate_conditions(&collection, &delete("", "DELETE", "")), Decision::Allow);
+    // on a subresource (a deletecollection on configmaps/status, which Kubernetes does not route)
+    let on_status = Attributes { subresource: "status".into(), ..attributes(user(), "deletecollection", "configmaps", "") };
+    let issued = configuration.conditions_aware_authorize(&on_status);
+    assert!(!issued.is_unconditional(), "{issued:?}");
+    assert_eq!(configuration.evaluate_conditions(&issued, &delete("status", "DELETE", "")), Decision::NoOpinion);
+    // a DELETE that names its object keeps that name, not the stored one
+    assert_eq!(configuration.evaluate_conditions(&collection, &delete("", "DELETE", "other")), Decision::NoOpinion);
+    // another operation with an empty name does not take the stored name
+    assert_eq!(configuration.evaluate_conditions(&collection, &delete("", "UPDATE", "")), Decision::NoOpinion);
 }
