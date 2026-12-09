@@ -172,3 +172,30 @@ P-61, P-80, P-81 (feature gate, version skew), the whole of J (CEL evaluator).
   hold for all of them.
 - Map validation and limits, and the DNS-1123 format of authorizer names, are not modelled.
 - The Cedar instantiation (C-1..C-9) is stage 3.
+
+## The Cedar authorizer (`lean/CedarK8s`, stage 3)
+
+Definitions and statements: `lean/CedarK8s/Spec/Authorizer.lean`. Proofs: `lean/CedarK8s/Proofs/` (one line per
+statement in `Proofs/Audit.lean`). Examples: `lean/CedarK8s/Examples/`. Plan and reviews:
+`docs/reviews/cedar-authorizer/`. Kubernetes semantics (PLAN.md D-15): a `forbid` that is satisfied or errors
+denies; an erroring `permit` never allows.
+
+| Statement | Says | Rests on |
+|---|---|---|
+| `CedarAuthorizerSound` | `Sound full (plainRefinements A) A` on every consistent request, also where the authorizer fails closed | Cedar `evaluatePolicies_residuals_equiv` (each residual evaluates like its policy, the error outcome included); `ConditionsMap.partiallyEvaluate_refines` |
+| `CedarAuthorizerLawful` | `Lawful Domain full (plainRefinements A) A`: exact where Cedar's partial evaluation succeeds, every residual that is neither `false` nor `error` is encodable, and the conditions fit the limit | the same |
+| `CedarAuthorizerGuarded` | `Guarded A`, no wrapper needed | `ConditionsMap.evaluate_mem_possibleDecisions` |
+| `StaticConditionResultAgrees` | what Cedar's partial evaluation decided agrees with the interpretation wherever it answers | residual `true`/`false`/`error` evaluate to that |
+| `CedarSelfEvaluationAgrees` | no issued condition carries an evaluate function | `ConditionOfCarriesPolicy` |
+| `CedarPartialEvaluationSafe`, `CedarPartialEvaluationExact`, `CedarPartialEvaluationAllowSound` | the spec's partial-evaluation clauses for the function the authorizer uses | `plain_partialEvaluationSafe`, `partialEvaluation_exact`, `partialEvaluation_allowSound` |
+| `FullNotMorePermissiveThanIsAuthorized`, `FullEqIsAuthorizedWithoutErroringForbid` | `full` against Cedar's `isAuthorized`: never more permissive; the same Allow and the same forbid-Deny when no `forbid` errors | Cedar `allowed_iff_explicitly_permitted_and_not_denied`, `explicitly_forbidden_iff_satisfying_forbid` |
+| `ErroringForbidIsDenyAtAuthorization`, `ErroringDenyConditionIsDenyAtEvaluation`, `PartialEvaluationFailureIsDeny` | fail closed in each phase | `ConditionsMap.partiallyEvaluate_decides_early`, `ConditionsMap.evaluate` |
+| `CedarEnforcementForward`, `CedarEnforcementExact` | what the API server admits is what the policies allow, given `ConsistencyEstablished` | `enforcement_forward`, `enforcement_exact` |
+| `ConditionOutcomeIndependentOfAction` | a condition means the same under every action: the data carries a placeholder action (D-18) | `Adapter.evaluate_withAction`; an encodable residual policy does not read the action |
+| `OutOfScopeIsNoOpinion`, `UnbuildableDataFailsClosed` | what the authorizer does where the entity builder answers `none` (D-19) | by definition; `ConditionsMap.evaluate` |
+| `CedarUnionMemberIs`, `CedarUnionSound`, `CedarUnionLawful` | a union with a Cedar member | `union_sound`, `union_lawful` |
+| `ConditionOfCarriesPolicy` | condition id, description, type, no evaluate function | by definition |
+
+Named hypotheses: `CodecRoundTrip` (the text form of a residual policy decodes to a policy that means the same),
+`K8sAuthz.ConsistencyEstablished` for the `EntityBuilder` (the trusted gap of PLAN.md 3.3). Not modelled: unique
+condition ids and the per-condition byte limit (load-time checks; the byte limit is `encode = none`).

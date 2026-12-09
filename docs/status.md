@@ -9,12 +9,13 @@ Verdict: **PASS**
 | `lake build` | ok |
 | Mirror modules (`lean/mirror`) | 21 (STATUS.md claims 23, see lean/mirror/ADAPTATIONS.md) |
 | Mirror theorems (`^theorem `) | 347 (STATUS.md: 347) |
-| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 714 |
+| Theorems incl. `@[..]`/private, mirror + K8sAuthz + CedarK8s | 889 |
 | Mirror axiom declarations | 2 (STATUS.md: 2) |
-| Own Lean modules (K8sAuthz, CedarK8s) | 27 |
+| Own Lean modules (K8sAuthz, CedarK8s) | 38 |
 | K8sAuthz theorems / examples | 349 / 89 |
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
 | K8sAuthz headline theorems audited (standard axioms only) | 201 |
+| CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 175 / 114 |
 | `sorry` outside comments | 0 |
 | Rust tests passed / ignored / failed | 39 / 1 / 0 |
 
@@ -292,5 +293,119 @@ Verdict: **PASS**
  Classical.choice,
  Quot.sound]
 'K8sAuthz.Examples.unionOfThreeMembers_allowed_is_full' depends on axioms: [propext, Classical.choice, Quot.sound]
-environment audit: 1581 declarations in 29 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+environment audit: 2305 declarations in 40 modules of K8sAuthz and CedarK8s, 2357 declarations in 21 modules of the mirror, 9 modules under K8sAuthz.Spec, 61 statements, 0 violations
+'CedarK8s.Adapter.residualPolicies_equivalent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.conditionOf_carries_policy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.fullDecision_le_isAuthorized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.fullDecision_eq_isAuthorized_of_no_erroring_forbid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedarAuthorizer_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedarAuthorizer_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedarAuthorizer_guarded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.staticConditionResult_agrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_selfEvaluationAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedarPartialEvaluationSafe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_partialEvaluation_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_partialEvaluation_allowSound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.erroring_forbid_is_deny_at_authorization' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.erroring_deny_condition_is_deny_at_evaluation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.partial_evaluation_failure_is_deny' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.out_of_scope_is_noOpinion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.unbuildable_data_fails_closed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.conditionOutcome_independent_of_action' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_enforcement_forward' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_enforcement_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedarUnionMember_is' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_union_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.cedar_union_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.EndToEnd.consistent_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.EndToEnd.domain_of_inDomain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.toyConfiguration_conditionLimit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.table_does_not_mention_action' depends on axioms: [propext, Quot.sound]
+'CedarK8s.Examples.table_encoded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.table_encodable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.toyConcrete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.static_of_table' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.effect_beq_permit_forbid' does not depend on any axioms
+'CedarK8s.Examples.effect_beq_forbid_permit' does not depend on any axioms
+'CedarK8s.Examples.effect_beq_forbid_forbid' does not depend on any axioms
+'CedarK8s.Examples.effect_beq_permit_permit' does not depend on any axioms
+'CedarK8s.Examples.mem_table_forbidTrue' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidTrue' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidTrue' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_forbidFalse' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidFalse' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidFalse' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_forbidError' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidError' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidError' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_forbidOpenTrue' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidOpenTrue' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidOpenTrue' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_forbidOpenFalse' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidOpenFalse' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidOpenFalse' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidOpenFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidOpenFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_forbidOpenError' depends on axioms: [propext]
+'CedarK8s.Examples.effect_forbidOpenError' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidOpenError' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidOpenError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_forbidOpenError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_permitTrue' depends on axioms: [propext]
+'CedarK8s.Examples.effect_permitTrue' does not depend on any axioms
+'CedarK8s.Examples.isFalse_permitTrue' depends on axioms: [propext]
+'CedarK8s.Examples.static_permitTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_permitTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_permitFalse' depends on axioms: [propext]
+'CedarK8s.Examples.effect_permitFalse' does not depend on any axioms
+'CedarK8s.Examples.isFalse_permitFalse' depends on axioms: [propext]
+'CedarK8s.Examples.static_permitFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_permitFalse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_permitError' depends on axioms: [propext]
+'CedarK8s.Examples.effect_permitError' does not depend on any axioms
+'CedarK8s.Examples.isFalse_permitError' depends on axioms: [propext]
+'CedarK8s.Examples.static_permitError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_permitError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_permitOpenTrue' depends on axioms: [propext]
+'CedarK8s.Examples.effect_permitOpenTrue' does not depend on any axioms
+'CedarK8s.Examples.isFalse_permitOpenTrue' depends on axioms: [propext]
+'CedarK8s.Examples.static_permitOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_permitOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.mem_table_permitOpenError' depends on axioms: [propext]
+'CedarK8s.Examples.effect_permitOpenError' does not depend on any axioms
+'CedarK8s.Examples.isFalse_permitOpenError' depends on axioms: [propext]
+'CedarK8s.Examples.static_permitOpenError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.outcome_permitOpenError' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_allow' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_deny_for_erroring_forbid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_deny_for_true_forbid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_noOpinion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_noOpinion_for_no_policy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_noOpinion_for_erroring_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_conditionsMap_that_denies' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_conditionsMap_that_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_conditionsMap_that_has_no_opinion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.evaluation_of_erroring_forbid_denies' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_deny_over_the_limit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.not_mem_table_forbidUnencodable' depends on axioms: [propext, Quot.sound]
+'CedarK8s.Examples.not_mem_table_permitUnencodable' depends on axioms: [propext, Quot.sound]
+'CedarK8s.Examples.effect_forbidUnencodable' does not depend on any axioms
+'CedarK8s.Examples.effect_permitUnencodable' does not depend on any axioms
+'CedarK8s.Examples.isFalse_forbidUnencodable' depends on axioms: [propext]
+'CedarK8s.Examples.isFalse_permitUnencodable' depends on axioms: [propext]
+'CedarK8s.Examples.static_forbidUnencodable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.static_permitUnencodable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_deny_for_unencodable_forbid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_noOpinion_for_unencodable_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.issues_allow_next_to_erroring_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.condition_of_forbidOpenTrue' depends on axioms: [propext, Classical.choice, Quot.sound]
+'CedarK8s.Examples.domain_inhabited' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```

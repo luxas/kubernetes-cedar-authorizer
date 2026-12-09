@@ -1,0 +1,109 @@
+# Lean mutation checks, round 2 (fresh run)
+
+Worktree `kca-mutation-lean-2` at 3-lean-cedar c6dd661, Lean v4.36.0. Per mutant two independent builds in `lean/`: (P) `lake build CedarK8s.Proofs.Audit`, (E) `lake build CedarK8s.Examples.EndToEnd`. Baseline: both build clean. Raw logs: `/tmp/mut2/<id>_{P,E}.log`.
+
+Reading the P column: lake stops at the first failing module, so the theorems named are those whose proof failed in the earliest failing Proofs module(s) (bracketed), not every theorem that would break downstream. P naming a theorem means a proof that depended on the mutated definition no longer checks; it does not by itself mean the mutant is semantically wrong (see 'Proof brittleness'). In E, an entry `Lnnn: #guard ...` is a failing evaluation guard; an entry that is a non-#guard line (e.g. `refine ⟨residualPolicies...`, `consistent a d = true ↔ ...`) is a failing helper theorem in EndToEnd.lean (`domain_of_inDomain`, `consistent_iff`), i.e. killed by the file's proofs, not by a guard.
+
+| id | change | P (Audit) | E (EndToEnd) |
+|---|---|---|---|
+| M1 | fullDecision: forbid fires only if isTrue | FAIL Relation.fullDecision_le_isAuthorized; Relation.fullDecision_eq_isAuthorized_of_no_erroring_forbid; Issued.full_eq_fullOfResiduals [modules: Proofs.Relation,Proofs.Issued] | FAIL L223: #guard fullOn ⟨"default", 2, true⟩ = .deny [modules: Examples.EndToEnd] |
+| M2 | conditionsMapOfResiduals: denyConditions := [] | FAIL Issued.deny_any_iff [modules: Proofs.Issued] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"; L201: #guard shape (issued (unknownObject "kube-system")) = "Deny"; L207: #guard shape (issued (knownObject "default" 2 true)) = "Deny"; L209: #guard shape (issued (unknownObject "default") 1) = "Deny"; L214: #guard evaluated (unknownObject "default") ⟨"default", 1, true⟩ = .deny; L217: #guard evaluated (unknownObject "default") ⟨"default", 2, true⟩ = .deny; L239: #guard !inDomain 1 (unknownObject "default") [modules: Examples.EndToEnd] |
+| M3 | staticResult hasError -> .false | FAIL Residuals.staticResult_agrees [modules: Proofs.Residuals] | FAIL L207: #guard shape (issued (knownObject "default" 2 true)) = "Deny" [modules: Examples.EndToEnd] |
+| M4 | conditionOutcome undecodable -> .false | FAIL Residuals.conditionOutcome_conditionOf; Residuals.staticConditionResult_agreesOn [modules: Proofs.Residuals] | SURVIVES |
+| M5 | evaluateConditions: denyConditions emptied | FAIL Authorizer.cedarAuthorizer_sound; Authorizer.cedarAuthorizer_lawful; Authorizer.cedarAuthorizer_guarded [modules: Proofs.Authorizer] | FAIL L214: #guard evaluated (unknownObject "default") ⟨"default", 1, true⟩ = .deny; L217: #guard evaluated (unknownObject "default") ⟨"default", 2, true⟩ = .deny [modules: Examples.EndToEnd] |
+| M6 | PE failure -> NoOpinion | FAIL Decision.issued_faithful [modules: Proofs.Decision] | SURVIVES |
+| M7 | limitConditions returns x | FAIL Decision.limitConditions_good; Decision.limitConditions_ne_union; Decision.issued_faithful [modules: Proofs.Decision] | FAIL L209: #guard shape (issued (unknownObject "default") 1) = "Deny" [modules: Examples.EndToEnd] |
+| M8 | limitConditions clamps to Allow | FAIL Decision.issued_faithful [modules: Proofs.Decision] | FAIL L209: #guard shape (issued (unknownObject "default") 1) = "Deny" [modules: Examples.EndToEnd] |
+| M9 | fullDecision: erroring permit satisfies | FAIL Relation.fullDecision_le_isAuthorized; Relation.fullDecision_eq_isAuthorized_of_no_erroring_forbid; Issued.full_eq_fullOfResiduals [modules: Proofs.Relation,Proofs.Issued] | SURVIVES |
+| M10 | Domain := True | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L153: refine ⟨residualPolicies, hresiduals, fun r hr hfalse => ?_, h.2⟩; L154: rcases h.1 r hr with (hf |
+| M11 | staticResult open -> .true | FAIL Residuals.staticResult_agrees [modules: Proofs.Residuals] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"; L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow; L215: #guard evaluated (unknownObject "default") ⟨"default", 0, false⟩ = .noOpinion [modules: Examples.EndToEnd] |
+| M12 | interpretation always none | FAIL Authorizer.interpretation_of_issued_map; Authorizer.refinement_cases; Authorizer.cedarAuthorizer_sound [modules: Proofs.Authorizer] | SURVIVES |
+| M13 | evaluationOutcome error -> .false | FAIL Adapter.outcome_of_hasError [modules: Adapter] | FAIL Adapter.outcome_of_hasError [modules: Adapter] |
+| M14 | drop forbid residual that is exactly error from map | FAIL Issued.deny_any_iff [modules: Proofs.Issued] | FAIL L207: #guard shape (issued (knownObject "default" 2 true)) = "Deny" [modules: Examples.EndToEnd] |
+| M15 | Domain: drop hasError alternative | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L156: · exact Or.inl he; L157: · exact Or.inr henc [modules: Examples.EndToEnd] |
+| M16 | Domain: encodability clause := True | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L157: · exact Or.inr henc [modules: Examples.EndToEnd] |
+| M17 | conditionOf description := "" (both branches) | FAIL Residuals.conditionOf_carries_policy [modules: Proofs.Residuals] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])" [modules: Examples.EndToEnd] |
+| M18 | evaluateConditions non-map -> .allow | FAIL Authorizer.cedarAuthorizer_guarded [modules: Proofs.Authorizer] | SURVIVES |
+| M19 | swap forbid/permit in map | FAIL Issued.deny_any_iff [modules: Proofs.Issued] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"; L201: #guard shape (issued (unknownObject "kube-system")) = "Deny"; L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow"; L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow [modules: Examples.EndToEnd] |
+| M20 | limit comparison < instead of ≤ | FAIL Decision.limitConditions_ne_union; Decision.issued_faithful; Decision.issued_exact [modules: Proofs.Decision] | SURVIVES |
+| M21 | fullDecision permit first | FAIL Relation.fullDecision_le_isAuthorized; Relation.fullDecision_eq_isAuthorized_of_no_erroring_forbid; Issued.full_eq_fullOfResiduals [modules: Proofs.Relation,Proofs.Issued] | FAIL L221: #guard fullOn ⟨"default", 1, true⟩ = .deny; L223: #guard fullOn ⟨"default", 2, true⟩ = .deny; L224: #guard fullOn ⟨"kube-system", 0, true⟩ = .deny [modules: Examples.EndToEnd] |
+| M22 | staticResult satisfied -> .unevaluatable | FAIL Residuals.staticResult_agrees [modules: Proofs.Residuals] | FAIL L201: #guard shape (issued (unknownObject "kube-system")) = "Deny"; L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow" [modules: Examples.EndToEnd] |
+| M13b | M13 with outcome_of_hasError proof replaced by sorry | FAIL Relation.hasError_iff_isError [modules: Proofs.Relation] | FAIL L217: #guard evaluated (unknownObject "default") ⟨"default", 2, true⟩ = .deny; L223: #guard fullOn ⟨"default", 2, true⟩ = .deny [modules: Examples.EndToEnd] |
+| O1 | kept keeps isFalse residuals | FAIL Issued.deny_any_iff; Issued.allow_any_iff [modules: Proofs.Issued] | SURVIVES |
+| O2 | staticResult: hasError checked before satisfied | FAIL Residuals.staticResult_agrees [modules: Proofs.Residuals] | SURVIVES |
+| O3 | decodeCondition ignores type | FAIL Residuals.decodeCondition_conditionOf_none [modules: Proofs.Residuals] | SURVIVES |
+| O4 | limit counts only deny conditions | FAIL Decision.limitConditions_ne_union; Decision.issued_faithful; Decision.issued_exact [modules: Proofs.Decision] | FAIL L209: #guard shape (issued (unknownObject "default") 1) = "Deny" [modules: Examples.EndToEnd] |
+| O5 | limit failure -> always Deny | FAIL Decision.issued_faithful [modules: Proofs.Decision] | SURVIVES |
+| O6 | staticConditionResult undecodable -> unevaluatable | FAIL Residuals.staticConditionResult_agreesOn [modules: Proofs.Residuals] | SURVIVES |
+| O7 | staticResult isFalse -> unevaluatable | FAIL Residuals.staticResult_agrees [modules: Proofs.Residuals] | SURVIVES |
+| O8 | conditionOf id := policy id (skip conditionId) | FAIL Residuals.conditionOf_carries_policy [modules: Proofs.Residuals] | SURVIVES |
+| O9 | Domain: limit strict < | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L153: refine ⟨residualPolicies, hresiduals, fun r hr hfalse => ?_, h.2⟩ [modules: Examples.EndToEnd] |
+| O10 | authorize a := .deny | FAIL Authorizer.cedarAuthorizer_sound; Authorizer.cedarAuthorizer_lawful [modules: Proofs.Authorizer] | SURVIVES |
+| O11 | permit residuals go to noOpinionConditions | FAIL Issued.allow_any_iff [modules: Proofs.Issued] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"; L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow"; L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow [modules: Examples.EndToEnd] |
+| O12 | unencodable condition type := residualPolicyType | FAIL Residuals.decodeCondition_conditionOf_none; Residuals.conditionOf_carries_policy [modules: Proofs.Residuals] | SURVIVES |
+| O13 | fullDecision: policy with errors counted also for forbid only via isError (drop isTrue) | FAIL Relation.fullDecision_le_isAuthorized; Relation.fullDecision_eq_isAuthorized_of_no_erroring_forbid; Issued.full_eq_fullOfResiduals [modules: Proofs.Relation,Proofs.Issued] | FAIL L221: #guard fullOn ⟨"default", 1, true⟩ = .deny; L224: #guard fullOn ⟨"kube-system", 0, true⟩ = .deny [modules: Examples.EndToEnd] |
+| O15 | PE failure/limit: evaluateConditions fold uses interpretation const .true | FAIL Authorizer.cedarAuthorizer_sound; Authorizer.cedarAuthorizer_lawful; Authorizer.cedarAuthorizer_guarded [modules: Proofs.Authorizer] | FAIL L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow; L215: #guard evaluated (unknownObject "default") ⟨"default", 0, false⟩ = .noOpinion [modules: Examples.EndToEnd] |
+| S1 | residualPolicyType string changed | SURVIVES | SURVIVES |
+| S2 | unencodable condition text := "junk" | SURVIVES | SURVIVES |
+| S3 | unencodable branch description := "" | FAIL Residuals.conditionOf_carries_policy [modules: Proofs.Residuals] | SURVIVES |
+| S4 | noOpinionConditions := also permit conditions | FAIL Issued.evaluate_conditionsMapOfResiduals [modules: Proofs.Issued] | FAIL L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow"; L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow [modules: Examples.EndToEnd] |
+| S7 | cedarUnionMember Domain := True | FAIL Statements.cedar_union_lawful [modules: Proofs.Statements] | SURVIVES |
+| S8 | cedarUnionMember authorizerName := name ++ "x" | SURVIVES | SURVIVES |
+| S12 | issueFromResiduals: no static evaluation | FAIL Decision.issued_faithful; Decision.issued_exact [modules: Proofs.Decision] | FAIL L201: #guard shape (issued (unknownObject "kube-system")) = "Deny"; L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow"; L207: #guard shape (issued (knownObject "default" 2 true)) = "Deny" [modules: Examples.EndToEnd] |
+| S18 | evaluationOutcome: non-bool ok value -> .error | FAIL Relation.hasError_iff_isError [modules: Proofs.Relation] | SURVIVES |
+| S20 | cedarWorld Consistent := True | FAIL Issued.full_eq_fullOfResiduals [modules: Proofs.Issued] | FAIL L134: consistent a d = true ↔ (cedarWorld (configuration conditionLimit)).Consistent a d := by [modules: Examples.EndToEnd] |
+| S22a | limitConditions: ≤ limit + 1 | FAIL Decision.limitConditions_ne_union; Decision.issued_faithful; Decision.issued_exact [modules: Proofs.Decision] | FAIL L209: #guard shape (issued (unknownObject "default") 1) = "Deny" [modules: Examples.EndToEnd] |
+| S22b | Domain: ≤ limit + 1 | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L153: refine ⟨residualPolicies, hresiduals, fun r hr hfalse => ?_, h.2⟩ [modules: Examples.EndToEnd] |
+| S30 | conditionOf condition text := policy id | FAIL Residuals.decodeCondition_conditionOf_some [modules: Proofs.Residuals] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"; L203: #guard shape (issued (knownObject "default" 0 true)) = "Allow"; L213: #guard evaluated (unknownObject "default") ⟨"default", 0, true⟩ = .allow; L215: #guard evaluated (unknownObject "default") ⟨"default", 0, false⟩ = .noOpinion [modules: Examples.EndToEnd] |
+| S31 | partiallyEvaluated: no static evaluation | FAIL Statements.cedar_partialEvaluation_exact; Statements.cedar_partialEvaluation_allowSound [modules: Proofs.Statements] | SURVIVES |
+| S34 | map lists reversed | FAIL Issued.deny_any_iff; Issued.allow_any_iff [modules: Proofs.Issued] | SURVIVES |
+| S35 | kept duplicated (kept ++ kept) | FAIL Issued.deny_any_iff; Issued.allow_any_iff [modules: Proofs.Issued] | FAIL L199: #guard shape (issued (unknownObject "default")) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])" [modules: Examples.EndToEnd] |
+| S37 | limit uses allow+deny lengths (equivalent) | FAIL Decision.limitConditions_ne_union; Decision.issued_faithful; Decision.issued_exact [modules: Proofs.Decision] | SURVIVES |
+| S38 | PE failure -> Allow | FAIL Decision.issued_faithful [modules: Proofs.Decision] | SURVIVES |
+| S39 | staticConditionResult undecodable -> .false | FAIL Residuals.staticConditionResult_agreesOn [modules: Proofs.Residuals] | SURVIVES |
+| S41 | conditionOf evaluate := some (fun _ => .true) | FAIL Residuals.conditionOf_carries_policy [modules: Proofs.Residuals] | SURVIVES |
+| S42 | Domain: drop the limit clause | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L153: refine ⟨residualPolicies, hresiduals, fun r hr hfalse => ?_, h.2⟩; L154: rcases h.1 r hr with (hf |
+| S43 | fullDecision: isError of permit-only... forbid error needs also isFalse-not: error counts as isTrue||isError||false (no-op) | FAIL Relation.fullDecision_le_isAuthorized; Relation.fullDecision_eq_isAuthorized_of_no_erroring_forbid; Issued.full_eq_fullOfResiduals [modules: Proofs.Relation,Proofs.Issued] | SURVIVES |
+| S44 | limitConditions: .union _ -> Allow (unreachable case) | FAIL Decision.limitConditions_good; Decision.limitConditions_ne_union [modules: Proofs.Decision] | SURVIVES |
+| S47 | interpretation always some | FAIL Authorizer.refinement_cases; Authorizer.cedarAuthorizer_sound [modules: Proofs.Authorizer] | SURVIVES |
+| S51 | Domain := False | FAIL Decision.issued_exact [modules: Proofs.Decision] | FAIL L153: refine ⟨residualPolicies, hresiduals, fun r hr hfalse => ?_, h.2⟩; L154: rcases h.1 r hr with (hf |
+| S52 | cedarWorld Consistent := False | FAIL Issued.full_eq_fullOfResiduals [modules: Proofs.Issued] | FAIL L134: consistent a d = true ↔ (cedarWorld (configuration conditionLimit)).Consistent a d := by [modules: Examples.EndToEnd] |
+M13: both builds fail inside `CedarK8s/Adapter.lean` (`Adapter.outcome_of_hasError` no longer proves), so E stops before any `#guard`. M13b replaces that one proof with `sorry` so the guards run: E then fails `#guard evaluated (unknownObject "default") ⟨"default", 2, true⟩ = .deny` and `#guard fullOn ⟨"default", 2, true⟩ = .deny`; P fails `Relation.hasError_iff_isError`.
+
+## Survivors of both P and E (3)
+
+Each of these is behaviour-preserving for the theorems, so they are wire-format or name-binding gaps, not wrong decisions.
+
+- **S1** `residualPolicyType := "x"` (any string different from `unencodableResidualPolicyType`). Not a logic bug: nothing in Lean says what the constant is, but the Rust side must emit and read exactly `kubernetes.cedarpolicy.com/residual-policy`. Gap in conformance. Kill: `#guard residualPolicyType = "kubernetes.cedarpolicy.com/residual-policy"` and `#guard unencodableResidualPolicyType = "kubernetes.cedarpolicy.com/unencodable-residual-policy"` in Examples/EndToEnd.lean, or `example : residualPolicyType = "…" := rfl`.
+- **S2** unencodable condition carries `condition := "junk"` instead of `""`. Harmless to decisions, since `decodeCondition` checks the type first. `ConditionOfCarriesPolicy` does not say the text is empty, and the docstring says "it carries no text". Kill: add the conjunct `(configuration.codec.encode residualPolicy = none → (conditionOf configuration residualPolicy).condition = "")` to `ConditionOfCarriesPolicy` (proof by `unfold conditionOf; split <;> simp_all`), or `#guard` on `(conditionOf (configuration) r).condition = ""` for `r ∉ table`.
+- **S8** `cedarUnionMember … authorizerName := name ++ "x"`. The union statements take `namesAreValid` of the member list as built by `cedarUnionMember`, so renaming the field consistently keeps them provable. Gap: nothing says the member is registered under the name passed in. Kill: `example (configuration) (name : String) : (cedarUnionMember configuration name).authorizerName = name := rfl` (and `.Domain = Domain configuration`, `.full = full configuration` the same way; S7 shows `Domain` is already covered by `cedar_union_lawful`).
+
+## Survivors of E only (killed by P)
+
+Guards the EndToEnd fixture lacks. P kills all of them; add a guard only if E is meant to stand alone.
+
+- M4, S39, O6 (undecodable condition treated as false / unevaluatable): needs a condition whose type is not `residualPolicyType`; guard: `#guard conditionOutcome (configuration) d {id:="i", type:="other"} = .error` and `staticConditionResult` of it `= .error`.
+- M6, S38 (partial-evaluation failure not Deny): needs a policy set for which Cedar's `residualPolicies` returns `.error`; guard: `#guard shape (conditionsAwareAuthorize cfgBad a) = "Deny"`.
+- M9 (erroring permit counts as satisfied): no permit errors in `policies`; add `permit … when { resource.size * 4611686018427387904 > 0 }`-style erroring permit and `#guard fullOn ⟨"default",2,false⟩ = .noOpinion`, `#guard shape (issued (knownObject "default" 2 false)) = "NoOpinion"`.
+- M12, S47 (`interpretation`): guard `(cedarAuthorizer cfg).interpretation d` is `some` exactly for a request that issues a map, `none` otherwise (needs `Decidable`/`isSome`; use `Classical` so only as a theorem: `example : ((cedarAuthorizer cfg).interpretation d).isSome ↔ ∃ a m, …`).
+- M18, S44, O10 (evaluate non-map / `.union` / `authorize`): guards `#guard evaluateConditions cfg (.unconditional .allow) d = .allow` and `… .deny = .deny`, `… (.unconditional .noOpinion) d = .noOpinion`; `#guard (cedarAuthorizer cfg).authorize a = (issued a).foldDown` is not computable (noncomputable def), so use `foldDown (issued a)` guards, already present as `shape`.
+- M20, S37 (equivalent): limit exactly equal to the count: `#guard shape (issued (unknownObject "default") 2) = "ConditionsMap(deny=[forbid-large], allow=[permit-public])"` kills M20 (`<`).
+- O1 (false residuals kept in the map), O7 (isFalse → unevaluatable): partial evaluation removes them later, so decisions are the same; they differ only in the limit count. Guard: `#guard (conditionsMapOfResiduals cfg (residualsOf (knownObject "default" 0 true))).all.length = 0` (a map with only false residuals is empty).
+- O2 (hasError tested before satisfied): equivalent, `satisfied` and `hasError` are disjoint. Harmless.
+- O3 (decode ignores the type), O12 (unencodable type := residual type), O8 (`id := policy id`), S3, S41: `conditionOf` fields that no guard reads: `#guard (conditionOf cfg r).id = "kubernetes.cedarpolicy.com/p-" ++ r.id` for r in `table`, `… .description = r.id`, `… .type = residualPolicyType` for r ∈ table and `= unencodableResidualPolicyType` for an r ∉ table, `… .evaluate.isNone`.
+- O5 (over the limit → always Deny): only differs for an allow-only map over the limit (spec `failureDecision` is NoOpinion). Needs a configuration with only permits: `#guard shape (conditionsAwareAuthorize (cfgPermitOnly 0) a) = "NoOpinion"`. Sound is not violated (Deny is stricter), so this is a faithfulness gap in E only.
+- M20, S31 (`partiallyEvaluated` without static evaluation), S34 (reversed lists), S18/M13-like (non-boolean `ok` value as error), S43: S31 only matters for the statements `cedar_partialEvaluation_*`, P catches it. S34/S37/S43/O2 are behaviour-preserving and killed only because the proofs are tied to the exact term (see below).
+
+## Killed by build-time helper theorems of EndToEnd, not by a `#guard`
+
+M10, M15, M16, O9, S22b, S42, S51 (`domain_of_inDomain` no longer proves against the changed `Domain`), S20, S52 (`consistent_iff`). These do judge the definition against the independent computed `inDomain`/`consistent`, which is the intended check, but the `#guard inDomain …` lines themselves never fail.
+
+## Proof brittleness (killed by P with no semantic change)
+
+O2, S34 (reversed lists), S37 (`allow.length + deny.length` for `all.length`, as `noOpinionConditions = []`), S43 (a redundant `|| isTrue`) are behaviour-preserving yet break named theorems (`Residuals.staticResult_agrees`, `Issued.deny_any_iff`/`allow_any_iff`, `Decision.limitConditions_ne_union`/`issued_faithful`/`issued_exact`, `Relation.fullDecision_le_isAuthorized`/`…_of_no_erroring_forbid`, `Issued.full_eq_fullOfResiduals`). That is a maintenance cost, not a gap: a P kill is not always evidence that the statements pin the behaviour.
+
+## Count
+
+62 mutants (22 given + M13b + 39 own: O1–O13, O15, S1–S4, S7, S8, S12, S18, S20, S22a, S22b, S30, S31, S34, S35, S37–S39, S41–S44, S47, S51, S52): 62 killed by P or E (59 by P, 62-30=32 by E, 3 survive both: S1, S2, S8).
+
+Not run: `CedarK8s.Examples.NonVacuity` on the survivors; the three survivors are constants/field names with no kernel-checked fixture covering them either (not built to confirm). Worktree removed at the end; working tree was clean (`git checkout -- .`) after every mutant.

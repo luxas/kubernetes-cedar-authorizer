@@ -711,6 +711,25 @@ cover reason/error text (currently only decision, with error-ness handled by A-7
 
 ---
 
+### 8.1 Decisions of the Cedar authorizer (stage 3, branch `3-lean-cedar`; plan: `docs/reviews/cedar-authorizer/PLAN_lean.md`)
+
+- **D-15 Kubernetes semantics replace D-2 for the Cedar authorizer.** A `forbid` that matches means Deny; a `forbid`
+  (Deny condition) that errors fails closed to Deny, in both phases (a residual that is exactly `error` is an
+  unconditional Deny; a condition that errors in `evaluateConditions` is a Deny). An erroring `permit` never allows.
+  The reference `full` is therefore **not** Cedar's `isAuthorized` (which skips erroring policies): it is defined
+  explicitly (`CedarK8s.fullDecision`) and related to `isAuthorized` by theorems (never more permissive; equal when
+  no forbid errors). Section 3.2's "dropped residuals that are `error`" and the oracle `error -> false` of C-3
+  no longer hold.
+- **D-16 `conditionsAwareAuthorize` is the spec's partial evaluation** of the map of residual policies with what Cedar's
+  partial evaluation decided, limited to the condition limit; an undecodable condition is `error` in the interpretation.
+- **D-17 `Consistent` is Cedar's `isValidAndConsistent = ok ()`**, not bare `RequestAndEntitiesRefine`.
+- **D-18 The data carries a placeholder action** (D-13 restated for the new spec). `Consistent` and `full` put
+  the action of the attributes into the concrete request; conditions are evaluated with the placeholder; a
+  residual policy that reads the action is not encodable. Proved: `ConditionOutcomeIndependentOfAction`.
+- **D-19 Out of scope is NoOpinion; unbuildable data fails closed.** The entity builder may answer `none` for
+  attributes (the request is outside what the schema describes: no opinion, no claim) and for data (every
+  condition is an error: the failure decision).
+
 ## 9. Follow-ups (explicitly not in this plan)
 
 - **F-1** Carry errors from the first phase (`conditionsAwareAuthorize`) into `evaluateConditions`
@@ -734,6 +753,7 @@ cover reason/error text (currently only decision, with error-ness handled by A-7
 | 0 | `0-skeleton` | done | `scripts/check.sh` PASS; mirror builds unchanged on v4.36.0 (347 theorems, 2 mirror axioms, 0 `sorry`); `docs/status.md` |
 | 1 | `1-tpe-spike` | done | `docs/spike.md`: R-1..R-4, R-6..R-8, R-10..R-12 GO; R-13 prototype only (73/73 fixtures conform only because undeclared fields are dropped; 2/73 with nothing dropped); 20 shapes, 21 admission requests, 0 mismatches; 30 spike tests, mutation-checked |
 | 2 | `2-lean-interface` | done, with gaps | `docs/properties.md`, `docs/interface.md`, `docs/status.md`. Spec rewritten after review (`docs/reviews/lean-spec-update/`): reference `Condition`, `ConditionsMap` and `ConditionsAwareDecision` (union as a list), four-variant `ConditionEvaluationResult`, optional per-authorizer interpretation, refinements as a parameter of `Sound` and `Lawful`, flat n-member union without authorizer names, statements in `Spec/`, proofs in `Proofs/`, examples in `Examples/`. A-1..A-4, A-6, A-8, A-9 and the negative theorems proved; A-5, A-7 and snapshot independence are named hypotheses. 0 `sorry`, standard axioms only. Not done: the mirror's union handler, webhook and enforcer are not shown equal to the spec; reason and error text are not modelled; Go finding GO-1 is not fixed upstream |
+| 3 | `3-lean-cedar` | Lean done | `lean/CedarK8s` (Spec, Proofs, Examples): the Cedar authorizer is `Sound`, `Lawful` on its `Domain`, `Guarded`, safe under partial evaluation, and composes in the union; Kubernetes fail-closed semantics (D-15..D-17); 3 rounds of blind review and mutation checks in `docs/reviews/cedar-authorizer/`; `scripts/check.sh` PASS |
 
 Open items carried into stage 3: D-14; the Go admission order for `generateName`; the
 update-to-create secondary check; principal `uid`/`extra`; the Lean re-run of R-1..R-3 (only the
