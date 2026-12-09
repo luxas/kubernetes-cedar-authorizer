@@ -213,7 +213,11 @@ fn every_admission_request_field_reaches_the_entities() {
 /// An optional principal attribute the SubjectAccessReview does not carry (no `uid`) is left open by
 /// Cedar's partial evaluation, and the residual names the principal by its id (the digest of the
 /// username when there is no uid). At admission the principal is built from `userInfo`: the same user
-/// gives the same id; another uid gives another entity, the residual errors, and the forbid denies.
+/// gives the same id. Another uid gives another entity id, so the principal the residual names is not
+/// in the entities; for this policy (`forbid ... unless { principal has uid && ... }`) the `has` is
+/// then false and the forbid denies. A forbid of the form `when { principal has uid && ... }` would
+/// not apply in that case. Only a pair of reviews that disagree about the user reaches this; the API
+/// server sends the same user in both.
 #[test]
 fn a_principal_left_open_at_authorization_is_rebuilt_from_the_user_info() {
     let service = service();
