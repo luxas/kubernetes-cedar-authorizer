@@ -140,6 +140,14 @@ Conditional authorization is in the tag (file:line at `v1.38.0-rc.0`):
   version of the admission request's `requestKind` (an error, so Deny or NoOpinion by the usual fold, if the schema has no
   such version); `unsafe-delete-ignore-read-errors` and `impersonate` are actions like the others; the
   name of an object a deletecollection deletes is its stored object's.
+- What the SubjectAccessReview carries is folded into the residual policies at authorization; an
+  optional attribute it does not carry stays open and is decided at admission from the
+  AdmissionRequest. That is the case for a `uid` the user does not have and for an empty namespace
+  (a cluster-scoped request): then `userInfo.uid` and `namespace` of the AdmissionRequest are read.
+  The API server takes both reviews from the same request, so they agree.
+
+Harness unit tests that need no cluster: `python3 e2e/harness/test_run.py` (the one retry of an
+`update` step on 409 Conflict).
 
 ## Cases are data
 
