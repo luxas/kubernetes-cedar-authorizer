@@ -561,17 +561,23 @@ async fn contradictory_selectors_are_not_allowed_without_a_permit() {
 
 #[test]
 fn dropping_an_unfinished_answer_outside_a_runtime_does_not_panic() {
-    // the guard of a running query is dropped by a plain thread: no runtime to spawn the slot hold on
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let configuration = Box::leak(Box::new(configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)])));
-    let open = Box::leak(Box::new(open_read(configuration, &list("ns", vec![requirement("tier", "In", &["a"])]))));
-    let oracle = Box::leak(Box::new(SymccOracle::new(SleepingCounting, Duration::from_secs(30), 2)));
-    let schema = &configuration.schema;
-    let mut answer = Box::pin(oracle.answer(schema, open));
-    runtime.block_on(async {
-        let _ = tokio::time::timeout(Duration::from_millis(400), &mut answer).await;
-    });
-    drop(runtime);
-    let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(answer)));
-    assert!(dropped.is_ok(), "dropping the answer outside a runtime panicked");
+    // The guard of a running query is dropped by a plain thread after the runtime is gone. With the real `PoolSource` the
+    // solver is a `PooledSolver`, whose drop calls `tokio::spawn` (solver_pool.rs:305) and panics without a runtime; a
+    // `LocalSolver` does not, so only this source exercises the fix. The timeout points are all before cvc5 answers
+    // (a solver is held by then); `assert!(pending)` fails the test if one is not.
+    for millis in [2u64, 5, 10] {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let configuration = Box::leak(Box::new(configuration(&[("tier-a", TIER_A), ("forbid-restricted", FORBID_RESTRICTED)])));
+        let open = Box::leak(Box::new(open_read(configuration, &list("ns", vec![requirement("tier", "In", &["a"])]))));
+        let schema = &configuration.schema;
+        let oracle = Box::leak(Box::new(runtime.block_on(oracle())));
+        let mut answer = Box::pin(oracle.answer(schema, open));
+        let pending = runtime.block_on(async {
+            tokio::time::timeout(Duration::from_millis(millis), &mut answer).await.is_err()
+        });
+        assert!(pending, "the answer finished within {millis} ms: no solver was held");
+        drop(runtime);
+        let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(answer)));
+        assert!(dropped.is_ok(), "dropping the answer outside a runtime panicked ({millis} ms)");
+    }
 }

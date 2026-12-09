@@ -245,9 +245,9 @@ impl<Source: SolverSource> SymccOracle<Source> {
                 QueryAnswer::Fails
             }
             Ok(Err(_)) => {
+                // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
                 // (assumes that the verifier returns an error only when cvc5 is not solving: a dead pipe, `unknown`, an encoding
                 // error. None of the pinned cedar-policy-symcc returns one while the solver runs.)
-                // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
                 running.discard_now();
                 QueryAnswer::NoAnswer
             }
@@ -325,7 +325,9 @@ impl<Source: SolverSource> Drop for Running<Source> {
                 }
             }
             // no runtime: dropping a pooled solver spawns a task (it would panic), and nothing can time the hold. Leak both:
-            // the slot stays taken and the solver is never put back (fewer solvers, never more)
+            // the slot stays taken and the solver is never put back (fewer solvers, never more). The leak also keeps the
+            // cvc5 process and its pipes alive until the host process exits (`discard` marks the solver failed, it does not
+            // kill the process). Reached only when a read is in flight as the runtime shuts down.
             Err(_) => {
                 std::mem::forget(compiler);
                 if let Some(permit) = self.permit.take() {

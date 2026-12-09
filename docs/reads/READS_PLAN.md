@@ -398,6 +398,12 @@ the trusted gap of the builder (7).
   `conditionalDecision`; conformance vectors against Lean; mutation tests (swap holds/fails; treat noAnswer as holds; drop the forbid
   query; leave the namespace absent) must fail.
 
+**Empty selection (decision, blind review 5 n1).** A selection that matches no object (contradictory selectors, for example
+`tier In [a]` and `tier In [b]`) with at least one permit is a **vacuous Allow**: the subset check "every object the selectors can
+match is authorized" holds for the empty set. It fits the rule, because the read returns no object, so nothing unauthorized is
+disclosed. Without any permit the answer is NoOpinion, never Allow: the oracle does not ask the permit query then (`Fails`), since the
+vacuous truth would otherwise allow a read with no grant at all. Pinned by `contradictory_selectors_are_not_allowed_without_a_permit`.
+
 ## 5. e2e (`e2e/`)
 
 * `e2e/cases/cedar/schema.cedarschema` (and `e2e/cases/cedar/policies/`): labels and fields the read cases need, the non-resource type.
