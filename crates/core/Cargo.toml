@@ -7,3 +7,6 @@ rust-version.workspace = true
 # Pure crate: no I/O, no async, no network dependencies (PLAN.md 5b, Aeneas-friendly subset).
 [dependencies]
 cedar-policy = { workspace = true }
+# both already in the lock file (spike): JSON of residual policies and entities; the condition id digest
+serde_json = "1"
+sha2 = "0.10"

@@ -16,8 +16,9 @@ Verdict: **PASS**
 | Statements under `lean/K8sAuthz/Spec/`, each with a proof in `Proofs/Audit.lean` | 61 |
 | K8sAuthz headline theorems audited (standard axioms only) | 201 |
 | CedarK8s theorems (all) / headline theorems audited (standard axioms only) | 175 / 114 |
+| Cedar conformance vectors from Lean (`conformance/cedar-authorizer/vectors.json`) | 3933 |
 | `sorry` outside comments | 0 |
-| Rust tests passed / ignored / failed | 39 / 1 / 0 |
+| Rust tests passed / ignored / failed | 139 / 1 / 0 |
 
 ## Axiom audit
 

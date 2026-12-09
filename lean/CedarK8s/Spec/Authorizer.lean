@@ -4,7 +4,7 @@ import K8sAuthz.Spec.Hypotheses
 /-!
 # `CedarK8s.Spec.Authorizer`: Cedar as an `Authorizer` of the strengthened interface, for writes
 
-Rust: `crates/core/src/cedar.rs` (stage 5b). Statements are `Prop`s next to the definitions they are
+Rust: `crates/core/src/authorizer.rs`, with `cedar_adapter.rs` for the codec (stage 5b). Statements are `Prop`s next to the definitions they are
 about; proofs are in `CedarK8s/Proofs/`, examples in `CedarK8s/Examples/`.
 
 ## Kubernetes semantics, not Cedar's skip-on-error

@@ -1123,6 +1123,8 @@ name = "kca-core"
 version = "0.1.0"
 dependencies = [
  "cedar-policy",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
