@@ -131,6 +131,24 @@ fn a_version_the_schema_does_not_have_fails_closed() {
     assert!(configuration.builder_to_concrete_is_none(&no_version));
 }
 
+/// An admission request without a `requestKind` version: the object is not put under any version
+/// of the schema (not the first one either), so the data cannot be built and the forbid denies.
+#[test]
+fn an_empty_request_kind_version_fails_closed() {
+    let configuration = configuration(&[
+        ("allow", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap);"#),
+        ("forbid", r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "bad" };"#),
+    ]);
+    let user = || user_with_extra(&[]);
+    let issued = configuration.conditions_aware_authorize(&attributes(user(), "update", "configmaps", "cm"));
+    assert!(!issued.is_unconditional(), "{issued:?}");
+    for object in [json!({"apiVersion": "", "data": {"mode": "fine"}}), json!({"apiVersion": "", "data": {"mode": "bad"}})] {
+        let empty = data(user(), "", object);
+        assert!(configuration.builder_to_concrete_is_none(&empty));
+        assert_eq!(configuration.evaluate_conditions(&issued, &empty), Decision::Deny);
+    }
+}
+
 trait ToConcreteIsNone {
     fn builder_to_concrete_is_none(&self, data: &ConditionsData) -> bool;
 }

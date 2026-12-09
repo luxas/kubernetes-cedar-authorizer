@@ -279,14 +279,14 @@ impl KubernetesEntityBuilder {
             let SchemaType::Record { attributes: versions, .. } = &schema_type else {
                 return Err(AdapterError(format!("{attribute}: the schema type is not a record of versions")));
             };
-            let Some((_, version_type, _)) = versions.iter().find(|(name, _, _)| !version.is_empty() && name == version) else {
+            let Some((version_key, version_type, _)) = versions.iter().find(|(name, _, _)| !version.is_empty() && name == version) else {
                 return Err(AdapterError(format!("{attribute}: the schema has no version {version:?}")));
             };
             let mut dropped = Vec::new();
             let converted =
                 convert_object(version_type, object, attribute, &mut dropped).map_err(|error| AdapterError(error.0))?;
             if let Some(converted) = converted {
-                fields.insert(attribute.to_string(), json!({ version: converted }));
+                fields.insert(attribute.to_string(), json!({ version_key.as_str(): converted }));
             }
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
