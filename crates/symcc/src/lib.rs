@@ -1,0 +1,238 @@
+//! The solver side of a read: the two questions about the objects a read can return.
+//!
+//! Lean: `K8sAuthz/Spec/Reads.lean` (`QueryAnswer`, `readDecision`) and `CedarK8s/Spec/Reads.lean` (`ReadOracle`,
+//! `OracleSound`). A read whose decision partial evaluation left open (`kca_core::authorizer::OpenRead`) is judged by
+//! asking SymCC, in the request environment of the read and over every schema-valid object:
+//!
+//! * **Q-forbid**: for every object the selection policy matches, every `forbid` residual evaluates to exactly
+//!   `false` (no `forbid` is true **or errors**: Kubernetes semantics). The query is the single-policy check
+//!   `check_always_matches` of `permit(principal, action, resource) when { !(sel && (F1 || F2 ...)) }`, which
+//!   holds on an object iff `sel && F` is exactly `false`: an error of a `forbid` on a selected object makes it fail.
+//! * **Q-permit**: for every object the selection policy matches, some `permit` residual is true:
+//!   `check_implies([selection], permits)` (Cedar's `isAuthorized` of the permits alone, in which a `permit`
+//!   that errors does not allow).
+//!
+//! `Ok(true)` is `Holds`, `Ok(false)` is `Fails`. **Every other outcome is `NoAnswer`** and never allows
+//! a read: an error, `unknown`, a timeout, a pool that cannot give a solver, a residual that does not compile.
+//! A solver that timed out or errored is discarded (`mark_failed`) so that its late answer cannot be read as the
+//! answer to the next query.
+//!
+//! Trust: the verdict `Holds` is trusted exactly as `K8sAuthz`'s named hypothesis `SolverTrust` says: cvc5, Cedar's
+//! SMT encoder and this Rust port of the verifier.
+
+use cedar_policy::{EntityTypeName, EntityUid, Policy, PolicyId, PolicySet, RequestEnv};
+use cedar_policy_symcc::solver::Solver;
+use cedar_policy_symcc::solver_pool::{PooledSolver, SolverPool, SolverPoolConfig};
+use cedar_policy_symcc::{CedarSymCompiler, CompiledPolicy, CompiledPolicySet, CompiledSchema};
+use kca_core::authorizer::{OpenRead, QueryAnswer};
+use kca_core::cedar_adapter::{Schema, Uid};
+use serde_json::{json, Value};
+use std::future::Future;
+use std::str::FromStr;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
+
+/// How long a solver that timed out may still be running: cvc5 of `SolverPool` is started with `--tlimit=60000`
+/// and the pool cannot change it, and a discarded solver is not killed.
+pub const DISCARDED_SOLVER_LIFETIME: Duration = Duration::from_secs(60);
+
+/// Where solvers come from. The real source is the `SolverPool`; tests inject doubles.
+pub trait SolverSource: Send + Sync {
+    type Solver: Solver + Send + 'static;
+
+    /// A solver, or why none could be had (pool exhausted, cvc5 missing).
+    fn acquire(&self) -> impl Future<Output = Result<Self::Solver, String>> + Send;
+
+    /// The solver is in an unknown state (a timeout, an error): do not reuse it.
+    fn discard(solver: &mut Self::Solver);
+}
+
+impl<Source: SolverSource> SolverSource for Arc<Source> {
+    type Solver = Source::Solver;
+
+    fn acquire(&self) -> impl Future<Output = Result<Self::Solver, String>> + Send {
+        self.as_ref().acquire()
+    }
+
+    fn discard(solver: &mut Self::Solver) {
+        Source::discard(solver)
+    }
+}
+
+/// The `SolverPool` of `cedar-policy-symcc`: warm cvc5 processes, at most `max_solvers` at once.
+pub struct PoolSource {
+    pool: SolverPool,
+}
+
+impl PoolSource {
+    /// `CVC5` names the cvc5 binary (`/home/linuxbrew/.linuxbrew/bin/cvc5` on the development host).
+    pub async fn new(config: SolverPoolConfig) -> Result<PoolSource, String> {
+        Ok(PoolSource { pool: SolverPool::new(config).await.map_err(|error| error.to_string())? })
+    }
+}
+
+impl SolverSource for PoolSource {
+    type Solver = PooledSolver;
+
+    async fn acquire(&self) -> Result<PooledSolver, String> {
+        self.pool.acquire().await.map_err(|error| error.to_string())
+    }
+
+    fn discard(solver: &mut PooledSolver) {
+        solver.mark_failed();
+    }
+}
+
+/// The oracle: answers the two queries of an open read.
+pub struct SymccOracle<Source: SolverSource> {
+    source: Source,
+    /// The bound on one query (acquiring a solver is bounded by the pool's own `acquire_timeout`).
+    query_timeout: Duration,
+    /// One slot per solver that may be running: a slot of a solver that timed out is held for
+    /// `DISCARDED_SOLVER_LIFETIME`, so that a burst of timeouts cannot start more cvc5 processes than `slots`.
+    slots: Arc<Semaphore>,
+}
+
+/// One compiled question.
+struct Queries {
+    forbid: Option<Result<CompiledPolicy, ()>>,
+    permit: Result<(CompiledPolicySet, CompiledPolicySet), ()>,
+}
+
+fn entity_type(uid: &Uid) -> Result<EntityTypeName, ()> {
+    EntityTypeName::from_str(&uid.entity_type).map_err(|_| ())
+}
+
+fn request_env(open: &OpenRead) -> Result<RequestEnv, ()> {
+    let action = EntityUid::from_type_name_and_id(
+        EntityTypeName::from_str(&open.action.entity_type).map_err(|_| ())?,
+        cedar_policy::EntityId::from_str(&open.action.id).map_err(|_| ())?,
+    );
+    Ok(RequestEnv::new(entity_type(&open.principal)?, action, entity_type(&open.resource)?))
+}
+
+/// The `when` body of a policy, as Cedar's JSON expression.
+fn body_of(policy: &Policy) -> Result<Value, ()> {
+    let json = policy.to_json().map_err(|_| ())?;
+    json.get("conditions").and_then(|conditions| conditions.get(0)).and_then(|condition| condition.get("body")).cloned().ok_or(())
+}
+
+fn policy_of_body(id: &str, body: Value) -> Result<Policy, ()> {
+    let json = json!({
+        "effect": "permit",
+        "principal": {"op": "All"},
+        "action": {"op": "All"},
+        "resource": {"op": "All"},
+        "conditions": [{"kind": "when", "body": body}],
+    });
+    Policy::from_json(Some(PolicyId::new(id)), json).map_err(|_| ())
+}
+
+/// `a || b || ...`, left to right.
+fn disjunction(bodies: Vec<Value>) -> Option<Value> {
+    bodies.into_iter().reduce(|left, right| json!({"||": {"left": left, "right": right}}))
+}
+
+impl<Source: SolverSource> SymccOracle<Source> {
+    pub fn new(source: Source, query_timeout: Duration, slots: usize) -> SymccOracle<Source> {
+        SymccOracle { source, query_timeout, slots: Arc::new(Semaphore::new(slots.max(1))) }
+    }
+
+    /// Compile the queries. A failure is `Err(())` for that query: `NoAnswer`.
+    fn compile(schema: &Schema, open: &OpenRead, forbid_needed: bool) -> Result<Queries, ()> {
+        let env = request_env(open)?;
+        let compiled_schema = CompiledSchema::new(schema.cedar_schema()).map_err(|_| ())?;
+        let selection_text = open.selection.as_deref().ok_or(())?;
+        let selection = Policy::parse(Some(PolicyId::new("selection")), selection_text).map_err(|_| ())?;
+        let forbid = if forbid_needed {
+            Some((|| -> Result<CompiledPolicy, ()> {
+                let mut forbids = Vec::new();
+                for residual in &open.forbids {
+                    forbids.push(body_of(residual.cedar_policy())?);
+                }
+                let any_forbid = disjunction(forbids).ok_or(())?;
+                let checker = policy_of_body(
+                    "forbid-checker",
+                    json!({"!": {"arg": {"&&": {"left": body_of(&selection)?, "right": any_forbid}}}}),
+                )?;
+                CompiledPolicy::compile(&checker, &env, &compiled_schema).map_err(|_| ())
+            })())
+        } else {
+            None
+        };
+        let permit = (|| -> Result<(CompiledPolicySet, CompiledPolicySet), ()> {
+            let mut selected = PolicySet::new();
+            selected.add(selection.clone()).map_err(|_| ())?;
+            let mut permits = PolicySet::new();
+            for (number, residual) in open.permits.iter().enumerate() {
+                let permit = policy_of_body(&format!("permit{number}"), body_of(residual.cedar_policy())?)?;
+                permits.add(permit).map_err(|_| ())?;
+            }
+            Ok((
+                CompiledPolicySet::compile(&selected, &env, &compiled_schema).map_err(|_| ())?,
+                CompiledPolicySet::compile(&permits, &env, &compiled_schema).map_err(|_| ())?,
+            ))
+        })();
+        Ok(Queries { forbid, permit })
+    }
+
+    /// Run one query on a solver, with the timeout; a solver that timed out or errored is discarded and its slot
+    /// held for the time it may keep running.
+    async fn run(&self, query: Query<'_>) -> QueryAnswer {
+        let Ok(permit) = self.slots.clone().acquire_owned().await else { return QueryAnswer::NoAnswer };
+        // a pool with no free solver must not hold a read for ever
+        let Ok(Ok(solver)) = tokio::time::timeout(self.query_timeout, self.source.acquire()).await else {
+            return QueryAnswer::NoAnswer;
+        };
+        let Ok(mut compiler) = CedarSymCompiler::new(solver) else { return QueryAnswer::NoAnswer };
+        // the compiler lives outside the timed future: on a timeout the caller still holds the solver
+        let outcome = tokio::time::timeout(self.query_timeout, async {
+            match query {
+                Query::Forbid(policy) => compiler.check_always_matches_opt(policy).await,
+                Query::Permit(selected, permits) => compiler.check_implies_opt(selected, permits).await,
+            }
+        })
+        .await;
+        match outcome {
+            Ok(Ok(true)) => QueryAnswer::Holds,
+            Ok(Ok(false)) => QueryAnswer::Fails,
+            Ok(Err(_)) | Err(_) => {
+                Source::discard(compiler.solver_mut());
+                // the discarded cvc5 may keep running: keep its slot taken until it must have stopped
+                tokio::spawn(async move {
+                    tokio::time::sleep(DISCARDED_SOLVER_LIFETIME).await;
+                    drop(permit);
+                });
+                QueryAnswer::NoAnswer
+            }
+        }
+    }
+
+    /// The answers to the two queries of an open read: `(forbid, permit)`. The `forbid` query is asked only if a
+    /// Deny condition is left (`OpenRead::forbid_open`; otherwise `Holds`), the `permit` query only if the first
+    /// holds (otherwise the read is Deny whatever it answers, and `NoAnswer` is returned for it).
+    pub async fn answer(&self, schema: &Schema, open: &OpenRead) -> (QueryAnswer, QueryAnswer) {
+        let Ok(queries) = Self::compile(schema, open, open.forbid_open) else {
+            return (if open.forbid_open { QueryAnswer::NoAnswer } else { QueryAnswer::Holds }, QueryAnswer::NoAnswer);
+        };
+        let forbid = match &queries.forbid {
+            None => QueryAnswer::Holds,
+            Some(Ok(policy)) => self.run(Query::Forbid(policy)).await,
+            Some(Err(())) => QueryAnswer::NoAnswer,
+        };
+        if forbid != QueryAnswer::Holds {
+            return (forbid, QueryAnswer::NoAnswer);
+        }
+        let permit = match &queries.permit {
+            Ok((selected, permits)) => self.run(Query::Permit(selected, permits)).await,
+            Err(()) => QueryAnswer::NoAnswer,
+        };
+        (forbid, permit)
+    }
+}
+
+enum Query<'q> {
+    Forbid(&'q CompiledPolicy),
+    Permit(&'q CompiledPolicySet, &'q CompiledPolicySet),
+}

@@ -1,0 +1,18 @@
+[package]
+name = "kca-symcc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# The solver side of reads: answers the two questions about the objects a read can return (`READS_PLAN.md` R-3)
+# with SymCC and the SolverPool of `cedar-policy-symcc`. Async; the pure core never depends on it.
+[dependencies]
+kca-core = { path = "../core" }
+cedar-policy = { workspace = true }
+cedar-policy-symcc = { workspace = true }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
+cedar-policy-symcc = { workspace = true }

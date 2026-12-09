@@ -410,15 +410,16 @@ impl KubernetesEntityBuilder {
     /// declare, an operator Go drops) is left out: selectors only narrow, so the policy then holds for more
     /// objects, and the answer is the answer for the broader read. Lean: `EntityBuilder.selection`.
     pub fn selection_policy(&self, attributes: &Attributes, entity_type: &str) -> String {
-        let mut clauses: Vec<String> = vec![r#"resource has "stored""#.to_string()];
+        let resource = format!("{entity_type}::{}", cedar_string(RESERVED_RESOURCE_ID));
+        let mut clauses: Vec<String> = vec![format!("{resource} has \"stored\"")];
         let version = attributes.api_version.as_str();
         let declared = |path: &[&str]| self.schema_types.path_type(entity_type, path);
         let version_ok = !version.is_empty()
             && version != "*"
             && matches!(declared(&["stored", version]), Some(SchemaType::Record { .. }));
         if version_ok {
-            let object = cedar_path("resource", &["stored", version]);
-            clauses.push(format!("resource[\"stored\"] has {}", cedar_string(version)));
+            let object = cedar_path(&resource, &["stored", version]);
+            clauses.push(format!("{resource}[\"stored\"] has {}", cedar_string(version)));
             let metadata_declared = matches!(declared(&["stored", version, "metadata"]), Some(SchemaType::Record { .. }));
             if metadata_declared {
                 clauses.push(format!("{object} has \"metadata\""));
@@ -431,8 +432,8 @@ impl KubernetesEntityBuilder {
                     }
                     let object_has = format!("{metadata} has {}", cedar_string(attribute));
                     let object_value = format!("{metadata}[{}]", cedar_string(attribute));
-                    let resource_has = format!("resource has {}", cedar_string(attribute));
-                    let resource_value = format!("resource[{}]", cedar_string(attribute));
+                    let resource_has = format!("{resource} has {}", cedar_string(attribute));
+                    let resource_value = format!("{resource}[{}]", cedar_string(attribute));
                     if known.is_empty() && (attribute == "namespace" || READ_VERBS.contains(&attributes.verb.as_str())) {
                         clauses.push(format!(
                             "(({resource_has} && {object_has} && {resource_value} == {object_value}) || (!({resource_has}) && !({object_has})))"
@@ -461,7 +462,7 @@ impl KubernetesEntityBuilder {
                                 clauses.push(format!("({has} && {values}.contains({value}))"))
                             }
                             "NotIn" if !requirement.values.is_empty() => {
-                                clauses.push(format!("(!({has}) || !({values}.contains({value})))"))
+                                clauses.push(format!("(({has} && !({values}.contains({value}))) || !({has}))"))
                             }
                             "Exists" => clauses.push(format!("({has})")),
                             "DoesNotExist" => clauses.push(format!("(!({has}))")),
@@ -484,14 +485,14 @@ impl KubernetesEntityBuilder {
                 let empty_listed = requirement.values.iter().any(|value| value.is_empty());
                 match requirement.operator.as_str() {
                     "In" if !requirement.values.is_empty() => clauses.push(if empty_listed {
-                        format!("(!({has}) || {values}.contains({value}))")
+                        format!("(({has} && {values}.contains({value})) || !({has}))")
                     } else {
                         format!("({has} && {values}.contains({value}))")
                     }),
                     "NotIn" if !requirement.values.is_empty() => clauses.push(if empty_listed {
                         format!("({has} && !({values}.contains({value})))")
                     } else {
-                        format!("(!({has}) || !({values}.contains({value})))")
+                        format!("(({has} && !({values}.contains({value}))) || !({has}))")
                     }),
                     _ => {}
                 }
