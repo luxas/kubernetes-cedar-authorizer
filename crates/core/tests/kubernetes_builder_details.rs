@@ -14,16 +14,16 @@ fn schema(with_deletecollection: bool) -> String {
     let deletecollection = if with_deletecollection { r#"action "deletecollection" in ["delete"] appliesTo { principal: [User], resource: [core::ConfigMap, core::ConfigMapStatus], context: {} };"# } else { "" };
     format!(r#"
 namespace k8s {{
-  entity User = {{ name: String, groups: Set<String> }};
-  entity ServiceAccount = {{ name: String, groups: Set<String>, namespace: String, saName: String }};
-  entity Node = {{ name: String, groups: Set<String>, nodeName: String }};
+  entity User = {{ username: String, groups: Set<String>, uid?: String }};
+  entity ServiceAccount = {{ username: String, groups: Set<String>, uid?: String, serviceAccountNamespace: String, serviceAccountName: String }};
+  entity Node = {{ username: String, groups: Set<String>, uid?: String, nodeName: String }};
   action "create", "update", "delete" appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {{}} }};
   action "patch" in ["update"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {{}} }};
   {deletecollection}
 }}
 namespace core {{
-  entity ConfigMap = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: {{ x?: String }}, stored?: {{ x?: String }} }};
-  entity ConfigMapStatus = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: {{ x?: String }}, stored?: {{ x?: String }} }};
+  entity ConfigMap = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: {{ v1?: {{ x?: String }} }}, stored?: {{ v1?: {{ x?: String }} }} }};
+  entity ConfigMapStatus = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: {{ v1?: {{ x?: String }} }}, stored?: {{ v1?: {{ x?: String }} }} }};
 }}
 "#)
 }
@@ -36,7 +36,7 @@ fn configuration(with_deletecollection: bool, policies: &[(&str, &str)]) -> Ceda
     ];
     CedarConfiguration { schema: Schema::parse(&schema_text).unwrap(), policies: Policies::parse(policies).unwrap(), builder: KubernetesEntityBuilder::new(&schema_text, resource_types).unwrap(), condition_limit: 128 }
 }
-fn alice() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![] } }
+fn alice() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() } }
 fn request(verb: &str, subresource: &str, name: &str) -> Attributes {
     Attributes { user: alice(), verb: verb.into(), api_group: "".into(), resource: "configmaps".into(), subresource: subresource.into(), name: name.into(), namespace: "ns".into() }
 }
@@ -52,7 +52,7 @@ fn an_update_without_a_name_has_an_unknown_name() {
 }
 #[test]
 fn a_create_on_a_subresource_takes_the_name_from_the_request_not_the_object() {
-    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMapStatus) when { resource has name && resource.name == "p1" && resource has request && resource.request has x && resource.request.x == "ok" };"#)]);
+    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMapStatus) when { resource has name && resource.name == "p1" && resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "ok" };"#)]);
     let issued = configuration.conditions_aware_authorize(&request("create", "status", "p1"));
     assert!(is_map(&issued));
     let conditions_data = data("CREATE", "status", "p1", json!({"apiVersion":"v1","metadata":{"name":"other"},"x":"ok"}));
@@ -60,17 +60,17 @@ fn a_create_on_a_subresource_takes_the_name_from_the_request_not_the_object() {
 }
 #[test]
 fn a_create_has_a_request_object() {
-    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has request && resource.request has x && resource.request.x == "ok" };"#)]);
+    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "ok" };"#)]);
     assert!(is_map(&configuration.conditions_aware_authorize(&request("create", "", ""))));
 }
 #[test]
 fn an_update_has_a_stored_object() {
-    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has stored && resource.stored has x && resource.stored.x == "bad" };"#)]);
+    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has stored && resource.stored has v1 && resource.stored.v1 has x && resource.stored.v1.x == "bad" };"#)]);
     assert!(is_map(&configuration.conditions_aware_authorize(&request("update", "", "a"))));
 }
 #[test]
 fn a_create_has_no_stored_object() {
-    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has stored && resource.stored has x && resource.stored.x == "bad" };"#)]);
+    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has stored && resource.stored has v1 && resource.stored.v1 has x && resource.stored.v1.x == "bad" };"#)]);
     assert_eq!(configuration.conditions_aware_authorize(&request("create", "", "")), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
 }
 #[test]
@@ -150,7 +150,7 @@ fn the_bool_type_name_is_accepted() {
 }
 #[test]
 fn a_delete_has_no_request_object() {
-    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"delete", resource is core::ConfigMap) when { resource has request && resource.request has x && resource.request.x == "bad" };"#)]);
+    let configuration = configuration(true, &[("f", r#"forbid (principal, action == k8s::Action::"delete", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "bad" };"#)]);
     assert_eq!(configuration.conditions_aware_authorize(&request("delete", "", "a")), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
 }
 #[test]
@@ -165,7 +165,7 @@ fn a_create_on_a_subresource_without_a_name_has_no_name() {
 /// Strings of the object are converted unchanged: no trimming (mutation check 3: H9).
 #[test]
 fn strings_of_the_object_are_converted_unchanged() {
-    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has x && resource.request.x == " padded " };"#)]);
+    let configuration = configuration(true, &[("p", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == " padded " };"#)]);
     let issued = configuration.conditions_aware_authorize(&request("update", "", "cm"));
     assert!(is_map(&issued));
     let conditions_data = data("UPDATE", "", "cm", json!({"apiVersion": "v1", "x": " padded "}));

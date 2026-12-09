@@ -9,9 +9,9 @@ namespace meta {
   };
 }
 namespace k8s {
-  entity User = { name: String, groups: Set<String> };
-  entity ServiceAccount = { name: String, groups: Set<String>, namespace: String, saName: String };
-  entity Node = { name: String, groups: Set<String>, nodeName: String };
+  entity User = { username: String, groups: Set<String>, uid?: String };
+  entity ServiceAccount = { username: String, groups: Set<String>, uid?: String, serviceAccountNamespace: String, serviceAccountName: String };
+  entity Node = { username: String, groups: Set<String>, uid?: String, nodeName: String };
   action "create", "update", "delete" appliesTo {
     principal: [User, ServiceAccount, Node],
     resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
@@ -33,27 +33,27 @@ namespace core {
   type PodObj = { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { nodeName?: String } };
   entity ConfigMap = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
-    request?: ConfigMapObj, stored?: ConfigMapObj
+    request?: { v1?: ConfigMapObj }, stored?: { v1?: ConfigMapObj }
   };
   entity Pod = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
-    request?: PodObj, stored?: PodObj
+    request?: { v1?: PodObj }, stored?: { v1?: PodObj }
   };
   // create on a subresource: request is the kind of the subresource body, no stored object (S-10).
   entity PodExec = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
-    request?: { apiVersion?: String, kind?: String, container?: String, command?: Set<String>, stdin?: Bool, stdout?: Bool }
+    request?: { v1?: { apiVersion?: String, kind?: String, container?: String, command?: Set<String>, stdin?: Bool, stdout?: Bool } }
   };
   entity ServiceAccountToken = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
-    request?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta,
-                spec?: { audiences?: Set<String>, expirationSeconds?: Long } }
+    request?: { v1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta,
+                spec?: { audiences?: Set<String>, expirationSeconds?: Long } } }
   };
 }
 namespace example {
   entity Widget = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
-    request?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } },
-    stored?:  { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } }
+    request?: { v1beta1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } } },
+    stored?:  { v1beta1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } } }
   };
 }

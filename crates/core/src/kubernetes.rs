@@ -16,11 +16,16 @@
 //! | `name` | unknown without a subresource, else value | value | value | unknown |
 //! | `request` (new object) | present | present | absent | absent |
 //! | `stored` (old object) | absent | unknown | unknown | unknown |
+//!
+//! `unsafe-delete-ignore-read-errors` is like `delete` (no `request`, `stored` unknown); `impersonate`
+//! has the name only. `request` and `stored` are records with one optional attribute per API version;
+//! at admission the object is put under the version of `requestKind`.
 
 use crate::authorizer::{EntityBuilder, ToPartial};
 use crate::cedar_adapter::{AdapterError, ConcreteInput, PartialInput, Schema, Uid};
-use crate::object_converter::{convert_object, SchemaTypes};
+use crate::object_converter::{convert_object, SchemaType, SchemaTypes};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 
 /// The id of the resource entity of every request: one fixed reserved id per resource type, never a
@@ -30,8 +35,11 @@ pub const RESERVED_RESOURCE_ID: &str = "@conditional-request";
 /// The entity type of actions; the action id is the verb.
 pub const ACTION_ENTITY_TYPE: &str = "k8s::Action";
 
-/// The verbs of write requests. Every other verb is out of scope.
-pub const WRITE_VERBS: [&str; 5] = ["create", "update", "patch", "delete", "deletecollection"];
+/// The verbs the builder handles: the write verbs, `unsafe-delete-ignore-read-errors` (the API server
+/// asks the unconditional authorizer for it before it deletes an object it cannot read) and
+/// `impersonate`. Both of the latter carry only attributes, no object. Every other verb is out of scope.
+pub const WRITE_VERBS: [&str; 7] =
+    ["create", "update", "patch", "delete", "deletecollection", "unsafe-delete-ignore-read-errors", "impersonate"];
 
 /// Go `user.Info`, as far as policies see it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -39,6 +47,8 @@ pub struct UserInfo {
     pub username: String,
     pub uid: String,
     pub groups: Vec<String>,
+    /// Go `user.Info.GetExtra`: SubjectAccessReview `spec.extra`, AdmissionRequest `userInfo.extra`.
+    pub extra: BTreeMap<String, Vec<String>>,
 }
 
 /// Go `authorizer.Attributes` of a resource request.
@@ -92,31 +102,50 @@ pub struct KubernetesEntityBuilder {
 }
 
 /// The principal of a user: entity type from the username prefix, id from the uid or, if there is
-/// none, a digest of the username (PLAN.md D-12: deterministic, the same in both phases).
+/// none, a digest of the username (PLAN.md D-12: deterministic, the same in both phases). The
+/// attributes are `username`, `groups`, `uid` (if there is one) and `extra`, and for a service account
+/// `serviceAccountNamespace` and `serviceAccountName`, for a node `nodeName`.
 struct Principal {
     uid: Uid,
     attributes: Value,
 }
 
-fn principal_of(user: &UserInfo) -> Principal {
-    let id = if user.uid.is_empty() {
-        Sha256::digest(user.username.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
-    } else {
-        user.uid.clone()
-    };
-    if let Some(rest) = user.username.strip_prefix("system:serviceaccount:") {
-        let (namespace, name) = rest.split_once(':').unwrap_or(("", rest));
-        Principal {
-            uid: Uid::new("k8s::ServiceAccount", &id),
-            attributes: json!({"name": user.username, "groups": user.groups, "namespace": namespace, "saName": name}),
+impl KubernetesEntityBuilder {
+    /// `extra` is converted to the type the schema gives the attribute, so keys the schema does not
+    /// declare are dropped, as undeclared fields of an object are. An error if a value does not fit
+    /// (the caller fails closed).
+    fn principal_of(&self, user: &UserInfo) -> Result<Principal, AdapterError> {
+        let id = if user.uid.is_empty() {
+            Sha256::digest(user.username.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+        } else {
+            user.uid.clone()
+        };
+        let (entity_type, specific) = if let Some(rest) = user.username.strip_prefix("system:serviceaccount:") {
+            let (namespace, name) = rest.split_once(':').unwrap_or(("", rest));
+            ("k8s::ServiceAccount", json!({"serviceAccountNamespace": namespace, "serviceAccountName": name}))
+        } else if let Some(node_name) = user.username.strip_prefix("system:node:") {
+            ("k8s::Node", json!({"nodeName": node_name}))
+        } else {
+            ("k8s::User", json!({}))
+        };
+        let mut attributes = json!({"username": user.username, "groups": user.groups});
+        let fields = attributes.as_object_mut().expect("an object");
+        if !user.uid.is_empty() {
+            fields.insert("uid".into(), json!(user.uid));
         }
-    } else if let Some(node_name) = user.username.strip_prefix("system:node:") {
-        Principal {
-            uid: Uid::new("k8s::Node", &id),
-            attributes: json!({"name": user.username, "groups": user.groups, "nodeName": node_name}),
+        let extra_type = self.schema_types.attribute_type(entity_type, "extra").map_err(|error| AdapterError(error.0))?;
+        if let Some(extra_type) = extra_type {
+            let extra: serde_json::Map<String, Value> =
+                user.extra.iter().map(|(key, values)| (key.clone(), json!(values))).collect();
+            let mut dropped = Vec::new();
+            let converted = convert_object(&extra_type, &Value::Object(extra), "extra", &mut dropped)
+                .map_err(|error| AdapterError(error.0))?;
+            if let Some(converted) = converted {
+                fields.insert("extra".into(), converted);
+            }
         }
-    } else {
-        Principal { uid: Uid::new("k8s::User", &id), attributes: json!({"name": user.username, "groups": user.groups}) }
+        fields.extend(specific.as_object().expect("an object").clone());
+        Ok(Principal { uid: Uid::new(entity_type, &id), attributes })
     }
 }
 
@@ -169,7 +198,7 @@ impl KubernetesEntityBuilder {
     }
 
     fn build_partial(&self, attributes: &Attributes, entity_type: &str) -> Result<PartialInput, AdapterError> {
-        let principal = principal_of(&attributes.user);
+        let principal = self.principal_of(&attributes.user)?;
         let verb = attributes.verb.as_str();
         let name_known = match verb {
             // the name of a create without a subresource is in the body, which is not known yet
@@ -202,7 +231,7 @@ impl KubernetesEntityBuilder {
         let entity_type = self
             .entity_type_of(&data.request_resource_group, &data.request_resource, &data.request_sub_resource)
             .ok_or_else(|| AdapterError("the resource is out of scope".into()))?;
-        let principal = principal_of(&data.user_info);
+        let principal = self.principal_of(&data.user_info)?;
         let mut resource = json!({"apiGroup": data.request_resource_group, "resource": data.request_resource});
         let fields = resource.as_object_mut().expect("an object");
         if !data.request_sub_resource.is_empty() {
@@ -239,11 +268,21 @@ impl KubernetesEntityBuilder {
             else {
                 continue;
             };
+            // the attribute is a record with one optional attribute per API version; the object goes
+            // under the version of `requestKind`. A schema without that version cannot show the
+            // object to policies: an error, not a dropped object (a forbid about it would never apply).
+            let version = data.request_kind_version.as_str();
+            let SchemaType::Record { attributes: versions, .. } = &schema_type else {
+                return Err(AdapterError(format!("{attribute}: the schema type is not a record of versions")));
+            };
+            let Some((_, version_type, _)) = versions.iter().find(|(name, _, _)| !version.is_empty() && name == version) else {
+                return Err(AdapterError(format!("{attribute}: the schema has no version {version:?}")));
+            };
             let mut dropped = Vec::new();
             let converted =
-                convert_object(&schema_type, object, attribute, &mut dropped).map_err(|error| AdapterError(error.0))?;
+                convert_object(version_type, object, attribute, &mut dropped).map_err(|error| AdapterError(error.0))?;
             if let Some(converted) = converted {
-                fields.insert(attribute.to_string(), converted);
+                fields.insert(attribute.to_string(), json!({ version: converted }));
             }
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);

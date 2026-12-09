@@ -11,9 +11,9 @@ use serde_json::json;
 fn schema(request: &str, stored: &str) -> String {   // `request`/`stored` are "?" (optional) or "" (required)
     format!(r#"
 namespace k8s {{
-  entity User = {{ name: String, groups: Set<String> }};
-  entity ServiceAccount = {{ name: String, groups: Set<String>, namespace: String, saName: String }};
-  entity Node = {{ name: String, groups: Set<String>, nodeName: String }};
+  entity User = {{ username: String, groups: Set<String>, uid?: String }};
+  entity ServiceAccount = {{ username: String, groups: Set<String>, uid?: String, serviceAccountNamespace: String, serviceAccountName: String }};
+  entity Node = {{ username: String, groups: Set<String>, uid?: String, nodeName: String }};
   action "create", "update", "delete" appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
   action "patch" in ["update"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
   action "deletecollection" in ["delete"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
@@ -44,7 +44,7 @@ fn the_name_of_a_create_keeps_its_case() {
         builder: KubernetesEntityBuilder::new(&schema_text, resource_types()).unwrap(),
         condition_limit: 128,
     };
-    let alice = UserInfo { username: "alice".into(), uid: String::new(), groups: vec![] };
+    let alice = UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() };
     let attributes = Attributes { user: alice.clone(), verb: "create".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "".into(), namespace: "ns".into() };
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert!(matches!(issued, ConditionsAwareDecision::ConditionsMap(_)));

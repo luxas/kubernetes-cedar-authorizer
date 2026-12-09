@@ -74,6 +74,7 @@ fn user_info(user: &Value) -> UserInfo {
         username: string(&user["username"]),
         uid: string(&user["uid"]),
         groups: user["groups"].as_array().into_iter().flatten().map(string).collect(),
+        ..Default::default()
     }
 }
 
@@ -185,7 +186,7 @@ fn reads_and_resources_outside_the_schema_are_out_of_scope() {
     let shape = shapes().into_iter().find(|shape| shape["id"] == "create-cm-owner").expect("the shape");
     let attributes = attributes_of(&shape["sar"]);
     assert!(!configuration.conditions_aware_authorize(&attributes).is_unconditional());
-    for verb in ["get", "list", "watch", "impersonate", ""] {
+    for verb in ["get", "list", "watch", ""] {
         let read = Attributes { verb: verb.into(), ..attributes.clone() };
         assert!(matches!(configuration.builder.to_partial(&read), ToPartial::OutOfScope), "{verb}");
         assert_eq!(configuration.conditions_aware_authorize(&read), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
@@ -273,7 +274,7 @@ fn a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object() {
     let issued = configuration.conditions_aware_authorize(&attributes);
     assert_eq!(effective(&configuration, &issued, &conditions_data), Decision::Deny);
     // `request` or `stored` declared required is rejected: one of them is absent on every write
-    let required = SCHEMA.replace("request?: ConfigMapObj", "request: ConfigMapObj");
+    let required = SCHEMA.replace("request?: { v1?: ConfigMapObj }", "request: { v1?: ConfigMapObj }");
     assert_ne!(required, SCHEMA);
     assert!(Schema::parse(&required).is_ok());
     assert!(KubernetesEntityBuilder::new(&required, resource_types()).is_err());

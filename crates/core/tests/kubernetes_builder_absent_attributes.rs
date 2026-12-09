@@ -8,13 +8,13 @@ use kca_core::kubernetes::{Attributes, ConditionsData, KubernetesEntityBuilder, 
 
 const SCHEMA: &str = r#"
 namespace k8s {
-  entity User = { name: String, groups: Set<String> };
+  entity User = { username: String, groups: Set<String>, uid?: String };
   action "create", "update", "delete" appliesTo { principal: [User], resource: [core::ConfigMap], context: {} };
   action "patch" in ["update"] appliesTo { principal: [User], resource: [core::ConfigMap], context: {} };
   action "deletecollection" in ["delete"] appliesTo { principal: [User], resource: [core::ConfigMap], context: {} };
 }
 namespace core {
-  entity ConfigMap = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: { apiVersion?: String, x?: String } };
+  entity ConfigMap = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request?: { v1?: { apiVersion?: String, x?: String } } };
 }
 "#;
 
@@ -28,7 +28,7 @@ fn configuration(policies: &[(&str, &str)]) -> CedarConfiguration<KubernetesEnti
     }
 }
 
-fn user() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![] } }
+fn user() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() } }
 
 #[test]
 fn a_request_without_a_namespace_has_no_namespace_attribute_at_authorization_time() {
@@ -64,7 +64,7 @@ fn data(namespace: &str) -> ConditionsData {
 fn data_without_a_namespace_or_subresource_has_no_such_attribute_when_conditions_are_evaluated() {
     let configuration = configuration(&[
         ("allow", r#"permit (principal, action == k8s::Action::"update", resource);"#),
-        ("bad-cluster-scoped", r#"forbid (principal, action, resource) when { !(resource has namespace) && !(resource has subresource) && resource has request && resource.request has x && resource.request.x == "bad" };"#),
+        ("bad-cluster-scoped", r#"forbid (principal, action, resource) when { !(resource has namespace) && !(resource has subresource) && resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "bad" };"#),
     ]);
     let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "".into() };
     let issued = configuration.conditions_aware_authorize(&attributes);
@@ -78,7 +78,7 @@ fn data_without_a_namespace_or_subresource_has_no_such_attribute_when_conditions
 fn data_without_a_subresource_has_no_subresource_attribute_when_conditions_are_evaluated() {
     let configuration = configuration(&[
         ("allow", r#"permit (principal, action == k8s::Action::"update", resource);"#),
-        ("bad-no-subresource", r#"forbid (principal, action, resource) when { !(resource has subresource) && resource has request && resource.request has x && resource.request.x == "bad" };"#),
+        ("bad-no-subresource", r#"forbid (principal, action, resource) when { !(resource has subresource) && resource has request && resource.request has v1 && resource.request.v1 has x && resource.request.v1.x == "bad" };"#),
     ]);
     let attributes = Attributes { user: user(), verb: "update".into(), api_group: "".into(), resource: "configmaps".into(), subresource: "".into(), name: "cm".into(), namespace: "ns".into() };
     let issued = configuration.conditions_aware_authorize(&attributes);

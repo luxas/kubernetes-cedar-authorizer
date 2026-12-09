@@ -1,0 +1,159 @@
+//! The parts of the builder the kind end-to-end harness schema relies on: principal attributes
+//! (`username`, `uid`, `extra`), the per-version wrapper of `request` and `stored`, and the verbs
+//! `unsafe-delete-ignore-read-errors` and `impersonate`.
+
+use kca_core::authorizer::CedarConfiguration;
+use kca_core::cedar_adapter::{Policies, Schema};
+use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+use kca_core::decision::Decision;
+use kca_core::kubernetes::{Attributes, ConditionsData, KubernetesEntityBuilder, ResourceType, UserInfo};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+const SCHEMA: &str = r#"
+namespace meta { type Extra = { "mfa-authenticated"?: Set<String> }; }
+namespace k8s {
+  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
+  entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra,
+                            "serviceAccountNamespace": String, "serviceAccountName": String };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
+  action "create", "update", "delete", "unsafe-delete-ignore-read-errors" appliesTo {
+    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {}
+  };
+  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
+  action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [authentication::ImpersonatedUser], context: {} };
+}
+namespace core {
+  type ConfigMapV1 = { "data"?: { "mode"?: String } };
+  type ConfigMapV2 = { "data"?: { "mode"?: String, "level"?: Long } };
+  type Versioned = { "v1"?: ConfigMapV1, "v2"?: ConfigMapV2 };
+  entity ConfigMap = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: Versioned, "stored"?: Versioned
+  };
+}
+namespace authentication { entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String }; }
+"#;
+
+fn configuration(policies: &[(&str, &str)]) -> CedarConfiguration<KubernetesEntityBuilder> {
+    let resource_type = |group: &str, resource: &str, entity_type: &str| ResourceType {
+        api_group: group.into(),
+        resource: resource.into(),
+        subresource: "".into(),
+        entity_type: entity_type.into(),
+    };
+    CedarConfiguration {
+        schema: Schema::parse(SCHEMA).expect("schema"),
+        policies: Policies::parse(policies).expect("policies"),
+        builder: KubernetesEntityBuilder::new(
+            SCHEMA,
+            vec![resource_type("", "configmaps", "core::ConfigMap"), resource_type("", "users", "authentication::ImpersonatedUser")],
+        )
+        .expect("builder"),
+        condition_limit: 128,
+    }
+}
+
+fn user_with_extra(extra: &[(&str, &[&str])]) -> UserInfo {
+    let extra: BTreeMap<String, Vec<String>> =
+        extra.iter().map(|(key, values)| (key.to_string(), values.iter().map(|v| v.to_string()).collect())).collect();
+    UserInfo { username: "alice".into(), uid: "u-1".into(), groups: vec!["dev".into()], extra }
+}
+
+fn attributes(user: UserInfo, verb: &str, resource: &str, name: &str) -> Attributes {
+    Attributes { user, verb: verb.into(), api_group: "".into(), resource: resource.into(), name: name.into(), ..Default::default() }
+}
+
+fn data(user: UserInfo, version: &str, object: serde_json::Value) -> ConditionsData {
+    ConditionsData {
+        user_info: user,
+        request_kind_version: version.into(),
+        request_resource: "configmaps".into(),
+        name: "cm".into(),
+        operation: "UPDATE".into(),
+        object,
+        old_object: serde_json::Value::Null,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn username_uid_and_extra_are_principal_attributes_in_both_phases() {
+    let configuration = configuration(&[
+        ("allow", r#"permit (principal, action == k8s::Action::"delete", resource is core::ConfigMap);"#),
+        (
+            "forbid-without-mfa",
+            r#"forbid (principal, action, resource) unless { principal.username == "alice" && principal has uid && principal.uid == "u-1"
+                 && principal.extra has "mfa-authenticated" && principal.extra["mfa-authenticated"] == ["true"] };"#,
+        ),
+    ]);
+    let with = user_with_extra(&[("mfa-authenticated", &["true"]), ("undeclared-key", &["x"])]);
+    assert_eq!(configuration.authorize(&attributes(with, "delete", "configmaps", "cm")), Decision::Allow);
+    let without = user_with_extra(&[]);
+    assert_eq!(configuration.authorize(&attributes(without, "delete", "configmaps", "cm")), Decision::Deny);
+    // the same principal at admission: the extra of the admission request user info
+    let issued = configuration.conditions_aware_authorize(&attributes(user_with_extra(&[]), "update", "configmaps", "cm"));
+    assert!(matches!(issued, ConditionsAwareDecision::Unconditional(Decision::Deny)), "{issued:?}");
+}
+
+#[test]
+fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
+    let configuration = configuration(&[
+        ("v1", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "a" };"#),
+        ("v2", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v2 && resource.request.v2 has data && resource.request.v2.data has level && resource.request.v2.data.level == 3 };"#),
+    ]);
+    let user = || user_with_extra(&[]);
+    let issued = configuration.conditions_aware_authorize(&attributes(user(), "update", "configmaps", "cm"));
+    assert!(!issued.is_unconditional());
+    let v1 = data(user(), "v1", json!({"apiVersion": "v1", "data": {"mode": "a"}}));
+    assert_eq!(configuration.evaluate_conditions(&issued, &v1), Decision::Allow);
+    // the same object in v2 does not satisfy the v1 policy, and a v2 object satisfies the v2 policy only
+    let v2_object = json!({"apiVersion": "v2", "data": {"mode": "a", "level": 3}});
+    assert_eq!(configuration.evaluate_conditions(&issued, &data(user(), "v2", v2_object)), Decision::Allow);
+    let v2_other = json!({"apiVersion": "v2", "data": {"mode": "a", "level": 4}});
+    assert_eq!(configuration.evaluate_conditions(&issued, &data(user(), "v2", v2_other)), Decision::NoOpinion);
+}
+
+#[test]
+fn a_version_the_schema_does_not_have_fails_closed() {
+    let configuration = configuration(&[
+        ("allow", r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request };"#),
+        ("forbid", r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data };"#),
+    ]);
+    let user = || user_with_extra(&[]);
+    let issued = configuration.conditions_aware_authorize(&attributes(user(), "update", "configmaps", "cm"));
+    assert!(!issued.is_unconditional());
+    let v3 = data(user(), "v3", json!({"apiVersion": "v3", "data": {"mode": "a"}}));
+    assert!(configuration.builder_to_concrete_is_none(&v3));
+    assert_eq!(configuration.evaluate_conditions(&issued, &v3), Decision::Deny);
+    let no_version = data(user(), "", json!({"apiVersion": "", "data": {}}));
+    assert!(configuration.builder_to_concrete_is_none(&no_version));
+}
+
+trait ToConcreteIsNone {
+    fn builder_to_concrete_is_none(&self, data: &ConditionsData) -> bool;
+}
+impl ToConcreteIsNone for CedarConfiguration<KubernetesEntityBuilder> {
+    fn builder_to_concrete_is_none(&self, data: &ConditionsData) -> bool {
+        use kca_core::authorizer::EntityBuilder;
+        self.builder.to_concrete(data).is_none()
+    }
+}
+
+#[test]
+fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
+    let configuration = configuration(&[
+        ("unsafe", r#"permit (principal, action == k8s::Action::"unsafe-delete-ignore-read-errors", resource is core::ConfigMap) when { resource has name && resource.name == "cm" };"#),
+        ("stored", r#"permit (principal, action == k8s::Action::"delete", resource is core::ConfigMap) when { resource has stored && resource.stored has v1 };"#),
+        ("impersonate", r#"permit (principal, action == k8s::Action::"impersonate", resource is authentication::ImpersonatedUser) when { resource has name && resource.name like "oidc:*" };"#),
+    ]);
+    let user = || user_with_extra(&[]);
+    let unsafe_delete = |name: &str| attributes(user(), "unsafe-delete-ignore-read-errors", "configmaps", name);
+    assert_eq!(configuration.conditions_aware_authorize(&unsafe_delete("cm")), ConditionsAwareDecision::Unconditional(Decision::Allow));
+    assert_eq!(configuration.conditions_aware_authorize(&unsafe_delete("other")), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
+    // delete stays conditional on the stored object; the unsafe verb does not borrow its policy
+    assert!(!configuration.conditions_aware_authorize(&attributes(user(), "delete", "configmaps", "cm")).is_unconditional());
+    let impersonate = |name: &str| attributes(user(), "impersonate", "users", name);
+    assert_eq!(configuration.conditions_aware_authorize(&impersonate("oidc:bob")), ConditionsAwareDecision::Unconditional(Decision::Allow));
+    assert_eq!(configuration.conditions_aware_authorize(&impersonate("bob")), ConditionsAwareDecision::Unconditional(Decision::NoOpinion));
+}
