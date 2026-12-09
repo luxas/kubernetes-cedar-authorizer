@@ -9,7 +9,9 @@ COPY crates crates
 COPY spike spike
 RUN cargo build --release --locked -p kca-webhook
 
-FROM gcr.io/distroless/cc-debian12@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+# the builder is Debian 13 (trixie): a binary that spawns a process (the solver) refers to glibc 2.39 symbols (pidfd_spawnp),
+# so the runtime image is Debian 13 too
+FROM gcr.io/distroless/cc-debian13@sha256:2ff50a5ca32d33e00b1889977ea63e1baec14ae20cc6e0d4eb7559cf788934a0
 COPY --from=builder /build/target/release/kca-webhook /usr/local/bin/kca-webhook
 # the solver of the reads: cvc5, a static build (build-image.sh downloads it, checks its sha256 and puts the binary here)
 COPY crates/webhook/cvc5/cvc5 /usr/local/bin/cvc5

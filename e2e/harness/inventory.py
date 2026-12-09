@@ -171,6 +171,14 @@ EXTRA = {
     "cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny": "PLAN.md stage 6: limits, with a Deny condition",
     "cedar-invalid-object-permit-fails-closed": "PLAN.md stage 6: invalid object",
     "cedar-invalid-object-forbid-fails-closed-to-deny": "PLAN.md stage 6: invalid object, with a forbid",
+    "cedar-read-subset-holds": "docs/reads/READS_PLAN.md R-3: a read is allowed iff every object the selectors can match is allowed",
+    "cedar-read-forbid-overlap": "docs/reads/READS_PLAN.md R-3: a forbid that may apply to a selected object is a Deny",
+    "cedar-read-no-opinion-falls-through-to-rbac": "docs/reads/READS_PLAN.md R-3: not provably allowed, no forbid: NoOpinion",
+    "cedar-read-deny-beats-rbac": "docs/reads/READS_PLAN.md R-3: a Deny of a read cannot be overruled by RBAC",
+    "cedar-read-all-namespaces-is-unknown-not-absent": "docs/reads/READS_PLAN.md R-5: namespace \"\" on a read is all namespaces (unknown, not absent)",
+    "cedar-read-name-from-the-field-selector": "docs/reads/READS_PLAN.md R-5: requestinfo.go:246 puts an exact metadata.name selector into the name",
+    "cedar-read-get-is-decided-without-selectors": "docs/reads/READS_PLAN.md R-3: get has no selectors; the name is the scope",
+    "cedar-read-opt-in-gets-no-conditions": "KEP-5681 kep.md:217-221, 4898-4903: a read gets no conditions, also for a client that handles them",
 }
 
 OUT_OF_SCOPE = [

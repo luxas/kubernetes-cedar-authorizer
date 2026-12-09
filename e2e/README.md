@@ -378,6 +378,14 @@ the Cedar adaptation and the case ids; `skip-*` ids are skipped with the reason 
 | `cedar-limits-too-many-conditions-with-a-forbid-fails-closed-to-deny` (pending-on-webhook) | PLAN.md stage 6: limits, with a Deny condition |
 | `cedar-invalid-object-permit-fails-closed` (pending-on-webhook) | PLAN.md stage 6: invalid object |
 | `cedar-invalid-object-forbid-fails-closed-to-deny` (pending-on-webhook) | PLAN.md stage 6: invalid object, with a forbid |
+| `cedar-read-subset-holds` (pending-on-webhook) | docs/reads/READS_PLAN.md R-3: a read is allowed iff every object the selectors can match is allowed |
+| `cedar-read-forbid-overlap` (pending-on-webhook) | docs/reads/READS_PLAN.md R-3: a forbid that may apply to a selected object is a Deny |
+| `cedar-read-no-opinion-falls-through-to-rbac` (pending-on-webhook) | docs/reads/READS_PLAN.md R-3: not provably allowed, no forbid: NoOpinion |
+| `cedar-read-deny-beats-rbac` (pending-on-webhook) | docs/reads/READS_PLAN.md R-3: a Deny of a read cannot be overruled by RBAC |
+| `cedar-read-all-namespaces-is-unknown-not-absent` (pending-on-webhook) | docs/reads/READS_PLAN.md R-5: namespace "" on a read is all namespaces (unknown, not absent) |
+| `cedar-read-name-from-the-field-selector` (pending-on-webhook) | docs/reads/READS_PLAN.md R-5: requestinfo.go:246 puts an exact metadata.name selector into the name |
+| `cedar-read-get-is-decided-without-selectors` (pending-on-webhook) | docs/reads/READS_PLAN.md R-3: get has no selectors; the name is the scope |
+| `cedar-read-opt-in-gets-no-conditions` (pending-on-webhook) | KEP-5681 kep.md:217-221, 4898-4903: a read gets no conditions, also for a client that handles them |
 
 #### Looked at, not test cases of this kind
 
@@ -390,7 +398,7 @@ the Cedar adaptation and the case ids; `skip-*` ids are skipped with the reason 
 | k8s unit tests (webhook_conditional_test.go: 9 Test funcs, conditionsenforcer: 3, union, authorizer/evaluate, cel) | unit tests, not integration or e2e tests; they run in-process against fakes and have no cluster counterpart |
 | legacy unit tests other than test_is_authorized (cel.rs 6, symcc.rs 3, kube_invariants 3, schema/*.rs 8) | no request-level behaviour: CEL translation (removed, D-3/D-4), SymCC selector rewriting (reads), schema generation (crates/schema owns it) |
 
-Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 60 pending-on-webhook, 39 skipped with a reason, 0 covered (no Cedar webhook exists yet); self-test cases: 57, all run against the stand-in.
+Counts: 55 Kubernetes rows, 49 repository rows; Cedar cases: 68 pending-on-webhook, 39 skipped with a reason, 0 covered (no Cedar webhook exists yet); self-test cases: 57, all run against the stand-in.
 <!-- INVENTORY:END -->
 
 ## Non-vacuity

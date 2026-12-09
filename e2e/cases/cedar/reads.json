@@ -1,0 +1,953 @@
+{
+ "cases": [
+  {
+   "id": "cedar-read-subset-holds",
+   "title": "list and watch: allowed when every object the selector can match is allowed by a permit; a wider selector, or none, is not",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)",
+    "KEP-5681 Appendix B (every object returned must be authorized)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "tier",
+         "operator": "In",
+         "values": [
+          "a"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "tier",
+         "operator": "In",
+         "values": [
+          "a",
+          "b"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "watch",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "tier",
+         "operator": "In",
+         "values": [
+          "a"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "watch",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "tier=a"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "label_selector": "tier in (a,b)"
+    },
+    {
+     "verb": "watch",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "tier=a"
+    },
+    {
+     "verb": "watch",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-read-subset-holds.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-forbid-overlap",
+   "title": "list: a forbid that may apply to a selected object denies the read; a selector that excludes the forbidden objects removes the overlap",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "restricted",
+         "operator": "In",
+         "values": [
+          "yes",
+          "no"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "restricted",
+         "operator": "NotIn",
+         "values": [
+          "yes"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "restricted",
+         "operator": "DoesNotExist"
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "restricted",
+         "operator": "In",
+         "values": [
+          "no"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "label_selector": "restricted in (yes,no)"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "restricted!=yes"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "!restricted"
+    },
+    {
+     "verb": "watch",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "verb": "watch",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "restricted=no"
+    }
+   ],
+   "policies": [
+    "cedar-read-forbid-overlap.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-no-opinion-falls-through-to-rbac",
+   "title": "list: not provably allowed and no forbid applies is NoOpinion, so RBAC decides; the policies still allow what they can prove",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-read-no-opinion-falls-through-to-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "list",
+         "watch"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-read-no-opinion-falls-through-to-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-read-no-opinion-falls-through-to-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-read-no-opinion-falls-through-to-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "tier",
+         "operator": "In",
+         "values": [
+          "a",
+          "b"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "tier in (a,b)"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "tier=a"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-read-no-opinion-falls-through-to-rbac.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-deny-beats-rbac",
+   "title": "list: a forbid that may apply to a selected object is a Deny, which RBAC cannot overrule",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "roles",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+       "name": "rbac-cedar-read-deny-beats-rbac"
+      },
+      "rules": [
+       {
+        "apiGroups": [
+         ""
+        ],
+        "resources": [
+         "configmaps"
+        ],
+        "verbs": [
+         "list",
+         "watch"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "group": "rbac.authorization.k8s.io",
+     "version": "v1",
+     "verb": "create",
+     "resource": "rolebindings",
+     "body": {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+       "name": "rbac-cedar-read-deny-beats-rbac"
+      },
+      "roleRef": {
+       "apiGroup": "rbac.authorization.k8s.io",
+       "kind": "Role",
+       "name": "rbac-cedar-read-deny-beats-rbac"
+      },
+      "subjects": [
+       {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "User",
+        "name": "e2e-cedar-read-deny-beats-rbac"
+       }
+      ]
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "label_selector": "restricted!=yes"
+    }
+   ],
+   "policies": [
+    "cedar-read-deny-beats-rbac.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-all-namespaces-is-unknown-not-absent",
+   "title": "list over all namespaces: namespace \"\" means every namespace, so a forbid on one namespace applies unless the selector excludes it",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)",
+    "types.go:107-109 (namespace \"\" means all)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "fieldSelector": {
+       "requirements": [
+        {
+         "key": "metadata.namespace",
+         "operator": "NotIn",
+         "values": [
+          "kube-system"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "fieldSelector": {
+       "requirements": [
+        {
+         "key": "metadata.namespace",
+         "operator": "In",
+         "values": [
+          "e2e-ns"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "cluster_scoped": true
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "field_selector": "metadata.namespace!=kube-system",
+     "cluster_scoped": true
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "namespace": "kube-public"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "namespace": "kube-system"
+    }
+   ],
+   "policies": [
+    "cedar-read-all-namespaces-is-unknown-not-absent.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-name-from-the-field-selector",
+   "title": "list: a field selector on metadata.name names the object; without it the name is unknown",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)",
+    "requestinfo.go:246-249 (an exact metadata.name selector sets the name)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "web"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "web"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "fieldSelector": {
+       "requirements": [
+        {
+         "key": "metadata.name",
+         "operator": "In",
+         "values": [
+          "web"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "fieldSelector": {
+       "requirements": [
+        {
+         "key": "metadata.name",
+         "operator": "In",
+         "values": [
+          "web",
+          "db"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     }
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "field_selector": "metadata.name=web"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     }
+    },
+    {
+     "verb": "get",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "name": "web"
+    },
+    {
+     "verb": "get",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "name": "db"
+    }
+   ],
+   "policies": [
+    "cedar-read-name-from-the-field-selector.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-get-is-decided-without-selectors",
+   "title": "get: the name is in the URL; a policy on the name decides it, a policy on the stored object cannot be proven for one name",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)",
+    "requestinfo.go:88 (get has no selectors)"
+   ],
+   "status": "pending-on-webhook",
+   "setup": [
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "locked"
+      }
+     }
+    },
+    {
+     "verb": "create",
+     "resource": "configmaps",
+     "body": {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+       "name": "open"
+      }
+     }
+    }
+   ],
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "get",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "locked"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Deny"
+     }
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "get",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "open"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     }
+    },
+    {
+     "verb": "get",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "forbidden"
+     },
+     "name": "locked"
+    },
+    {
+     "verb": "get",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     },
+     "name": "open"
+    },
+    {
+     "verb": "list",
+     "resource": "configmaps",
+     "expect": {
+      "outcome": "allowed"
+     }
+    }
+   ],
+   "policies": [
+    "cedar-read-get-is-decided-without-selectors.cedar"
+   ]
+  },
+  {
+   "id": "cedar-read-opt-in-gets-no-conditions",
+   "title": "SelfSubjectAccessReview that handles conditions: a read still gets an unconditional decision, never a conditionalDecision",
+   "source": [
+    "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)",
+    "kep.md:217-221 and 4898-4903 (conditions on reads are not part of this KEP)"
+   ],
+   "status": "pending-on-webhook",
+   "steps": [
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "labelSelector": {
+       "requirements": [
+        {
+         "key": "tier",
+         "operator": "In",
+         "values": [
+          "a"
+         ]
+        }
+       ]
+      }
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "Allow"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "list",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": ""
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    },
+    {
+     "type": "sar",
+     "attrs": {
+      "verb": "get",
+      "version": "v1",
+      "resource": "configmaps",
+      "group": "",
+      "name": "x"
+     },
+     "handled": "conditional",
+     "expect": {
+      "decision": "NoOpinion"
+     },
+     "endpoint": "SelfSubjectAccessReview"
+    }
+   ],
+   "policies": [
+    "cedar-read-opt-in-gets-no-conditions.cedar"
+   ]
+  }
+ ]
+}

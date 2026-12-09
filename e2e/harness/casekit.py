@@ -30,8 +30,17 @@ def admin_create(name, labels=None, data=None):
     return {"verb": "create", **CM, "body": cm(name, labels, data)}
 
 
-def sar(verb, decision, inactive=None, members=None, handled="conditional", resource="configmaps", name=None, group="", version="v1", subresource=None):
+def requirement(key, operator, *values):
+    return {"key": key, "operator": operator, **({"values": list(values)} if values else {})}
+
+
+def sar(verb, decision, inactive=None, members=None, handled="conditional", resource="configmaps", name=None, group="", version="v1", subresource=None,
+        labels=None, fields=None):
     attrs = {"verb": verb, "version": version, "resource": resource, "group": group}
+    if labels:
+        attrs["labelSelector"] = {"requirements": labels}
+    if fields:
+        attrs["fieldSelector"] = {"requirements": fields}
     if name:
         attrs["name"] = name
     if subresource:

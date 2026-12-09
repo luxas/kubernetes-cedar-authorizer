@@ -90,7 +90,7 @@
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1340"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden",
+   "reason": "this authorizer returns no conditions for a read, so there is nothing to fold (cedar-read-opt-in-gets-no-conditions pins that); the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden",
    "steps": []
   },
   {
@@ -100,7 +100,7 @@
     "k8s v1.38.0-rc.0 test/integration/apiserver/conditionalauthorization/conditionalauthorization_test.go:1363"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); covered by st-fold-down-get-without-deny-falls-through-to-rbac",
+   "reason": "this authorizer returns no conditions for a read, so there is nothing to fold (cedar-read-no-opinion-falls-through-to-rbac is the Cedar side); covered by st-fold-down-get-without-deny-falls-through-to-rbac",
    "steps": []
   },
   {
@@ -122,7 +122,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'admin can't do anything on the get verb ...'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)'); the write part of the same policies is cedar-legacy-admin-writes",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc; the write part of the same policies is cedar-legacy-admin-writes",
    "steps": []
   },
   {
@@ -142,7 +142,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user can get openapi v2'"
    ],
    "status": "skipped",
-   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "non-resource request (a URL path, not a resource): not implemented in this item, which covers reads of resources (docs/reads/READS_PLAN.md 1.3)",
    "steps": []
   },
   {
@@ -152,7 +152,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user can get openapi v3'"
    ],
    "status": "skipped",
-   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "non-resource request (a URL path, not a resource): not implemented in this item, which covers reads of resources (docs/reads/READS_PLAN.md 1.3)",
    "steps": []
   },
   {
@@ -162,7 +162,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user cannot get other paths'"
    ],
    "status": "skipped",
-   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "non-resource request (a URL path, not a resource): not implemented in this item, which covers reads of resources (docs/reads/READS_PLAN.md 1.3)",
    "steps": []
   },
   {
@@ -172,7 +172,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'anonymous user cannot get any path'"
    ],
    "status": "skipped",
-   "reason": "non-resource read request: read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "non-resource request (a URL path, not a resource): not implemented in this item, which covers reads of resources (docs/reads/READS_PLAN.md 1.3)",
    "steps": []
   },
   {
@@ -182,7 +182,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'a node can only get its own node object'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -192,7 +192,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'a node cannot get other nodes'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -202,7 +202,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 can watch its own pods cluster-wide, except in the supersecret namespace'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -212,7 +212,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 cannot watch all pods cluster-wide'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -222,7 +222,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -232,7 +232,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'lucas should not be able to get pods in all namespaces'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -242,7 +242,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'singleitemwatch can watch pod bar in the foo namespace'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -252,7 +252,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'singleitemwatch cannot get pod bar in the foo namespace'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -262,7 +262,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour can list secrets cluster-wide ... correct labels'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -272,7 +272,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list istio's secrets cluster-wide'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -282,7 +282,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list secrets cluster-wide, if confidential secrets could match'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -292,7 +292,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match (clearancelevel omitted)'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -302,7 +302,7 @@
     "legacy-pre-1.38 src/cedar_authorizer/authorizer.rs:759 test_is_authorized 'oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace'"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)') (label and field selectors)",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc (label and field selectors)",
    "steps": []
   },
   {
@@ -342,7 +342,7 @@
     "docs/legacy/GETTING_STARTED.md:258"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc",
    "steps": []
   },
   {
@@ -363,7 +363,7 @@
     "docs/legacy/GETTING_STARTED.md:596"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc",
    "steps": []
   },
   {
@@ -383,7 +383,7 @@
     "docs/legacy/GETTING_STARTED.md:1148"
    ],
    "status": "skipped",
-   "reason": "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')",
+   "reason": "read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc",
    "steps": []
   },
   {

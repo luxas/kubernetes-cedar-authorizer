@@ -29,7 +29,7 @@ MEMBER = {"cedar": "ConditionsMap"}
 SA_GROUPS = ["system:serviceaccounts", "system:serviceaccounts:e2e-ns", "system:authenticated"]
 
 policies = {}
-groups = {"writes": [], "conditional": [], "verbs": [], "fold": [], "fixtures": [], "failures": [], "legacy": [], "skipped": []}
+groups = {"writes": [], "conditional": [], "verbs": [], "fold": [], "fixtures": [], "failures": [], "legacy": [], "reads": [], "skipped": []}
 
 
 def pol(cid, text):
@@ -847,8 +847,168 @@ when {{ principal.username == "{u(cid)}" && principal.groups.contains("oidc-fron
      sar("impersonate", "NoOpinion", resource="users", name="oidc:user-1") | {"cluster_scoped": True, "groups": [], "title": "without the proxy group"}],
     groups=["oidc-front-proxy"])
 
+# ============================================================ reads: get, list, watch with selectors
+# A read is answered without conditions (KEP v1.38: nothing evaluates conditions for it). What partial evaluation
+# leaves open is answered by a SymCC check that every object the selectors can match is authorized
+# (docs/reads/READS_PLAN.md R-3). Allow: the selected objects are all allowed. Deny: a forbid may apply to a
+# selected object (also if the solver cannot tell). NoOpinion: not provably allowed, no forbid applies: RBAC decides.
+# The decision is the same in every profile: the feature gate and the enforcer do not touch reads.
+K8S_READS = "docs/reads/READS_PLAN.md R-3; k8s v1.38.0-rc.0 pkg/controlplane/apiserver/config.go:299-326 (reads are not classified conditional)"
+READ_ACTIONS = 'action in [k8s::Action::"get", k8s::Action::"list", k8s::Action::"watch"]'
+LABELS = "resource.stored.v1.metadata.labels"
+
+
+def lbl(key, operator, *values):
+    return {"key": key, "operator": operator, **({"values": list(values)} if values else {})}
+
+
+def read(verb, outcome, label=None, field=None, name=None, cluster=False, **kw):
+    s = {"verb": verb, **CM, "expect": {"outcome": outcome}}
+    if label:
+        s["label_selector"] = label
+    if field:
+        s["field_selector"] = field
+    if name:
+        s["name"] = name
+    if cluster:
+        s["cluster_scoped"] = True
+    s.update(kw)
+    return s
+
+
+def rsar(verb, decision, labels=None, fields=None, name=None, cluster=False, **kw):
+    s = sar(verb, decision, labels=labels, fields=fields, name=name)
+    if cluster:
+        s["cluster_scoped"] = True
+    s.update(kw)
+    return s
+
+
+cid = "cedar-read-subset-holds"
+add("reads", cid, "list and watch: allowed when every object the selector can match is allowed by a permit; a wider selector, or none, is not",
+    [K8S_READS, "KEP-5681 Appendix B (every object returned must be authorized)"],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.tier && {LABELS}.tier == "a" }};''',
+    [rsar("list", "Allow", labels=[lbl("tier", "In", "a")]),
+     rsar("list", "NoOpinion"),
+     rsar("list", "NoOpinion", labels=[lbl("tier", "In", "a", "b")]),
+     rsar("watch", "Allow", labels=[lbl("tier", "In", "a")]),
+     rsar("watch", "NoOpinion"),
+     read("list", "allowed", label="tier=a"),
+     read("list", "forbidden"),
+     read("list", "forbidden", label="tier in (a,b)"),
+     read("watch", "allowed", label="tier=a"),
+     read("watch", "forbidden")])
+
+cid = "cedar-read-forbid-overlap"
+add("reads", cid, "list: a forbid that may apply to a selected object denies the read; a selector that excludes the forbidden objects removes the overlap",
+    [K8S_READS],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};
+forbid(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.restricted && {LABELS}.restricted == "yes" }};''',
+    [rsar("list", "Deny"),
+     rsar("list", "Deny", labels=[lbl("restricted", "In", "yes", "no")]),
+     rsar("list", "Allow", labels=[lbl("restricted", "NotIn", "yes")]),
+     rsar("list", "Allow", labels=[lbl("restricted", "DoesNotExist")]),
+     rsar("list", "Allow", labels=[lbl("restricted", "In", "no")]),
+     read("list", "forbidden"),
+     read("list", "forbidden", label="restricted in (yes,no)"),
+     read("list", "allowed", label="restricted!=yes"),
+     read("list", "allowed", label="!restricted"),
+     read("watch", "forbidden"),
+     read("watch", "allowed", label="restricted=no")])
+
+cid = "cedar-read-no-opinion-falls-through-to-rbac"
+add("reads", cid, "list: not provably allowed and no forbid applies is NoOpinion, so RBAC decides; the policies still allow what they can prove",
+    [K8S_READS],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.tier && {LABELS}.tier == "a" }};''',
+    [rsar("list", "NoOpinion", labels=[lbl("tier", "In", "a", "b")]),
+     read("list", "allowed", label="tier in (a,b)"),
+     read("list", "allowed", label="tier=a"),
+     read("list", "allowed")],
+    setup=rbac(cid, u(cid), ["list", "watch"], ["configmaps"]))
+
+cid = "cedar-read-deny-beats-rbac"
+add("reads", cid, "list: a forbid that may apply to a selected object is a Deny, which RBAC cannot overrule",
+    [K8S_READS],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};
+forbid(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.restricted && {LABELS}.restricted == "yes" }};''',
+    [rsar("list", "Deny"),
+     read("list", "forbidden"),
+     read("list", "allowed", label="restricted!=yes")],
+    setup=rbac(cid, u(cid), ["list", "watch"], ["configmaps"]))
+
+cid = "cedar-read-all-namespaces-is-unknown-not-absent"
+add("reads", cid, "list over all namespaces: namespace \"\" means every namespace, so a forbid on one namespace applies unless the selector excludes it",
+    [K8S_READS, "types.go:107-109 (namespace \"\" means all)"],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};
+forbid(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has namespace && resource.namespace == "kube-system" }};''',
+    [rsar("list", "Allow"),
+     rsar("list", "Deny", cluster=True),
+     rsar("list", "Allow", cluster=True, fields=[lbl("metadata.namespace", "NotIn", "kube-system")]),
+     rsar("list", "Allow", cluster=True, fields=[lbl("metadata.namespace", "In", "e2e-ns")]),
+     read("list", "allowed"),
+     read("list", "forbidden", cluster=True),
+     read("list", "allowed", cluster=True, field="metadata.namespace!=kube-system"),
+     read("list", "allowed", namespace="kube-public"),
+     read("list", "forbidden", namespace="kube-system")])
+
+cid = "cedar-read-name-from-the-field-selector"
+add("reads", cid, "list: a field selector on metadata.name names the object; without it the name is unknown",
+    [K8S_READS, "requestinfo.go:246-249 (an exact metadata.name selector sets the name)"],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has name && resource.name == "web" }};''',
+    [rsar("list", "Allow", name="web"),
+     rsar("list", "Allow", fields=[lbl("metadata.name", "In", "web")]),
+     rsar("list", "NoOpinion", fields=[lbl("metadata.name", "In", "web", "db")]),
+     rsar("list", "NoOpinion"),
+     read("list", "allowed", field="metadata.name=web"),
+     read("list", "forbidden"),
+     read("get", "allowed", name="web"),
+     read("get", "forbidden", name="db")],
+    setup=[admin_create("web")])
+
+cid = "cedar-read-get-is-decided-without-selectors"
+add("reads", cid, "get: the name is in the URL; a policy on the name decides it, a policy on the stored object cannot be proven for one name",
+    [K8S_READS, "requestinfo.go:88 (get has no selectors)"],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" }};
+forbid(principal is k8s::User, action == k8s::Action::"get", resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has name && resource.name == "locked" }};''',
+    [rsar("get", "Deny", name="locked"),
+     rsar("get", "Allow", name="open"),
+     read("get", "forbidden", name="locked"),
+     read("get", "allowed", name="open"),
+     read("list", "allowed")],
+    setup=[admin_create("locked"), admin_create("open")])
+
+cid = "cedar-read-opt-in-gets-no-conditions"
+add("reads", cid, "SelfSubjectAccessReview that handles conditions: a read still gets an unconditional decision, never a conditionalDecision",
+    [K8S_READS, "kep.md:217-221 and 4898-4903 (conditions on reads are not part of this KEP)"],
+    f'''
+permit(principal is k8s::User, {READ_ACTIONS}, resource is core::ConfigMap)
+when {{ principal.username == "{u(cid)}" && resource has stored.v1.metadata.labels.tier && {LABELS}.tier == "a" }};''',
+    [rsar("list", "Allow", labels=[lbl("tier", "In", "a")], endpoint="SelfSubjectAccessReview"),
+     rsar("list", "NoOpinion", endpoint="SelfSubjectAccessReview"),
+     rsar("get", "NoOpinion", name="x", endpoint="SelfSubjectAccessReview")])
+
 # ============================================================ skipped, with the reason
-READ = "read request: the Cedar authorizer covers write requests only for now (task brief; PLAN.md 'Later: reads (selectors)')"
+READ = ("read request over a type the end-to-end schema does not describe (pods, nodes, secrets with these labels): the shape is covered by the "
+        "cedar-read-* cases (docs/reads/READS_PLAN.md section 5), the policy itself by the solver tests of crates/symcc")
+NONRESOURCE = "non-resource request (a URL path, not a resource): not implemented in this item, which covers reads of resources (docs/reads/READS_PLAN.md 1.3)"
 CEL = "CEL-specific: no in-process CEL path in this milestone (PLAN.md D-4); Cedar conditions are Cedar residuals (D-3)"
 skip("skip-k8s-cel-variants-in-process", "variant in-process-eval-only of every celConditionalAuthorizerVariants case (conditions of type authorizer.kubernetes.io/cel evaluated by the API server)",
      [CT + "1702-1730 celConditionalAuthorizerVariants", CT + "1713"], CEL + "; Cedar conditions have their own type and always go to the webhook (the using-webhook-only variant is the one adapted)")
@@ -862,8 +1022,8 @@ skip("skip-k8s-cel-namespaceobject-positive", "cel namespaceObject - positive ma
 skip("skip-k8s-cel-namespaceobject-negative", "cel namespaceObject - negative match", [CT + "901"], CEL + "; as above")
 skip("skip-k8s-cel-noopinion-overrides-allow", "cel noopinion overrides allow", [CT + "616"],
      "not expressible: Cedar has no NoOpinion-effect policies, so a Cedar ConditionsMap never has NoOpinion conditions (PLAN.md 3.2); the NoOpinion precedence is covered by the self-test case st-conditional-noopinion-overrides-allow")
-skip("skip-k8s-fold-down-get-deny", "fold down for non-admission verb (GET configmap): conditional with deny condition folds to deny", [CT + "1340"], READ + "; the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden")
-skip("skip-k8s-fold-down-get-noopinion", "fold down for non-admission verb (GET configmap): without deny folds to no-opinion, RBAC allows", [CT + "1363"], READ + "; covered by st-fold-down-get-without-deny-falls-through-to-rbac")
+skip("skip-k8s-fold-down-get-deny", "fold down for non-admission verb (GET configmap): conditional with deny condition folds to deny", [CT + "1340"], "this authorizer returns no conditions for a read, so there is nothing to fold (cedar-read-opt-in-gets-no-conditions pins that); the fold-down itself is covered by the self-test case st-fold-down-get-with-deny-condition-is-forbidden")
+skip("skip-k8s-fold-down-get-noopinion", "fold down for non-admission verb (GET configmap): without deny folds to no-opinion, RBAC allows", [CT + "1363"], "this authorizer returns no conditions for a read, so there is nothing to fold (cedar-read-no-opinion-falls-through-to-rbac is the Cedar side); covered by st-fold-down-get-without-deny-falls-through-to-rbac")
 skip("skip-k8s-update-to-create-allow", "update-to-create conditional allow by label (and the two sibling cases)", [CT + "662", CT + "717", CT + "768"],
      "commented out at the tag (TODO(luxas): update/patch to create conditions); the v1.38 behaviour (conditional create is denied) is pinned by cedar-update-to-create-conditional-create-is-denied")
 skip("skip-legacy-admin-get", "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace", [AUTHZ + "'admin can't do anything on the get verb ...'"],
@@ -871,7 +1031,7 @@ skip("skip-legacy-admin-get", "admin can't do anything on the get verb, as they 
 skip("skip-legacy-namespace-label-create", "serviceaccount can create pods in its own namespace, if the namespace has the label", [AUTHZ + "case 4"],
      "needs the namespace object (resource.namespaceMetadata), which v1.38 does not send (D-5); the namespace part is in cedar-legacy-serviceaccount-own-namespace")
 for n, title in ((1, "anonymous user can get openapi v2"), (2, "anonymous user can get openapi v3"), (3, "anonymous user cannot get other paths"), (4, "anonymous user cannot get any path")):
-    skip(f"skip-legacy-nonresource-{n}", title, [AUTHZ + f"'{title}'"], "non-resource read request: " + READ)
+    skip(f"skip-legacy-nonresource-{n}", title, [AUTHZ + f"'{title}'"], NONRESOURCE)
 for n, title in ((1, "a node can only get its own node object"), (2, "a node cannot get other nodes"),
                  (3, "node-1 can watch its own pods cluster-wide, except in the supersecret namespace"), (4, "node-1 cannot watch all pods cluster-wide"),
                  (5, "node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2"),
