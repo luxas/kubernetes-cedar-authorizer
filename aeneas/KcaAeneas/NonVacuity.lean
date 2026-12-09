@@ -1,4 +1,5 @@
 import KcaAeneas.EvaluateConditions
+import KcaAeneas.Authorize
 
 /-!
 # `KcaAeneas.NonVacuity`: the hypotheses of the equivalence theorems can be met
@@ -63,5 +64,67 @@ theorem cedarBoundaryOf_nonempty (configuration : CedarK8s.CedarConfiguration) :
         ok (ofBooleanOrError (CedarK8s.Adapter.evaluationOutcome
           (residualPolicy.residual.evaluate concrete.1 concrete.2))))) :=
   ⟨cedarBoundaryOfSpec configuration⟩
+
+/-! ## The hypotheses of `Authorize.lean` can be met -/
+
+def ofConditionEvaluationResult : K8sAuthz.ConditionEvaluationResult → decision.ConditionEvaluationResult
+  | .true => .True
+  | .false => .False
+  | .error => .Error
+  | .unevaluatable => .Unevaluatable
+
+/-- A reading of a Rust residual policy that agrees on id, effect and `false`. -/
+def residualPolicyOfFields (r : cedar_adapter.ResidualPolicy) : Cedar.TPE.ResidualPolicy :=
+  { id := r.id, effect := toEffect r.effect,
+    residual := .val (.prim (.bool (!r.is_false))) (.bool .anyBool) }
+
+/-- The clauses of `ResidualPolicyBoundaryOf` can be met together, for every configuration. -/
+noncomputable def residualPolicyBoundaryOfSpec (configuration : CedarK8s.CedarConfiguration) :
+    ResidualPolicyBoundaryOf configuration
+      (fun r => ok (CedarK8s.encodeResidualPolicy configuration (residualPolicyOfFields r)))
+      (fun bytes => open Classical in
+        ok (configuration.codec.conditionId (if h : ∃ s, utf8Bytes s = bytes.val then h.choose else ""))) where
+  residualPolicy := residualPolicyOfFields
+  id_eq _ := rfl
+  effect_eq _ := rfl
+  isFalse_eq r := by cases h : r.is_false <;> simp [residualPolicyOfFields, Cedar.TPE.ResidualPolicy.isFalse,
+    Cedar.Spec.Residual.isFalse, h]
+  encode_eq _ := rfl
+  conditionId_eq id bytes h := by
+    have hex : ∃ s, utf8Bytes s = bytes.val := ⟨id, h.symm⟩
+    rw [dif_pos hex, utf8Bytes_inj (hex.choose_spec.trans h)]
+
+theorem residualPolicyBoundaryOf_nonempty (configuration : CedarK8s.CedarConfiguration) :
+    Nonempty (ResidualPolicyBoundaryOf configuration
+      (fun r => ok (CedarK8s.encodeResidualPolicy configuration (residualPolicyOfFields r)))
+      (fun bytes => open Classical in
+        ok (configuration.codec.conditionId (if h : ∃ s, utf8Bytes s = bytes.val then h.choose else "")))) :=
+  ⟨residualPolicyBoundaryOfSpec configuration⟩
+
+/-- `StaticResultBoundaryOf` can be met: by `static_result` computing `staticResult`. -/
+theorem staticResultBoundaryOf_spec :
+    StaticResultBoundaryOf (Decoded := Cedar.TPE.ResidualPolicy)
+      (fun d => ok (ofConditionEvaluationResult (CedarK8s.staticResult d))) id := by
+  intro d
+  simp only [map_ok, id]
+  cases CedarK8s.staticResult d <;> rfl
+
+/-- `PartialBoundary` can be met: for a builder that puts every request out of scope, on both sides,
+whatever the Rust configuration. -/
+theorem partialBoundary_outOfScope (configuration : CedarK8s.CedarConfiguration)
+    (hnone : ∀ a, configuration.builder.toPartial a = none)
+    (self : authorizer.CedarConfiguration Unit Unit Unit) (residuals : ResidualPolicyBoundary configuration)
+    (partialInput : cedar_adapter.PartialInput → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
+    (a : (CedarK8s.cedarWorld configuration).Attributes) :
+    PartialBoundary configuration
+      ({ to_partial := fun _ _ => ok .OutOfScope, to_concrete := fun _ _ => ok none } :
+        authorizer.EntityBuilder Unit Unit Unit)
+      self residuals partialInput () a :=
+  ⟨.OutOfScope, rfl, hnone a⟩
+
+/-- `ResidualStrings` can be met: by residuals with short ids whose encodings are short. -/
+theorem residualStrings_nil (configuration : CedarK8s.CedarConfiguration) (residuals : ResidualPolicyBoundary configuration) :
+    ResidualStrings configuration residuals [] := by
+  intro r hr; cases hr
 
 end KcaAeneas

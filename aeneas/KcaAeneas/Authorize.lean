@@ -43,20 +43,29 @@ variable (configuration : CedarK8s.CedarConfiguration)
 Rust `ResidualPolicy` as Cedar's, agreeing on the fields the authorizer reads (id, effect, `false`),
 under which `encode` is the Lean `encodeResidualPolicy` and `condition_id` the codec's `conditionId`.
 Only the fields the Rust authorizer reads are asked to agree. -/
-structure ResidualPolicyBoundary where
+structure ResidualPolicyBoundaryOf (encode : cedar_adapter.ResidualPolicy → Result (Option String))
+    (condition_id : Str → Result String) where
   residualPolicy : cedar_adapter.ResidualPolicy → Cedar.TPE.ResidualPolicy
   id_eq : ∀ r, (residualPolicy r).id = r.id
   effect_eq : ∀ r, (residualPolicy r).effect = toEffect r.effect
   isFalse_eq : ∀ r, (residualPolicy r).isFalse = r.is_false
-  encode_eq : ∀ r, cedar_adapter.encode r = ok (CedarK8s.encodeResidualPolicy configuration (residualPolicy r))
+  encode_eq : ∀ r, encode r = ok (CedarK8s.encodeResidualPolicy configuration (residualPolicy r))
   conditionId_eq : ∀ (id : String) (bytes : Str), bytes.val = utf8Bytes id →
-    authorizer.condition_id bytes = ok (configuration.codec.conditionId id)
+    condition_id bytes = ok (configuration.codec.conditionId id)
+
+/-- `ResidualPolicyBoundaryOf` for the opaque `encode` and `condition_id` of the extraction.
+`KcaAeneas.NonVacuity` shows the clauses can be met together. -/
+abbrev ResidualPolicyBoundary := ResidualPolicyBoundaryOf configuration cedar_adapter.encode authorizer.condition_id
 
 /-- **Named hypothesis (Cedar boundary)**: `static_result` of a decoded residual policy is
 `staticResult` of what it stands for. -/
-def StaticResultBoundary (boundary : CedarBoundary configuration) : Prop :=
-  ∀ d, toConditionEvaluationResult <$> cedar_adapter.DecodedResidualPolicy.static_result d =
-    ok (CedarK8s.staticResult (boundary.decodedResidualPolicy d))
+def StaticResultBoundaryOf {Decoded : Type} (static_result : Decoded → Result decision.ConditionEvaluationResult)
+    (decodedResidualPolicy : Decoded → Cedar.TPE.ResidualPolicy) : Prop :=
+  ∀ d, toConditionEvaluationResult <$> static_result d = ok (CedarK8s.staticResult (decodedResidualPolicy d))
+
+/-- `StaticResultBoundaryOf` for the opaque `static_result` of the extraction. -/
+abbrev StaticResultBoundary (boundary : CedarBoundary configuration) : Prop :=
+  StaticResultBoundaryOf cedar_adapter.DecodedResidualPolicy.static_result boundary.decodedResidualPolicy
 
 /-! ## `condition_of`, `static_condition_result` -/
 
@@ -461,5 +470,62 @@ theorem authorize_eq {Builder Attributes ConditionsData : Type}
       attributes a hpartial)
   simp only [authorizer.CedarConfiguration.authorize, hcad, Std.bind_ok, CedarK8s.cedarAuthorizer, ← hcadTo]
   exact foldDown_eq cad
+
+/-! ## `full` -/
+
+/-- **Named hypothesis (builder, adapter)** for `full` on one request and its data. `to_partial` gives
+`OutOfScope` or `Built`: on `Failed` the Rust `full` is NoOpinion while the Lean `full` of the
+documented reading of `Failed` (a partial request that Cedar rejects) evaluates the policies, so the
+two are not claimed equal there (finding F-1 of the report). -/
+def FullBoundary {Builder Attributes ConditionsData : Type}
+    (builderInst : authorizer.EntityBuilder Builder Attributes ConditionsData)
+    (self : authorizer.CedarConfiguration Builder Attributes ConditionsData)
+    (partialInput : cedar_adapter.PartialInput → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
+    (concreteInput : cedar_adapter.ConcreteInput → Cedar.Spec.Request × Cedar.Spec.Entities)
+    (uid : cedar_adapter.Uid → Cedar.Spec.EntityUID)
+    (attributes : Attributes) (data : ConditionsData)
+    (a : (CedarK8s.cedarWorld configuration).Attributes) (d : (CedarK8s.cedarWorld configuration).ConditionsData) :
+    Prop :=
+  (∃ o, builderInst.to_concrete self.builder data = ok o ∧ o.map concreteInput = configuration.builder.toConcrete d) ∧
+  ∃ tp, builderInst.to_partial self.builder attributes = ok tp ∧
+    match tp with
+    | .OutOfScope => configuration.builder.toPartial a = none
+    | .Built pi => configuration.builder.toPartial a = some (partialInput pi) ∧
+        ∃ u, cedar_adapter.PartialInput.action pi = ok u ∧ uid u = (partialInput pi).1.action ∧
+          ∀ ci, ∃ v, cedar_adapter.Policies.outcomes self.policies ci u = ok v ∧
+            OutcomesOfPolicies v.val configuration.policies
+              (CedarK8s.Adapter.withAction (concreteInput ci).1 (uid u)) (concreteInput ci).2
+    | .Failed _ => False
+
+/-- **`full` is the Lean `full`** (the Kubernetes reading of the policies), outside `Failed`. -/
+theorem full_eq {Builder Attributes ConditionsData : Type}
+    (builderInst : authorizer.EntityBuilder Builder Attributes ConditionsData)
+    (self : authorizer.CedarConfiguration Builder Attributes ConditionsData)
+    (partialInput : cedar_adapter.PartialInput → Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities)
+    (concreteInput : cedar_adapter.ConcreteInput → Cedar.Spec.Request × Cedar.Spec.Entities)
+    (uid : cedar_adapter.Uid → Cedar.Spec.EntityUID)
+    (attributes : Attributes) (data : ConditionsData)
+    (a : (CedarK8s.cedarWorld configuration).Attributes) (d : (CedarK8s.cedarWorld configuration).ConditionsData)
+    (hfull : FullBoundary configuration builderInst self partialInput concreteInput uid attributes data a d) :
+    toDecision <$> authorizer.CedarConfiguration.full builderInst self attributes data =
+      ok (CedarK8s.full configuration a d) := by
+  obtain ⟨⟨o, ho, hoTo⟩, tp, htp, hcorr⟩ := hfull
+  simp only [authorizer.CedarConfiguration.full, htp, ho, Std.bind_ok, CedarK8s.full, ← hoTo]
+  cases tp with
+  | OutOfScope =>
+    simp only at hcorr
+    simp [hcorr, toDecision]
+  | Failed _ => exact hcorr.elim
+  | Built pi =>
+    obtain ⟨hp, u, hu, huid, hout⟩ := hcorr
+    simp only [hp]
+    cases o with
+    | none => simp [toDecision]
+    | some ci =>
+      obtain ⟨v, hv, hvo⟩ := hout ci
+      simp only [hu, Std.bind_ok, hv, Option.map_some]
+      rw [← huid]
+      simpa [vec_deref_val] using fullDecision_eq (alloc.vec.Vec.deref v) configuration.policies _ _
+        (by rw [vec_deref_val]; exact hvo)
 
 end KcaAeneas
