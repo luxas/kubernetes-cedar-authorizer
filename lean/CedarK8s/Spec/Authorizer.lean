@@ -81,9 +81,7 @@ structure EntityBuilder where
   selection : Attributes → Option Cedar.Spec.Policy := fun _ => none
   /-- A read has a selection policy. Without one no object is consistent with the request (`Consistent` asks the selection
   to hold), and every statement about "every consistent object" would be empty. -/
-  selectionDefined : ∀ a, isRead a = true → (selection a).isSome = true := by
-    intro a h
-    simp_all
+  selectionDefined : ∀ a, isRead a = true → (selection a).isSome = true
 
 /-- The answers of the solver to the two queries about the objects a read can return (`K8sAuthz.QueryAnswer`):
 that no `forbid` is true or errors on any of them, and that some `permit` is true on every one of them. The

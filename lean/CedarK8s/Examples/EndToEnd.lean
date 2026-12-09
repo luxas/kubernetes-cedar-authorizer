@@ -101,6 +101,8 @@ def actionOf (verb : String) : Option EntityUID :=
   if verb = "create" then some createAction else if verb = "update" then some updateAction else none
 
 def builder : EntityBuilder where
+  isRead := fun _ => false
+  selectionDefined := fun _ h => Bool.noConfusion h
   Attributes := Attributes
   ConditionsData := ConditionsData
   -- a verb that is no write of the schema is out of scope

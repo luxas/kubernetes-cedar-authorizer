@@ -70,6 +70,8 @@ noncomputable def tableCodec : ResidualCodec where
 
 /-- A configuration with no policies (the policies are given as residuals below) and one request. -/
 def toyBuilder : EntityBuilder where
+  isRead := fun _ => false
+  selectionDefined := fun _ h => Bool.noConfusion h
   Attributes := Unit
   ConditionsData := Unit
   toPartial _ := some (default, default)
