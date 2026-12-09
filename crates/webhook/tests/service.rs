@@ -147,6 +147,15 @@ fn what_is_no_review_is_a_400_and_echoes_nothing() {
         assert_eq!(reply.status, 400);
         assert!(!String::from_utf8_lossy(&reply.body).contains("not json"));
     }
+    // a conditions review of another version or kind (blind review 3, NIT-1)
+    let object = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x"}});
+    let decision = json!({"type": "Allow", "allow": {}});
+    for (api_version, kind) in [("authorization.k8s.io/v1", "AuthorizationConditionsReview"), ("authorization.k8s.io/v1alpha1", "SubjectAccessReview")] {
+        let mut body: Value = serde_json::from_slice(&acr(decision.clone(), "e2e-a", "u", object.clone(), "v1")).unwrap();
+        body["apiVersion"] = json!(api_version);
+        body["kind"] = json!(kind);
+        assert_eq!(service.conditions_review(&serde_json::to_vec(&body).unwrap()).status, 400, "{api_version} {kind}");
+    }
     // a conditions review without a decision or an admission request
     let body = br#"{"apiVersion":"authorization.k8s.io/v1alpha1","kind":"AuthorizationConditionsReview","request":{}}"#;
     assert_eq!(service.conditions_review(body).status, 400);
