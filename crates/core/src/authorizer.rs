@@ -149,16 +149,16 @@ pub fn full_decision(policy_outcomes: &[(Effect, BooleanOrError)]) -> Decision {
 impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
     /// A map over the limit of conditions fails closed to its failure decision; anything else stays.
     /// Lean `limitConditions`.
-    pub fn limit_conditions(&self, decision: ConditionsAwareDecision) -> ConditionsAwareDecision {
-        match &decision {
-            ConditionsAwareDecision::ConditionsMap(conditions_map) => {
-                if conditions_map.all().len() <= self.condition_limit {
-                    decision
+    pub fn limit_conditions(&self, x: ConditionsAwareDecision) -> ConditionsAwareDecision {
+        match &x {
+            ConditionsAwareDecision::ConditionsMap(m) => {
+                if m.all().len() <= self.condition_limit {
+                    x
                 } else {
-                    ConditionsAwareDecision::Unconditional(decision.failure_decision())
+                    ConditionsAwareDecision::Unconditional(x.failure_decision())
                 }
             }
-            _ => decision,
+            _ => x,
         }
     }
 
@@ -194,13 +194,13 @@ impl<Builder: EntityBuilder> CedarConfiguration<Builder> {
     /// of this authorizer and fails closed. Lean `evaluateConditions`.
     pub fn evaluate_conditions(
         &self,
-        decision: &ConditionsAwareDecision,
+        x: &ConditionsAwareDecision,
         conditions_data: &Builder::ConditionsData,
     ) -> Decision {
-        match decision {
-            ConditionsAwareDecision::ConditionsMap(conditions_map) => {
+        match x {
+            ConditionsAwareDecision::ConditionsMap(m) => {
                 let concrete_input = self.builder.to_concrete(conditions_data);
-                conditions_map.evaluate(|condition| condition_outcome(concrete_input.as_ref(), condition))
+                m.evaluate(|condition| condition_outcome(concrete_input.as_ref(), condition))
             }
             other => other.failure_decision(),
         }

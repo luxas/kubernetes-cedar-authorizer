@@ -29,9 +29,9 @@ impl ConditionsAwareDecision {
 
     /// A map without Deny and without Allow conditions is an unconditional NoOpinion.
     /// Lean `ConditionsAwareDecision.ofConditionsMap`.
-    pub fn of_conditions_map(conditions_map: ConditionsMap) -> ConditionsAwareDecision {
-        if conditions_map.well_formed() {
-            ConditionsAwareDecision::ConditionsMap(conditions_map)
+    pub fn of_conditions_map(m: ConditionsMap) -> ConditionsAwareDecision {
+        if m.well_formed() {
+            ConditionsAwareDecision::ConditionsMap(m)
         } else {
             ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
         }
@@ -41,16 +41,14 @@ impl ConditionsAwareDecision {
     /// child contains an unconditional Allow or Deny. Lean `ConditionsAwareDecision.possibleDecisions`.
     pub fn possible_decisions(&self) -> DecisionSet {
         match self {
-            ConditionsAwareDecision::Unconditional(decision) => DecisionSet::singleton(*decision),
-            ConditionsAwareDecision::ConditionsMap(conditions_map) => conditions_map.possible_decisions(),
+            ConditionsAwareDecision::Unconditional(d) => DecisionSet::singleton(*d),
+            ConditionsAwareDecision::ConditionsMap(m) => m.possible_decisions(),
             ConditionsAwareDecision::Union(inner) => {
-                let children = inner
-                    .iter()
-                    .fold(DecisionSet::empty(), |set, (_, child)| set.union(&child.possible_decisions()));
+                let children = children_possible_decisions(inner, 0);
                 DecisionSet {
                     allow: children.allow,
                     deny: children.deny,
-                    no_opinion: !inner.iter().any(|(_, child)| child.contains_unconditional_allow_or_deny()),
+                    no_opinion: !children_contain_unconditional_allow_or_deny(inner, 0),
                 }
             }
         }
@@ -59,11 +57,9 @@ impl ConditionsAwareDecision {
     /// Go `ContainsUnconditionalAllowOrDeny`. Lean `ConditionsAwareDecision.containsUnconditionalAllowOrDeny`.
     pub fn contains_unconditional_allow_or_deny(&self) -> bool {
         match self {
-            ConditionsAwareDecision::Unconditional(decision) => *decision != Decision::NoOpinion,
+            ConditionsAwareDecision::Unconditional(d) => *d != Decision::NoOpinion,
             ConditionsAwareDecision::ConditionsMap(_) => false,
-            ConditionsAwareDecision::Union(inner) => {
-                inner.iter().any(|(_, child)| child.contains_unconditional_allow_or_deny())
-            }
+            ConditionsAwareDecision::Union(inner) => children_contain_unconditional_allow_or_deny(inner, 0),
         }
     }
 
@@ -81,9 +77,31 @@ impl ConditionsAwareDecision {
     /// unconditional, otherwise the failure decision. Lean `ConditionsAwareDecision.foldDown`.
     pub fn fold_down(&self) -> Decision {
         match self {
-            ConditionsAwareDecision::Unconditional(decision) => *decision,
+            ConditionsAwareDecision::Unconditional(d) => *d,
             other => other.failure_decision(),
         }
+    }
+}
+
+/// The union of the children's possible decisions (Go `subDecisionsPossibleDecisions`). Lean
+/// `ConditionsAwareDecision.childrenPossibleDecisions` on `inner[i..]`. Plain recursion on an index,
+/// no closure and no slice pattern: Aeneas does not translate a recursive function that recurses
+/// through a closure, nor slice patterns.
+fn children_possible_decisions(inner: &[(String, ConditionsAwareDecision)], i: usize) -> DecisionSet {
+    if i < inner.len() {
+        inner[i].1.possible_decisions().union(&children_possible_decisions(inner, i + 1))
+    } else {
+        DecisionSet::empty()
+    }
+}
+
+/// Some child contains an unconditional Allow or Deny. Lean
+/// `ConditionsAwareDecision.childrenContainUnconditionalAllowOrDeny` on `inner[i..]`.
+fn children_contain_unconditional_allow_or_deny(inner: &[(String, ConditionsAwareDecision)], i: usize) -> bool {
+    if i < inner.len() {
+        inner[i].1.contains_unconditional_allow_or_deny() || children_contain_unconditional_allow_or_deny(inner, i + 1)
+    } else {
+        false
     }
 }
 

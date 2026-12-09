@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Extract a slice of crates/core to Lean with Charon + Aeneas.
-# Usage: aeneas/extract.sh <name> <charon --start-from pattern>... [-- <extra charon args>]
+# Usage: aeneas/extract.sh                 (KcaCore, items from extract-items.txt)
+#        aeneas/extract.sh <name> <charon --start-from pattern>... [-- <extra charon args>]
 # Writes aeneas/llbc/<name>.llbc, aeneas/llbc/<name>.{charon,aeneas}.log and aeneas/Extracted/<Name>/*.lean.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 tools="${AENEAS_TOOLS:-/local/home/luxask/code/aeneas-tools}"
-name="$1"; shift
 start=(); extra=()
+if [ $# -eq 0 ]; then
+  name=KcaCore
+  while read -r item; do case "$item" in ''|'#'*) ;; *) start+=(--start-from "$item");; esac; done < "$here/extract-items.txt"
+else
+  name="$1"; shift
+fi
 while [ $# -gt 0 ]; do
   if [ "$1" = "--" ]; then shift; extra=("$@"); break; fi
   start+=(--start-from "$1"); shift

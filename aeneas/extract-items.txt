@@ -1,0 +1,12 @@
+# Charon --start-from items of the KcaCore extraction (one per line). `./extract.sh` reads this file.
+kca_core::decision
+kca_core::conditions_map::ConditionsMap::possible_decisions
+kca_core::conditions_map::ConditionsMap::failure_decision
+kca_core::conditions_map::ConditionsMap::well_formed
+kca_core::conditions_map::ConditionsMap::evaluate
+kca_core::conditions_aware_decision::ConditionsAwareDecision::is_unconditional
+kca_core::conditions_aware_decision::ConditionsAwareDecision::possible_decisions
+kca_core::conditions_aware_decision::ConditionsAwareDecision::contains_unconditional_allow_or_deny
+kca_core::conditions_aware_decision::ConditionsAwareDecision::failure_decision
+kca_core::conditions_aware_decision::ConditionsAwareDecision::fold_down
+kca_core::authorizer::full_decision

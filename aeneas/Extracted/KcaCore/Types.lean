@@ -73,6 +73,22 @@ structure conditions_map.ConditionsMap where
   no_opinion_conditions : alloc.vec.Vec conditions_map.Condition
   allow_conditions : alloc.vec.Vec conditions_map.Condition
 
+/-- [kca_core::conditions_aware_decision::ConditionsAwareDecision]
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 15:0-22:1
+    Visibility: public -/
+@[discriminant isize]
+inductive conditions_aware_decision.ConditionsAwareDecision where
+| Unconditional :
+  decision.Decision →
+  conditions_aware_decision.ConditionsAwareDecision
+| ConditionsMap :
+  conditions_map.ConditionsMap →
+  conditions_aware_decision.ConditionsAwareDecision
+| Union :
+  alloc.vec.Vec (String × conditions_aware_decision.ConditionsAwareDecision)
+    →
+  conditions_aware_decision.ConditionsAwareDecision
+
 /-- [kca_core::decision::DecisionSet]
     Source: 'crates/core/src/decision.rs', lines 16:0-20:1
     Visibility: public -/

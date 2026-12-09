@@ -191,6 +191,58 @@ def authorizer.full_decision
     then ok decision.Decision.Allow
     else ok decision.Decision.NoOpinion
 
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::is_unconditional]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 26:4-28:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.is_unconditional
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result Bool
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional _ =>
+    ok true
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
+    ok false
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ => ok false
+
+/-- [kca_core::decision::{kca_core::decision::DecisionSet}::empty]:
+    Source: 'crates/core/src/decision.rs', lines 51:4-53:5
+    Visibility: public -/
+def decision.DecisionSet.empty : Result decision.DecisionSet := do
+  ok { allow := false, deny := false, no_opinion := false }
+
+/-- [kca_core::decision::{kca_core::decision::DecisionSet}::union]:
+    Source: 'crates/core/src/decision.rs', lines 42:4-48:5
+    Visibility: public -/
+def decision.DecisionSet.union
+  (self : decision.DecisionSet) (other : decision.DecisionSet) :
+  Result decision.DecisionSet
+  := do
+  let (other1, b) ←
+    if self.allow
+    then ok (other, true)
+    else ok (other, other.allow)
+  let (other2, b1) ←
+    if self.deny
+    then ok (other1, true)
+    else ok (other1, other1.deny)
+  if self.no_opinion
+  then ok { allow := b, deny := b1, no_opinion := true }
+  else ok { other2 with allow := b, deny := b1 }
+
+/-- [kca_core::decision::{kca_core::decision::DecisionSet}::singleton]:
+    Source: 'crates/core/src/decision.rs', lines 33:4-39:5
+    Visibility: public -/
+def decision.DecisionSet.singleton
+  (d : decision.Decision) : Result decision.DecisionSet := do
+  match d with
+  | decision.Decision.Allow =>
+    ok { allow := true, deny := false, no_opinion := false }
+  | decision.Decision.Deny =>
+    ok { allow := false, deny := true, no_opinion := false }
+  | decision.Decision.NoOpinion =>
+    ok { allow := false, deny := false, no_opinion := true }
+
 /-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::possible_decisions]:
     Source: 'crates/core/src/conditions_map.rs', lines 43:4-49:5
     Visibility: public -/
@@ -199,6 +251,146 @@ def conditions_map.ConditionsMap.possible_decisions
   let b ← alloc.vec.Vec.is_empty self.allow_conditions
   let b1 ← alloc.vec.Vec.is_empty self.deny_conditions
   ok { allow := (¬ b), deny := (¬ b1), no_opinion := true }
+
+/-- [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::Decision> for kca_core::decision::Decision}::eq]:
+    Source: 'crates/core/src/decision.rs', lines 7:29-7:38
+    Visibility: public -/
+def decision.Decision.Insts.CoreCmpPartialEqDecision.eq
+  (self : decision.Decision) (other : decision.Decision) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::Decision> for kca_core::decision::Decision}]
+    Source: 'crates/core/src/decision.rs', lines 7:29-7:38 -/
+@[reducible]
+impl_def decision.Decision.Insts.CoreCmpPartialEqDecision : core.cmp.PartialEq
+  decision.Decision decision.Decision := {
+  eq := decision.Decision.Insts.CoreCmpPartialEqDecision.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    decision.Decision.Insts.CoreCmpPartialEqDecision
+}
+
+mutual
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::contains_unconditional_allow_or_deny]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 58:4-64:5
+    Visibility: public -/
+def
+  conditions_aware_decision.ConditionsAwareDecision.contains_unconditional_allow_or_deny
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result Bool
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional d =>
+    core.cmp.PartialEq.ne.trait_default
+      decision.Decision.Insts.CoreCmpPartialEqDecision d
+      decision.Decision.NoOpinion
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
+    ok false
+  | conditions_aware_decision.ConditionsAwareDecision.Union inner =>
+    let s := alloc.vec.Vec.deref inner
+    conditions_aware_decision.children_contain_unconditional_allow_or_deny s
+      0#usize
+partial_fixpoint
+
+/-- [kca_core::conditions_aware_decision::children_contain_unconditional_allow_or_deny]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 100:0-106:1 -/
+def conditions_aware_decision.children_contain_unconditional_allow_or_deny
+  (inner : Slice (String × conditions_aware_decision.ConditionsAwareDecision))
+  (i : Std.Usize) :
+  Result Bool
+  := do
+  let i1 := Slice.len inner
+  if i < i1
+  then
+    let (_, cad) ← Slice.index_usize inner i
+    let b ←
+      conditions_aware_decision.ConditionsAwareDecision.contains_unconditional_allow_or_deny
+        cad
+    if b
+    then ok true
+    else
+      let i2 ← i + 1#usize
+      conditions_aware_decision.children_contain_unconditional_allow_or_deny
+        inner i2
+  else ok false
+partial_fixpoint
+
+end
+
+mutual
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::possible_decisions]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 42:4-55:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.possible_decisions
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result decision.DecisionSet
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional d =>
+    decision.DecisionSet.singleton d
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap m =>
+    conditions_map.ConditionsMap.possible_decisions m
+  | conditions_aware_decision.ConditionsAwareDecision.Union inner =>
+    let s := alloc.vec.Vec.deref inner
+    let children ←
+      conditions_aware_decision.children_possible_decisions s 0#usize
+    let s1 := alloc.vec.Vec.deref inner
+    let b ←
+      conditions_aware_decision.children_contain_unconditional_allow_or_deny s1
+        0#usize
+    ok { children with no_opinion := (¬ b) }
+partial_fixpoint
+
+/-- [kca_core::conditions_aware_decision::children_possible_decisions]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 90:0-96:1 -/
+def conditions_aware_decision.children_possible_decisions
+  (inner : Slice (String × conditions_aware_decision.ConditionsAwareDecision))
+  (i : Std.Usize) :
+  Result decision.DecisionSet
+  := do
+  let i1 := Slice.len inner
+  if i < i1
+  then
+    let (_, cad) ← Slice.index_usize inner i
+    let ds ←
+      conditions_aware_decision.ConditionsAwareDecision.possible_decisions cad
+    let i2 ← i + 1#usize
+    let ds1 ← conditions_aware_decision.children_possible_decisions inner i2
+    decision.DecisionSet.union ds ds1
+  else decision.DecisionSet.empty
+partial_fixpoint
+
+end
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::failure_decision]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 68:4-74:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.failure_decision
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result decision.Decision
+  := do
+  let ds ←
+    conditions_aware_decision.ConditionsAwareDecision.possible_decisions self
+  if ds.deny
+  then ok decision.Decision.Deny
+  else ok decision.Decision.NoOpinion
+
+/-- [kca_core::conditions_aware_decision::{kca_core::conditions_aware_decision::ConditionsAwareDecision}::fold_down]:
+    Source: 'crates/core/src/conditions_aware_decision.rs', lines 78:4-83:5
+    Visibility: public -/
+def conditions_aware_decision.ConditionsAwareDecision.fold_down
+  (self : conditions_aware_decision.ConditionsAwareDecision) :
+  Result decision.Decision
+  := do
+  match self with
+  | conditions_aware_decision.ConditionsAwareDecision.Unconditional d => ok d
+  | conditions_aware_decision.ConditionsAwareDecision.ConditionsMap _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
+  | conditions_aware_decision.ConditionsAwareDecision.Union _ =>
+    conditions_aware_decision.ConditionsAwareDecision.failure_decision self
 
 /-- [kca_core::conditions_map::{kca_core::conditions_map::ConditionsMap}::failure_decision]:
     Source: 'crates/core/src/conditions_map.rs', lines 52:4-58:5
@@ -446,23 +638,6 @@ def decision.Decision.Insts.CoreMarkerCopy : core.marker.Copy decision.Decision
   cloneInst := decision.Decision.Insts.CoreCloneClone
 }
 
-/-- [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::Decision> for kca_core::decision::Decision}::eq]:
-    Source: 'crates/core/src/decision.rs', lines 7:29-7:38
-    Visibility: public -/
-def decision.Decision.Insts.CoreCmpPartialEqDecision.eq
-  (self : decision.Decision) (other : decision.Decision) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::Decision> for kca_core::decision::Decision}]
-    Source: 'crates/core/src/decision.rs', lines 7:29-7:38 -/
-@[reducible]
-def decision.Decision.Insts.CoreCmpPartialEqDecision : core.cmp.PartialEq
-  decision.Decision decision.Decision := {
-  eq := decision.Decision.Insts.CoreCmpPartialEqDecision.eq
-}
-
 /-- Trait implementation: [kca_core::decision::{impl core::marker::StructuralPartialEq for kca_core::decision::Decision}]
     Source: 'crates/core/src/decision.rs', lines 7:29-7:38 -/
 @[reducible]
@@ -561,9 +736,11 @@ def decision.DecisionSet.Insts.CoreCmpPartialEqDecisionSet.eq
 /-- Trait implementation: [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::DecisionSet> for kca_core::decision::DecisionSet}]
     Source: 'crates/core/src/decision.rs', lines 15:29-15:38 -/
 @[reducible]
-def decision.DecisionSet.Insts.CoreCmpPartialEqDecisionSet : core.cmp.PartialEq
-  decision.DecisionSet decision.DecisionSet := {
+impl_def decision.DecisionSet.Insts.CoreCmpPartialEqDecisionSet :
+  core.cmp.PartialEq decision.DecisionSet decision.DecisionSet := {
   eq := decision.DecisionSet.Insts.CoreCmpPartialEqDecisionSet.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    decision.DecisionSet.Insts.CoreCmpPartialEqDecisionSet
 }
 
 /-- Trait implementation: [kca_core::decision::{impl core::marker::StructuralPartialEq for kca_core::decision::DecisionSet}]
@@ -599,44 +776,6 @@ def decision.DecisionSet.has
   | decision.Decision.Allow => ok self.allow
   | decision.Decision.Deny => ok self.deny
   | decision.Decision.NoOpinion => ok self.no_opinion
-
-/-- [kca_core::decision::{kca_core::decision::DecisionSet}::singleton]:
-    Source: 'crates/core/src/decision.rs', lines 33:4-39:5
-    Visibility: public -/
-def decision.DecisionSet.singleton
-  (d : decision.Decision) : Result decision.DecisionSet := do
-  match d with
-  | decision.Decision.Allow =>
-    ok { allow := true, deny := false, no_opinion := false }
-  | decision.Decision.Deny =>
-    ok { allow := false, deny := true, no_opinion := false }
-  | decision.Decision.NoOpinion =>
-    ok { allow := false, deny := false, no_opinion := true }
-
-/-- [kca_core::decision::{kca_core::decision::DecisionSet}::union]:
-    Source: 'crates/core/src/decision.rs', lines 42:4-48:5
-    Visibility: public -/
-def decision.DecisionSet.union
-  (self : decision.DecisionSet) (other : decision.DecisionSet) :
-  Result decision.DecisionSet
-  := do
-  let (other1, b) ←
-    if self.allow
-    then ok (other, true)
-    else ok (other, other.allow)
-  let (other2, b1) ←
-    if self.deny
-    then ok (other1, true)
-    else ok (other1, other1.deny)
-  if self.no_opinion
-  then ok { allow := b, deny := b1, no_opinion := true }
-  else ok { other2 with allow := b, deny := b1 }
-
-/-- [kca_core::decision::{kca_core::decision::DecisionSet}::empty]:
-    Source: 'crates/core/src/decision.rs', lines 51:4-53:5
-    Visibility: public -/
-def decision.DecisionSet.empty : Result decision.DecisionSet := do
-  ok { allow := false, deny := false, no_opinion := false }
 
 /-- [kca_core::decision::{impl core::fmt::Debug for kca_core::decision::ConditionEvaluationResult}::fmt]:
     Source: 'crates/core/src/decision.rs', lines 58:9-58:14
@@ -704,12 +843,14 @@ def
 /-- Trait implementation: [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::ConditionEvaluationResult> for kca_core::decision::ConditionEvaluationResult}]
     Source: 'crates/core/src/decision.rs', lines 58:29-58:38 -/
 @[reducible]
-def
+impl_def
   decision.ConditionEvaluationResult.Insts.CoreCmpPartialEqConditionEvaluationResult
   : core.cmp.PartialEq decision.ConditionEvaluationResult
   decision.ConditionEvaluationResult := {
   eq :=
     decision.ConditionEvaluationResult.Insts.CoreCmpPartialEqConditionEvaluationResult.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    decision.ConditionEvaluationResult.Insts.CoreCmpPartialEqConditionEvaluationResult
 }
 
 /-- Trait implementation: [kca_core::decision::{impl core::marker::StructuralPartialEq for kca_core::decision::ConditionEvaluationResult}]
@@ -823,9 +964,11 @@ def decision.BooleanOrError.Insts.CoreCmpPartialEqBooleanOrError.eq
 /-- Trait implementation: [kca_core::decision::{impl core::cmp::PartialEq<kca_core::decision::BooleanOrError> for kca_core::decision::BooleanOrError}]
     Source: 'crates/core/src/decision.rs', lines 79:29-79:38 -/
 @[reducible]
-def decision.BooleanOrError.Insts.CoreCmpPartialEqBooleanOrError :
+impl_def decision.BooleanOrError.Insts.CoreCmpPartialEqBooleanOrError :
   core.cmp.PartialEq decision.BooleanOrError decision.BooleanOrError := {
   eq := decision.BooleanOrError.Insts.CoreCmpPartialEqBooleanOrError.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    decision.BooleanOrError.Insts.CoreCmpPartialEqBooleanOrError
 }
 
 /-- Trait implementation: [kca_core::decision::{impl core::marker::StructuralPartialEq for kca_core::decision::BooleanOrError}]
