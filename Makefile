@@ -11,18 +11,13 @@ DOCKER ?= docker
 
 KIND_CLUSTER = kubernetes-cedar-authorizer
 KIND_CONFIG ?= localdev/kind.yaml
-# The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes.
+# The kind node image of Kubernetes v1.38.0-rc.0 (localdev/versions.env), built from the release tarball.
 # localdev/kind.yaml names the same image: keep the two in sync.
-NODE_IMAGE ?= kindest/node:luxas_conditional_authz_4_latest
-# Checkout of that branch, used by `make node-image`
-K8S_SRC ?= ../kubernetes
+NODE_IMAGE ?= kindest/node:v1.38.0-rc.0-conditional-authorization
 
 .PHONY: node-image
 node-image:
-	@if [[ ! -d "${K8S_SRC}/.git" && ! -f "${K8S_SRC}/.git" ]]; then \
-		echo "K8S_SRC=${K8S_SRC} is not a git checkout. Clone https://github.com/luxas/kubernetes, check out conditional_authz_4 and pass K8S_SRC=<path>" >&2; exit 1; \
-	fi
-	kind build node-image "${K8S_SRC}" --image "${NODE_IMAGE}"
+	NODE_IMAGE=${NODE_IMAGE} ./localdev/build-node-image.sh
 
 .PHONY: registry
 registry:

@@ -158,31 +158,14 @@ $ kind version
 kind v0.33.0 go1.26.7 darwin/arm64
 ```
 
-Clone Lucas' Kubernetes fork, and check out the `conditional_authz_4` branch:
-
-```bash
-cd .. # Go to the parent directory of this repository
-git clone https://github.com/luxas/kubernetes.git
-cd kubernetes
-git checkout conditional_authz_4
-cd ../kubernetes-cedar-authorizer
-```
-
-Compile Kubernetes from source into the kind node image
-`kindest/node:luxas_conditional_authz_4_latest` (the Kubernetes checkout is
-expected in `../kubernetes`, override with `K8S_SRC=/path/to/kubernetes`):
+Build the kind node image of Kubernetes v1.38.0-rc.0, which has conditional
+authorization behind the `ConditionalAuthorization` feature gate. `make node-image`
+downloads the release tarball, checks its sha512 (`localdev/versions.env`) and runs
+`kind build node-image`:
 
 ```bash
 make node-image
 ```
-
-Note: There is a thousand things that can fail when compiling Kubernetes from
-source. For example, if you're on a Mac, you most likely need to install gnu tar
-(`brew install gnu-tar`), and set your default shell to bash from homebrew
-(`brew install bash`, `sudo ln -s <bash install path> /usr/local/bin/bash`, and
-`chpass -s /usr/local/bin/bash`) in order for kubernetes to compile correctly.
-`kind build node-image` finds the version through `git describe`, so the
-checkout needs the Kubernetes tags (`git fetch --tags https://github.com/kubernetes/kubernetes`).
 
 Finally, we are ready to build the webhook image, start kind with it, and run
 the demo:
@@ -201,8 +184,9 @@ On a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints `tmpfs`), use
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:
 ```bash
-# Create a SelfSubjectAccessReview checking if alice can create a secret
-kubectl create --as alice -f - -o yaml << EOF
+# Create a SelfSubjectAccessReview checking if alice can create a secret (--validate=false: client-side
+# validation lists CRDs, a read, which alice may not do)
+kubectl create --as alice --validate=false -f - -o yaml << EOF
 apiVersion: authorization.k8s.io/v1
 kind: SelfSubjectAccessReview
 spec:
@@ -223,11 +207,12 @@ kubectl create secret --as alice generic basic-secret --type=kubernetes.io/basic
 # Fail to get secrets unconstrained, as no policy allows this
 kubectl get secrets --as alice
 
-# Succeed in listing secrets with a field selector, as there is a conditional policy allowing this
+# Listing secrets with a field selector: this version of the webhook answers reads NoOpinion, so it is
+# forbidden although a policy for it exists
 kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
 ```
 
-Then, follow the [getting started guide].
+The [getting started guide] describes the SubjectAccessReview wire before v1.38.
 
 ## Layout
 

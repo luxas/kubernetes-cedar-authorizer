@@ -3,12 +3,10 @@ apiVersion: kind.x-k8s.io/v1alpha4
 kind: Cluster
 name: kubernetes-cedar-authorizer
 featureGates:
-  AuthorizeNodeWithSelectors: true
-  AuthorizeWithSelectors: true
   ConditionalAuthorization: true
 nodes:
 - role: control-plane
-  image: kindest/node:luxas_conditional_authz_4_latest
+  image: kindest/node:v1.38.0-rc.0-conditional-authorization
   kubeadmConfigPatches:
   - |
     kind: ClusterConfiguration
