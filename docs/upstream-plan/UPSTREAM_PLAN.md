@@ -2,7 +2,7 @@
 
 Status: PLAN ONLY. No branch, commit or push was made. Revision 5, 2026-12-15, with the cvc5 decision of 17:00 applied (below).
 
-**cvc5 decision (owner, 2026-12-15 17:00, applied to this file).** PR 0 to PR 2 use cvc5 **1.3.1**. The Cedar fork of the old code (792e6d2) cannot decode some cvc5 1.4.1 models (`((as some (Option R1)) R1)` gives HTTP 500 "failed to decode model"); `test_is_authorized` hid it because an error became NoOpinion (PR 0 fix: errors fail the test). **PR 3 bumps cvc5 to 1.4.1 in the same PR as the Cedar pin `ea938ca`, with a test that the new decoder handles the 1.4.1 `(as some …)` model.** The 2 table cases of PR 1 (node-1 watch pods without selectors, nodeName in {1,2}) are live on 1.3.1. Workflow files are pushed by the owner; copies per branch are in `impl/workflows/`.
+**cvc5 decision (owner, 2026-12-15 17:00, revised 18:50 during PR 3, applied to this file).** PR 0 to PR 5 use cvc5 **1.3.1**; PR 6, the PR that removes the Cedar fork of the old code, moves to **1.4.1**. The rule: use 1.3.1 where the old code is green, and bump cvc5 together with Cedar. The fork (792e6d2) cannot decode a model in which an optional attribute with an empty record type is present (`((as some (Option R1)) R1)` gives `DecodeModel(UnknownLiteral(..))`, HTTP 500); cvc5 1.4.1 picks such a model for 2 table cases, 1.3.1 does not, and a policy that forces the attribute makes 1.3.1 produce it too. `test_is_authorized` hid this because an error became NoOpinion (PR 0 fix: errors fail the test). PR 3 adds `crates/core/tests/model_decoding.rs`: the pin decodes that model, on cvc5 1.3.1. PR 6 re-runs the suite on 1.4.1. Workflow files are pushed by the owner; copies per branch are in `impl/workflows/`.
 
 **Changed 2026-12-15 (rev 5).** This revision answers `PLAN_REVIEW_3.md` (details per finding in `REVIEW_RESPONSE_3.md`) and applies the owner's decisions of 16:00:
 - **Renumbering.** No letter suffixes. Old 3a, 3b, 3c are now PR 3, 4 and 5. Old 4 (remove legacy) is PR 6, old 5 (hardening) is PR 7, and old 6 (reads and solver pool) is PR 8.
@@ -27,7 +27,7 @@ Rev 4 applied the owner's answers to Q2 to Q8. Rev 3 answered `PLAN_REVIEW_2.md`
 | Rewrite | `7-reads` `f357068`. `5-rust-webhook` `2a3139a` is the state without reads, used for PR 3 to PR 5. | `git show 5-rust-webhook:<path>` |
 | Cedar pin | `cedar-policy/cedar` `ea938ca4f27f`, the head of open PR #2581, branch `stack/tpe-api-json-cli` (owner: kept, risk accepted) | Commits after the old pin `99a88d5`: `163d30db`, `da79dfa9`, `0810fcdf` (closed flag on `PartialRecord`), `e0a81015`, `40db247b` (JSON format for partial entities), `7fa1c63b`, `ea938ca4` |
 | kind | v0.29.0 2025-05-21, v0.31.0 2025-12-18, v0.33.0 2026-08-26 | GitHub API |
-| cvc5 | 1.3.1 (PR 0 to PR 2) and 1.4.1 (PR 3 on), `Linux-x86_64-static` and `Linux-arm64-static` (HTTP 200); sha256 of 1.3.1: x86_64 `1a1cda20…3ed1`, arm64 `fe2b6618…f6f2` | `curl -I` |
+| cvc5 | 1.3.1 (PR 0 to PR 5) and 1.4.1 (PR 6 on), `Linux-x86_64-static` and `Linux-arm64-static` (HTTP 200); sha256 of 1.3.1: x86_64 `1a1cda20…3ed1`, arm64 `fe2b6618…f6f2` | `curl -I` |
 | Issue #16 | "Align schema generation with the authorizer" | `FOLLOWUPS.md` 1 |
 
 ## 2. Measured facts
@@ -345,7 +345,7 @@ Checks: `--list` diff; third-party `Cargo.lock` versions unchanged.
 
 Size ≈ 1,960. New tests (live): in-file 15, `fail_closed` 16, `differential` 1, `reference_vectors` 3, **35** in all.
 
-**cvc5 1.4.1 from here** (`Dockerfile`, `ci.yml`, `require_cvc5`, README, in this PR). A new test feeds the Cedar pin's decoder a cvc5 1.4.1 model with `((as some (Option R1)) R1)` (the model that makes the old fork fail) and expects it to decode.
+**cvc5 stays 1.3.1** (owner, 18:50): the old code still runs on the fork. A new test, `tests/model_decoding.rs`, asks for a request with a present empty-record attribute; cvc5 1.3.1 answers with that model, the fork fails on it, the pin decodes it. Its dev-dependency `cedar-policy-symcc` at the pin moves tokio 1.47.1 -> 1.54.2 (with tokio-macros, libc, mio, socket2) in the lock; that reaches the shipped binary.
 
 Mutants: an erroring forbid that is not Deny; a fold that drops Deny conditions; flipped effects; one vector edited.
 
@@ -468,7 +468,7 @@ Its 8 in-file tests go with it:
 - `extended_sar` 2
 - `authorization_conditions_review` 1
 
-The fork Cedar leaves the lock.
+The fork Cedar leaves the lock. **cvc5 moves to 1.4.1** in the same PR (Dockerfile and checksums, `ci.yml`, `require_cvc5`, README); the 2 table cases that failed on 1.4.1 go with the old code, and the remaining suite (including `model_decoding`) is re-run on 1.4.1.
 
 **Schema:**
 - `kca-schema` moves to `ea938ca`, with 3 × `external: false,`.
@@ -550,7 +550,7 @@ One branch at a time, cut from the reviewed tip. The upstream PRs are the owner'
 **Open: none.**
 
 **Settled (owner, 2026-12-15):**
-- **Base and CI:** base `0543dde`; PR 0; the harness on `conditional_authz_4` with the node image rebuilt every run; Rust 1.89 from PR 0; cvc5 1.3.1 (PR 0 to PR 2; PR 3 moves to 1.4.1) everywhere.
+- **Base and CI:** base `0543dde`; PR 0; the harness on `conditional_authz_4` with the node image rebuilt every run; Rust 1.89 from PR 0; cvc5 1.3.1 (PR 0 to PR 5; PR 6, which removes the fork, moves to 1.4.1) everywhere.
 - **Repo contents:** the vectors kept; the commit trailer.
 - **Façade and server:** a narrow façade, as a fail-closed stub in PR 2 and real in PR 4 (ruling F1). The server stays unchanged until PR 7, and env, binary and contract changes happen in PR 7, apart from PR 5's listed delta.
 - **Cedar:** pin `ea938ca` without a fork tag, risk accepted (repin is a follow-up).
