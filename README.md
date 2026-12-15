@@ -264,6 +264,21 @@ and for the request headers, and 30 s for the body (408). SIGTERM and SIGINT sto
 Any setting that cannot be used (an unreadable file, a policy that does not validate, a bad address) ends the process
 with an error that names it, before the socket is bound.
 
+The API server's authorization configuration for this webhook must use `subjectAccessReviewVersion: v1` (a
+SubjectAccessReview of another version is a 400) and `failurePolicy: Deny`. The answers that are not a decision
+(400 for a body that is no review, 413 for one above 8 MiB, 408 for a body slower than 30 s) are then a Deny; with
+`failurePolicy: NoOpinion` they would be NoOpinion where a forbid could apply. The conditions endpoint fails closed in
+the API server either way. A client certificate is checked against the CA only: any certificate that CA signs may
+call, so use a CA that only the API server's certificate comes from.
+
+What the SubjectAccessReview carries is decided at authorization; an optional attribute it does not carry (a `uid`
+the user does not have, the namespace of a cluster-scoped request) stays open and is decided at admission from the
+AdmissionRequest. The two agree, except when a Namespace is created: the SubjectAccessReview then has no namespace and
+no name. With `metadata.name`, the AdmissionRequest carries the object's name as both (`handlers/create.go:152-157` in
+v1.38.0-rc.0); with `generateName`, both stay empty in the AdmissionRequest, because the name is generated later
+(`registry/generic/registry/store.go:619-625`), and only the object has it. A policy on a Namespace create should
+therefore test `resource.name`, which comes from the object, not `resource.namespace`.
+
 The schema describes the principal (`username`, `groups`, `uid`, `extra`) and one entity type per resource and
 subresource, with `apiGroup`, `resource`, `subresource`, `namespace`, `name`, and `request` and `stored` holding the new
 and the old object under their API version. Annotations map the resources to the entity types: `@apiGroup("<group>")`
