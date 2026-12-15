@@ -6,13 +6,11 @@ rust-version.workspace = true
 
 # Pure crate: no I/O, no async, no network dependencies.
 [dependencies]
-# Pinned by commit: the head of cedar-policy/cedar#2581 (typed partial evaluation with a JSON format for
-# partial entities). The webhook and the schema generator stay on their own Cedar until the old code is removed.
-cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598", features = ["tpe"] }
+cedar-policy = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.10"
 
 [dev-dependencies]
 # The symbolic compiler at the same revision: the model decoding test (tests/model_decoding.rs).
-cedar-policy-symcc = { git = "https://github.com/cedar-policy/cedar.git", rev = "ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598" }
+cedar-policy-symcc = { workspace = true }
 tokio = { workspace = true }

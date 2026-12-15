@@ -69,6 +69,7 @@ pub fn make_stringmap_type(
                     tags: Some(val_ty),
                 }),
                 annotations: Default::default(),
+                external: false,
                 loc: Default::default(),
             },
         )
