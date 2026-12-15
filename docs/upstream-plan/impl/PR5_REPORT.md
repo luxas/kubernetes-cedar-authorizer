@@ -93,7 +93,7 @@ Sources: `wire.rs`, `service.rs` and the integration tests from `5-rust-webhook`
 5. **`wire.rs`**: `into_attributes` fills `..Default::default()` for the version and selectors, which only reads use.
 6. **Annotation parsing**: about 90 lines in `config.rs` with the policy-file reading, plus 4 tests (plan ≈ 40 + 4).
 7. **localdev**: `build-node-image.sh` and `versions.env` live in `localdev/`, not `e2e/`. `failurePolicy` is `Deny`. The authorization config is `apiserver.config.k8s.io/v1`. The kind feature gates `AuthorizeNodeWithSelectors` and `AuthorizeWithSelectors` are dropped: the rc.0 kubelet rejects them as unknown.
-8. Size: about 1,650 non-data lines added (wire 383, service 199, config 116, main 70 changed, tests 1,000), against about 2,050 planned with the harness.
+8. Size: 2,302 lines added and 335 deleted, measured with `git diff --numstat 9eea13b..9c3febe`. JSON, `Cargo.lock` and the localdev schema are excluded; the 5,500-line old localdev schema is replaced by 45 lines. The plan estimated about 2,050 with the harness.
 
 ## Follow-ups
 
