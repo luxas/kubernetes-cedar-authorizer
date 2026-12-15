@@ -1,0 +1,73 @@
+// The schema of the case table (tests/authorize_cases.rs), in the shape the authorizer reads: the
+// principal has `username`, `groups`, `uid` and `extra`; a resource entity has `apiGroup`, `resource`,
+// `subresource`, `namespace`, `name`, and `request` and `stored` with one optional record per API version.
+// The annotations map the resources to the entity types.
+
+namespace meta {
+  type Labels = { "serviceaccounts-allowed"?: String, "env"?: String };
+  type ObjectMeta = { "name"?: String, "labels"?: Labels };
+  type Extra = {};
+}
+
+namespace k8s {
+  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
+  entity ServiceAccount = {
+    "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra,
+    "serviceAccountNamespace": String, "serviceAccountName": String
+  };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
+
+  action "*";
+  action "create", "update", "delete", "get", "list", "watch" in ["*"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::Pod, core::Node, core::Secret],
+    context: {}
+  };
+  action "patch" in ["update", "*"] appliesTo {
+    principal: [User, ServiceAccount, Node], resource: [core::Pod, core::Node, core::Secret], context: {}
+  };
+  action "deletecollection" in ["delete", "*"] appliesTo {
+    principal: [User, ServiceAccount, Node], resource: [core::Pod, core::Node, core::Secret], context: {}
+  };
+  action "impersonate" in ["*"] appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [authentication::ImpersonatedUser, authentication::ImpersonatedGroup],
+    context: {}
+  };
+}
+
+@apiGroup("")
+namespace core {
+  type PodSpec = { "nodeName"?: String };
+  type PodV1 = { "metadata"?: meta::ObjectMeta, "spec"?: PodSpec };
+  type VersionedPod = { "v1"?: PodV1 };
+  @resource("pods")
+  entity Pod = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedPod, "stored"?: VersionedPod
+  };
+
+  type NodeV1 = { "metadata"?: meta::ObjectMeta };
+  type VersionedNode = { "v1"?: NodeV1 };
+  @resource("nodes")
+  entity Node = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedNode, "stored"?: VersionedNode
+  };
+
+  type SecretV1 = { "metadata"?: meta::ObjectMeta, "type"?: String };
+  type VersionedSecret = { "v1"?: SecretV1 };
+  @resource("secrets")
+  entity Secret = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedSecret, "stored"?: VersionedSecret
+  };
+}
+
+@apiGroup("authentication.k8s.io")
+namespace authentication {
+  @resource("users")
+  entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String };
+  @resource("groups")
+  entity ImpersonatedGroup = { "apiGroup": String, "resource": String, "name"?: String };
+}

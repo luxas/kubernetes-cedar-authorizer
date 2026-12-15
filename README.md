@@ -233,8 +233,36 @@ Then, follow the [getting started guide]. To build and test the code, see [DEVEL
 ## Layout
 
 - `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
-- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`, with the authorization code.
-- `crates/core` (`kca-core`): the decision types, the Cedar authorizer for writes with the Kubernetes entity builder, and the `KubernetesAuthorizer` interface. The webhook does not use it yet.
+- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`. It answers with `kca-core`. The
+  older authorization code (`cedar_authorizer`, `k8s_authorizer`) is still in the crate but no longer used.
+- `crates/core` (`kca-core`): the decision types, the Cedar authorizer for writes with the Kubernetes entity builder, and the `KubernetesAuthorizer` interface.
+
+## The webhook
+
+The webhook speaks the conditional authorization API of Kubernetes v1.38:
+
+- `POST /authorize`: a `authorization.k8s.io/v1` SubjectAccessReview. A client that handles all five decision types
+  (`spec.authorizationOptions.handledDecisionTypes`) can get a conditional answer in `status.conditionalDecision`; any
+  other client gets the fold of it (Deny if a Deny condition could apply, else NoOpinion).
+- `POST /conditionsreview`: an `authorization.k8s.io/v1alpha1` AuthorizationConditionsReview, answered with a decision the
+  conditions allow.
+- `GET /debug/counters`: conditions reviews per user, only with `CEDAR_DEBUG_COUNTERS=1` (404 otherwise).
+- `GET /healthz`, `GET /readyz`.
+
+It listens on `0.0.0.0:$PORT` (default 8443) with TLS (`TLS_CERT_PATH`, `TLS_KEY_PATH`), and reads `CEDAR_SCHEMA_FILE` and
+`CEDAR_POLICY_FILE` at start. A policy's `@id` annotation is its id; without one the id is `policy<n>`.
+
+The schema describes the principal (`username`, `groups`, `uid`, `extra`) and one entity type per resource and
+subresource, with `apiGroup`, `resource`, `subresource`, `namespace`, `name`, and `request` and `stored` holding the new
+and the old object under their API version. Annotations map the resources to the entity types: `@apiGroup("<group>")`
+on a namespace (`""` for the core group), `@resource("<plural>")` and, for a subresource, `@subresource("<name>")` on
+an entity type. See `crates/webhook/tests/data/table.cedarschema` for an example.
+
+This version decides writes (`create`, `update`, `patch`, `delete`, `deletecollection`, `impersonate`,
+`unsafe-delete-ignore-read-errors`). Reads (`get`, `list`, `watch`), the verb `*`, constrained impersonation and
+non-resource requests are answered NoOpinion. Conditions are Cedar residual policies; the CEL response type and
+`AUTHORIZATION_RESPONSE_TYPE` are gone. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
+SubjectAccessReview wire before v1.38.
 
 ## Frequently Asked Questions
 
