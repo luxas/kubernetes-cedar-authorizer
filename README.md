@@ -147,21 +147,18 @@ A couple of critical features of Cedar are:
 
 ## Quickstart
 
-Install [kind] v0.29.0 and [kubectl] v1.33.0, e.g. through [Homebrew] on macOS:
+You need `docker` (or a CLI-compatible alternative, activate with e.g.
+`DOCKER=podman make ...`), `make`, `openssl`, [kind] v0.33.0 and [kubectl], for
+example through [Homebrew] on macOS:
 
 ```console
 $ brew install kind kubectl
 ...
 $ kind version
-kind v0.29.0 go1.24.6 darwin/arm64
-$ kubectl version               
-Client Version: v1.33.4
+kind v0.33.0 go1.26.7 darwin/arm64
 ```
 
-You'll also need `make` and `docker` (or a CLI-compatible alternative, activate
-with e.g. `DOCKER=podman make ...`).
-
-Clone Lucas' Kubernetes fork, and checkout the `conditional_authz_4` branch:
+Clone Lucas' Kubernetes fork, and check out the `conditional_authz_4` branch:
 
 ```bash
 cd .. # Go to the parent directory of this repository
@@ -171,26 +168,35 @@ git checkout conditional_authz_4
 cd ../kubernetes-cedar-authorizer
 ```
 
-Compile Kubernetes from source:
+Compile Kubernetes from source into the kind node image
+`kindest/node:luxas_conditional_authz_4_latest` (the Kubernetes checkout is
+expected in `../kubernetes`, override with `K8S_SRC=/path/to/kubernetes`):
 
 ```bash
-kind build node-image /path/to/kubernetes/source --image kindest/node:luxas_conditional_authz_4_latest
+make node-image
 ```
-
 
 Note: There is a thousand things that can fail when compiling Kubernetes from
 source. For example, if you're on a Mac, you most likely need to install gnu tar
 (`brew install gnu-tar`), and set your default shell to bash from homebrew
 (`brew install bash`, `sudo ln -s <bash install path> /usr/local/bin/bash`, and
 `chpass -s /usr/local/bin/bash`) in order for kubernetes to compile correctly.
+`kind build node-image` finds the version through `git describe`, so the
+checkout needs the Kubernetes tags (`git fetch --tags https://github.com/kubernetes/kubernetes`).
 
-Finally, we are ready to build the webhook image and start kind:
+Finally, we are ready to build the webhook image, start kind with it, and run
+the demo:
 
 ```bash
 make kind
+make demo
 ```
 
-For a quick demo using the provided schema and policy, you can run a few kubectl commands
+`make demo` runs the `kubectl` commands below, and fails if an outcome differs
+from the one described.
+
+For a quick demo using the provided schema and policy, you can also run the
+commands by hand:
 ```bash
 # Create a SelfSubjectAccessReview checking if alice can create a secret
 kubectl create --as alice -f - -o yaml << EOF
@@ -219,6 +225,18 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 ```
 
 Then, follow the [getting started guide].
+
+## Running the tests
+
+You need Rust 1.89 or newer and [cvc5] 1.4.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
+The tests that use the solver fail with a clear message if cvc5 is missing or has another version.
+
+```bash
+cargo test --locked --all-targets
+```
+
+The golden files under `src/schema/testfiles` and `src/cedar_authorizer/kube_invariants/testfiles`
+are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 
 ## Frequently Asked Questions
 
@@ -265,5 +283,6 @@ This project:
 [conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
+[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.1
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
