@@ -1,9 +1,11 @@
 {
- "_comment": "Each case is a SubjectAccessReview spec and the expected answer of the binary over HTTPS: allow, conditional or no_opinion. response_type_rows check the form of a conditional answer for both values of AUTHORIZATION_RESPONSE_TYPE.",
+ "_comment": "Each case is a SubjectAccessReview spec and the expected answer of the binary over HTTPS: allow, conditional or no_opinion. status: live (the answer comes from the policies), ignored (an allow or a conditional answer this version does not give; reason says why), vacuous (the expected no_opinion is given for the reason named, not because of the policies; the case runs and is counted). detail_rows check the form of a conditional answer and of an allow.",
  "cases": [
   {
    "id": "superadmin-can-do-anything-on-any-verb",
    "description": "superadmin can do anything on any verb",
+   "status": "ignored",
+   "reason": "the verb * is answered NoOpinion: this authorizer decides one write verb at a time",
    "spec": {
     "user": "superadmin",
     "resourceAttributes": {
@@ -20,6 +22,8 @@
   {
    "id": "admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to",
    "description": "admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace",
+   "status": "vacuous",
+   "reason": "the verb * is answered NoOpinion: this authorizer decides one write verb at a time",
    "spec": {
     "user": "admin",
     "resourceAttributes": {
@@ -36,6 +40,8 @@
   {
    "id": "admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde",
    "description": "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "admin",
     "resourceAttributes": {
@@ -52,6 +58,7 @@
   {
    "id": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
    "description": "serviceaccount can create pods in its own namespace, if the namespace has the label",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:bar",
     "resourceAttributes": {
@@ -68,6 +75,7 @@
   {
    "id": "serviceaccount-cannot-create-pods-in-another-namespace",
    "description": "serviceaccount cannot create pods in another namespace",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:bar",
     "resourceAttributes": {
@@ -84,6 +92,7 @@
   {
    "id": "serviceaccount-cannot-create-pods-in-the-supersecret-namespa",
    "description": "serviceaccount cannot create pods in the supersecret namespace",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:supersecret:bar",
     "resourceAttributes": {
@@ -95,11 +104,14 @@
      "name": ""
     }
    },
-   "expected": "no_opinion"
+   "expected": "deny",
+   "note": "was no_opinion: the earlier authorizer answered a matching forbid with NoOpinion; a forbid is Deny"
   },
   {
    "id": "anonymous-user-can-get-openapi-v2",
    "description": "anonymous user can get openapi v2",
+   "status": "ignored",
+   "reason": "non-resource requests are answered NoOpinion: this authorizer decides resource writes",
    "spec": {
     "user": "system:anonymous",
     "nonResourceAttributes": {
@@ -112,6 +124,8 @@
   {
    "id": "anonymous-user-can-get-openapi-v3",
    "description": "anonymous user can get openapi v3",
+   "status": "ignored",
+   "reason": "non-resource requests are answered NoOpinion: this authorizer decides resource writes",
    "spec": {
     "user": "system:anonymous",
     "nonResourceAttributes": {
@@ -124,6 +138,8 @@
   {
    "id": "anonymous-user-cannot-get-other-paths",
    "description": "anonymous user cannot get other paths",
+   "status": "vacuous",
+   "reason": "non-resource requests are answered NoOpinion: this authorizer decides resource writes",
    "spec": {
     "user": "system:anonymous",
     "nonResourceAttributes": {
@@ -136,6 +152,8 @@
   {
    "id": "anonymous-user-cannot-get-any-path",
    "description": "anonymous user cannot get any path",
+   "status": "vacuous",
+   "reason": "non-resource requests are answered NoOpinion: this authorizer decides resource writes",
    "spec": {
     "user": "system:anonymous",
     "nonResourceAttributes": {
@@ -148,6 +166,8 @@
   {
    "id": "a-node-can-only-get-its-own-node-object",
    "description": "a node can only get its own node object",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -164,6 +184,8 @@
   {
    "id": "a-node-cannot-get-other-nodes",
    "description": "a node cannot get other nodes",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -180,6 +202,8 @@
   {
    "id": "node-1-can-watch-its-own-pods-cluster-wide-except-in-the-sup",
    "description": "node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -214,6 +238,8 @@
   {
    "id": "node-1-cannot-watch-all-pods-cluster-wide",
    "description": "node-1 cannot watch all pods cluster-wide",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -230,6 +256,8 @@
   {
    "id": "node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is",
    "description": "node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -265,6 +293,8 @@
   {
    "id": "lucas-can-get-pods-in-the-notinstorage-namespace",
    "description": "lucas can get pods in the notinstorage namespace",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "lucas",
     "groups": [
@@ -284,6 +314,8 @@
   {
    "id": "lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op",
    "description": "lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "lucas",
     "groups": [
@@ -303,6 +335,8 @@
   {
    "id": "user-should-not-be-able-to-get-resource-foo-across-all-api-g",
    "description": "user should not be able to get resource foo across all API groups when resource.apiGroup='*'",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "explicitwildcardshouldfail",
     "resourceAttributes": {
@@ -319,6 +353,8 @@
   {
    "id": "user-should-be-able-to-get-resource-foo-across-all-api-group",
    "description": "user should be able to get resource foo across all API groups when resource.apiGroup is omitted",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "omittedconditionok",
     "resourceAttributes": {
@@ -335,6 +371,8 @@
   {
    "id": "singleitemwatch-can-watch-pod-bar-in-the-foo-namespace",
    "description": "singleitemwatch can watch pod bar in the foo namespace",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "singleitemwatch",
     "resourceAttributes": {
@@ -369,6 +407,8 @@
   {
    "id": "singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t",
    "description": "singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "singleitemwatch",
     "resourceAttributes": {
@@ -403,6 +443,8 @@
   {
    "id": "contour-can-list-secrets-cluster-wide-except-the-supersecret",
    "description": "contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -450,6 +492,8 @@
   {
    "id": "contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr",
    "description": "contour cannot list istio's secrets cluster-wide, if the secret has the correct labels",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -498,6 +542,8 @@
   {
    "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-sec",
    "description": "contour cannot list secrets cluster-wide, if confidential secrets could match the label selector",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -544,6 +590,8 @@
   {
    "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-or",
    "description": "contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match the label selector (whole clearancelevel label selector omitted)",
+   "status": "vacuous",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -583,6 +631,8 @@
   {
    "id": "oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the",
    "description": "oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace",
+   "status": "ignored",
+   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
    "spec": {
     "user": "oidc:foo",
     "resourceAttributes": {
@@ -618,6 +668,7 @@
   {
    "id": "oidc-front-proxy-group-members-can-impersonate-users-with-th",
    "description": "oidc-front-proxy group members can impersonate users with the oidc: prefix",
+   "status": "live",
    "spec": {
     "user": "anything",
     "groups": [
@@ -637,6 +688,7 @@
   {
    "id": "oidc-front-proxy-group-members-cannot-impersonate-users-with",
    "description": "oidc-front-proxy group members cannot impersonate users without the oidc: prefix",
+   "status": "live",
    "spec": {
     "user": "anything",
     "groups": [
@@ -656,6 +708,7 @@
   {
    "id": "oidc-front-proxy-group-members-cannot-impersonate-groups-wit",
    "description": "oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user also has the oidc: prefix",
+   "status": "live",
    "spec": {
     "user": "anything",
     "groups": [
@@ -675,6 +728,8 @@
   {
    "id": "oidc-front-proxy-group-members-can-constrained-impersonate-u",
    "description": "oidc-front-proxy group members can constrained impersonate users with the oidc: prefix",
+   "status": "ignored",
+   "reason": "constrained impersonation is answered NoOpinion: this authorizer has no such verb",
    "spec": {
     "user": "anything",
     "groups": [
@@ -694,6 +749,8 @@
   {
    "id": "oidc-front-proxy-group-members-cannot-constrained-impersonat",
    "description": "oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix",
+   "status": "vacuous",
+   "reason": "constrained impersonation is answered NoOpinion: this authorizer has no such verb",
    "spec": {
     "user": "anything",
     "groups": [
@@ -713,6 +770,8 @@
   {
    "id": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
    "description": "oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user also has the oidc: prefix",
+   "status": "ignored",
+   "reason": "constrained impersonation is answered NoOpinion: this authorizer has no such verb",
    "spec": {
     "user": "anything",
     "groups": [
@@ -732,6 +791,8 @@
   {
    "id": "admin-cannot-do-anything-in-the-supersecret-namespace",
    "description": "admin cannot do anything (verb *) in the supersecret namespace, as a forbid applies to every action there",
+   "status": "vacuous",
+   "reason": "the verb * is answered NoOpinion: this authorizer decides one write verb at a time",
    "spec": {
     "user": "admin",
     "resourceAttributes": {
@@ -746,49 +807,17 @@
    "expected": "no_opinion"
   }
  ],
- "response_type_rows": [
+ "detail_rows": [
   {
-   "id": "cedar-conditional-serviceaccount-create",
+   "id": "conditional-serviceaccount-create",
    "case": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
-   "response_type": "cedar",
    "expected": "conditional",
-   "condition_type": "cedarpolicy.com/authorization-cedar",
+   "condition_type": "kubernetes.cedarpolicy.com/residual-policy",
    "condition_contains": "serviceaccounts-allowed"
   },
   {
-   "id": "cedar-conditional-constrained-impersonate-groups",
-   "case": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
-   "response_type": "cedar",
-   "expected": "conditional",
-   "condition_type": "cedarpolicy.com/authorization-cedar",
-   "condition_contains": "oidc:*"
-  },
-  {
-   "id": "cedar-allow-has-no-conditions",
-   "case": "superadmin-can-do-anything-on-any-verb",
-   "response_type": "cedar",
-   "expected": "allow"
-  },
-  {
-   "id": "cel-conditional-serviceaccount-create",
-   "case": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
-   "response_type": "cel",
-   "expected": "conditional",
-   "condition_type": "k8s.io/authorization-cel",
-   "condition_contains": "resource.namespaceMetadata.labels"
-  },
-  {
-   "id": "cel-conditional-constrained-impersonate-groups",
-   "case": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
-   "response_type": "cel",
-   "expected": "conditional",
-   "condition_type": "k8s.io/authorization-cel",
-   "condition_contains": "startsWith('oidc:')"
-  },
-  {
-   "id": "cel-allow-has-no-conditions",
-   "case": "superadmin-can-do-anything-on-any-verb",
-   "response_type": "cel",
+   "id": "allow-has-no-conditions",
+   "case": "oidc-front-proxy-group-members-can-impersonate-users-with-th",
    "expected": "allow"
   }
  ]

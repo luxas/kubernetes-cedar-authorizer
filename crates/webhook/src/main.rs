@@ -1,28 +1,17 @@
 use axum::{
-    extract::Json,
+    body::Bytes,
+    extract::State,
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Router,
 };
-use itertools::Itertools;
-use kubernetes_cedar_authorizer::{
-    cedar_authorizer::{self, symcc::LocalSolverFactory},
-    k8s_authorizer::{
-        self, KubernetesAuthorizer, SubjectAccessReview, SubjectAccessReviewConditionSet,
-        SubjectAccessReviewStatus,
-    },
-};
-
 use axum_server::tls_rustls::RustlsConfig;
-use cedar_policy::PolicySet;
-// use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewStatus};
-use std::sync::Arc;
-
-use axum::extract::State;
-use cedar_policy::SchemaWarning;
-use cedar_policy_core::{extensions::Extensions, validator::json_schema::Fragment};
-use std::collections::HashMap;
+use kubernetes_cedar_authorizer::{config, service};
 use std::net::SocketAddr;
-use tracing::{error, instrument};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tracing::error;
 
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_sdk::trace::SdkTracerProvider;
@@ -104,58 +93,26 @@ async fn run() -> Result<(), SetupError> {
             error,
         })?;
 
-    // Load schema for validation; TODO: make dynamic
-    let schema_path =
-        std::env::var("CEDAR_SCHEMA_FILE").unwrap_or_else(|_| "k8s.cedarschema".to_string());
-    let is_cedarschema = schema_path.ends_with(".cedarschema");
-    let schema_file = std::fs::read_to_string(schema_path).map_err(SetupError::todo)?;
-
-    // IF filename ends in .cedarschema, use from_cedarschema_str, otherwise use from_json_str
-    let (schema, _warnings) = if is_cedarschema {
-        let (schema, warnings) =
-            Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
-                .map_err(SetupError::todo)?;
-        (
-            schema,
-            Box::new(warnings) as Box<dyn Iterator<Item = SchemaWarning> + '_>,
-        )
-    } else {
-        (
-            Fragment::from_json_str(&schema_file).map_err(SetupError::todo)?,
-            Box::new(std::iter::empty::<SchemaWarning>())
-                as Box<dyn Iterator<Item = SchemaWarning>>,
-        )
-    };
-
-    // TODO: Source policies from many different stores that update over time
-    let policy_file =
-        std::env::var("CEDAR_POLICY_FILE").unwrap_or_else(|_| "policies.cedar".to_string());
-    let policy_file = std::fs::read_to_string(policy_file).map_err(SetupError::todo)?;
-    let policies = policy_file.parse::<PolicySet>().map_err(SetupError::todo)?;
-
-    let schema =
-        cedar_authorizer::kube_invariants::Schema::new(schema).map_err(SetupError::todo)?;
-    let policies = cedar_authorizer::kube_invariants::PolicySet::new(
-        policies.as_ref(),
-        Arc::new(schema.clone()),
-    )
-    .map_err(SetupError::todo)?;
-
-    let authorizer = Arc::new(
-        cedar_authorizer::CedarKubeAuthorizer::new(policies, LocalSolverFactory)
-            .map_err(SetupError::todo)?,
-    );
+    // Load and check the schema, its resource mapping and the policies
+    let schema_file: PathBuf = std::env::var("CEDAR_SCHEMA_FILE")
+        .unwrap_or_else(|_| "k8s.cedarschema".to_string())
+        .into();
+    let policy_file: PathBuf = std::env::var("CEDAR_POLICY_FILE")
+        .unwrap_or_else(|_| "policies.cedar".to_string())
+        .into();
+    let authorizer = config::load(&schema_file, &policy_file).map_err(SetupError::Config)?;
+    // GET /debug/counters: off unless CEDAR_DEBUG_COUNTERS=1
+    let debug_counters = std::env::var("CEDAR_DEBUG_COUNTERS").as_deref() == Ok("1");
+    let service = Arc::new(service::Service::new(authorizer, debug_counters));
 
     // Create our application router
     let app = Router::new()
         .route("/authorize", post(authorize_handler))
-        .route(
-            // TODO: Add readyz endpoint to say that the initial schema, policies, etc. are loaded
-            "/healthz",
-            get(healthz_handler),
-        )
+        .route("/conditionsreview", post(conditions_review_handler))
+        .route("/debug/counters", get(counters_handler))
+        .route("/healthz", get(healthz_handler))
         .route("/readyz", get(readyz_handler))
-        .with_state(authorizer);
+        .with_state(service);
 
     // Bind to address
     let port = std::env::var("PORT")
@@ -183,22 +140,9 @@ enum SetupError {
     BindFailed(std::io::Error),
     #[error("Failed to install crypto provider")]
     CryptoProviderFailed,
-    #[error("Failed to create Kubernetes client: {0}")]
-    KubernetesClientFailed(#[from] kube::Error),
-    #[error("Unknown error: {0}")]
-    Unknown(Box<dyn std::error::Error>),
+    #[error("{0}")]
+    Config(String),
 }
-
-impl SetupError {
-    fn todo(error: impl std::error::Error + 'static) -> Self {
-        Self::Unknown(Box::new(error))
-    }
-}
-
-type CedarKubeAuthorizer = cedar_authorizer::authorizer::CedarKubeAuthorizer<
-    cedar_authorizer::symcc::LocalSolverFactory,
-    cedar_authorizer::LocalSolver,
->;
 
 async fn healthz_handler() -> &'static str {
     "ok"
@@ -208,112 +152,33 @@ async fn readyz_handler() -> &'static str {
     "ok"
 }
 
-#[axum::debug_handler]
-#[instrument(skip(authorizer), ret, err)]
-async fn authorize_handler(
-    State(authorizer): State<Arc<CedarKubeAuthorizer>>,
-    Json(review): Json<SubjectAccessReview>,
-) -> Result<Json<SubjectAccessReview>, k8s_authorizer::AuthorizerError> {
-    let attrs = k8s_authorizer::Attributes::from_subject_access_review(&review)?;
-    let is_authorized = authorizer.is_authorized(attrs).await?;
+fn reply(reply: service::Reply) -> Response {
+    let status = StatusCode::from_u16(reply.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        reply.body,
+    )
+        .into_response()
+}
 
-    let mut conditions_chain = None;
-    // if we have a conditional decision,
-    if let k8s_authorizer::Decision::Conditional(ref policies, ref jsonpaths_to_uid) =
-        is_authorized.decision
-    {
-        // Determine response type from environment variable (defaults to "cedar")
-        let response_type = std::env::var("AUTHORIZATION_RESPONSE_TYPE")
-            .unwrap_or_else(|_| "cedar".to_string())
-            .to_lowercase();
+/// `POST /authorize`: a SubjectAccessReview.
+async fn authorize_handler(State(service): State<Arc<service::Service>>, body: Bytes) -> Response {
+    reply(service.authorize(&body))
+}
 
-        if response_type == "cel" {
-            let uid_to_celvar = jsonpaths_to_uid.iter().map(|(jsonpath, uid)| {
-                (
-                    uid.clone(),
-                    match jsonpath.as_str() {
-                        "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
-                        "resource.namespace" => "namespaceObject".to_string(),
-                        "resource.request.metadata" => "object.metadata".to_string(),
-                        "resource.stored.metadata" => "oldObject.metadata".to_string(),
-                        _ => match (
-                            jsonpath.strip_prefix("resource.request.v"),
-                            jsonpath.strip_prefix("resource.stored.v"),
-                        ) {
-                            (Some(_), None) => "object".to_string(),
-                            (None, Some(_)) => "oldObject".to_string(),
-                            _ => jsonpath.clone(),
-                        },
-                    },
-                )
-            });
-            let fixup_mappings = HashMap::from([
-                (
-                    "resource.name.value".to_string(),
-                    "request.name".to_string(),
-                ),
-                // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
-                // That is the difference between CEL's request.reuestResource and request.resource
-                (
-                    "resource.apiGroup.value".to_string(),
-                    "request.requestResource.group".to_string(),
-                ),
-                // TODO: Split resourceCombined into resource and subresource
-                (
-                    "namespaceObject.name".to_string(),
-                    "namespaceObject.metadata.name".to_string(),
-                ),
-            ]);
-            let mut entity_uid_mapper =
-                cedar_authorizer::cel::DefaultEntityToCelVariableMapper::new(uid_to_celvar);
-            let cel_conditions =
-                cedar_authorizer::kube_invariants::AuthorizationConditions::from_policy_set(
-                    policies,
-                    &mut entity_uid_mapper,
-                )?;
-            let cel_conditions =
-                cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
-            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
-                allowed: false,
-                denied: false,
-                failure_mode: None,
-                conditions: Some(cel_conditions.to_conditions_chain()),
-            }]);
-        } else {
-            // Default to Cedar response type
-            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
-                allowed: false,
-                denied: false,
-                failure_mode: None,
-                conditions:
-                    cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
-                        policies,
-                    ),
-            }]);
-        }
+/// `POST /conditionsreview`: an AuthorizationConditionsReview.
+async fn conditions_review_handler(
+    State(service): State<Arc<service::Service>>,
+    body: Bytes,
+) -> Response {
+    reply(service.conditions_review(&body))
+}
+
+/// `GET /debug/counters`: 404 unless `CEDAR_DEBUG_COUNTERS=1`.
+async fn counters_handler(State(service): State<Arc<service::Service>>) -> Response {
+    match service.counters() {
+        Some(counters) => reply(counters),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
-
-    let status = Some(SubjectAccessReviewStatus {
-        allowed: is_authorized.decision == k8s_authorizer::Decision::Allow,
-        denied: match is_authorized.decision {
-            k8s_authorizer::Decision::Allow => None,
-            k8s_authorizer::Decision::Conditional(_, _) => None,
-            k8s_authorizer::Decision::Deny => Some(true),
-            k8s_authorizer::Decision::NoOpinion => None,
-        },
-        reason: Some(is_authorized.reason.to_string()),
-        evaluation_error: Some(
-            is_authorized
-                .errors
-                .iter()
-                .map(|e| e.to_string())
-                .join("\n"),
-        ),
-        conditions_chain: conditions_chain,
-    });
-    let review = SubjectAccessReview { status, ..review };
-    // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
-    // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
-
-    Ok(Json(review))
 }
