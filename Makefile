@@ -11,18 +11,11 @@ DOCKER ?= docker
 
 KIND_CLUSTER = kubernetes-cedar-authorizer
 KIND_CONFIG ?= localdev/kind.yaml
-# The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes
+# The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes.
+# localdev/kind.yaml names the same image: keep the two in sync.
 NODE_IMAGE ?= kindest/node:luxas_conditional_authz_4_latest
 # Checkout of that branch, used by `make node-image`
 K8S_SRC ?= ../kubernetes
-
-.PHONY: help
-help:
-	@echo "make node-image   build the kind node image ${NODE_IMAGE} from ${K8S_SRC} (slow, needs a conditional_authz_4 checkout)"
-	@echo "make kind         build the webhook image, then create the kind cluster ${KIND_CLUSTER} with it"
-	@echo "make demo         run the README demo against the cluster and check the outcomes"
-	@echo "make reviewable   format and test"
-	@echo "make local-docker run the webhook image locally on :8443"
 
 .PHONY: node-image
 node-image:
@@ -64,7 +57,7 @@ kind: image-build certs
 	kind delete cluster --name ${KIND_CLUSTER}
 	@echo "Creating kind cluster without the Cedar authorizer during bootstrapping"
 	cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
-	kind create cluster --config ${KIND_CONFIG} --image ${NODE_IMAGE}
+	kind create cluster --config ${KIND_CONFIG}
 	@echo "Creating kubeconfig for the authorizing webhook to communicate with the API server"
 	$(DOCKER) exec -i ${KIND_CLUSTER}-control-plane \
 		/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
@@ -90,7 +83,7 @@ reviewable:
 	cargo fmt
 	cargo test --locked --all-targets
 
-# Fails if a test target lists no tests. The bin targets hold no tests by design.
+# Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
 .PHONY: check-test-targets
 check-test-targets:
 	@cargo test --locked --all-targets --no-run --message-format=json 2>/dev/null \

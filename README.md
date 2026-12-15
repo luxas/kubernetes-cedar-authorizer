@@ -195,6 +195,9 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
+On a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints `tmpfs`), use
+`make kind KIND_CONFIG=localdev/kind-cgroupv1.yaml`.
+
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:
 ```bash
@@ -228,8 +231,9 @@ Then, follow the [getting started guide].
 
 ## Running the tests
 
-You need Rust 1.89 or newer and [cvc5] 1.4.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
+You need Rust 1.89 or newer and [cvc5] 1.3.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
 The tests that use the solver fail with a clear message if cvc5 is missing or has another version.
+`make check-test-targets` (used by CI) also needs `jq`.
 
 ```bash
 cargo test --locked --all-targets
@@ -283,6 +287,6 @@ This project:
 [conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
-[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.1
+[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.3.1
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
