@@ -9,7 +9,7 @@ Created 2026-12-15 with `UPSTREAM_PLAN.md`; updated for plan rev 5 the same day.
      - The generator emits the resource annotations PR 5 introduced: entity `@resource`/`@subresource`, next to the namespace `@apiGroup` and entity `@kind` it already writes.
      - The generator runs as a controller inside the webhook.
      - The schema and the policies are updated on demand, with interior mutability.
-2. **Add automation to install cvc5** (after PR 0). CI and the image install cvc5 1.4.1 with a sha256 check, picking the asset by `TARGETARCH`. Missing: a local `make cvc5` or a script that installs the right 1.4.1 asset and prints the `CVC5=` line.
+2. **Add automation to install cvc5** (after PR 0). CI and the image install cvc5 (1.3.1 in PR 0 to PR 2, 1.4.1 from PR 3) with a sha256 check, picking the asset by `TARGETARCH`. Missing: a local `make cvc5` or a script that installs the right 1.4.1 asset and prints the `CVC5=` line.
 3. **Reads can time out on the 3-second webhook limit.** `localdev` sets `timeout: 3s`, and each read spawns cvc5. PR 0 and PR 1 measure it. Fixed with PR 8 (solver pool) or later.
 4. **Rust conversion fixture for the CRD and HPA cases** (after PR 5). `cedar-hpa-version-specific-policies` and `cedar-crd-version-specific-policies` stay `pending-on-fixture`. The only fixture today is Go, in `7-reads` `e2e/standin/main.go:369-415`.
 5. **One webhook restart per policy set in the e2e** (PR 1 on). This is fine at first. It is solved by the policy directory (PR 7) or by reloading at run time (item 1).
@@ -36,3 +36,6 @@ Created 2026-12-15 with `UPSTREAM_PLAN.md`; updated for plan rev 5 the same day.
 21. **Demo timing** (PR 0). On a v1.38.0-rc.0 node image, with the old binary, demo calls took 4 to 32 s each, so the 3 s webhook timeout is likely hit. Not measured on `conditional_authz_4`. `localdev/demo.sh` prints the time of each call.
 22. **Runtime image changed** (PR 0). The AL2023 runtime image has glibc 2.34 and could not run a binary from `rust:1.89-slim`. PR 0 builds on `rust:1.89-slim-bookworm` and runs on `distroless/cc-debian12`. PR 7's "digest-pinned base images" applies to these two.
 23. **`cargo fmt` is not clean on `0543dde`** (PR 0 left the existing `make reviewable` as it was). Not checked.
+24. **Old Cedar fork cannot decode cvc5 1.4.1 models** (found in PR 1). With 792e6d2, `(get-model)` output containing `((as some (Option R1)) R1)` gives `DecodeModel(UnknownLiteral(Symbol("R1")))` and HTTP 500. Owner decision: PR 0 to PR 2 use cvc5 1.3.1; PR 3 moves to 1.4.1 with the Cedar pin `ea938ca` and a decoder test for that model.
+25. **PR 0 fix round** (`impl/FIXES_PR0.md`): `test_is_authorized` fails on errors; cgroup v1 kind config `localdev/kind-cgroupv1.yaml`; the kind flow was observed once on a cgroup v1 host, not on cgroup v2.
+26. **Old CEL translation limits seen by the PR 1 e2e** (`impl/PR1_REPORT.md`): a forbid with a condition on the request body gives "unexpected internal error compiling expression" and breaks every create while it is loaded.

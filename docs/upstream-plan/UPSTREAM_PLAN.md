@@ -1,6 +1,8 @@
 # Plan: a Rust-only stack of draft PRs on upstream `main`
 
-Status: PLAN ONLY. No branch, commit or push was made. Revision 5, 2026-12-15.
+Status: PLAN ONLY. No branch, commit or push was made. Revision 5, 2026-12-15, with the cvc5 decision of 17:00 applied (below).
+
+**cvc5 decision (owner, 2026-12-15 17:00, applied to this file).** PR 0 to PR 2 use cvc5 **1.3.1**. The Cedar fork of the old code (792e6d2) cannot decode some cvc5 1.4.1 models (`((as some (Option R1)) R1)` gives HTTP 500 "failed to decode model"); `test_is_authorized` hid it because an error became NoOpinion (PR 0 fix: errors fail the test). **PR 3 bumps cvc5 to 1.4.1 in the same PR as the Cedar pin `ea938ca`, with a test that the new decoder handles the 1.4.1 `(as some …)` model.** The 2 table cases of PR 1 (node-1 watch pods without selectors, nodeName in {1,2}) are live on 1.3.1. Workflow files are pushed by the owner; copies per branch are in `impl/workflows/`.
 
 **Changed 2026-12-15 (rev 5).** This revision answers `PLAN_REVIEW_3.md` (details per finding in `REVIEW_RESPONSE_3.md`) and applies the owner's decisions of 16:00:
 - **Renumbering.** No letter suffixes. Old 3a, 3b, 3c are now PR 3, 4 and 5. Old 4 (remove legacy) is PR 6, old 5 (hardening) is PR 7, and old 6 (reads and solver pool) is PR 8.
@@ -25,7 +27,7 @@ Rev 4 applied the owner's answers to Q2 to Q8. Rev 3 answered `PLAN_REVIEW_2.md`
 | Rewrite | `7-reads` `f357068`. `5-rust-webhook` `2a3139a` is the state without reads, used for PR 3 to PR 5. | `git show 5-rust-webhook:<path>` |
 | Cedar pin | `cedar-policy/cedar` `ea938ca4f27f`, the head of open PR #2581, branch `stack/tpe-api-json-cli` (owner: kept, risk accepted) | Commits after the old pin `99a88d5`: `163d30db`, `da79dfa9`, `0810fcdf` (closed flag on `PartialRecord`), `e0a81015`, `40db247b` (JSON format for partial entities), `7fa1c63b`, `ea938ca4` |
 | kind | v0.29.0 2025-05-21, v0.31.0 2025-12-18, v0.33.0 2026-08-26 | GitHub API |
-| cvc5 | 1.4.1 `Linux-x86_64-static` and `Linux-arm64-static` (HTTP 200) | `curl -I` |
+| cvc5 | 1.3.1 (PR 0 to PR 2) and 1.4.1 (PR 3 on), `Linux-x86_64-static` and `Linux-arm64-static` (HTTP 200); sha256 of 1.3.1: x86_64 `1a1cda20…3ed1`, arm64 `fe2b6618…f6f2` | `curl -I` |
 | Issue #16 | "Align schema generation with the authorizer" | `FOLLOWUPS.md` 1 |
 
 ## 2. Measured facts
@@ -79,7 +81,7 @@ Rev 4 applied the owner's answers to Q2 to Q8. Rev 3 answered `PLAN_REVIEW_2.md`
 
 | # | Branch | Base | One line | + non-data | Deleted | Data |
 |---|---|---|---|---|---|---|
-| 0 | `upstream-0-working-baseline` | `0543dde` | Tests that assert and never write; cvc5 1.4.1 required with a clear message; Rust 1.89; CI; working `make` flow | ≈ 450 | ≈ 100 | 0 |
+| 0 | `upstream-0-working-baseline` | `0543dde` | Tests that assert and never write; cvc5 1.3.1 required with a clear message; Rust 1.89; CI; working `make` flow | ≈ 450 | ≈ 100 | 0 |
 | 1 | `upstream-1-tests-e2e` | 0 | HTTP-level case table and contract tests of the real binary; kind e2e on `conditional_authz_4` (CEL) | ≈ 1,900 | 0 | ≈ 1,500 |
 | 2 | `upstream-2-layout` | 1 | Workspace `crates/{schema,core,webhook}` (old code inside `crates/webhook`); pure decision types; fail-closed façade stub; the 18 interface tests, ignored | ≈ 1,460 (+ ~110 renames) | 0 | 0 |
 | 3 | `upstream-3-core` | 2 | `kca-core` Cedar adapter and generic authorizer on Cedar `ea938ca`; lock bumps; module tests | ≈ 1,960 | 0 | 4,006 |
@@ -92,7 +94,7 @@ Rev 4 applied the owner's answers to Q2 to Q8. Rev 3 answered `PLAN_REVIEW_2.md`
 Rules that apply to every PR:
 - Each PR is a draft whose base is the previous branch, pushed as luxas-bot. One literal `git push origin <branch>` per command. `--force-with-lease` after a restack. Ancestry check before pushing to a PR base.
 - Every commit carries `Co-authored-by: Claude <noreply@anthropic.com>`, written with `git commit -F`.
-- Per commit: `cargo test --workspace --locked --all-targets` passes with cvc5 1.4.1.
+- Per commit: `cargo test --workspace --locked --all-targets` passes with cvc5 1.3.1.
 - Per PR tip: the e2e passes. PR 5 names which commit is e2e-green (6.6).
 - No agent material goes into files (7.2).
 
@@ -157,7 +159,7 @@ Legend: **C** created, **E** edited, **M** moved, **D** deleted, `—` untouched
 
 | File | PR | Purpose |
 |---|---|---|
-| `.github/workflows/ci.yml` | 0 | unit CI, cvc5 1.4.1, matrix `[stable, 1.89]` |
+| `.github/workflows/ci.yml` | 0 | unit CI, cvc5 1.3.1, matrix `[stable, 1.89]` |
 | `.github/workflows/e2e.yml` | 1 (E 5, 7, 8) | kind e2e; node image rebuilt every run |
 | `.dockerignore` | 0 | `**/target`, `.git` |
 | `tests/symcc_smoke.rs` + `tests/data/symcc/*` | 0, M in 2, M in 8 | `test_symcc` with real assertions |
@@ -176,7 +178,7 @@ Legend: **C** created, **E** edited, **M** moved, **D** deleted, `—` untouched
 ### 5.1 `Dockerfile` (owner: PR 0)
 - **PR 0:**
   - Builder `rust:1.89-slim` with a BuildKit cache.
-  - `TARGETARCH` selects the cvc5 1.4.1 zip, sha256 checked. cvc5 stays in the image in every PR.
+  - `TARGETARCH` selects the cvc5 1.3.1 zip, sha256 checked. cvc5 stays in the image in every PR.
   - Binary name and runtime image as on main.
 - **PR 2:**
   - `COPY crates crates`.
@@ -210,7 +212,7 @@ Legend: **C** created, **E** edited, **M** moved, **D** deleted, `—` untouched
 - **PR 7:** kubeconfig client certificate; `CEDAR_CLIENT_CA_FILE`; `tcpSocket` probes; policy directory; aliases.
 
 ### 5.4 `README.md` (owner: PR 0)
-- **PR 0:** the flow, cvc5 1.4.1, Rust 1.89.
+- **PR 0:** the flow, cvc5 1.3.1, Rust 1.89.
 - **PR 1:** "Running the tests".
 - **PR 2:** paths.
 - **PR 5:**
@@ -239,7 +241,7 @@ Legend: **C** created, **E** edited, **M** moved, **D** deleted, `—` untouched
 3. **`require_cvc5()`:** with cvc5 missing, exactly `symcc_smoke` and `test_is_authorized` fail, each with "cvc5 not found: put it on PATH or set CVC5".
 4. **Rust 1.89:** `rust-version`, CI matrix `[stable, 1.89]`, Dockerfile.
 5. **`ci.yml`:**
-   - cvc5 1.4.1 with sha256.
+   - cvc5 1.3.1 with sha256.
    - `cargo test --locked --all-targets -- --test-threads=1`.
    - Per test target, `--list` must show at least 1 test. Exempt targets are named: the bin targets `kubernetes-cedar-authorizer` and `schema_gen`, and the doc tests.
 6. **Flow (5.1–5.4):**
@@ -342,6 +344,8 @@ Checks: `--list` diff; third-party `Cargo.lock` versions unchanged.
 - PR 3's own files need no API change on the pin (they passed in the `ea938ca` run).
 
 Size ≈ 1,960. New tests (live): in-file 15, `fail_closed` 16, `differential` 1, `reference_vectors` 3, **35** in all.
+
+**cvc5 1.4.1 from here** (`Dockerfile`, `ci.yml`, `require_cvc5`, README, in this PR). A new test feeds the Cedar pin's decoder a cvc5 1.4.1 model with `((as some (Option R1)) R1)` (the model that makes the old fork fail) and expects it to decode.
 
 Mutants: an erroring forbid that is not Deny; a fold that drops Deny conditions; flipped effects; one vector edited.
 
@@ -518,7 +522,7 @@ Every symcc test requires cvc5 1.4.1.
 ## 7. Cross-cutting
 
 ### 7.1 CI
-- `ci.yml` (PR 0): cvc5 1.4.1; matrix `[stable, 1.89]`; per-target `--list` counts.
+- `ci.yml` (PR 0): cvc5 1.3.1; matrix `[stable, 1.89]`; per-target `--list` counts.
 - `e2e.yml` (PR 1): node image rebuilt on every run; path filter; three profiles from PR 5.
 - Action versions pinned by SHA (not looked up yet).
 - Untested: Actions and cgroup v2.
@@ -546,7 +550,7 @@ One branch at a time, cut from the reviewed tip. The upstream PRs are the owner'
 **Open: none.**
 
 **Settled (owner, 2026-12-15):**
-- **Base and CI:** base `0543dde`; PR 0; the harness on `conditional_authz_4` with the node image rebuilt every run; Rust 1.89 from PR 0; cvc5 1.4.1 everywhere.
+- **Base and CI:** base `0543dde`; PR 0; the harness on `conditional_authz_4` with the node image rebuilt every run; Rust 1.89 from PR 0; cvc5 1.3.1 (PR 0 to PR 2; PR 3 moves to 1.4.1) everywhere.
 - **Repo contents:** the vectors kept; the commit trailer.
 - **Façade and server:** a narrow façade, as a fail-closed stub in PR 2 and real in PR 4 (ruling F1). The server stays unchanged until PR 7, and env, binary and contract changes happen in PR 7, apart from PR 5's listed delta.
 - **Cedar:** pin `ea938ca` without a fork tag, risk accepted (repin is a follow-up).
@@ -565,7 +569,7 @@ One branch at a time, cut from the reviewed tip. The upstream PRs are the owner'
 
 ## 9. How each PR stays green; risks
 
-**Per commit:** `git rebase -x 'cargo test --workspace --locked --all-targets' base..HEAD` with cvc5 1.4.1.
+**Per commit:** `git rebase -x 'cargo test --workspace --locked --all-targets' base..HEAD` with cvc5 1.3.1.
 
 **Per tip:**
 - The e2e (in PR 5, at its second commit).
