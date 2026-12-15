@@ -1,40 +1,46 @@
-# This file is used as a base: https://github.com/micahhausler/cedar-access-control-for-k8s/blob/rust-with-schema-rewrite/rust-docker/Dockerfile
-FROM rust:1.88-slim AS builder
+# syntax=docker/dockerfile:1
+# Build with BuildKit (the default in current Docker); TARGETARCH is set by BuildKit.
+# The builder and the runtime image must agree on glibc: bookworm (2.36) on both sides.
+FROM rust:1.89-slim-bookworm AS builder
 
-# Install unzip
-RUN apt-get update && apt-get install -y unzip && rm -rf /var/lib/apt/lists/*
+ARG TARGETARCH
+ARG CVC5_VERSION=1.4.1
+ARG CVC5_SHA256_AMD64=2f8efe58fe27ba7bccbb504533f690b9312d69da14192712460e4a19231f02a1
+ARG CVC5_SHA256_ARM64=0939d2c47612391af49b6113edeef92352f46839f6b16cb2521eaf7c673cbc82
 
-# Download and extract cvc5
-ADD https://github.com/cvc5/cvc5/releases/download/cvc5-1.3.1/cvc5-Linux-arm64-static.zip /tmp/cvc5-Linux-arm64-static.zip
-RUN unzip -q /tmp/cvc5-Linux-arm64-static.zip -d /tmp/cvc5-extracted
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/*
 
-# Create a new empty shell project
+# Download cvc5, check its checksum and keep only the binary
+RUN case "${TARGETARCH}" in \
+      amd64) arch=x86_64; sum="${CVC5_SHA256_AMD64}" ;; \
+      arm64) arch=arm64;  sum="${CVC5_SHA256_ARM64}" ;; \
+      *) echo "unsupported TARGETARCH '${TARGETARCH}': build with BuildKit on amd64 or arm64" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-${CVC5_VERSION}/cvc5-Linux-${arch}-static.zip" \
+    && echo "${sum}  /tmp/cvc5.zip" > /tmp/cvc5.sha256 \
+    && sha256sum -c /tmp/cvc5.sha256 \
+    && unzip -q /tmp/cvc5.zip -d /tmp/cvc5-extracted \
+    && mv "/tmp/cvc5-extracted/cvc5-Linux-${arch}-static/bin/cvc5" /tmp/cvc5
+
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
-
-# Prefetch dependencies to use docker cache. Add a dummy source file, as it's required for cargo fetch
-RUN mkdir src && \
-    echo "fn main() {}" > src/main.rs && \
-    cargo fetch && \
-    cargo build --release && \
-    rm -rf src/
-
 COPY src/ src/
 
-# Build the application
-RUN cargo build --release
+# The cache mounts keep downloaded crates between builds. There is none for target/: cargo does not
+# track the glibc of the builder, so a stale target/ can link against the wrong one.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --release --locked \
+    && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
 
-# Create a new stage with a minimal image (as per Micah's suggestion)
-FROM public.ecr.aws/eks-distro-build-tooling/eks-distro-minimal-base-glibc:latest-al23
+# Minimal runtime image (glibc and libgcc only; cvc5 is a static binary)
+FROM gcr.io/distroless/cc-debian12
 
-# Copy the binary from builder
-COPY --from=builder /build/target/release/kubernetes-cedar-authorizer /usr/local/bin/
-
-# Copy cvc5 binary into PATH
-COPY --from=builder /tmp/cvc5-extracted/cvc5-Linux-arm64-static/bin/cvc5 /usr/local/bin/
+COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
+COPY --from=builder /tmp/cvc5 /usr/local/bin/
 
 ENV RUST_BACKTRACE=1
 ENV RUST_LOG=debug,h2=error
 
-# Set the startup command
 ENTRYPOINT ["/usr/local/bin/kubernetes-cedar-authorizer"]
