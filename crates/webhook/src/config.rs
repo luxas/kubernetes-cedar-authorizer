@@ -8,7 +8,9 @@
 //! - an entity type that describes a resource carries `@resource("<plural>")` and, for a subresource,
 //!   `@subresource("<name>")`.
 //!
-//! An entity type with `@resource` in a namespace without `@apiGroup`, and two entity types for the same
+//! An entity type with `@resource` in a namespace without `@apiGroup`, a `@resource` or `@subresource`
+//! that is empty or cannot be a resource name (lower-case letters, digits, `-` and `.`), an `@apiGroup`
+//! that cannot be an API group, a `@subresource` without `@resource`, and two entity types for the same
 //! `(group, resource, subresource)`, are start-up errors.
 
 use kca_core::cedar_adapter::{split_policies, Policies, Schema};
@@ -28,24 +30,36 @@ pub fn resource_types_of_schema(schema_text: &str) -> Result<Vec<ResourceType>, 
     let mut seen = BTreeSet::new();
     for (namespace, definition) in namespaces {
         let api_group = annotation(definition, "apiGroup");
+        if let Some(group) = &api_group {
+            check_name(group, "@apiGroup", namespace, true)?;
+        }
         let Some(entity_types) = definition["entityTypes"].as_object() else {
             continue;
         };
         for (name, entity_type) in entity_types {
-            let Some(resource) = annotation(entity_type, "resource") else {
-                continue;
-            };
             let entity_type_name = if namespace.is_empty() {
                 name.clone()
             } else {
                 format!("{namespace}::{name}")
             };
+            let Some(resource) = annotation(entity_type, "resource") else {
+                if annotation(entity_type, "subresource").is_some() {
+                    return Err(format!(
+                        "schema: {entity_type_name} has @subresource, but no @resource"
+                    ));
+                }
+                continue;
+            };
+            check_name(&resource, "@resource", &entity_type_name, false)?;
             let Some(api_group) = api_group.clone() else {
                 return Err(format!(
                     "schema: {entity_type_name} has @resource, but its namespace has no @apiGroup"
                 ));
             };
             let subresource = annotation(entity_type, "subresource").unwrap_or_default();
+            if annotation(entity_type, "subresource").is_some() {
+                check_name(&subresource, "@subresource", &entity_type_name, false)?;
+            }
             if !seen.insert((api_group.clone(), resource.clone(), subresource.clone())) {
                 return Err(format!(
                     "schema: two entity types for group {api_group:?}, resource {resource:?}, subresource {subresource:?}"
@@ -65,6 +79,18 @@ pub fn resource_types_of_schema(schema_text: &str) -> Result<Vec<ResourceType>, 
     Ok(resource_types)
 }
 
+/// An error unless `value` can be the name of a resource, a subresource or (if `may_be_empty`) an API
+/// group: lower-case letters, digits, `-` and `.`, and not empty.
+fn check_name(value: &str, key: &str, owner: &str, may_be_empty: bool) -> Result<(), String> {
+    let valid = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.';
+    if (value.is_empty() && !may_be_empty) || !value.chars().all(valid) {
+        return Err(format!(
+            "schema: {owner}: {key}({value:?}) is not a valid name"
+        ));
+    }
+    Ok(())
+}
+
 fn annotation(definition: &Value, key: &str) -> Option<String> {
     definition["annotations"][key].as_str().map(str::to_string)
 }
@@ -77,6 +103,12 @@ pub fn policies_of_text(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut policies = Vec::new();
     for (n, text) in texts.into_iter().enumerate() {
         let id = id_annotation(&text).unwrap_or_else(|| format!("policy{n}"));
+        // an escape would end the text scan of `id_annotation` early: an id with one is not read as written
+        if id.is_empty() || id.contains('\\') {
+            return Err(format!(
+                "policies: policy {n} has the id {id:?}, which is empty or has a backslash"
+            ));
+        }
         if !ids.insert(id.clone()) {
             return Err(format!("policies: the id {id:?} is used twice"));
         }
