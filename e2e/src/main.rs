@@ -1,0 +1,187 @@
+//! Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook.
+//!
+//! A case file in cases/old/ names a policy set (policies/old/<name>.cedar) and lists cases. The webhook is
+//! restarted once per policy set. A case is a list of steps that a user (impersonated by the admin) sends
+//! to the API server, each with the expected outcome. A case with `status: pending` is not run and
+//! needs a `reason`; it is listed in the summary and never counted as passed.
+//!
+//! Exit codes: 0 every live case passed, 1 a live case failed, 2 setup error.
+
+mod api;
+mod cases;
+mod cluster;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use anyhow::Result;
+use clap::Parser;
+
+use cases::{load_cases, run_case, PolicySet, Status, NAMESPACE};
+
+const E2E: &str = env!("CARGO_MANIFEST_DIR");
+
+#[derive(Parser)]
+#[command(
+    about = "Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook."
+)]
+struct Args {
+    /// docker image of the webhook, already built
+    #[arg(long)]
+    webhook_image: String,
+    #[arg(
+        long,
+        env = "NODE_IMAGE",
+        default_value = "kindest/node:luxas_conditional_authz_4_latest"
+    )]
+    node_image: String,
+    /// glob of case files (default: cases/old/*.yaml)
+    #[arg(long)]
+    cases: Vec<String>,
+    /// run every live case this many times; all must pass
+    #[arg(long, default_value_t = 1)]
+    repeat: u32,
+    /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)
+    #[arg(long, default_value = "cel")]
+    response_type: String,
+    /// leave the cluster running
+    #[arg(long)]
+    keep: bool,
+    /// use the cluster a --keep run left behind (for development)
+    #[arg(long)]
+    reuse: bool,
+    /// only validate the case files and print the counts
+    #[arg(long)]
+    list: bool,
+    #[arg(long, env = "E2E_WORKDIR", default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/.work"))]
+    workdir: PathBuf,
+    #[arg(long, env = "CLUSTER_NAME", default_value = "kca-e2e")]
+    cluster_name: String,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    match run(Args::parse()).await {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+async fn run(args: Args) -> Result<u8> {
+    let patterns = if args.cases.is_empty() {
+        vec![format!("{E2E}/cases/old/*.yaml")]
+    } else {
+        args.cases.clone()
+    };
+    let sets = load_cases(&patterns)?;
+    let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
+    let live = cases.iter().filter(|c| c.status == Status::Run).count();
+    let pending: Vec<_> = cases
+        .iter()
+        .filter(|c| c.status == Status::Pending)
+        .collect();
+    println!(
+        "{} cases in {} policy sets: {live} live, {} pending",
+        cases.len(),
+        sets.len(),
+        pending.len()
+    );
+    for c in &pending {
+        println!("  pending {}: {}", c.id, c.reason.as_deref().unwrap_or(""));
+    }
+    if args.list {
+        return Ok(0);
+    }
+
+    let schema = Path::new(E2E)
+        .join("..")
+        .join("localdev/mount/e2e.cedarschema");
+    let mut cl = cluster::Cluster::new(
+        &args.workdir,
+        &args.cluster_name,
+        &args.node_image,
+        &args.webhook_image,
+        &schema,
+        &args.response_type,
+    );
+    let mut results: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new(); // case id -> one entry per repetition, None = pass
+    let outcome = execute(&args, &sets, &mut cl, &mut results).await;
+    if !(args.keep || args.reuse) {
+        cl.down().await;
+    }
+    if let Err(e) = outcome {
+        eprintln!("setup error: {e:#}");
+        return Ok(2);
+    }
+
+    let failed = results
+        .values()
+        .filter(|ms| ms.iter().any(Option::is_some))
+        .count();
+    let passed = results.len() - failed;
+    println!(
+        "summary: live {live}, run {}, passed {passed}, failed {failed}, pending {}, repetitions {}, webhook restarts {}",
+        results.len(),
+        pending.len(),
+        args.repeat,
+        cl.restarts
+    );
+    if results.len() != live {
+        eprintln!("not every live case ran");
+        return Ok(2);
+    }
+    Ok(if failed > 0 { 1 } else { 0 })
+}
+
+async fn execute(
+    args: &Args,
+    sets: &[PolicySet],
+    cl: &mut cluster::Cluster,
+    results: &mut BTreeMap<String, Vec<Option<String>>>,
+) -> Result<()> {
+    let t0 = Instant::now();
+    if !args.reuse {
+        cl.up().await?;
+    }
+    println!("cluster up in {:.0}s", t0.elapsed().as_secs_f64());
+    let a = api::Api::new(&cl.kubeconfig).await?;
+    let ns = serde_json::json!({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NAMESPACE}});
+    a.request(
+        "POST",
+        "/api/v1/namespaces",
+        Some(&ns),
+        None,
+        &[],
+        "application/json",
+    )
+    .await?;
+    for set in sets {
+        if set.runnable().next().is_none() {
+            continue;
+        }
+        cl.set_policies(
+            &Path::new(E2E)
+                .join("policies/old")
+                .join(format!("{}.cedar", set.name)),
+        )
+        .await?;
+        for _ in 0..args.repeat {
+            for c in set.runnable() {
+                let msg = run_case(&a, c).await?;
+                println!(
+                    "{} {}{}",
+                    if msg.is_none() { "PASS" } else { "FAIL" },
+                    c.id,
+                    msg.as_ref().map(|m| format!(": {m}")).unwrap_or_default()
+                );
+                results.entry(c.id.clone()).or_default().push(msg);
+            }
+        }
+    }
+    Ok(())
+}
