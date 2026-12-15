@@ -3,7 +3,7 @@
 //!
 //! The Cedar fork the webhook used before it moved to the pin could not decode it
 //! (`DecodeModel(UnknownLiteral(Symbol("R1")))`, a server error). A policy that requires the attribute forces
-//! that model, with cvc5 1.3.1 as well as with later versions; which model cvc5 picks for a request that does
+//! that model, with cvc5 1.3.1 (checked when this test was added) as well as with later versions; which model cvc5 picks for a request that does
 //! not force it differs between versions.
 //! Needs cvc5 (`PATH` or `CVC5`), at the version the repository tests with.
 
