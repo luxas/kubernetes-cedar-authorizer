@@ -6,16 +6,13 @@
 //! with later versions; which model cvc5 picks for a request that does not force it differs between versions.
 //! Needs cvc5 (`PATH` or `CVC5`), at the version the repository tests with.
 
-// `WellTypedPolicies` and `check_implies_with_counterexample` are deprecated on this Cedar revision in favour
-// of `CompiledPolicySet` and `check_implies_with_counterexample_opt`; the test keeps the plain API, the same as
-// the webhook's `symcc_smoke`, until Cedar is repinned.
-#![allow(deprecated)]
-
 #[path = "support/cvc5.rs"]
 mod cvc5;
 
 use cedar_policy::{PolicySet, RequestEnv, Schema};
-use cedar_policy_symcc::{solver::LocalSolver, CedarSymCompiler, SymEnv, WellTypedPolicies};
+use cedar_policy_symcc::{
+    solver::LocalSolver, CedarSymCompiler, CompiledPolicySet, CompiledSchema,
+};
 
 const SCHEMA: &str = r#"
     entity User;
@@ -37,12 +34,12 @@ async fn counterexample(condition: &str) -> Option<cedar_policy_symcc::Env> {
     let never: PolicySet = "permit(principal, action, resource) when { false };"
         .parse()
         .unwrap();
-    let well_typed = |p: &PolicySet| WellTypedPolicies::from_policies(p, &env, &schema).unwrap();
+    let compiled_schema = CompiledSchema::new(&schema).unwrap();
+    let compiled = |p: &PolicySet| CompiledPolicySet::compile(p, &env, &compiled_schema).unwrap();
     let mut symcc = CedarSymCompiler::new(LocalSolver::cvc5().unwrap()).unwrap();
-    let symenv = SymEnv::new(&schema, &env).unwrap();
     // `allowed` implies `never` only if no request satisfies `condition`, so the answer is a request that does.
     symcc
-        .check_implies_with_counterexample(&well_typed(&allowed), &well_typed(&never), &symenv)
+        .check_implies_with_counterexample_opt(&compiled(&allowed), &compiled(&never))
         .await
         .expect("the model decodes")
 }
