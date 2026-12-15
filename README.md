@@ -241,7 +241,7 @@ This project:
 - Allows read and write policies to be authorized in a uniform way.
 - Showcases how atomically applicable policies can be written and enforced by
   the Kubernetes core API server (as per Lucas'
-  [conditional_authz_2 Kubernetes branch]), instead of by twice by the webhook
+  [conditional_authz_4 Kubernetes branch]), instead of by twice by the webhook
   (both at authorization and admission time).
 - Is written in Rust; Cedar Access Control for Kubernetes is written in Go.
 - Is aimed to be donated and merged into the
@@ -271,7 +271,7 @@ This project:
 [Cedar OOPSLA paper]: https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization
 [SMT-LIB]: https://smt-lib.org/
 [Cedar IDE plugin]: https://github.com/cedar-policy/vscode-cedar/
-[conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
+[conditional_authz_4 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_4
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
