@@ -759,6 +759,7 @@ mod test {
 
     #[tokio::test]
     async fn test_is_authorized() {
+        crate::cvc5_support::require_cvc5();
         use crate::cedar_authorizer::kube_invariants;
         use crate::k8s_authorizer::test_utils::AttributesBuilder;
         use crate::k8s_authorizer::Selector;
@@ -777,7 +778,7 @@ mod test {
 
         let policies = PolicySet::from_str(include_str!("testfiles/simple.cedar")).unwrap();
         let (schema, _) = Fragment::from_cedarschema_str(
-            include_str!("testfiles/simple.cedarschema"),
+            include_str!("../../tests/data/symcc/simple.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();
