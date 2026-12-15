@@ -274,12 +274,6 @@ mod test {
     fn test_core_schema() {
         use crate::schema;
         use k8s_openapi::apimachinery::pkg::apis::meta::v1::APIResourceList;
-        use std::io::Write;
-
-        let test_schema_str =
-            std::fs::read_to_string("src/schema/testfiles/withdiscovery.cedarschema")
-                .unwrap_or_default();
-
         let apiresourcelist_core_v1_str =
             std::fs::read_to_string("src/schema/testfiles/apiresourcelist-core-v1.json")
                 .expect("missing API resource list file");
@@ -303,13 +297,7 @@ mod test {
             .to_cedarschema()
             .expect("test schema can be displayed");
         println!("{core_fragment}");
-        // assert test schema file is already formatted
-        if core_fragment_str != test_schema_str {
-            let mut f = std::fs::File::create("src/schema/testfiles/withdiscovery.cedarschema")
-                .expect("open file works");
-            f.write_all(core_fragment_str.as_bytes())
-                .expect("write to work");
-            assert_eq!("actual", "expected")
-        }
+        // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
+        crate::util::assert_golden("src/schema/testfiles/withdiscovery.cedarschema", &core_fragment_str);
     }
 }
