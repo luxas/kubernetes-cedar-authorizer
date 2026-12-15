@@ -1,21 +1,21 @@
 # PR 3 report: `upstream-3-core`
 
-Date 2026-12-15. Base: `upstream-2-layout` at `9a194b9` (PR 2). cvc5 **1.3.1** (owner decision during this PR, below).
+Date 2026-12-15. Base: `upstream-2-layout` at `ddc3347` (PR 2 after its fix round, `FIXES_PR2.md`; PR 3 was restacked onto it, first written on `9a194b9` as `e64bba0`, `cdc5b41`). cvc5 **1.3.1** (owner decision during this PR, below).
 
 ## Branch and PR
 
 | Branch | Head | PR |
 |---|---|---|
-| `upstream-3-core` | `cdc5b41` | [#20](https://github.com/luxas/kubernetes-cedar-authorizer/pull/20), draft, base `upstream-2-layout` |
+| `upstream-3-core` | `e990bb4` | [#20](https://github.com/luxas/kubernetes-cedar-authorizer/pull/20), draft, base `upstream-2-layout` |
 
 Worktree: `/local/home/luxask/code/wt/kca-upstream-3`. Workflow copies: `impl/workflows/upstream-3-core/.github/workflows/{ci.yml,e2e.yml}`, identical to PR 2's (cvc5 1.3.1, sha256 `1a1cda20…3ed1`): PR 3 changes no workflow.
 
 ## Commits (Co-authored-by trailer on each; each tested on its own with cvc5 1.3.1)
 
-1. `e64bba0` Add the Cedar authorizer for writes, on Cedar ea938ca. `cargo test --workspace --locked --all-targets`: **74 passed, 0 failed, 18 ignored**.
-2. `cdc5b41` Test that the pinned symbolic compiler decodes an empty-record model (and the tokio bump its dev-dependency needs). **77 passed, 0 failed, 18 ignored**.
+1. `823a749` Add the Cedar authorizer for writes, on Cedar ea938ca. `cargo test --workspace --locked --all-targets`: **74 passed, 0 failed, 18 ignored**.
+2. `e990bb4` Test that the pinned symbolic compiler decodes an empty-record model (and the tokio bump its dev-dependency needs). **77 passed, 0 failed, 18 ignored**.
 
-## Tests run per target (tip `cdc5b41`, cvc5 1.3.1)
+## Tests run per target (tip `e990bb4`, cvc5 1.3.1)
 
 | Crate | Target | Passed | Ignored |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Owner decision: keep cvc5 1.3.1 until PR 6, which removes the fork and moves to 
 
 The datatype number depends on the schema: here the empty record is `R0` (`((as some (Option R0)) R0)`); in the table case it was `R1`. Same shape: a present attribute whose value is the bare constructor of an empty record. The pin decodes all three, and each test checks that the counterexample's resource has (or lacks) the attribute. The same three policies on the fork, in a scratch test of kca-webhook (removed): the first two fail with `DecodeModel(UnknownLiteral(Symbol("R0")))`, the third decodes. With cvc5 1.4.1 on the pin all 3 pass too (run before the revert).
 
-## Mutation checks (deterministic, in a scratch worktree of `e64bba0`, each reverted)
+## Mutation checks (deterministic, in a scratch worktree of `823a749`, each reverted)
 
 | Mutant | Tests that fail |
 |---|---|
@@ -74,7 +74,7 @@ The code is from `5-rust-webhook` (`cedar_adapter.rs`, `authorizer.rs` without t
 
 ## e2e
 
-`e2e/run.sh` on the tip (the lock bumps reach the binary; image built from `cdc5b41`): `summary: live 31, run 31, passed 31, failed 0, pending 6, repetitions 1, webhook restarts 3` (log `impl/PR3_e2e_run.log`).
+`e2e/run.sh` on the tip (the lock bumps reach the binary; image built from `e990bb4`): `summary: live 31, run 31, passed 31, failed 0, pending 6, repetitions 1, webhook restarts 3` (log `impl/PR3_e2e_run.log`, run on the restacked tip `e990bb4`; the run on the first tip `cdc5b41` gave the same summary).
 
 ## Deviations from plan 6.4
 
@@ -83,6 +83,10 @@ The code is from `5-rust-webhook` (`cedar_adapter.rs`, `authorizer.rs` without t
 3. **The tokio bump** (5 packages) comes on top of the measured 8-package list, from the `cedar-policy-symcc` dev-dependency.
 4. Sources from `5-rust-webhook` (the plan's "state without reads"), so `CedarConfiguration` has no read plan yet.
 5. `reference_vectors.json` has 3941 lines, not 4006 (the plan counted the `7-reads` file with read vectors).
+
+## PR 2 fix round
+
+Done alongside this PR: `impl/FIXES_PR2.md`. PR 3 was restacked onto the fixed PR 2 (`ddc3347`); both commits pass on their own after the restack (74 / 77 passed, 18 ignored, `make check-test-targets` exit 0). The widened scrub gate gives 2 hits on PR 3, the cvc5 datatype name `R1` in the doc of `model_decoding.rs`, allowed by the eye check.
 
 ## Follow-ups
 

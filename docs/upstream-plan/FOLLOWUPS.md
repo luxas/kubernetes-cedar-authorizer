@@ -23,7 +23,7 @@ Created 2026-12-15 with `UPSTREAM_PLAN.md`; updated for plan rev 5 the same day.
     - constrained impersonation: `… can constrained impersonate users with the oidc: prefix` (allow, ignored); `… groups with the oidc: prefix, when …` (conditional, ignored); `… cannot constrained impersonate users without …` (no_opinion, vacuous).
 
     The owner's "five" counts the allow and conditional cases that lose their answer (2 + 1 + 2). The 4 no_opinion cases stay as vacuous passes. Restoring them needs non-resource attributes, `*`, and `constrained-impersonate` in the core's verbs and the wire.
-11. **`GO-1` in `conditions_map.rs:92`**: replace with a link to the Kubernetes issue once the owner files it.
+11. **The Go difference in `ConditionsMap::partially_evaluate`** (`crates/core/src/conditions_map.rs`, the doc says "This differs from Go's rule in the Allow effect"): add the link to the Kubernetes issue once the owner files it. The PR 2 fix round removed the placeholder text.
 12. **`docs/GETTING_STARTED.md` and `docs/impersonation.md`** describe the wire before v1.38. From PR 5 the README says so. A later PR rewrites them.
 13. **Generated data without generators**: `shapes.json`, 66 policy files and the case JSON are hand-maintained.
 14. **Not yet run**: `make node-image kind demo` on `conditional_authz_4`, and whether kind v0.29.0 builds a 1.35-dev tree (fallback v0.31.0). PR 0 starts with this.

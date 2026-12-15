@@ -373,6 +373,8 @@ Tests:
 - Interface tests: 18 live.
 - New: in-file 9, `details` 19, `shapes` 5, `to_concrete` 2, `extra_closed_record` 1, **36** in all.
 
+**Check from the PR 2 review (m5):** `make check-test-targets` counts ignored tests, so the report must show **0 ignored** in the four interface targets (`kubernetes_builder`, `kubernetes_builder_absent_attributes`, `kubernetes_builder_name_and_schema`, `kubernetes_principal_version_verbs`) after `#[ignore]` is deleted.
+
 Mutants, each of which a test must catch:
 - No closed-record fix: `username_uid_and_extra…` fails (measured on `ea938ca`).
 - **Markers only when `extra` is empty:** `extra_closed_record` fails (the reviewer's probe).
@@ -539,8 +541,13 @@ Every symcc test requires cvc5 1.4.1.
 ```
 \bLean\b|CedarK8s|lean_|PLAN\.md|READS_PLAN|\b[A-Z]{1,2}-[0-9]+\b|\b[MN][0-9]{1,3}\b|blind review|reviewer|Rust stage|\bstage [0-9]|task brief|builder-security|security\.md|Aeneas|KIROCREW|spike|gen_[a-z_]+\.py|inventory\.py|CASE_CHANGES|docs/(reads|reviews)
 ```
+**Widened** (after the PR 2 review, which found `G5`, `D1` and "mutation check 3" that the gate above misses); run together with it:
+```
+\b[A-Z]{1,2}[0-9]{1,2}\b|[Mm]utation check|[Cc]heck [0-9]
+```
+The script is `impl/tools/scrub_gate.sh <base> <head>` (added lines only).
 - Excluded: `Cargo.lock`, `openapi-core-v1.json`, main's `docs/`.
-- Allowed after an eye check: `UTF-8`, `SHA-256`, `X-509`.
+- Allowed after an eye check: `UTF-8`, `SHA-256`, `X-509`, and for the widened part API and solver names such as `V1` or the cvc5 datatype names `R0`, `R1`.
 
 ### 7.3 Stacking
 One branch at a time, cut from the reviewed tip. The upstream PRs are the owner's step.
