@@ -70,7 +70,8 @@
      "name": ""
     }
    },
-   "expected": "conditional"
+   "expected": "conditional",
+   "note": "the label is now read from the pod in the request, not from the namespace: policies are not shown the namespace object"
   },
   {
    "id": "serviceaccount-cannot-create-pods-in-another-namespace",
