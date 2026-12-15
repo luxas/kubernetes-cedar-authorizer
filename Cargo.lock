@@ -1680,6 +1680,7 @@ dependencies = [
  "http",
  "itertools 0.14.0",
  "k8s-openapi",
+ "kca-core",
  "kca-schema",
  "kube",
  "nonempty",
