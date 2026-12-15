@@ -12,6 +12,7 @@ name = "kubernetes-cedar-authorizer"
 path = "src/main.rs"
 
 [dependencies]
+kca-core = { path = "../core" }
 kca-schema = { path = "../schema" }
 anyhow = { workspace = true }
 axum = { workspace = true }
