@@ -11,3 +11,8 @@ rust-version.workspace = true
 cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598", features = ["tpe"] }
 serde_json = { workspace = true }
 sha2 = "0.10"
+
+[dev-dependencies]
+# The symbolic compiler at the same revision: the model decoding test (tests/model_decoding.rs).
+cedar-policy-symcc = { git = "https://github.com/cedar-policy/cedar.git", rev = "ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598" }
+tokio = { workspace = true }
