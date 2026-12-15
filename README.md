@@ -195,8 +195,9 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
-On a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints `tmpfs`), use
-`make kind KIND_CONFIG=localdev/kind-cgroupv1.yaml`.
+`make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
+`tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
+Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
 
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:

@@ -3,7 +3,7 @@
 # Each kubectl call is timed, because the webhook has a 3 second timeout (apiserver-authz-config-with-webhook.yaml).
 set -uo pipefail
 
-CTX="kind-kubernetes-cedar-authorizer"
+CTX="kind-${KIND_CLUSTER:-kubernetes-cedar-authorizer}"
 KUBECTL=(kubectl --context "${CTX}")
 failures=0
 

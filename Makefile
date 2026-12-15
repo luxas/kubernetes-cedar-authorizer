@@ -10,7 +10,10 @@ IMG ?= ${REGISTRY_HOST}:${REGISTRY_PORT}/kubernetes-cedar-authorizer:latest
 DOCKER ?= docker
 
 KIND_CLUSTER = kubernetes-cedar-authorizer
-KIND_CONFIG ?= localdev/kind.yaml
+export KIND_CLUSTER
+# localdev/kind.yaml enables its cgroup v1 settings (see the file) on a host with cgroup v1. Set CGROUP_V1=1 or
+# CGROUP_V1= to override the detection.
+CGROUP_V1 ?= $(shell [ "$$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" = tmpfs ] && echo 1)
 # The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes.
 # localdev/kind.yaml names the same image: keep the two in sync.
 NODE_IMAGE ?= kindest/node:luxas_conditional_authz_4_latest
@@ -57,7 +60,7 @@ kind: image-build certs
 	kind delete cluster --name ${KIND_CLUSTER}
 	@echo "Creating kind cluster without the Cedar authorizer during bootstrapping"
 	cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
-	kind create cluster --config ${KIND_CONFIG}
+	sed '$(if $(CGROUP_V1),s/^#v1 //,/^#v1 /d)' localdev/kind.yaml | kind create cluster --name ${KIND_CLUSTER} --config -
 	@echo "Creating kubeconfig for the authorizing webhook to communicate with the API server"
 	$(DOCKER) exec -i ${KIND_CLUSTER}-control-plane \
 		/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
