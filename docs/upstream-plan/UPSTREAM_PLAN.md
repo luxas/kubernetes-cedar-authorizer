@@ -84,7 +84,7 @@ Rev 4 applied the owner's answers to Q2 to Q8. Rev 3 answered `PLAN_REVIEW_2.md`
 | 0 | `upstream-0-working-baseline` | `0543dde` | Tests that assert and never write; cvc5 1.3.1 required with a clear message; Rust 1.89; CI; working `make` flow | ≈ 450 | ≈ 100 | 0 |
 | 1 | `upstream-1-tests-e2e` | 0 | HTTP-level case table and contract tests of the real binary; kind e2e on `conditional_authz_4` (CEL) | ≈ 1,900 | 0 | ≈ 1,500 |
 | 2 | `upstream-2-layout` | 1 | Workspace `crates/{schema,core,webhook}` (old code inside `crates/webhook`); pure decision types; fail-closed façade stub; the 18 interface tests, ignored | ≈ 1,460 (+ ~110 renames) | 0 | 0 |
-| 3 | `upstream-3-core` | 2 | `kca-core` Cedar adapter and generic authorizer on Cedar `ea938ca`; lock bumps; module tests | ≈ 1,960 | 0 | 4,006 |
+| 3 | `upstream-3-core` | 2 | `kca-core` Cedar adapter and generic authorizer on Cedar `ea938ca`; lock bumps; module tests | ≈ 2,600 (measured; plan said ≈ 1,960) | 0 | 3,941 |
 | 4 | `upstream-4-kubernetes-builder` | 3 | `kca-core::kubernetes` builder and converter; closed-record fix; façade made real; interface tests live | ≈ 1,150 | ≈ 40 | ≈ 1,760 |
 | 5 | `upstream-5-switch` | 4 | Webhook handlers on `kca-core`; v1.38 wire and `/conditionsreview`; annotations; CEL support and its env var gone; harness and `localdev` on v1.38.0-rc.0 | ≈ 2,050 | ≈ 80 | ≈ 7,000 |
 | 6 | `upstream-6-remove-legacy-and-schema` | 5 | Delete the old core and the dead CEL translation; `kca-schema` onto the pin | ≈ 260 | ≈ 6,500 | goldens |
@@ -343,7 +343,7 @@ Checks: `--list` diff; third-party `Cargo.lock` versions unchanged.
 - **Pin risk:** accepted by the owner. PR 3's text says that `ea938ca` is the head of an open PR that may be force-pushed; repinning is `FOLLOWUPS.md` 6.
 - PR 3's own files need no API change on the pin (they passed in the `ea938ca` run).
 
-Size ≈ 1,960. New tests (live): in-file 15, `fail_closed` 16, `differential` 1, `reference_vectors` 3, **35** in all.
+Size ≈ 1,960 planned; measured on the branch about 2,600 non-data lines (rustfmt's default width wraps the 937 code lines to 1,147, plus `model_decoding` 77). New tests (live): in-file 15, `fail_closed` 16, `differential` 1, `reference_vectors` 3, **35** in all, plus `model_decoding` 3.
 
 **cvc5 stays 1.3.1** (owner, 18:50): the old code still runs on the fork. A new test, `tests/model_decoding.rs`, asks for a request with a present empty-record attribute; cvc5 1.3.1 answers with that model, the fork fails on it, the pin decodes it. Its dev-dependency `cedar-policy-symcc` at the pin moves tokio 1.47.1 -> 1.54.2 (with tokio-macros, libc, mio, socket2) in the lock; that reaches the shipped binary.
 
@@ -470,7 +470,7 @@ Its 8 in-file tests go with it:
 - `extended_sar` 2
 - `authorization_conditions_review` 1
 
-The fork Cedar leaves the lock. **cvc5 moves to 1.4.1** in the same PR (Dockerfile and checksums, `ci.yml`, `require_cvc5`, README); the 2 table cases that failed on 1.4.1 go with the old code, and the remaining suite (including `model_decoding`) is re-run on 1.4.1.
+The fork Cedar leaves the lock. `crates/webhook/tests/support/cvc5.rs` goes with the old tests; `kca-core` has its own copy since the PR 3 review (no cross-crate test path). **cvc5 moves to 1.4.1** in the same PR (Dockerfile and checksums, `ci.yml`, `require_cvc5` in `crates/core/tests/support/cvc5.rs`, README); the 2 table cases that failed on 1.4.1 go with the old code, and the remaining suite (including `model_decoding`) is re-run on 1.4.1.
 
 **Schema:**
 - `kca-schema` moves to `ea938ca`, with 3 × `external: false,`.

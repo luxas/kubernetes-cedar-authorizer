@@ -8,7 +8,9 @@ base=$1
 head=$2
 gate='\bLean\b|CedarK8s|lean_|PLAN\.md|READS_PLAN|\b[A-Z]{1,2}-[0-9]+\b|\b[MN][0-9]{1,3}\b|blind review|reviewer|Rust stage|\bstage [0-9]|task brief|builder-security|security\.md|Aeneas|KIROCREW|spike|gen_[a-z_]+\.py|inventory\.py|CASE_CHANGES|docs/(reads|reviews)'
 widened='\b[A-Z]{1,2}[0-9]{1,2}\b|[Mm]utation check|[Cc]heck [0-9]'
+# Lean names of the old comments (after the PR 3 review): laws, definitions and the Lean spelling of functions.
+lean_names='CodecRoundTrip|cedarWorld|\bConsistent\b|staticResult|conditionOutcome|ResidualCodec|residualPolicies|fullDecision|readOracle|evaluationOutcome|withAction|toConcrete|toPartial|ofConditionsMap|partiallyEvaluate|[A-Z][a-z]+(Sound|Lawful|Guarded)\b|IsDenyAt|IsNoOpinion|FailsClosed\b'
 git diff -M "$base" "$head" -- . ':!Cargo.lock' ':!*openapi-core-v1.json' \
   | grep '^+' | grep -v '^+++' \
-  | grep -nE "$gate|$widened" \
+  | grep -nE "$gate|$widened|$lean_names" \
   | cut -c1-200
