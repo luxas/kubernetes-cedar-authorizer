@@ -1,9 +1,10 @@
 //! The symbolic compiler of the pinned Cedar decodes models in which an attribute is present and its value is
 //! an empty record. cvc5 prints such a value as `((as some (Option R1)) R1)`.
 //!
-//! The Cedar that the old code uses cannot decode it (`DecodeModel(UnknownLiteral(Symbol("R1")))`, a server
-//! error in the webhook). A policy that requires the attribute forces that model, with cvc5 1.3.1 as well as
-//! with later versions; which model cvc5 picks for a request that does not force it differs between versions.
+//! The Cedar fork the webhook used before it moved to the pin could not decode it
+//! (`DecodeModel(UnknownLiteral(Symbol("R1")))`, a server error). A policy that requires the attribute forces
+//! that model, with cvc5 1.3.1 as well as with later versions; which model cvc5 picks for a request that does
+//! not force it differs between versions.
 //! Needs cvc5 (`PATH` or `CVC5`), at the version the repository tests with.
 
 #[path = "support/cvc5.rs"]

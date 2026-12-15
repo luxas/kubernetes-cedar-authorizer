@@ -129,6 +129,7 @@ impl ActionUID {
                 applies_to,
                 member_of, // TODO: Apply as part of "any" action
                 annotations: Default::default(),
+                external: false,
                 loc: None,
             });
     }
@@ -192,6 +193,7 @@ impl EntityWrapper<'_> {
                             tags: tags.as_ref().map(|w| w.into()),
                         }),
                         annotations: Default::default(),
+                        external: false,
                         loc: Default::default(),
                     },
                 );

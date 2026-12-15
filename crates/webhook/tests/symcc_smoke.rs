@@ -5,7 +5,9 @@
 mod cvc5;
 
 use cedar_policy::{Authorizer, Decision, PolicySet, RequestEnv, Schema};
-use cedar_policy_symcc::{solver::LocalSolver, CedarSymCompiler, Env, SymEnv, WellTypedPolicies};
+use cedar_policy_symcc::{
+    solver::LocalSolver, CedarSymCompiler, CompiledPolicySet, CompiledSchema, Env,
+};
 
 fn decision(pset: &PolicySet, cx: &Env) -> Decision {
     Authorizer::new()
@@ -42,15 +44,16 @@ async fn test_symcc() {
 
     let (schema, _) =
         Schema::from_cedarschema_str(include_str!("data/symcc/simple.cedarschema")).unwrap();
-    let symenv = SymEnv::new(&schema, &reqenv).unwrap();
-    let wt = |pset: &PolicySet| WellTypedPolicies::from_policies(pset, &reqenv, &schema).unwrap();
+    let compiled_schema = CompiledSchema::new(&schema).unwrap();
+    let wt =
+        |pset: &PolicySet| CompiledPolicySet::compile(pset, &reqenv, &compiled_schema).unwrap();
     let (object_selected_wt, is_authorized_wt, second_wt) =
         (wt(&object_selected), wt(&is_authorized), wt(&second_only));
 
     // (a) + (b): object_selected allows owner team-3, is_authorized only team-1 and team-2, so
     // object_selected does not imply is_authorized. The counterexample must be a real one.
     let cx = symcc
-        .check_implies_with_counterexample(&object_selected_wt, &is_authorized_wt, &symenv)
+        .check_implies_with_counterexample_opt(&object_selected_wt, &is_authorized_wt)
         .await
         .unwrap()
         .expect("object_selected must not imply is_authorized");
@@ -60,20 +63,20 @@ async fn test_symcc() {
     // (c) Positive control: a policy set implies any superset of itself, so no counterexample.
     assert!(
         symcc
-            .check_implies_with_counterexample(&second_wt, &is_authorized_wt, &symenv)
+            .check_implies_with_counterexample_opt(&second_wt, &is_authorized_wt)
             .await
             .unwrap()
             .is_none(),
         "the second permit must imply the whole is_authorized set"
     );
     assert!(symcc
-        .check_implies(&second_wt, &is_authorized_wt, &symenv)
+        .check_implies_opt(&second_wt, &is_authorized_wt)
         .await
         .unwrap());
 
     // (d) The other direction also has a counterexample, with the effects swapped.
     let cx = symcc
-        .check_implies_with_counterexample(&is_authorized_wt, &object_selected_wt, &symenv)
+        .check_implies_with_counterexample_opt(&is_authorized_wt, &object_selected_wt)
         .await
         .unwrap()
         .expect("is_authorized must not imply object_selected");

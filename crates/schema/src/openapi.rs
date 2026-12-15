@@ -250,6 +250,7 @@ fn process(
                                 tags: None,
                             }),
                             annotations: Default::default(),
+                            external: false,
                             loc: None,
                         },
                     );
