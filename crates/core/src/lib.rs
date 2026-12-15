@@ -15,3 +15,4 @@ pub mod conditions_map;
 pub mod decision;
 pub mod facade;
 pub mod kubernetes;
+pub mod object_converter;
