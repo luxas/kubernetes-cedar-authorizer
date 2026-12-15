@@ -194,6 +194,39 @@ impl KubernetesEntityBuilder {
     }
 }
 
+impl KubernetesEntityBuilder {
+    /// In a partial request Cedar treats a record as open, so without a marker `principal.extra has k` is
+    /// unknown for a declared key `k` that the user lacks. Each such key is marked absent. Only in the
+    /// partial request: in the concrete one the record is closed.
+    fn mark_absent_extra_keys(
+        &self,
+        principal: &mut Principal,
+        user: &UserInfo,
+    ) -> Result<(), AdapterError> {
+        let extra_type = self
+            .schema_types
+            .attribute_type(&principal.uid.entity_type, "extra")
+            .map_err(|error| AdapterError(error.0))?;
+        let Some(SchemaType::Record {
+            attributes: keys, ..
+        }) = extra_type
+        else {
+            return Ok(());
+        };
+        let fields = principal.attributes.as_object_mut().expect("an object");
+        let extra = fields.entry("extra").or_insert_with(|| json!({}));
+        let extra = extra
+            .as_object_mut()
+            .ok_or_else(|| AdapterError("extra: not a record".into()))?;
+        for (key, _, _) in &keys {
+            if !user.extra.contains_key(key) {
+                extra.insert(key.clone(), partial_marker("absent"));
+            }
+        }
+        Ok(())
+    }
+}
+
 fn entity(uid: &Uid, attributes: Value) -> Value {
     json!({"uid": {"type": uid.entity_type, "id": uid.id}, "attrs": attributes, "parents": []})
 }
@@ -259,7 +292,8 @@ impl KubernetesEntityBuilder {
         attributes: &Attributes,
         entity_type: &str,
     ) -> Result<PartialInput, AdapterError> {
-        let principal = self.principal_of(&attributes.user)?;
+        let mut principal = self.principal_of(&attributes.user)?;
+        self.mark_absent_extra_keys(&mut principal, &attributes.user)?;
         let verb = attributes.verb.as_str();
         let name_known = match verb {
             // the name of a create without a subresource is in the body, which is not known yet
