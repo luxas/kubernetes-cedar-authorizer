@@ -235,7 +235,8 @@ The webhook speaks the conditional authorization API of Kubernetes v1.38:
 - `GET /healthz`, `GET /readyz`.
 
 It listens on `0.0.0.0:$PORT` (default 8443) with TLS (`TLS_CERT_PATH`, `TLS_KEY_PATH`), and reads `CEDAR_SCHEMA_FILE` and
-`CEDAR_POLICY_FILE` at start. A policy's `@id` annotation is its id; without one the id is `policy<n>`.
+`CEDAR_POLICY_FILE` at start. Until client authentication lands, `/conditionsreview` trusts the residual policy in the
+request, so do not expose the port. A policy's `@id` annotation is its id; without one the id is `policy<n>`.
 
 The schema describes the principal (`username`, `groups`, `uid`, `extra`) and one entity type per resource and
 subresource, with `apiGroup`, `resource`, `subresource`, `namespace`, `name`, and `request` and `stored` holding the new
