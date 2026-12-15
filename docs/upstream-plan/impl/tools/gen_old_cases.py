@@ -79,7 +79,7 @@ for c in demo:
     if c["id"] == "demo-configmap-owner-label-create-allowed":
         c["status"] = "pending"; c["reason"] = HASKEY
 
-rb_s, rb_c = rbac("fc", "e2e-ci-granted", ["get"], ["configmaps"])
+rb_s, rb_c = rbac("fc", "e2e-granted", ["get"], ["configmaps"])
 rb2_s, rb2_c = rbac("fc2", "e2e-denied", ["get"], ["configmaps"])
 rbac_cases = [
   case("rbac-group-get-configmap-allowed", "a member of cm-readers can get a configmap",
@@ -117,8 +117,8 @@ rbac_cases = [
        [step("get", "configmaps", "forbidden", name="cm-f")], user="denied",
        setup=rb2_s + [adm("create", "configmaps", body=cm("cm-f"))],
        cleanup=[adm("delete", "configmaps", name="cm-f")] + rb2_c),
-  case("rbac-rbac-grant-alone-allows", "control for the forbid case: the same RBAC grant for another user allows the get",
-       [step("get", "configmaps", "allowed", name="cm-g")], user="ci-granted",
+  case("rbac-rbac-grant-alone-allows", "the webhook abstains (no policy matches the user) and the RBAC grant allows the get",
+       [step("get", "configmaps", "allowed", name="cm-g")], user="granted",
        setup=rb_s + [adm("create", "configmaps", body=cm("cm-g"))],
        cleanup=[adm("delete", "configmaps", name="cm-g")] + rb_c),
   case("rbac-delete-group-allowed", "a member of cm-deleters can delete a configmap",

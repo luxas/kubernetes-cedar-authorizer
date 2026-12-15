@@ -1,6 +1,6 @@
 # Fixes for PR 2 (#19): review `REVIEW_PR2.md`
 
-PR 2 tip: `ddc3347` on `upstream-2-layout` (was `9a194b9`). Commits 1 and 2 were rewritten (m4), the fixes are two new commits on top, and the branch was force-pushed with lease. Before the push I checked that PR 3's head (`cdc5b41`) is not an ancestor of the new base. PR 3 was then restacked: `upstream-3-core` is now `823a749`, `e990bb4` (#20), also force-pushed with lease.
+PR 2 tip: `ddc3347` on `upstream-2-layout` (was `9a194b9`), **then restacked onto the PR 1 fixes as `3f7a476`** (pure rebase; `017a4b4`, `b7fd424`, `4b9a083`, `916956f`, `3f7a476` are the commits below in the same order; see `FIXES_PR1.md`). PR 3 is now `c5b2aa5`, `081c4fc`. Commits 1 and 2 were rewritten (m4), the fixes are two new commits on top, and the branch was force-pushed with lease. Before the push I checked that PR 3's head (`cdc5b41`) is not an ancestor of the new base. PR 3 was then restacked: `upstream-3-core` is now `823a749`, `e990bb4` (#20), also force-pushed with lease.
 
 New PR 2 commits:
 

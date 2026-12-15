@@ -1,0 +1,37 @@
+=== baseline
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+summary: live 31, run 31, passed 31, failed 0, pending 6, repetitions 1, webhook restarts 3
+=== mutant: NoOpinion answered as denied
+FAIL rbac-rbac-grant-alone-allows: step 1 (get configmaps): expected allowed, got forbidden: configmaps "cm-g" is forbidden: User "e2e-granted" cannot get resource "configmaps" in API group "" in the namespace "e2e-ns": no allow policy matched action get
+summary: live 10, run 10, passed 9, failed 1, pending 3, repetitions 1, webhook restarts 1
+done
