@@ -305,6 +305,52 @@ fn every_admission_request_field_reaches_the_entities() {
     );
 }
 
+/// The `groups` and `extra` of the AdmissionRequest's `userInfo` reach the principal the conditions are
+/// evaluated for. A residual made by this webhook never reads them (see the next test), but the
+/// endpoint takes the residual from the request, so it is given one that does: a `forbid` that applies
+/// to a user in the group `g9` and to a user with the extra value `v9`.
+#[test]
+fn the_groups_and_extra_of_the_admission_request_reach_the_principal() {
+    let service = service();
+    let forbid_when = |body: Value| {
+        let policy = json!({"effect": "forbid", "principal": {"op": "All"}, "action": {"op": "All"},
+            "resource": {"op": "All"}, "conditions": [{"kind": "when", "body": body}]});
+        json!({"type": "ConditionsMap", "conditionsMap": {"denyConditions": [{
+            "id": "kubernetes.cedarpolicy.com/p-test",
+            "type": "kubernetes.cedarpolicy.com/residual-policy",
+            "condition": policy.to_string(), "description": "test"}]}})
+    };
+    let attribute = |name: &str| json!({".": {"left": {"Var": "principal"}, "attr": name}});
+    let contains =
+        |left: Value, value: &str| json!({"contains": {"left": left, "right": {"Value": value}}});
+    let in_group = forbid_when(contains(attribute("groups"), "g9"));
+    let has_extra = forbid_when(json!({"&&": {
+        "left": {"has": {"left": attribute("extra"), "attr": "k"}},
+        "right": contains(json!({".": {"left": attribute("extra"), "attr": "k"}}), "v9"),
+    }}));
+    let create = admission(
+        "CREATE",
+        "",
+        "",
+        json!({"apiVersion": "v1", "kind": "ConfigMap"}),
+        Value::Null,
+    );
+    for (decision, field) in [(&in_group, "groups"), (&has_extra, "extra")] {
+        assert_eq!(
+            evaluate(&service, decision, &create),
+            "Deny",
+            "userInfo.{field} reaches the principal"
+        );
+        let mut without = create.clone();
+        without["userInfo"][field] = Value::Null;
+        assert_eq!(
+            evaluate(&service, decision, &without),
+            "NoOpinion",
+            "without userInfo.{field} the forbid does not apply"
+        );
+    }
+}
+
 /// An optional principal attribute the SubjectAccessReview does not carry (no `uid`) is left open by
 /// Cedar's partial evaluation, and the residual names the principal by its id (the digest of the
 /// username when there is no uid). At admission the principal is built from `userInfo`: the same user

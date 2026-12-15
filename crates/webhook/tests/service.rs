@@ -335,6 +335,15 @@ fn conditions_beyond_the_limits_of_the_api_server_are_not_sent() {
         conditions_map_is_valid(&map(vec![unprefixed_type], vec![])),
         "a type is optional"
     );
+    // the length limits of a label key: a name of 63 and a prefix of 253 bytes, not one more
+    let label = |n: usize| "a".repeat(n);
+    let prefix_253 = format!("{}.{}.{}.{}", label(63), label(63), label(63), label(61));
+    assert_eq!(prefix_253.len(), 253);
+    let valid = |id: String| conditions_map_is_valid(&map(vec![condition(&id)], vec![]));
+    assert!(valid(format!("example.com/{}", label(63))));
+    assert!(!valid(format!("example.com/{}", label(64))));
+    assert!(valid(format!("{prefix_253}/x")));
+    assert!(!valid(format!("{prefix_253}b/x")));
     // a map with NoOpinion conditions only
     let no_opinion_only = ConditionsMap {
         deny_conditions: vec![],
@@ -350,6 +359,42 @@ fn conditions_beyond_the_limits_of_the_api_server_are_not_sent() {
         .map(|n| condition(&format!("example.com/a{n}")))
         .collect();
     assert!(!conditions_map_is_valid(&map(deny, allow)));
+}
+
+/// The webhook gives the limit of the API server (128 conditions) to the core: with 129 forbids that
+/// stay open at authorization the decision is a Deny, with 128 it is conditional. The check of the
+/// wire (`conditions_map_is_valid`) refuses a larger map too, so the answer alone cannot show which of
+/// the two limits applied: the constants are compared as well.
+#[test]
+fn the_webhook_passes_the_condition_limit_to_the_core() {
+    assert_eq!(config::CONDITION_LIMIT, 128);
+    assert_eq!(
+        config::CONDITION_LIMIT,
+        kubernetes_cedar_authorizer::wire::MAXIMUM_CONDITIONS
+    );
+    let policies = |count: usize| {
+        let mut text = String::from(
+            r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when { principal.username == "e2e-many" };"#,
+        );
+        for n in 0..count {
+            text.push_str(&format!(
+                r#"forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-many" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "n{n}" }};"#
+            ));
+        }
+        text
+    };
+    let decide = |count: usize| {
+        let service = common::service_with(&policies(count), false);
+        status_of(&service.authorize(&sar("e2e-many", "create", "", Some(&FIVE))))
+    };
+    let at_the_limit = decide(127); // 127 forbids and the permit: 128 conditions
+    assert!(
+        at_the_limit.get("conditionalDecision").is_some(),
+        "{at_the_limit}"
+    );
+    let beyond = decide(128);
+    assert!(beyond.get("conditionalDecision").is_none(), "{beyond}");
+    assert_eq!(beyond["denied"], true, "{beyond}");
 }
 
 #[test]
