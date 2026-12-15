@@ -1,5 +1,7 @@
 //! The authorizer against reference vectors (`tests/data/reference_vectors.json`): decisions computed outside
 //! this repository by an independent model of the same rules, over the same schema, policies and builder.
+//! The file is fixed data. Do not edit it to make a test pass: a change of the rules needs the vectors to be
+//! computed again by an independent model, not by this code.
 
 mod common;
 
