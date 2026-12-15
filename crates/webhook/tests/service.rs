@@ -562,6 +562,16 @@ fn policy_ids_are_the_id_annotation_or_the_position() {
         .contains("used twice"));
 }
 
+#[test]
+fn an_id_that_would_be_read_wrongly_stops_the_start() {
+    for text in [
+        r#"@id("") permit(principal, action, resource);"#,
+        r#"@id("a\"b") permit(principal, action, resource);"#,
+    ] {
+        assert!(config::policies_of_text(text).is_err(), "{text}");
+    }
+}
+
 /// A decision this version cannot read (an unknown type, or a ConditionsMap without its map) is answered
 /// Deny: the API server accepts Deny only when it was possible, and fails closed otherwise.
 #[test]
