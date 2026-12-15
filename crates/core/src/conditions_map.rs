@@ -9,7 +9,7 @@
 use crate::conditions_aware_decision::ConditionsAwareDecision;
 use crate::decision::{BooleanOrError, ConditionEvaluationResult, Decision, DecisionSet};
 
-/// Go `Condition` as data. A condition of the Cedar authorizer never carries an evaluate function (`ConditionOfCarriesPolicy`).
+/// Go `Condition` as data. A condition of the Cedar authorizer never carries an evaluate function.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Condition {
     pub id: String,
@@ -94,9 +94,8 @@ impl ConditionsMap {
     /// A map is returned when the deciding effect still has unevaluatable conditions: it keeps those
     /// (and, for Allow, the errored ones) and the lists of the later effects.
     ///
-    /// This is the spec's rule, which differs from Go's in the Allow effect (a known difference, to be linked to
-    /// the Kubernetes issue): an
-    /// unevaluatable Allow condition takes precedence over an error.
+    /// This differs from Go's rule in the Allow effect: here an unevaluatable Allow condition takes
+    /// precedence over an error.
     pub fn partially_evaluate(
         &self,
         maybe_evaluate_condition_func: impl Fn(&Condition) -> ConditionEvaluationResult,

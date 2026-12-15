@@ -27,8 +27,8 @@ impl ConditionsAwareDecision {
         matches!(self, ConditionsAwareDecision::Unconditional(_))
     }
 
-    /// A map without Deny and without Allow conditions is an unconditional NoOpinion.
-    ///
+    /// A map without Deny and without Allow conditions is an unconditional NoOpinion; any other map is
+    /// the decision as it is.
     pub fn of_conditions_map(conditions_map: ConditionsMap) -> ConditionsAwareDecision {
         if conditions_map.well_formed() {
             ConditionsAwareDecision::ConditionsMap(conditions_map)
