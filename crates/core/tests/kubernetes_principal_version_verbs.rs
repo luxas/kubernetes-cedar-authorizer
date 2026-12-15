@@ -147,6 +147,39 @@ fn username_uid_and_extra_are_principal_attributes_in_both_phases() {
 }
 
 #[test]
+fn a_user_without_uid_has_no_uid_attribute_in_both_phases() {
+    let configuration = configuration(&[(
+        "no-uid",
+        r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps) when { !(principal has uid) && resource has request && resource.request has v1 };"#,
+    )]);
+    let user = |uid: &str| UserInfo {
+        uid: uid.into(),
+        ..user_with_extra(&[])
+    };
+    let issued = |uid: &str| {
+        configuration.conditions_aware_authorize(&attributes(
+            user(uid),
+            "update",
+            "configmaps",
+            "cm",
+        ))
+    };
+    let object = || json!({"apiVersion": "v1", "data": {"mode": "a"}});
+    // authorization time: without uid the condition is issued (not NoOpinion), with a uid it never applies
+    let without = issued("");
+    assert!(!without.is_unconditional(), "{without:?}");
+    assert_eq!(
+        issued("u-1"),
+        ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
+    );
+    // admission time: the concrete principal has no `uid` either
+    assert_eq!(
+        configuration.evaluate_conditions(&without, &data(user(""), "v1", object())),
+        Decision::Allow
+    );
+}
+
+#[test]
 fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
     let configuration = configuration(&[
         (
@@ -251,6 +284,11 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
         (
             "stored",
             r#"permit (principal, action == k8s::Action::"delete", resource is core::configmaps) when { resource has stored && resource.stored has v1 };"#,
+        ),
+        // the unsafe verb has no `request`, so this never applies and never makes a decision conditional
+        (
+            "unsafe-with-request",
+            r#"permit (principal, action == k8s::Action::"unsafe-delete-ignore-read-errors", resource is core::configmaps) when { resource has request };"#,
         ),
         (
             "impersonate",
