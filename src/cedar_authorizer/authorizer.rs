@@ -1126,6 +1126,13 @@ mod test {
         for (description, attrs, expected_resp) in test_cases {
             println!("{description}");
             let resp = authorizer.is_authorized_response(attrs).await;
+            // An error (for example a solver failure) is turned into NoOpinion by the conversion; it must not pass.
+            assert!(
+                resp.errors.is_empty(),
+                "got errors: {:?} (decision {})",
+                resp.errors,
+                resp.decision
+            );
             assert_eq!(
                 expected_resp.decision, resp.decision,
                 "got {} with reason: {}, errors: {:?}",
