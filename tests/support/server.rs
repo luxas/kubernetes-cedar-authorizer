@@ -74,7 +74,7 @@ impl Server {
     }
 
     fn wait_ready(&mut self) -> Result<(), String> {
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + Duration::from_secs(10);
         while Instant::now() < end {
             if let Some(status) = self.child.try_wait().unwrap() {
                 return Err(format!("the server exited with {status}"));
@@ -84,7 +84,7 @@ impl Server {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        Err("the server was not ready after 30s".into())
+        Err("the server was not ready after 10s".into())
     }
 
     /// Returns the HTTP status and the body.
