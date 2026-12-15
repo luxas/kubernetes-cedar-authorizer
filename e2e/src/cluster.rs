@@ -232,7 +232,6 @@ pub struct Cluster {
     node: String,
     webhook_image: String,
     schema_file: PathBuf,
-    response_type: String,
     hostdir: PathBuf,
     /// kind writes the credentials of the cluster to this file, never to ~/.kube/config
     pub kubeconfig: PathBuf,
@@ -246,7 +245,6 @@ impl Cluster {
         node_image: &str,
         webhook_image: &str,
         schema_file: &Path,
-        response_type: &str,
     ) -> Cluster {
         Cluster {
             workdir: workdir.to_path_buf(),
@@ -255,7 +253,6 @@ impl Cluster {
             node: format!("{name}-control-plane"),
             webhook_image: webhook_image.into(),
             schema_file: schema_file.to_path_buf(),
-            response_type: response_type.into(),
             hostdir: workdir.join("kca"),
             kubeconfig: workdir.join("kind.kubeconfig"),
             restarts: 0,
@@ -325,7 +322,6 @@ impl Cluster {
                 format!("{NODE_DIR}/schema.cedarschema"),
             ),
             ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
-            ("AUTHORIZATION_RESPONSE_TYPE", self.response_type.clone()),
             ("PORT", "8443".to_string()),
         ]);
         let manifest = self.workdir.join("webhook-pod.json");

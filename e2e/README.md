@@ -15,9 +15,7 @@ checks that the case files parse and that there are 37 cases.
 
 ## What runs
 
-- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch
-  sends an `AuthorizationConditionsReview` to `/authorize`, which the webhook does not handle, and CEL
-  conditions are the form it can enforce. Conditions in Cedar form are covered by the HTTP table in
+- The webhook runs as a static pod. Conditions in Cedar form are covered by the HTTP table in
   `crates/webhook/tests/authorize_cases.rs`.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
