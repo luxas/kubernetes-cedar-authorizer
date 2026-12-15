@@ -497,6 +497,8 @@ Load the `builder-security` skill before writing it.
 
 **e2e:** a request without a client certificate fails the handshake.
 
+**Tests bind to loopback** (PR 1 review, finding 7): `crates/webhook/tests/support/server.rs` sets `LISTEN_ADDR=127.0.0.1:<port>` once the binary reads it.
+
 **Mutants:** the CA check, the body limit and the loopback rule are each removed, and a test must fail.
 
 Size ≈ 1,300 / −300.
