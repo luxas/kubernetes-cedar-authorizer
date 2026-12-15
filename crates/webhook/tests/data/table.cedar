@@ -1,7 +1,6 @@
-// The policies of the case table (tests/authorize_cases.rs), for tests/data/table.cedarschema, in the new
-// schema shape. They are a translation of the policies the table was first written for; those on
-// non-resource paths and on constrained impersonation have no counterpart: this authorizer answers those
-// requests NoOpinion.
+// The policies the server loads in tests/authorize_cases.rs, for tests/data/table.cedarschema. Each case there
+// is answered from these policies, or is marked ignored or vacuous. Non-resource paths and constrained
+// impersonation have no policy: this authorizer answers those requests NoOpinion.
 
 // admin and superadmin can do anything
 @id("admins")
@@ -15,7 +14,7 @@ when { resource has namespace && resource.namespace == "supersecret" }
 unless { principal.username == "superadmin" };
 
 // a service account can create pods in its own namespace, if the pod carries the label
-// serviceaccounts-allowed=true (simple.cedar asks this of the namespace, which is not shown to policies)
+// serviceaccounts-allowed=true
 @id("serviceaccount-pods")
 permit (principal is k8s::ServiceAccount, action == k8s::Action::"create", resource is core::Pod)
 when {

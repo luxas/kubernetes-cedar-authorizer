@@ -2,8 +2,6 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
-#[path = "../src/cvc5.rs"]
-mod cvc5;
 #[path = "support/server.rs"]
 mod server;
 
@@ -33,7 +31,6 @@ fn a_body_that_is_not_json_is_a_client_error() {
 
 #[test]
 fn a_review_gets_a_review_back() {
-    cvc5::require_cvc5();
     let server = server::Server::start(&[]);
     let review = SubjectAccessReview {
         spec: SubjectAccessReviewSpec {

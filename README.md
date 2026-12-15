@@ -245,8 +245,7 @@ an entity type. See `crates/webhook/tests/data/table.cedarschema` for an example
 
 This version decides writes (`create`, `update`, `patch`, `delete`, `deletecollection`, `impersonate`,
 `unsafe-delete-ignore-read-errors`). Reads (`get`, `list`, `watch`), the verb `*`, constrained impersonation and
-non-resource requests are answered NoOpinion. Conditions are Cedar residual policies; the CEL response type and
-`AUTHORIZATION_RESPONSE_TYPE` are gone. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
+non-resource requests are answered NoOpinion. Conditions are Cedar residual policies. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
 SubjectAccessReview wire before v1.38.
 
 ## Frequently Asked Questions
