@@ -93,3 +93,45 @@ namespace core {
     let error = resource_types_of_schema(&text).unwrap_err();
     assert!(error.contains("no entity type has a @resource"), "{error}");
 }
+
+/// One schema with a single annotated entity type in the core group.
+fn with(group: &str, annotations: &str) -> Result<Vec<ResourceType>, String> {
+    resource_types_of_schema(&schema(&format!(
+        "{group}\nnamespace core {{\n  {annotations} entity ConfigMap = {{ \"apiGroup\": String, \"resource\": String }};\n}}"
+    )))
+}
+
+#[test]
+fn an_annotation_that_cannot_name_a_resource_stops_the_start() {
+    // the accepted forms: the core group written as "" or with no value, a group with dots
+    assert!(with(r#"@apiGroup("")"#, r#"@resource("configmaps")"#).is_ok());
+    assert!(with("@apiGroup", r#"@resource("configmaps")"#).is_ok());
+    assert!(with(
+        r#"@apiGroup("rbac.authorization.k8s.io")"#,
+        r#"@resource("roles") @subresource("status")"#
+    )
+    .is_ok());
+    for annotations in [
+        r#"@resource("")"#,
+        "@resource",
+        r#"@resource("ConfigMaps")"#,
+        r#"@resource("config/maps")"#,
+        r#"@resource("configmaps") @subresource("")"#,
+        r#"@resource("configmaps") @subresource("Status")"#,
+        // a typo of @resource leaves the entity type unmapped, and the @subresource names no resource
+        r#"@resources("configmaps") @subresource("status")"#,
+    ] {
+        // another entity type keeps the schema from having no resource at all
+        let text = schema(&format!(
+            "@apiGroup(\"\")\nnamespace core {{\n  @resource(\"pods\") entity Pod = {{ \"apiGroup\": String }};\n  {annotations} entity ConfigMap = {{ \"apiGroup\": String }};\n}}"
+        ));
+        assert!(
+            resource_types_of_schema(&text).is_err(),
+            "{annotations} must not load"
+        );
+    }
+    for group in [r#"@apiGroup("apps/v1")"#, r#"@apiGroup("Apps")"#] {
+        let error = with(group, r#"@resource("configmaps")"#).unwrap_err();
+        assert!(error.contains("@apiGroup"), "{error}");
+    }
+}
