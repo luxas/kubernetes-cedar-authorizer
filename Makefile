@@ -102,16 +102,17 @@ SCHEMA_FILE=./localdev/mount/e2e.cedarschema
 POLICY_FILE=./localdev/mount/e2e.cedar
 SCHEMA_FILENAME=$(shell basename $(SCHEMA_FILE) )
 
-## Run a local docker container
+## Run a local docker container. docker needs absolute paths for -v. CURDIR is set by make to the directory it runs in
+## (also with `make -C <dir>`).
 .PHONY: local-docker
 local-docker: certs image-build
 	docker run -p 8443:8443 \
 		-it \
 		--name kubernetes-cedar-authorizer-local \
 		--rm \
-		 -v ${CURDIR}/localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
-		 -v ${CURDIR}/${SCHEMA_FILE}:/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
-		 -v ${CURDIR}/${POLICY_FILE}:/kubernetes-cedar-authorizer/local.cedar \
+		 -v $(CURDIR)/localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
+		 -v $(abspath ${SCHEMA_FILE}):/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
+		 -v $(abspath ${POLICY_FILE}):/kubernetes-cedar-authorizer/local.cedar \
 		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/server.crt \
 		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/server.key \
 		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
