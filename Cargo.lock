@@ -1466,6 +1466,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-schema"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cedar-policy-core",
+ "http",
+ "k8s-openapi",
+ "kube",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "smol_str",
+ "thiserror 2.0.16",
+ "tokio",
+]
+
+[[package]]
+name = "kca-webhook"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "axum-server",
+ "cedar-policy",
+ "cedar-policy-core",
+ "cedar-policy-symcc",
+ "futures",
+ "futures-util",
+ "http",
+ "itertools 0.14.0",
+ "k8s-openapi",
+ "kca-schema",
+ "kube",
+ "nonempty",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry-stdout",
+ "opentelemetry_sdk",
+ "rand",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "smol_str",
+ "thiserror 2.0.16",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "keccak"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1566,43 +1622,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
-]
-
-[[package]]
-name = "kubernetes-cedar-authorizer"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "axum-server",
- "cedar-policy",
- "cedar-policy-core",
- "cedar-policy-symcc",
- "futures",
- "futures-util",
- "http",
- "itertools 0.14.0",
- "k8s-openapi",
- "kube",
- "nonempty",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry-stdout",
- "opentelemetry_sdk",
- "rand",
- "regex",
- "rustls",
- "serde",
- "serde_json",
- "serde_yaml",
- "smol_str",
- "thiserror 2.0.16",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]

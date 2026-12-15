@@ -11,10 +11,8 @@ use cedar_policy_core::{
 use cedar_policy_core::ast::{InternalName, Name, UnreservedId};
 use cedar_policy_core::validator::json_schema::{self, EntityTypeKind, Fragment};
 
-use crate::{
-    k8s_authorizer::ResourceAttributes,
-    schema::core::{K8S_NONRESOURCE_NS, K8S_NS},
-};
+use crate::k8s_authorizer::ResourceAttributes;
+use kca_schema::core::{K8S_NONRESOURCE_NS, K8S_NS};
 
 use super::err::SchemaError;
 
@@ -408,9 +406,9 @@ mod test {
     #[test]
     fn test_rewrite_schema() {
         use super::Schema;
-        use crate::schema::core::K8S_NS;
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
+        use kca_schema::core::K8S_NS;
         use std::collections::HashMap;
         let (mut schema, _) = Fragment::from_cedarschema_str(
             include_str!("testfiles/rewrite-schema/before.cedarschema"),

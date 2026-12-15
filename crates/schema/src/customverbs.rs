@@ -1,7 +1,7 @@
 use cedar_policy_core::validator::json_schema::{ApplySpec, Fragment};
 use cedar_policy_core::validator::RawName;
 
-use crate::schema::core::{PRINCIPALS, RESOURCE_ACTION_ANY, RESOURCE_RESOURCE};
+use crate::core::{PRINCIPALS, RESOURCE_ACTION_ANY, RESOURCE_RESOURCE};
 
 use super::core::K8S_NS;
 use super::err::Result;
@@ -53,7 +53,7 @@ mod test {
 
     #[test]
     fn test_core_schema() {
-        use crate::schema;
+        use crate as schema;
         let mut core_fragment = schema::core::build_base().expect("to succeed");
         schema::impersonate::with_impersonation(&mut core_fragment).expect("should work");
         schema::customverbs::with_custom_verbs(&mut core_fragment, Vec::new())
@@ -63,9 +63,6 @@ mod test {
             .expect("test schema can be displayed");
         println!("{core_fragment}");
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden(
-            "src/schema/testfiles/withcustomverbs.cedarschema",
-            &core_fragment_str,
-        );
+        crate::util::assert_golden("testfiles/withcustomverbs.cedarschema", &core_fragment_str);
     }
 }

@@ -26,13 +26,13 @@ RUN case "${TARGETARCH}" in \
 
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
-COPY src/ src/
+COPY crates/ crates/
 
 # The cache mounts keep downloaded crates between builds. There is none for target/: cargo does not
 # track the glibc of the builder, so a stale target/ can link against the wrong one.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked \
+    cargo build --release --locked -p kca-webhook --bin kubernetes-cedar-authorizer \
     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
 
 # Minimal runtime image (glibc and libgcc only; cvc5 is a static binary)

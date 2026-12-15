@@ -10,7 +10,7 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1 as metav1;
 use smol_str::{SmolStr, ToSmolStr};
 use uuid::Uuid;
 
-use crate::schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
+use kca_schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
 
 #[cfg(test)]
 static TEST_RNG: LazyLock<Mutex<rand::rngs::StdRng>> = LazyLock::new(|| {

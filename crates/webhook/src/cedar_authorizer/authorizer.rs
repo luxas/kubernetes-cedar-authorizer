@@ -23,7 +23,7 @@ use crate::k8s_authorizer::{
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
 use crate::k8s_authorizer::{StarWildcardStringSelector, UserInfo};
-use crate::schema::core::{
+use kca_schema::core::{
     K8S_NONRESOURCE_NS, K8S_NS, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT,
     PRINCIPAL_UNAUTHENTICATEDUSER, PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
 };

@@ -1,7 +1,7 @@
 use anyhow::Result;
 use kube::config::Config;
 
-use kubernetes_cedar_authorizer::schema::{
+use kca_schema::{
     build_base_schema, build_schema_for_gv, fork::K8sSchemaGetter, CedarGroupVersion,
 };
 
