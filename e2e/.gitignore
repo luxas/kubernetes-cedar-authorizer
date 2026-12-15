@@ -1,0 +1,4 @@
+.work/
+__pycache__/
+# the repository .gitignore ignores directories named old
+!old
