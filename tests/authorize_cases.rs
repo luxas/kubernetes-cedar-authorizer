@@ -1,14 +1,13 @@
 //! The authorization decisions of the real binary, at the HTTP boundary.
 //!
-//! `tests/data/authorize_cases.json` holds 32 cases, each a SubjectAccessReview spec and the expected answer
+//! `tests/data/authorize_cases.json` holds 33 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional` or `no_opinion`), and 6 rows that check the form of a conditional answer for both
 //! values of `AUTHORIZATION_RESPONSE_TYPE` (the default is `cedar`). The server loads the fixture schema and
-//! policies in `src/cedar_authorizer/testfiles`.
-//!
-//! A case has `holds_from` (the first stack PR where the expectation holds; before it the case is ignored)
-//! and `vacuous_until` (until that PR a NoOpinion is not reached through the policies; the case runs and is
-//! counted as vacuous). The summary printed by each test shows the counts. Needs cvc5 and the tools of
+//! policies in `src/cedar_authorizer/testfiles`. Needs cvc5 and the tools of
 //! `support/server.rs`.
+//!
+//! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
+//! (the fixture policies have no such case).
 
 #[path = "../src/cvc5.rs"]
 mod cvc5;
@@ -16,9 +15,6 @@ mod cvc5;
 mod server;
 
 use serde_json::{json, Value};
-
-/// The PR of the stack this tree is at.
-const STACK_PR: u64 = 1;
 
 fn data() -> Value {
     serde_json::from_str(include_str!("data/authorize_cases.json")).unwrap()
@@ -52,26 +48,12 @@ fn kind_of(status: &Value) -> &'static str {
     }
 }
 
-#[derive(Default)]
-struct Summary {
-    live: usize,
-    ignored: usize,
-    vacuous: usize,
-}
-
-fn run_cases(server: &server::Server, data: &Value) -> Summary {
-    let mut summary = Summary::default();
+/// Runs every case and returns how many ran.
+fn run_cases(server: &server::Server, data: &Value) -> usize {
+    let mut n = 0;
     let mut failures = vec![];
     for case in data["cases"].as_array().unwrap() {
-        if case["holds_from"].as_u64().unwrap() > STACK_PR {
-            summary.ignored += 1;
-            continue;
-        }
-        if case["vacuous_until"].as_u64().is_some_and(|p| p > STACK_PR) {
-            summary.vacuous += 1;
-        } else {
-            summary.live += 1;
-        }
+        n += 1;
         let got = kind_of(&status_of(server, case));
         if got != case["expected"] {
             failures.push(format!(
@@ -85,7 +67,7 @@ fn run_cases(server: &server::Server, data: &Value) -> Summary {
         "failed cases:\n{}",
         failures.join("\n")
     );
-    summary
+    n
 }
 
 fn run_rows(server: &server::Server, data: &Value, response_type: &str) -> usize {
@@ -104,6 +86,13 @@ fn run_rows(server: &server::Server, data: &Value, response_type: &str) -> usize
         let status = status_of(server, case);
         assert_eq!(kind_of(&status), row["expected"], "row {}", row["id"]);
         if row["expected"] == "conditional" {
+            // a conditional answer neither allows nor denies at the top level
+            assert_eq!(status["allowed"], false, "row {}", row["id"]);
+            assert!(
+                status["denied"].is_null() || status["denied"] == false,
+                "row {}: denied must be unset",
+                row["id"]
+            );
             let chain = status["conditionsChain"].as_array().unwrap();
             assert_eq!(chain.len(), 1, "row {}: one condition set", row["id"]);
             assert_eq!(chain[0]["allowed"], false, "row {}", row["id"]);
@@ -143,13 +132,10 @@ fn cases_with_the_default_response_type() {
     cvc5::require_cvc5();
     let data = data();
     let server = server::Server::start(&[]);
-    let summary = run_cases(&server, &data);
+    let cases = run_cases(&server, &data);
     let rows = run_rows(&server, &data, "cedar");
-    println!(
-        "cases: live {}, ignored {}, vacuous {}; response-type rows (cedar): {rows}",
-        summary.live, summary.ignored, summary.vacuous
-    );
-    assert_eq!(summary.live + summary.ignored + summary.vacuous, 32);
+    println!("cases run: {cases}; response-type rows (cedar): {rows}");
+    assert_eq!(cases, 33);
     assert_eq!(rows, 3);
 }
 
