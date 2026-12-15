@@ -6,7 +6,12 @@
 //! with later versions; which model cvc5 picks for a request that does not force it differs between versions.
 //! Needs cvc5 (`PATH` or `CVC5`), at the version the repository tests with.
 
-#[path = "../../webhook/src/cvc5.rs"]
+// `WellTypedPolicies` and `check_implies_with_counterexample` are deprecated on this Cedar revision in favour
+// of `CompiledPolicySet` and `check_implies_with_counterexample_opt`; the test keeps the plain API until Cedar
+// is repinned.
+#![allow(deprecated)]
+
+#[path = "support/cvc5.rs"]
 mod cvc5;
 
 use cedar_policy::{PolicySet, RequestEnv, Schema};

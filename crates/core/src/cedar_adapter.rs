@@ -449,7 +449,7 @@ pub fn encode(residual_policy: &ResidualPolicy) -> Option<String> {
     if text.len() > MAXIMUM_CONDITION_BYTES {
         return None;
     }
-    // the law `CodecRoundTrip`, checked for this text: it decodes, to the same JSON
+    // the encoded text must decode, and to the same JSON
     let decoded = decode(&text)?;
     if decoded.json != json {
         return None;
