@@ -249,7 +249,7 @@ SubjectAccessReview wire before v1.38.
 
 ## Running the tests
 
-You need Rust 1.89 or newer and [cvc5] 1.3.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
+You need Rust 1.89 or newer and [cvc5] 1.4.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
 The tests that use the solver fail with a clear message if cvc5 is missing or has another version.
 `make check-test-targets` (used by CI) also needs `jq`.
 
@@ -310,6 +310,6 @@ This project:
 [conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
-[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.3.1
+[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.1
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
