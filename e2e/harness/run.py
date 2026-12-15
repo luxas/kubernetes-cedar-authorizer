@@ -119,7 +119,6 @@ def main():
     ap.add_argument("--node-image", default=os.environ.get("NODE_IMAGE", "kindest/node:luxas_conditional_authz_4_latest"))
     ap.add_argument("--cases", action="append", help="glob of case files (default: cases/old/*.json)")
     ap.add_argument("--repeat", type=int, default=1, help="run every live case this many times; all must pass")
-    ap.add_argument("--response-type", default="cel", help="AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)")
     ap.add_argument("--keep", action="store_true", help="leave the cluster running")
     ap.add_argument("--reuse", action="store_true", help="use the cluster a --keep run left behind (for development)")
     ap.add_argument("--list", action="store_true", help="only validate the case files and print the counts")
@@ -137,7 +136,7 @@ def main():
 
     workdir = os.environ.get("E2E_WORKDIR", os.path.join(E2E, ".work"))
     cl = cluster.Cluster(workdir, os.environ.get("CLUSTER_NAME", "kca-e2e"), args.node_image, args.webhook_image,
-                         SCHEMA, args.response_type)
+                         SCHEMA)
     results = {}  # case id -> list of messages (None = pass), one per repetition
     try:
         t0 = time.time()

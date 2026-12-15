@@ -127,10 +127,10 @@ def webhook_pod(image, env):
 
 
 class Cluster:
-    def __init__(self, workdir, name, node_image, webhook_image, schema_file, response_type="cel"):
+    def __init__(self, workdir, name, node_image, webhook_image, schema_file):
         self.workdir, self.name, self.node_image = workdir, name, node_image
         self.node = f"{name}-control-plane"
-        self.webhook_image, self.schema_file, self.response_type = webhook_image, schema_file, response_type
+        self.webhook_image, self.schema_file = webhook_image, schema_file
         self.hostdir = os.path.join(workdir, "kca")
         self.kubeconfig = os.path.join(workdir, "kubeconfig.json")
         # kind writes the cluster's credentials to this file, never to ~/.kube/config
@@ -160,7 +160,7 @@ class Cluster:
         sh("kind", "load", "docker-image", self.webhook_image, "--name", self.name, timeout=600, env=self.kind_env)
         env = {"TLS_CERT_PATH": f"{NODE_DIR}/certs/server.crt", "TLS_KEY_PATH": f"{NODE_DIR}/certs/server.key",
                "CEDAR_SCHEMA_FILE": f"{NODE_DIR}/schema.cedarschema", "CEDAR_POLICY_FILE": f"{NODE_DIR}/policy.cedar",
-               "AUTHORIZATION_RESPONSE_TYPE": self.response_type, "PORT": "8443"}
+               "PORT": "8443"}
         manifest = os.path.join(self.workdir, "webhook-pod.json")
         with open(manifest, "w") as f:
             json.dump(webhook_pod(self.webhook_image, env), f)
