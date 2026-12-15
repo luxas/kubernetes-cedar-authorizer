@@ -118,6 +118,9 @@ mod test {
         println!("{core_fragment}");
 
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden("src/schema/testfiles/withimpersonation.cedarschema", &core_fragment_str);
+        crate::util::assert_golden(
+            "src/schema/testfiles/withimpersonation.cedarschema",
+            &core_fragment_str,
+        );
     }
 }

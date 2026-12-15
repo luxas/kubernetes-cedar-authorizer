@@ -406,6 +406,9 @@ mod test {
             .expect("test schema can be displayed");
         eprintln!("{core_fragment}");
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden("src/schema/testfiles/withconnect.cedarschema", &core_fragment_str);
+        crate::util::assert_golden(
+            "src/schema/testfiles/withconnect.cedarschema",
+            &core_fragment_str,
+        );
     }
 }
