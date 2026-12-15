@@ -269,12 +269,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
-name = "beef"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a8241f3ebb85c056b509d4327ad0358fbbba6ffb340bf388f26350aeda225b1"
-
-[[package]]
 name = "bindgen"
 version = "0.69.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -370,29 +364,11 @@ dependencies = [
 
 [[package]]
 name = "cedar-policy"
-version = "4.5.1"
-source = "git+https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d246440433f2d2a6a6adeadc910859919fc"
-dependencies = [
- "cedar-policy-core 4.5.1",
- "cedar-policy-formatter 4.5.1",
- "itertools 0.14.0",
- "miette",
- "ref-cast",
- "semver",
- "serde",
- "serde_json",
- "serde_with",
- "smol_str",
- "thiserror 2.0.16",
-]
-
-[[package]]
-name = "cedar-policy"
 version = "4.15.0"
 source = "git+https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598"
 dependencies = [
  "cedar-policy-core 4.15.0",
- "cedar-policy-formatter 4.15.0",
+ "cedar-policy-formatter",
  "itertools 0.15.0",
  "linked-hash-map",
  "linked_hash_set",
@@ -460,49 +436,16 @@ dependencies = [
 
 [[package]]
 name = "cedar-policy-formatter"
-version = "4.5.1"
-source = "git+https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d246440433f2d2a6a6adeadc910859919fc"
-dependencies = [
- "cedar-policy-core 4.5.1",
- "itertools 0.14.0",
- "logos 0.15.1",
- "miette",
- "pretty",
- "regex",
- "smol_str",
-]
-
-[[package]]
-name = "cedar-policy-formatter"
 version = "4.15.0"
 source = "git+https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598"
 dependencies = [
  "cedar-policy-core 4.15.0",
  "itertools 0.15.0",
- "logos 0.16.2",
+ "logos",
  "miette",
  "pretty",
  "regex",
  "smol_str",
-]
-
-[[package]]
-name = "cedar-policy-symcc"
-version = "0.1.0"
-source = "git+https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d246440433f2d2a6a6adeadc910859919fc"
-dependencies = [
- "async-recursion",
- "cedar-policy 4.5.1",
- "cedar-policy-core 4.5.1",
- "chrono",
- "itertools 0.14.0",
- "miette",
- "num-bigint 0.4.6",
- "num-traits",
- "ref-cast",
- "smol_str",
- "thiserror 2.0.16",
- "tokio",
 ]
 
 [[package]]
@@ -511,13 +454,13 @@ version = "0.9.0"
 source = "git+https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598"
 dependencies = [
  "async-recursion",
- "cedar-policy 4.15.0",
+ "cedar-policy",
  "cedar-policy-core 4.15.0",
  "chrono",
  "itertools 0.15.0",
  "miette",
  "nonempty",
- "num-bigint 0.5.1",
+ "num-bigint",
  "num-traits",
  "ref-cast",
  "smol_str",
@@ -895,7 +838,6 @@ checksum = "65bc07b1a8bc7c85c5f2e110c476c7389b4554ba72af57d8445ea63a576b0876"
 dependencies = [
  "futures-channel",
  "futures-core",
- "futures-executor",
  "futures-io",
  "futures-sink",
  "futures-task",
@@ -1640,8 +1582,8 @@ dependencies = [
 name = "kca-core"
 version = "0.1.0"
 dependencies = [
- "cedar-policy 4.15.0",
- "cedar-policy-symcc 0.9.0",
+ "cedar-policy",
+ "cedar-policy-symcc",
  "serde_json",
  "sha2",
  "tokio",
@@ -1669,39 +1611,23 @@ dependencies = [
 name = "kca-webhook"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "axum",
  "axum-server",
- "cedar-policy 4.5.1",
- "cedar-policy-core 4.5.1",
- "cedar-policy-symcc 0.1.0",
- "futures",
- "futures-util",
- "http",
- "itertools 0.14.0",
  "k8s-openapi",
  "kca-core",
- "kca-schema",
- "kube",
- "nonempty",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",
  "opentelemetry_sdk",
- "rand",
- "regex",
  "rustls",
  "serde",
  "serde_json",
  "serde_yaml",
- "smol_str",
  "thiserror 2.0.16",
  "tokio",
- "tokio-util",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]
@@ -1915,36 +1841,11 @@ checksum = "13dc2df351e3202783a1fe0d44375f7295ffb4049267b0f3018346dc122a1d94"
 
 [[package]]
 name = "logos"
-version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff472f899b4ec2d99161c51f60ff7075eeb3097069a36050d8037a6325eb8154"
-dependencies = [
- "logos-derive 0.15.1",
-]
-
-[[package]]
-name = "logos"
 version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43aa7fd33c3475f72ae40d32be4e4b317123328ccd0d82bc6e5d201255b43a2b"
 dependencies = [
- "logos-derive 0.16.2",
-]
-
-[[package]]
-name = "logos-codegen"
-version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "192a3a2b90b0c05b27a0b2c43eecdb7c415e29243acc3f89cc8247a5b693045c"
-dependencies = [
- "beef",
- "fnv",
- "lazy_static",
- "proc-macro2",
- "quote",
- "regex-syntax 0.8.12",
- "rustc_version",
- "syn 2.0.106",
+ "logos-derive",
 ]
 
 [[package]]
@@ -1963,20 +1864,11 @@ dependencies = [
 
 [[package]]
 name = "logos-derive"
-version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "605d9697bcd5ef3a42d38efc51541aa3d6a4a25f7ab6d1ed0da5ac632a26b470"
-dependencies = [
- "logos-codegen 0.15.1",
-]
-
-[[package]]
-name = "logos-derive"
 version = "0.16.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8b915f4c80ef3d8d1108ceb52f698129f02f7d9c1b30b82b2c57b7aa391b4735"
 dependencies = [
- "logos-codegen 0.16.2",
+ "logos-codegen",
 ]
 
 [[package]]
@@ -2079,16 +1971,6 @@ checksum = "77a8165726e8236064dbb45459242600304b42a5ea24ee2948e18e023bf7ba84"
 dependencies = [
  "overload",
  "winapi",
-]
-
-[[package]]
-name = "num-bigint"
-version = "0.4.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5e44f723f1133c9deac646763579fdb3ac745e418f2a7af9cd0c431da1f20b9"
-dependencies = [
- "num-integer",
- "num-traits",
 ]
 
 [[package]]
@@ -2672,15 +2554,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c86aae0c77166108c01305ee1a36a1e77289d7dc6ca0a3cd91ff4992de2d16a5"
 dependencies = [
  "unicode-xid",
-]
-
-[[package]]
-name = "rustc_version"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
-dependencies = [
- "semver",
 ]
 
 [[package]]
@@ -3609,17 +3482,6 @@ name = "utf8_iter"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be"
-
-[[package]]
-name = "uuid"
-version = "1.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f33196643e165781c20a5ead5582283a7dacbb87855d867fbc2df3f81eddc1be"
-dependencies = [
- "getrandom 0.3.3",
- "js-sys",
- "wasm-bindgen",
-]
 
 [[package]]
 name = "valuable"

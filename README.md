@@ -218,8 +218,7 @@ The [getting started guide] describes the SubjectAccessReview wire before v1.38.
 ## Layout
 
 - `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
-- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`. It answers with `kca-core`. The
-  older authorization code (`cedar_authorizer`, `k8s_authorizer`) is still in the crate but no longer used.
+- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`. It answers with `kca-core`.
 - `crates/core` (`kca-core`): the decision types, the Cedar authorizer for writes with the Kubernetes entity builder, and the `KubernetesAuthorizer` interface.
 
 ## The webhook
