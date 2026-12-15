@@ -1,6 +1,6 @@
-// The schema of the case table (tests/authorize_cases.rs): the schema of the earlier authorizer's table
-// (src/cedar_authorizer/testfiles/simple.cedarschema) without namespaceMetadata, which this authorizer
-// cannot fill: neither review carries the namespace object.
+// The schema of the case table (tests/authorize_cases.rs): the schema the table was first written for (the
+// earlier authorizer's simple.cedarschema) without namespaceMetadata, which this authorizer cannot fill:
+// neither review carries the namespace object.
 namespace k8s {
   entity UnauthenticatedUser = {};
 

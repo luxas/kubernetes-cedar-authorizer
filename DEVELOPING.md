@@ -13,9 +13,9 @@ cargo test --workspace --locked --all-targets
 The integration tests under `crates/webhook/tests/integration/` start the real binary over TLS:
 `authorize_cases.rs` sends 34 SubjectAccessReviews from `data/authorize_cases.yaml`
 and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
+The integration tests `mapping.rs`, `service.rs`, `annotations.rs` and `read_pins.rs` run the webhook's service in process.
 The end-to-end tests on kind are described in [tests/e2e/README.md](./tests/e2e/README.md) (`make e2e`).
 
-The golden files under `crates/schema/testfiles` and `crates/webhook/src/cedar_authorizer/kube_invariants/testfiles`
-are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
+The golden files under `crates/schema/testfiles` are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 
 [cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.3.1

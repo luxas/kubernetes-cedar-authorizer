@@ -1,6 +1,6 @@
-// The policies of the case table (tests/authorize_cases.rs): the policies of the earlier authorizer's
-// table (src/cedar_authorizer/testfiles/simple.cedar), with one change: the service-account permit reads
-// the serviceaccounts-allowed label from the pod in the request, since the namespace object is not shown.
+// The policies of the case table (tests/authorize_cases.rs): the policies the table was first written for
+// (the earlier authorizer's simple.cedar), with one change: the service-account permit reads the
+// serviceaccounts-allowed label from the pod in the request, since the namespace object is not shown.
 permit (
     principal is k8s::User,
     action,

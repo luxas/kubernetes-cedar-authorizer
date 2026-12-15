@@ -86,13 +86,13 @@ reviewable:
 	cargo fmt
 	cargo test --workspace --locked --all-targets
 
-# Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
+# Fails if a test target lists no tests. The bin targets and the webhook lib target hold no tests by design. Needs jq.
 .PHONY: check-test-targets
 check-test-targets:
 	@cargo test --workspace --locked --all-targets --no-run --message-format=json 2>/dev/null \
 		| jq -r 'select(.reason=="compiler-artifact" and .profile.test==true and .executable!=null) | [.target.name,.executable] | @tsv' \
 		| while IFS=$$'\t' read -r name exe; do \
-			case "$$name" in kubernetes-cedar-authorizer|schema_gen) continue;; esac; \
+			case "$$name" in kubernetes-cedar-authorizer|kubernetes_cedar_authorizer|schema_gen) continue;; esac; \
 			n=$$("$$exe" --list 2>/dev/null | grep -c ': test$$' || true); \
 			echo "$$name: $$n tests"; \
 			if [[ "$$n" -lt 1 ]]; then echo "test target $$name lists no tests" >&2; exit 1; fi; \
