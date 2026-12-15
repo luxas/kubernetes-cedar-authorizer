@@ -1,5 +1,5 @@
-//! What the authorizer knows about a write request at authorization time, one test per row of the table of
-//! what is known when: each test is a policy that decides too early, or wrongly, if the row is wrong.
+//! What the authorizer knows about a write request at authorization time: one test per attribute that is
+//! known (or not) then. Each test is a policy that decides too early, or wrongly, if that is wrong.
 
 use kca_core::conditions_aware_decision::ConditionsAwareDecision;
 use kca_core::decision::Decision;
@@ -246,7 +246,7 @@ fn configuration_for_solo() -> KubernetesAuthorizer {
     )])
 }
 
-/// Service accounts and nodes carry the username as `name` and their groups (mutation check 3: G5, G6, G8).
+/// Service accounts and nodes carry the username as `name` and their groups.
 #[test]
 #[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn service_account_and_node_principals_carry_groups_and_names() {

@@ -20,7 +20,7 @@ pub struct DecisionSet {
 }
 
 impl DecisionSet {
-    ///
+    /// Whether the set holds the decision.
     pub fn has(&self, decision: Decision) -> bool {
         match decision {
             Decision::Allow => self.allow,
@@ -29,7 +29,7 @@ impl DecisionSet {
         }
     }
 
-    ///
+    /// The set that holds only the decision.
     pub fn singleton(decision: Decision) -> DecisionSet {
         match decision {
             Decision::Allow => DecisionSet {
@@ -50,7 +50,7 @@ impl DecisionSet {
         }
     }
 
-    ///
+    /// The decisions of either set.
     pub fn union(&self, other: &DecisionSet) -> DecisionSet {
         DecisionSet {
             allow: self.allow || other.allow,
@@ -59,7 +59,7 @@ impl DecisionSet {
         }
     }
 
-    ///
+    /// The set that holds no decision.
     pub fn empty() -> DecisionSet {
         DecisionSet {
             allow: false,
@@ -106,7 +106,7 @@ impl BooleanOrError {
     pub fn is_error(&self) -> bool {
         matches!(self, BooleanOrError::Error)
     }
-    ///
+    /// The same answer as a condition evaluation result: true, false or error.
     pub fn to_condition_evaluation_result(&self) -> ConditionEvaluationResult {
         match self {
             BooleanOrError::True => ConditionEvaluationResult::True,
@@ -136,7 +136,6 @@ mod tests {
         );
     }
 
-    /// Mutation check 3: D1.
     #[test]
     fn decision_set_union_keeps_no_opinion_of_either_side() {
         let union = DecisionSet::singleton(Decision::NoOpinion)
