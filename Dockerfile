@@ -4,9 +4,10 @@
 FROM rust:1.89-slim-bookworm AS builder
 
 ARG TARGETARCH
-ARG CVC5_VERSION=1.4.1
-ARG CVC5_SHA256_AMD64=2f8efe58fe27ba7bccbb504533f690b9312d69da14192712460e4a19231f02a1
-ARG CVC5_SHA256_ARM64=0939d2c47612391af49b6113edeef92352f46839f6b16cb2521eaf7c673cbc82
+# cvc5 1.3.1: the pinned Cedar fork cannot decode some models of 1.4.1 (HTTP 500 "failed to decode model")
+ARG CVC5_VERSION=1.3.1
+ARG CVC5_SHA256_AMD64=1a1cda20d2df4938fa4944a69f33ddc9172e319ece0eed0aa09c4d7abede3ed1
+ARG CVC5_SHA256_ARM64=fe2b661834a82fd8830f7a757c340f0e20041fa41e19b038fa02ace0eaf1c6f2
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/*

@@ -1,22 +1,27 @@
 //! Shared by the integration tests and (through `#[path]`) by the unit tests in `src/`.
 
-/// The cvc5 version this crate is tested against.
-pub const REQUIRED_CVC5_VERSION: &str = "1.4.1";
+/// The cvc5 version this crate is tested against: the version whose models the pinned Cedar fork can decode.
+pub const REQUIRED_CVC5_VERSION: &str = "1.3.1";
 
-/// Panics with a clear message unless cvc5 (`$CVC5`, default `cvc5` on `PATH`) is
-/// installed and is version 1.4.1.
+/// Panics with a clear message unless cvc5 (`$CVC5`, default `cvc5` on `PATH`) is installed and is
+/// version 1.3.1.
 pub fn require_cvc5() {
     let bin = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".into());
     let out = std::process::Command::new(&bin)
         .arg("--version")
         .output()
         .unwrap_or_else(|e| {
-            panic!("cvc5 not found: put it on PATH or set CVC5 (tried `{bin}`: {e}); version {REQUIRED_CVC5_VERSION} is required")
+            panic!(
+                "cvc5 not found: put it on PATH or set CVC5 (tried `{bin}`: {e}); \
+                 version {REQUIRED_CVC5_VERSION} is required"
+            )
         });
     let stdout = String::from_utf8_lossy(&out.stdout);
     let first_line = stdout.lines().next().unwrap_or_default();
-    // First line looks like: "cvc5 1.4.1 [git 2b2e844 on branch HEAD]"
-    let version = first_line.strip_prefix("cvc5 ").and_then(|r| r.split_whitespace().next());
+    // The first line looks like "This is cvc5 version 1.3.1 [git ea1b484 on branch HEAD]".
+    let version = first_line
+        .split_whitespace()
+        .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
     assert_eq!(
         version,
         Some(REQUIRED_CVC5_VERSION),
