@@ -5,7 +5,6 @@
 use crate::support::sar::{SubjectAccessReview, API_VERSION, KIND};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
-use kubernetes_cedar_authorizer::cvc5;
 use serde_json::{json, Value};
 
 #[test]
@@ -29,7 +28,6 @@ fn a_body_that_is_not_json_is_a_bad_request() {
 
 #[test]
 fn a_review_gets_a_review_back() {
-    cvc5::require_cvc5();
     let server = server::Server::start(&[]);
     let spec = SubjectAccessReviewSpec {
         user: Some("superadmin".into()),

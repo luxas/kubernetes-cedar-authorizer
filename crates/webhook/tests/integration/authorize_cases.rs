@@ -6,7 +6,7 @@
 //! five decision types. The server loads `data/table.cedarschema` and `data/table.cedar`: the schema and
 //! policies of the earlier authorizer's table, except that the namespace-label permit reads the label of the
 //! pod in the request, since the namespace object is not shown to policies. Every answer is decoded into the
-//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs cvc5 and the tools of `support/server.rs`.
+//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs the tools of `support/server.rs`.
 //!
 //! Each case has a status. `live`: the answer comes from the policies. `ignored`: an allow or a conditional
 //! answer that this version does not give, with the reason; it is not sent. `vacuous`: the expected
@@ -15,7 +15,6 @@
 
 use crate::support::sar::SubjectAccessReview;
 use crate::support::server;
-use kubernetes_cedar_authorizer::cvc5;
 use serde_json::{json, Value};
 
 fn data() -> Value {
@@ -174,7 +173,6 @@ fn run_rows(server: &server::Server, data: &Value) -> usize {
 
 #[test]
 fn the_case_table() {
-    cvc5::require_cvc5();
     let data = data();
     let server = server::Server::start(&[]);
     let counts = run_cases(&server, &data);

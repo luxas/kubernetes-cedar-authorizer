@@ -1,6 +1,4 @@
-//! Checks that cvc5 is installed at the version the repository tests with. A copy of
-//! `crates/webhook/src/cvc5.rs`, so that the tests of this crate do not depend on that crate.
-//! A version change changes both copies.
+//! Checks that cvc5 is installed at the version the repository tests with.
 
 /// The cvc5 version the repository tests with.
 pub const REQUIRED_CVC5_VERSION: &str = "1.4.1";
