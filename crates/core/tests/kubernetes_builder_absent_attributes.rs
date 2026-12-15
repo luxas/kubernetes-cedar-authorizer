@@ -38,7 +38,6 @@ fn user() -> UserInfo {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn a_request_without_a_namespace_has_no_namespace_attribute_at_authorization_time() {
     let configuration = configuration(&[
         (
@@ -101,7 +100,6 @@ fn data(namespace: &str) -> ConditionsData {
 /// The conditional forbids below are decided at evaluation time; the data of a request without namespace
 /// (or subresource) must not gain an empty `namespace` (`subresource`) attribute either.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn data_without_a_namespace_or_subresource_has_no_such_attribute_when_conditions_are_evaluated() {
     let configuration = configuration(&[
         (
@@ -143,7 +141,6 @@ fn data_without_a_namespace_or_subresource_has_no_such_attribute_when_conditions
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn data_without_a_subresource_has_no_subresource_attribute_when_conditions_are_evaluated() {
     let configuration = configuration(&[
         (

@@ -5,8 +5,9 @@
 //!   conditional authorization.
 //! - [`cedar_adapter`]: Cedar's partial evaluation, evaluation outcomes and the policy codec.
 //! - [`authorizer`]: Cedar as an authorizer for writes, over an [`authorizer::EntityBuilder`].
-//! - [`kubernetes`]: the request types and the [`kubernetes::KubernetesAuthorizer`] interface, which
-//!   fails closed until a later change gives it an implementation.
+//! - [`kubernetes`]: the request types, the entity builder for Kubernetes writes, and the
+//!   [`kubernetes::KubernetesAuthorizer`] interface.
+//! - [`object_converter`]: Kubernetes object JSON to Cedar attribute JSON, along the schema.
 
 pub mod authorizer;
 pub mod cedar_adapter;

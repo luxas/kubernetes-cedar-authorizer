@@ -35,7 +35,6 @@ fn resource_types() -> Vec<ResourceType> {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn a_schema_with_a_required_request_or_stored_is_rejected() {
     assert!(KubernetesAuthorizer::new(&schema("?", "?"), &[], resource_types(), 128).is_ok());
     assert!(KubernetesAuthorizer::new(&schema("", "?"), &[], resource_types(), 128).is_err());
@@ -43,7 +42,6 @@ fn a_schema_with_a_required_request_or_stored_is_rejected() {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_name_of_a_create_keeps_its_case() {
     let schema_text = schema("?", "?");
     let policies = [(

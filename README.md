@@ -234,7 +234,7 @@ Then, follow the [getting started guide]. To build and test the code, see [DEVEL
 
 - `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
 - `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`, with the authorization code.
-- `crates/core` (`kca-core`): the decision types, the Cedar authorizer for writes over an entity builder, and the `KubernetesAuthorizer` interface (a stub for now: it answers NoOpinion).
+- `crates/core` (`kca-core`): the decision types, the Cedar authorizer for writes with the Kubernetes entity builder, and the `KubernetesAuthorizer` interface. The webhook does not use it yet.
 
 ## Frequently Asked Questions
 
