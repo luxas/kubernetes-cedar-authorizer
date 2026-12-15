@@ -141,6 +141,24 @@ fn a_create_on_a_subresource_takes_the_name_from_the_request_not_the_object() {
     );
 }
 #[test]
+fn a_create_on_a_subresource_with_a_name_is_decided_at_authorization_time() {
+    let configuration = configuration(
+        true,
+        &[(
+            "p",
+            r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMapStatus) when { resource has name && resource.name == "p1" };"#,
+        )],
+    );
+    assert_eq!(
+        configuration.conditions_aware_authorize(&request("create", "status", "p1")),
+        ConditionsAwareDecision::Unconditional(Decision::Allow)
+    );
+    assert_eq!(
+        configuration.conditions_aware_authorize(&request("create", "status", "p2")),
+        ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
+    );
+}
+#[test]
 fn a_create_has_a_request_object() {
     let configuration = configuration(
         true,
