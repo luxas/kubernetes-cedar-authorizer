@@ -1,0 +1,32 @@
+# Follow-ups: work deliberately left for later
+
+Created 2026-12-15 with `UPSTREAM_PLAN.md`; updated for plan rev 5 the same day. Rev 5 uses plain PR numbers 0 to 8: old 3a/3b/3c are now 3/4/5, old 4/5/6 are now 6/7/8. Each item names the PR that leaves it open.
+
+1. **Align schema generation with the authorizer (after the stack).**
+   - Source: [issue #16](https://github.com/cedar-policy/kubernetes-cedar-authorizer/issues/16), "Align schema generation with the authorizer". The issue has no checkbox list. Its text: "While developing the authorizer, a couple of changes needed to be applied to the schema. Thus does the schema generation need slight updating. This issue tracks that the work needed before both can be used together such that the schema generator runs as a controller in the Cedar webhook authorizer, and updates the schema (alongside the policies) on-demand for the authorizer, using Rust's interior mutability pattern."
+   - Tasks taken from it:
+     - The generator (`crates/schema`) emits the shape the authorizer reads: principal `username/uid/extra`, `request`/`stored` per version, and kind-named entity types.
+     - The generator emits the resource annotations PR 5 introduced: entity `@resource`/`@subresource`, next to the namespace `@apiGroup` and entity `@kind` it already writes.
+     - The generator runs as a controller inside the webhook.
+     - The schema and the policies are updated on demand, with interior mutability.
+2. **Add automation to install cvc5** (after PR 0). CI and the image install cvc5 1.4.1 with a sha256 check, picking the asset by `TARGETARCH`. Missing: a local `make cvc5` or a script that installs the right 1.4.1 asset and prints the `CVC5=` line.
+3. **Reads can time out on the 3-second webhook limit.** `localdev` sets `timeout: 3s`, and each read spawns cvc5. PR 0 and PR 1 measure it. Fixed with PR 8 (solver pool) or later.
+4. **Rust conversion fixture for the CRD and HPA cases** (after PR 5). `cedar-hpa-version-specific-policies` and `cedar-crd-version-specific-policies` stay `pending-on-fixture`. The only fixture today is Go, in `7-reads` `e2e/standin/main.go:369-415`.
+5. **One webhook restart per policy set in the e2e** (PR 1 on). This is fine at first. It is solved by the policy directory (PR 7) or by reloading at run time (item 1).
+6. **Repin Cedar when #2581 merges** (PR 3 on). The owner keeps `cedar-policy/cedar@ea938ca`, the head of the open PR #2581 on branch `stack/tpe-api-json-cli`, and accepts that a force-push can make it unfetchable. Move to the merged commit or a release once it has `PartialContext` and the partial entity JSON. Check the API diff then.
+7. **Cache or publish the e2e node images** (PR 1 on). Every run rebuilds `conditional_authz_4`, and from PR 5 on the v1.38.0-rc.0 image too.
+8. **Precision limit of partial inputs** (PR 4). A missing `uid`, `subresource` or `namespace` stays unknown at authorization time on both pins, so the decision moves to admission. That is not a regression, and no `absent` markers are added for them in this stack. Revisit if earlier decisions matter.
+9. **Reads not granted, read forbids not enforced, in PR 5 to PR 7.** PR 8 restores resource reads. PRs 5 to 8 are held for one upstream merge.
+10. **Lost support after the last PR of the stack (owner decision 5).** Five cases of the old 32-case table stay ignored or vacuous, because the new core answers NoOpinion for:
+    - non-resource reads: `anonymous user can get openapi v2`, `… v3` (allow, ignored); `anonymous user cannot get other paths` and `… any path` (no_opinion, vacuous);
+    - the `*` verb: `superadmin can do anything on any verb` (allow, ignored); `admin can't do anything on any verb …` (no_opinion, vacuous);
+    - constrained impersonation: `… can constrained impersonate users with the oidc: prefix` (allow, ignored); `… groups with the oidc: prefix, when …` (conditional, ignored); `… cannot constrained impersonate users without …` (no_opinion, vacuous).
+
+    The owner's "five" counts the allow and conditional cases that lose their answer (2 + 1 + 2). The 4 no_opinion cases stay as vacuous passes. Restoring them needs non-resource attributes, `*`, and `constrained-impersonate` in the core's verbs and the wire.
+11. **`GO-1` in `conditions_map.rs:92`**: replace with a link to the Kubernetes issue once the owner files it.
+12. **`docs/GETTING_STARTED.md` and `docs/impersonation.md`** describe the wire before v1.38. From PR 5 the README says so. A later PR rewrites them.
+13. **Generated data without generators**: `shapes.json`, 66 policy files and the case JSON are hand-maintained.
+14. **Not yet run**: `make node-image kind demo` on `conditional_authz_4`, and whether kind v0.29.0 builds a 1.35-dev tree (fallback v0.31.0). PR 0 starts with this.
+15. **Third-party lock bumps from PR 3** (`semver`, `pretty`, `chrono`, `stacker`, `either`, `regex`, `serde_with`, `enum-ordinalize`) reach the old code and the binary until PR 6. The list works; it is not known to be minimal.
+16. **Harness policy ids** with one `CEDAR_POLICY_FILE` per group (PR 5): check that the `@id` annotations give the same condition ids as `7-reads`. This goes away with the policy directory in PR 7.
+17. **Licence/SPDX headers, crate READMEs, `cargo deny`/`audit`, `cargo fmt`/`clippy`, upstream CLA rules**: not checked.
