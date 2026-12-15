@@ -1,4 +1,4 @@
-apiVersion: apiserver.config.k8s.io/v1beta1
+apiVersion: apiserver.config.k8s.io/v1
 kind: AuthorizationConfiguration
 authorizers:
 - type: Node
@@ -11,9 +11,11 @@ authorizers:
     timeout: 3s
     subjectAccessReviewVersion: v1
     matchConditionSubjectAccessReviewVersion: v1
-    # NOTE: NoOpinion is just for development. 
-    # Production workloads should likely use `Deny`
-    failurePolicy: NoOpinion 
+    failurePolicy: Deny
+    # AuthorizationConditionsReviews go to /conditionsreview (the second context of the kubeconfig)
+    conditionsReview:
+      version: v1alpha1
+      kubeConfigContextName: conditions
     connectionInfo:
       type: KubeConfigFile
       kubeConfigFile: /kubernetes-cedar-authorizer/authorization-webhook-kubeconfig.yaml
