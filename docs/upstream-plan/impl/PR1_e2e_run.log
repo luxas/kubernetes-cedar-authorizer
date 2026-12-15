@@ -1,0 +1,232 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.24kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker.io/docker/dockerfile:1
+#2 DONE 0.4s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load build definition from Dockerfile
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/rust:1.89-slim-bookworm
+#5 ...
+
+#6 [internal] load metadata for gcr.io/distroless/cc-debian12:latest
+#6 DONE 0.3s
+
+#5 [internal] load metadata for docker.io/library/rust:1.89-slim-bookworm
+#5 DONE 0.4s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 55B done
+#7 DONE 0.0s
+
+#8 [builder 1/7] FROM docker.io/library/rust:1.89-slim-bookworm@sha256:d7fc7de78bb8c1469933aeecbf801314d30d7d6e9f0578bba4cfa285bfa37fe6
+#8 DONE 0.0s
+
+#9 [stage-1 1/3] FROM gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+#9 resolve gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa 0.0s done
+#9 DONE 0.0s
+
+#10 [internal] load build context
+#10 transferring context: 136.66kB done
+#10 DONE 0.0s
+
+#11 [builder 3/7] RUN case "amd64" in       amd64) arch=x86_64; sum="1a1cda20d2df4938fa4944a69f33ddc9172e319ece0eed0aa09c4d7abede3ed1" ;;       arm64) arch=arm64;  sum="fe2b661834a82fd8830f7a757c340f0e20041fa41e19b038fa02ace0eaf1c6f2" ;;       *) echo "unsupported TARGETARCH 'amd64': build with BuildKit on amd64 or arm64" >&2; exit 1 ;;     esac     && curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.3.1/cvc5-Linux-${arch}-static.zip"     && echo "${sum}  /tmp/cvc5.zip" > /tmp/cvc5.sha256     && sha256sum -c /tmp/cvc5.sha256     && unzip -q /tmp/cvc5.zip -d /tmp/cvc5-extracted     && mv "/tmp/cvc5-extracted/cvc5-Linux-${arch}-static/bin/cvc5" /tmp/cvc5
+#11 CACHED
+
+#12 [builder 4/7] WORKDIR /build
+#12 CACHED
+
+#13 [builder 2/7] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip     && rm -rf /var/lib/apt/lists/*
+#13 CACHED
+
+#14 [builder 5/7] COPY Cargo.toml Cargo.lock ./
+#14 CACHED
+
+#15 [builder 6/7] COPY src/ src/
+#15 CACHED
+
+#16 [builder 7/7] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     cargo build --release --locked     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
+#16 CACHED
+
+#17 [stage-1 2/3] COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
+#17 CACHED
+
+#18 [stage-1 3/3] COPY --from=builder /tmp/cvc5 /usr/local/bin/
+#18 CACHED
+
+#19 exporting to image
+#19 exporting layers done
+#19 writing image sha256:1d782f91be035c1f473fc8b5b94aadc6a8f0884842a53e8135081968347ed112 done
+#19 naming to docker.io/library/kca-e2e-webhook:e6e6145f823b done
+#19 DONE 0.0s
+37 cases in 3 policy sets: 31 live, 6 pending
+  pending cond-forbid-request-body: the old translation emits has(map['key']) for hasTag, which is not valid CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy), so the API server never allows it; with such a forbid loaded the old core answers HTTP 500 to every create
+  pending cond-create-data-key-allowed: the old translation emits has(map['key']) for hasTag, which is not valid CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy), so the API server never allows it
+  pending demo-configmap-owner-label-create-allowed: the old translation emits has(map['key']) for hasTag, which is not valid CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy), so the API server never allows it
+  pending rbac-subresource-token-create-allowed: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token in the old core ("no allow policy matched action create"), and a policy on resource.resourceCombined fails validation with the generated schema (HTTP 500)
+  pending rbac-subresource-other-user-forbidden: vacuous without rbac-subresource-token-create-allowed: it would pass with no policy at all
+  pending rbac-forbid-beats-rbac-grant: the old core answers NoOpinion, not Deny, for a forbid (the reason says "denied by policies" but status.denied is unset), so the RBAC grant still allows the request; the old table expects no_opinion for the same reason
+cluster up in 35s
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS cond-create-opaque-allowed
+PASS cond-create-basic-auth-forbidden
+PASS cond-create-not-writer-forbidden
+PASS cond-update-stored-opaque-allowed
+PASS cond-update-stored-basic-auth-forbidden
+PASS cond-delete-stored-opaque-allowed
+PASS cond-delete-stored-basic-auth-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS demo-secret-basic-auth-create-allowed
+PASS demo-secret-opaque-create-forbidden
+PASS demo-secret-other-user-forbidden
+PASS demo-secret-delete-forbidden
+PASS demo-secret-list-unconstrained-forbidden
+PASS demo-secret-list-field-selector-allowed
+PASS demo-secret-list-other-field-selector-forbidden
+PASS demo-secret-watch-field-selector-allowed
+PASS demo-secret-watch-unconstrained-forbidden
+PASS demo-configmap-other-owner-create-forbidden
+PASS demo-configmap-no-label-create-forbidden
+PASS demo-configmap-list-label-selector-allowed
+PASS demo-configmap-list-unconstrained-forbidden
+PASS demo-configmap-list-other-label-selector-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+PASS rbac-group-get-configmap-allowed
+PASS rbac-group-get-secret-forbidden
+PASS rbac-non-member-get-forbidden
+PASS rbac-group-list-allowed
+PASS rbac-group-create-forbidden
+PASS rbac-prefix-user-get-allowed
+PASS rbac-prefix-other-user-get-forbidden
+PASS rbac-rbac-grant-alone-allows
+PASS rbac-delete-group-allowed
+PASS rbac-delete-non-member-forbidden
+summary: live 31, run 31, passed 31, failed 0, pending 6, repetitions 5, webhook restarts 3

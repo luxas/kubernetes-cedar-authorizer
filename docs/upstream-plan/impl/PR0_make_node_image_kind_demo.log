@@ -1,0 +1,639 @@
+kind build node-image "../kca-upstream-k8s" --image "kindest/node:luxas_conditional_authz_4_latest"
+Detected build type: "source"
+Building using source: "../kca-upstream-k8s"
+Starting to build Kubernetes
+make[1]: Entering directory `/local/home/luxask/code/wt/kca-upstream-k8s'
++++ [1215 17:17:37] Verifying Prerequisites....
++++ [1215 17:17:37] Running build command...
++++ [1215 17:17:42] Building go targets for linux/amd64
+    k8s.io/kubernetes/cmd/kube-apiserver (static)
+    k8s.io/kubernetes/cmd/kube-controller-manager (static)
+    k8s.io/kubernetes/cmd/kube-proxy (static)
+    k8s.io/kubernetes/cmd/kube-scheduler (static)
+    k8s.io/kubernetes/cmd/kubeadm (static)
+    k8s.io/kubernetes/cmd/kubectl (static)
+    k8s.io/kubernetes/cmd/kubelet (non-static)
++++ [1215 17:17:49] Building images: linux-amd64
++++ [1215 17:17:50] Starting docker build for image: kube-apiserver-amd64 with base registry.k8s.io/build-image/go-runner:v2.4.0-go1.25.3-bookworm.0
++++ [1215 17:17:50] Starting docker build for image: kube-controller-manager-amd64 with base registry.k8s.io/build-image/go-runner:v2.4.0-go1.25.3-bookworm.0
++++ [1215 17:17:50] Starting docker build for image: kube-scheduler-amd64 with base registry.k8s.io/build-image/go-runner:v2.4.0-go1.25.3-bookworm.0
++++ [1215 17:17:50] Starting docker build for image: kube-proxy-amd64 with base registry.k8s.io/build-image/distroless-iptables:v0.8.4
++++ [1215 17:17:50] Starting docker build for image: kubectl-amd64 with base registry.k8s.io/build-image/go-runner:v2.4.0-go1.25.3-bookworm.0
++++ [1215 17:17:56] Deleting docker image registry.k8s.io/kube-scheduler-amd64:v1.35.0-alpha.3.0_38ee8060
++++ [1215 17:17:56] Deleting docker image registry.k8s.io/kubectl-amd64:v1.35.0-alpha.3.0_38ee8060
++++ [1215 17:17:56] Deleting docker image registry.k8s.io/kube-proxy-amd64:v1.35.0-alpha.3.0_38ee8060
++++ [1215 17:17:56] Deleting docker image registry.k8s.io/kube-controller-manager-amd64:v1.35.0-alpha.3.0_38ee8060
++++ [1215 17:17:58] Deleting docker image registry.k8s.io/kube-apiserver-amd64:v1.35.0-alpha.3.0_38ee8060
++++ [1215 17:17:59] Docker builds done
+make[1]: Leaving directory `/local/home/luxask/code/wt/kca-upstream-k8s'
+Finished building Kubernetes
+Building node image ...
+Building in container: kind-build-1797355079-741585719
+time="2026-12-15T17:18:05Z" level=warning msg="DEPRECATION: The support for cgroup v1 is deprecated since containerd v2.2 and will be removed by no later than May 2029. Upgrade the host to use cgroup v2."
+time="2026-12-15T17:18:05Z" level=warning msg="DEPRECATION: The support for cgroup v1 is deprecated since containerd v2.2 and will be removed by no later than May 2029. Upgrade the host to use cgroup v2."
+time="2026-12-15T17:18:05Z" level=warning msg="DEPRECATION: The support for cgroup v1 is deprecated since containerd v2.2 and will be removed by no later than May 2029. Upgrade the host to use cgroup v2."
+time="2026-12-15T17:18:05Z" level=warning msg="DEPRECATION: The support for cgroup v1 is deprecated since containerd v2.2 and will be removed by no later than May 2029. Upgrade the host to use cgroup v2."
+import 2026 12 15@sha256:ec80a1f56094501	saved	
+application/vnd.oci.image.index.v1+json sha256:ec80a1f560945016b19e1e86f0636e14938b790a080cd67928c580c3fc9f9e98
+Importing	elapsed: 1.0 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:ec80a1f56094501	saved	
+registry.k8s.io/kube proxy amd64:v1.35.0	saved	
+application/vnd.oci.image.index.v1+json sha256:ec80a1f560945016b19e1e86f0636e14938b790a080cd67928c580c3fc9f9e98
+application/vnd.oci.image.manifest.v1+json sha256:65814d25c321b9a7c720942874af6126a2dc11c58cab2aff29c30b0b82f7671d
+Importing	elapsed: 1.0 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:87991a86b208bf9	saved	
+application/vnd.oci.image.index.v1+json sha256:87991a86b208bf9027f80dee7e0d1d13294c0c92e6e6ebc67a8b9618f52e5f27
+Importing	elapsed: 1.2 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:87991a86b208bf9	saved	
+registry.k8s.io/kube scheduler amd64:v1.	saved	
+application/vnd.oci.image.index.v1+json sha256:87991a86b208bf9027f80dee7e0d1d13294c0c92e6e6ebc67a8b9618f52e5f27
+application/vnd.oci.image.manifest.v1+json sha256:89a8abbe8b59439cc3cbaddbbeea55df9c5bb09fea65353c35adb54a30bf6593
+Importing	elapsed: 1.2 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:ddc38e63f3a7d93	saved	
+application/vnd.oci.image.index.v1+json sha256:ddc38e63f3a7d9354e994f1a4b659cc6802a58647181afc83e1da32cd0ff2977
+Importing	elapsed: 1.5 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:ddc38e63f3a7d93	saved	
+registry.k8s.io/kube controller manager 	saved	
+application/vnd.oci.image.index.v1+json sha256:ddc38e63f3a7d9354e994f1a4b659cc6802a58647181afc83e1da32cd0ff2977
+application/vnd.oci.image.manifest.v1+json sha256:edd23d297add34bc37e0cb6e698349967b918dc8704a82536179c14a044d3f5c
+Importing	elapsed: 1.5 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:16ee4f721a2f836	saved	
+application/vnd.oci.image.index.v1+json sha256:16ee4f721a2f836bfd85903f9ef4bec472e83719cddbe0f78e0febf7397f7dc9
+Importing	elapsed: 1.5 s	total:   0.0 B	(0.0 B/s)	
+import 2026 12 15@sha256:16ee4f721a2f836	saved	
+registry.k8s.io/kube apiserver amd64:v1.	saved	
+application/vnd.oci.image.index.v1+json sha256:16ee4f721a2f836bfd85903f9ef4bec472e83719cddbe0f78e0febf7397f7dc9
+application/vnd.oci.image.manifest.v1+json sha256:91cae62420de4f1b6251af5f54d6c8d20ac728ed50555c017dd616b462cf32e1
+Importing	elapsed: 1.5 s	total:   0.0 B	(0.0 B/s)	
+Image "kindest/node:luxas_conditional_authz_4_latest" build completed.
+if [[ "$(docker inspect -f '{{.State.Running}}' "kind-registry" 2>/dev/null || true)" != 'true' ]]; then \
+	docker rm -f "kind-registry" >/dev/null 2>&1 || true; \
+	docker run \
+		-d --restart=always -p "127.0.0.1:5002:5000" --network bridge --name "kind-registry" \
+		registry:2; \
+fi
+docker build -t localhost:5002/kubernetes-cedar-authorizer:latest .
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.24kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker.io/docker/dockerfile:1
+#2 DONE 0.5s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load build definition from Dockerfile
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/rust:1.89-slim-bookworm
+#5 DONE 0.5s
+
+#6 [internal] load metadata for gcr.io/distroless/cc-debian12:latest
+#6 DONE 0.8s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 55B done
+#7 DONE 0.0s
+
+#8 [builder 1/7] FROM docker.io/library/rust:1.89-slim-bookworm@sha256:d7fc7de78bb8c1469933aeecbf801314d30d7d6e9f0578bba4cfa285bfa37fe6
+#8 CACHED
+
+#9 [internal] load build context
+#9 transferring context: 136.66kB done
+#9 DONE 0.0s
+
+#10 [stage-1 1/3] FROM gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+#10 resolve gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa 0.0s done
+#10 DONE 0.0s
+
+#11 [builder 2/7] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip     && rm -rf /var/lib/apt/lists/*
+#11 0.697 Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]
+#11 0.706 Get:2 http://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+#11 0.707 Get:3 http://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+#11 0.756 Get:4 http://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+#11 0.809 Get:5 http://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+#11 0.832 Get:6 http://deb.debian.org/debian-security bookworm-security/main amd64 Packages [393 kB]
+#11 1.596 Fetched 9432 kB in 1s (8135 kB/s)
+#11 1.596 Reading package lists...
+#11 1.991 Reading package lists...
+#11 2.383 Building dependency tree...
+#11 2.480 Reading state information...
+#11 2.582 The following additional packages will be installed:
+#11 2.582   libbrotli1 libcurl4 libldap-2.5-0 libnghttp2-14 libpsl5 librtmp1 libsasl2-2
+#11 2.583   libsasl2-modules-db libssh2-1
+#11 2.584 Suggested packages:
+#11 2.584   zip
+#11 2.584 Recommended packages:
+#11 2.584   libldap-common publicsuffix libsasl2-modules
+#11 2.640 The following NEW packages will be installed:
+#11 2.641   curl libbrotli1 libcurl4 libldap-2.5-0 libnghttp2-14 libpsl5 librtmp1
+#11 2.642   libsasl2-2 libsasl2-modules-db libssh2-1 unzip
+#11 2.642 The following packages will be upgraded:
+#11 2.643   ca-certificates
+#11 2.660 1 upgraded, 11 newly installed, 0 to remove and 43 not upgraded.
+#11 2.660 Need to get 1942 kB of archives.
+#11 2.660 After this operation, 4204 kB of additional disk space will be used.
+#11 2.660 Get:1 http://deb.debian.org/debian-security bookworm-security/main amd64 ca-certificates all 20250419~deb12u2 [161 kB]
+#11 2.667 Get:2 http://deb.debian.org/debian-security bookworm-security/main amd64 libbrotli1 amd64 1.0.9-2+deb12u1 [275 kB]
+#11 2.670 Get:3 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg-10+deb12u1 [20.5 kB]
+#11 2.670 Get:4 http://deb.debian.org/debian-security bookworm-security/main amd64 libsasl2-2 amd64 2.1.28+dfsg-10+deb12u1 [59.9 kB]
+#11 2.671 Get:5 http://deb.debian.org/debian bookworm/main amd64 libldap-2.5-0 amd64 2.5.13+dfsg-5 [183 kB]
+#11 2.671 Get:6 http://deb.debian.org/debian bookworm/main amd64 libnghttp2-14 amd64 1.52.0-1+deb12u3 [72.4 kB]
+#11 2.672 Get:7 http://deb.debian.org/debian bookworm/main amd64 libpsl5 amd64 0.21.2-1 [58.7 kB]
+#11 2.672 Get:8 http://deb.debian.org/debian bookworm/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2+b2 [60.8 kB]
+#11 2.673 Get:9 http://deb.debian.org/debian-security bookworm-security/main amd64 libssh2-1 amd64 1.10.0-3+deb12u1 [176 kB]
+#11 2.673 Get:10 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10+deb12u15 [392 kB]
+#11 2.675 Get:11 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10+deb12u15 [316 kB]
+#11 2.677 Get:12 http://deb.debian.org/debian-security bookworm-security/main amd64 unzip amd64 6.0-28+deb12u1 [167 kB]
+#11 2.767 debconf: delaying package configuration, since apt-utils is not installed
+#11 2.794 Fetched 1942 kB in 0s (63.9 MB/s)
+#11 2.831 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 9035 files and directories currently installed.)
+#11 2.837 Preparing to unpack .../00-ca-certificates_20250419~deb12u2_all.deb ...
+#11 2.852 Unpacking ca-certificates (20250419~deb12u2) over (20230311+deb12u1) ...
+#11 3.341 Selecting previously unselected package libbrotli1:amd64.
+#11 3.342 Preparing to unpack .../01-libbrotli1_1.0.9-2+deb12u1_amd64.deb ...
+#11 3.352 Unpacking libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#11 3.398 Selecting previously unselected package libsasl2-modules-db:amd64.
+#11 3.399 Preparing to unpack .../02-libsasl2-modules-db_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#11 3.403 Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#11 3.443 Selecting previously unselected package libsasl2-2:amd64.
+#11 3.444 Preparing to unpack .../03-libsasl2-2_2.1.28+dfsg-10+deb12u1_amd64.deb ...
+#11 3.449 Unpacking libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#11 3.493 Selecting previously unselected package libldap-2.5-0:amd64.
+#11 3.494 Preparing to unpack .../04-libldap-2.5-0_2.5.13+dfsg-5_amd64.deb ...
+#11 3.499 Unpacking libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#11 3.550 Selecting previously unselected package libnghttp2-14:amd64.
+#11 3.551 Preparing to unpack .../05-libnghttp2-14_1.52.0-1+deb12u3_amd64.deb ...
+#11 3.556 Unpacking libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#11 3.600 Selecting previously unselected package libpsl5:amd64.
+#11 3.601 Preparing to unpack .../06-libpsl5_0.21.2-1_amd64.deb ...
+#11 3.606 Unpacking libpsl5:amd64 (0.21.2-1) ...
+#11 3.649 Selecting previously unselected package librtmp1:amd64.
+#11 3.650 Preparing to unpack .../07-librtmp1_2.4+20151223.gitfa8646d.1-2+b2_amd64.deb ...
+#11 3.655 Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#11 3.699 Selecting previously unselected package libssh2-1:amd64.
+#11 3.700 Preparing to unpack .../08-libssh2-1_1.10.0-3+deb12u1_amd64.deb ...
+#11 3.705 Unpacking libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#11 3.755 Selecting previously unselected package libcurl4:amd64.
+#11 3.756 Preparing to unpack .../09-libcurl4_7.88.1-10+deb12u15_amd64.deb ...
+#11 3.761 Unpacking libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#11 3.809 Selecting previously unselected package curl.
+#11 3.810 Preparing to unpack .../10-curl_7.88.1-10+deb12u15_amd64.deb ...
+#11 3.815 Unpacking curl (7.88.1-10+deb12u15) ...
+#11 3.867 Selecting previously unselected package unzip.
+#11 3.868 Preparing to unpack .../11-unzip_6.0-28+deb12u1_amd64.deb ...
+#11 3.873 Unpacking unzip (6.0-28+deb12u1) ...
+#11 3.922 Setting up libpsl5:amd64 (0.21.2-1) ...
+#11 3.938 Setting up unzip (6.0-28+deb12u1) ...
+#11 3.954 Setting up libbrotli1:amd64 (1.0.9-2+deb12u1) ...
+#11 3.969 Setting up libnghttp2-14:amd64 (1.52.0-1+deb12u3) ...
+#11 3.984 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#11 3.999 Setting up ca-certificates (20250419~deb12u2) ...
+#11 4.063 debconf: unable to initialize frontend: Dialog
+#11 4.063 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#11 4.063 debconf: falling back to frontend: Readline
+#11 4.063 debconf: unable to initialize frontend: Readline
+#11 4.063 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.36.0 /usr/local/share/perl/5.36.0 /usr/lib/x86_64-linux-gnu/perl5/5.36 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.36 /usr/share/perl/5.36 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#11 4.063 debconf: falling back to frontend: Teletype
+#11 5.005 Updating certificates in /etc/ssl/certs...
+#11 5.585 rehash: warning: skipping ca-certificates.crt,it does not contain exactly one certificate or CRL
+#11 5.589 21 added, 15 removed; done.
+#11 5.627 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b2) ...
+#11 5.643 Setting up libsasl2-2:amd64 (2.1.28+dfsg-10+deb12u1) ...
+#11 5.658 Setting up libssh2-1:amd64 (1.10.0-3+deb12u1) ...
+#11 5.673 Setting up libldap-2.5-0:amd64 (2.5.13+dfsg-5) ...
+#11 5.689 Setting up libcurl4:amd64 (7.88.1-10+deb12u15) ...
+#11 5.704 Setting up curl (7.88.1-10+deb12u15) ...
+#11 5.719 Processing triggers for libc-bin (2.36-9+deb12u13) ...
+#11 5.742 Processing triggers for ca-certificates (20250419~deb12u2) ...
+#11 5.750 Updating certificates in /etc/ssl/certs...
+#11 6.109 0 added, 0 removed; done.
+#11 6.109 Running hooks in /etc/ca-certificates/update.d...
+#11 6.110 done.
+#11 DONE 6.2s
+
+#12 [builder 3/7] RUN case "amd64" in       amd64) arch=x86_64; sum="1a1cda20d2df4938fa4944a69f33ddc9172e319ece0eed0aa09c4d7abede3ed1" ;;       arm64) arch=arm64;  sum="fe2b661834a82fd8830f7a757c340f0e20041fa41e19b038fa02ace0eaf1c6f2" ;;       *) echo "unsupported TARGETARCH 'amd64': build with BuildKit on amd64 or arm64" >&2; exit 1 ;;     esac     && curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.3.1/cvc5-Linux-${arch}-static.zip"     && echo "${sum}  /tmp/cvc5.zip" > /tmp/cvc5.sha256     && sha256sum -c /tmp/cvc5.sha256     && unzip -q /tmp/cvc5.zip -d /tmp/cvc5-extracted     && mv "/tmp/cvc5-extracted/cvc5-Linux-${arch}-static/bin/cvc5" /tmp/cvc5
+#12 3.925 /tmp/cvc5.zip: OK
+#12 DONE 4.8s
+
+#13 [builder 4/7] WORKDIR /build
+#13 DONE 2.8s
+
+#14 [builder 5/7] COPY Cargo.toml Cargo.lock ./
+#14 DONE 0.1s
+
+#15 [builder 6/7] COPY src/ src/
+#15 DONE 0.1s
+
+#16 [builder 7/7] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     cargo build --release --locked     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
+#16 0.650    Compiling proc-macro2 v1.0.101
+#16 0.650    Compiling unicode-ident v1.0.18
+#16 0.650    Compiling libc v0.2.175
+#16 0.650    Compiling autocfg v1.5.0
+#16 0.650    Compiling cfg-if v1.0.3
+#16 0.650    Compiling pin-project-lite v0.2.16
+#16 0.652    Compiling itoa v1.0.15
+#16 0.655    Compiling memchr v2.7.5
+#16 0.657    Compiling parking_lot_core v0.9.11
+#16 0.658    Compiling futures-core v0.3.31
+#16 0.658    Compiling smallvec v1.15.1
+#16 0.659    Compiling serde v1.0.219
+#16 0.661    Compiling equivalent v1.0.2
+#16 0.662    Compiling allocator-api2 v0.2.21
+#16 0.662    Compiling foldhash v0.1.5
+#16 0.664    Compiling bytes v1.10.1
+#16 0.666    Compiling shlex v1.3.0
+#16 0.679    Compiling once_cell v1.21.3
+#16 0.679    Compiling log v0.4.27
+#16 0.679    Compiling scopeguard v1.2.0
+#16 0.683    Compiling thiserror v2.0.16
+#16 0.683    Compiling futures-sink v0.3.31
+#16 0.683    Compiling ryu v1.0.20
+#16 0.683    Compiling slab v0.4.11
+#16 0.686    Compiling pin-utils v0.1.0
+#16 0.708    Compiling fnv v1.0.7
+#16 0.709    Compiling serde_json v1.0.143
+#16 0.715    Compiling percent-encoding v2.3.1
+#16 0.732    Compiling futures-task v0.3.31
+#16 0.737    Compiling futures-io v0.3.31
+#16 0.741    Compiling version_check v0.9.5
+#16 0.832    Compiling futures-channel v0.3.31
+#16 0.837    Compiling base64 v0.22.1
+#16 0.842    Compiling stable_deref_trait v1.2.0
+#16 0.851    Compiling tower-service v0.3.3
+#16 0.898    Compiling httparse v1.10.1
+#16 0.901    Compiling fs_extra v1.3.0
+#16 0.913    Compiling dunce v1.0.5
+#16 0.933    Compiling tracing-core v0.1.34
+#16 0.954    Compiling typenum v1.18.0
+#16 0.963    Compiling getrandom v0.3.3
+#16 0.971    Compiling regex-syntax v0.8.5
+#16 0.971    Compiling rustversion v1.0.22
+#16 0.988    Compiling either v1.15.0
+#16 1.016    Compiling try-lock v0.2.5
+#16 1.017    Compiling semver v1.0.26
+#16 1.079    Compiling atomic-waker v1.1.2
+#16 1.083    Compiling zeroize v1.8.1
+#16 1.083    Compiling zerocopy v0.8.26
+#16 1.086    Compiling want v0.3.1
+#16 1.088    Compiling generic-array v0.14.7
+#16 1.124    Compiling lock_api v0.4.13
+#16 1.158    Compiling num-traits v0.2.19
+#16 1.203    Compiling hashbrown v0.15.5
+#16 1.214    Compiling itertools v0.14.0
+#16 1.274    Compiling tower-layer v0.3.3
+#16 1.274    Compiling httpdate v1.0.3
+#16 1.284    Compiling iana-time-zone v0.1.63
+#16 1.290    Compiling ipnet v2.11.0
+#16 1.296    Compiling aws-lc-rs v1.13.3
+#16 1.334    Compiling http v1.3.1
+#16 1.363    Compiling aho-corasick v1.1.3
+#16 1.637    Compiling quote v1.0.40
+#16 1.650    Compiling rustls-pki-types v1.12.0
+#16 1.662    Compiling form_urlencoded v1.2.1
+#16 1.700    Compiling sync_wrapper v1.0.2
+#16 1.795    Compiling writeable v0.6.1
+#16 1.917    Compiling syn v2.0.106
+#16 1.952    Compiling litemap v0.8.0
+#16 1.994    Compiling indexmap v2.10.0
+#16 2.007    Compiling jobserver v0.1.33
+#16 2.082    Compiling signal-hook-registry v1.4.6
+#16 2.094    Compiling socket2 v0.6.0
+#16 2.094    Compiling mio v1.0.4
+#16 2.277    Compiling cc v1.2.33
+#16 2.317    Compiling parking_lot v0.12.4
+#16 2.368    Compiling getrandom v0.2.16
+#16 2.540    Compiling http-body v1.0.1
+#16 2.604    Compiling icu_properties_data v2.0.1
+#16 2.604    Compiling mime v0.3.17
+#16 2.626    Compiling http-body-util v0.1.3
+#16 2.627    Compiling icu_normalizer_data v2.0.0
+#16 2.695    Compiling untrusted v0.9.0
+#16 2.707    Compiling ident_case v1.0.1
+#16 2.738    Compiling siphasher v1.0.1
+#16 2.777    Compiling anyhow v1.0.99
+#16 2.804    Compiling strsim v0.11.1
+#16 2.845    Compiling rustc_version v0.4.1
+#16 2.882    Compiling block-buffer v0.10.4
+#16 2.882    Compiling crypto-common v0.1.6
+#16 2.914    Compiling phf_shared v0.11.3
+#16 2.985    Compiling precomputed-hash v0.1.1
+#16 2.998    Compiling digest v0.10.7
+#16 3.020    Compiling term v1.1.0
+#16 3.027    Compiling fixedbitset v0.5.7
+#16 3.078    Compiling rustls v0.23.31
+#16 3.090    Compiling keccak v0.1.5
+#16 3.120    Compiling ucd-trie v0.1.7
+#16 3.134    Compiling new_debug_unreachable v1.0.6
+#16 3.192    Compiling same-file v1.0.6
+#16 3.195    Compiling crossbeam-utils v0.8.21
+#16 3.211    Compiling bit-vec v0.8.0
+#16 3.224    Compiling logos-codegen v0.15.1
+#16 3.246    Compiling regex-automata v0.4.9
+#16 3.269    Compiling ena v0.14.3
+#16 3.278    Compiling sha3 v0.10.8
+#16 3.289    Compiling walkdir v2.5.0
+#16 3.331    Compiling string_cache v0.8.9
+#16 3.349    Compiling rand_core v0.9.3
+#16 3.414    Compiling cmake v0.1.54
+#16 3.446    Compiling bit-set v0.8.0
+#16 3.478    Compiling ascii-canvas v4.0.0
+#16 3.484    Compiling pico-args v0.5.0
+#16 3.522    Compiling thiserror v1.0.69
+#16 3.539    Compiling tinyvec_macros v0.1.1
+#16 3.539    Compiling unicode-xid v0.2.6
+#16 3.542    Compiling bitflags v2.9.2
+#16 3.554    Compiling iri-string v0.7.8
+#16 3.574    Compiling subtle v2.6.1
+#16 3.594    Compiling tinyvec v1.10.0
+#16 3.644    Compiling beef v0.5.2
+#16 3.651    Compiling ref-cast v1.0.24
+#16 3.651    Compiling k8s-openapi v0.25.0
+#16 3.665    Compiling lazy_static v1.5.0
+#16 3.703    Compiling ppv-lite86 v0.2.21
+#16 3.711    Compiling unicode-width v0.1.14
+#16 3.736    Compiling ordered-float v2.10.1
+#16 3.740    Compiling utf8_iter v1.0.4
+#16 3.750    Compiling openssl-probe v0.1.6
+#16 3.870    Compiling parking v2.2.1
+#16 3.931    Compiling unicode-script v0.5.7
+#16 3.962    Compiling rustls-native-certs v0.8.1
+#16 4.016    Compiling concurrent-queue v2.5.0
+#16 4.030    Compiling ahash v0.8.12
+#16 4.031    Compiling regex-syntax v0.6.29
+#16 4.039    Compiling rustc_lexer v0.1.0
+#16 4.075    Compiling petgraph v0.7.1
+#16 4.104    Compiling arrayvec v0.5.2
+#16 4.134    Compiling unsafe-libyaml v0.2.11
+#16 4.134    Compiling typed-arena v2.0.2
+#16 4.144    Compiling unicode-normalization v0.1.24
+#16 4.174    Compiling rand_chacha v0.9.0
+#16 4.193    Compiling secrecy v0.10.3
+#16 4.222    Compiling pem v3.0.5
+#16 4.262    Compiling event-listener v5.4.1
+#16 4.284    Compiling fs-err v3.1.1
+#16 4.284    Compiling home v0.5.11
+#16 4.396    Compiling fastrand v2.3.0
+#16 4.410    Compiling overload v0.1.1
+#16 4.474    Compiling rand v0.9.2
+#16 4.494    Compiling aws-lc-sys v0.30.0
+#16 4.500    Compiling ring v0.17.14
+#16 4.504    Compiling psm v0.1.26
+#16 4.534    Compiling stacker v0.1.21
+#16 4.579    Compiling event-listener-strategy v0.5.4
+#16 4.590    Compiling pretty v0.12.4
+#16 4.622    Compiling cedar-policy v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 4.671    Compiling async-broadcast v0.7.2
+#16 4.709    Compiling unicode-security v0.1.2
+#16 4.844    Compiling sharded-slab v0.1.7
+#16 4.890    Compiling nu-ansi-term v0.46.0
+#16 4.988    Compiling num-integer v0.1.46
+#16 4.991    Compiling hostname v0.4.1
+#16 5.095    Compiling tracing-log v0.2.0
+#16 5.124    Compiling thread_local v1.1.9
+#16 5.234    Compiling num-bigint v0.4.6
+#16 5.268    Compiling rustls-pemfile v2.2.0
+#16 5.360    Compiling arc-swap v1.7.1
+#16 5.454    Compiling matchit v0.8.4
+#16 5.514    Compiling uuid v1.18.0
+#16 5.534    Compiling regex v1.11.1
+#16 5.561    Compiling lalrpop-util v0.22.2
+#16 6.054    Compiling lalrpop v0.22.2
+#16 6.294    Compiling regex-automata v0.1.10
+#16 6.392    Compiling synstructure v0.13.2
+#16 6.434    Compiling darling_core v0.20.11
+#16 7.227    Compiling matchers v0.1.0
+#16 7.354    Compiling serde_derive v1.0.219
+#16 7.355    Compiling tokio-macros v2.5.0
+#16 7.414    Compiling tracing-attributes v0.1.30
+#16 7.489    Compiling thiserror-impl v2.0.16
+#16 7.674    Compiling futures-macro v0.3.31
+#16 7.758    Compiling zerofrom-derive v0.1.6
+#16 7.847    Compiling yoke-derive v0.8.0
+#16 8.102    Compiling zerovec-derive v0.11.1
+#16 8.159    Compiling displaydoc v0.2.5
+#16 8.274    Compiling tokio v1.47.1
+#16 8.275    Compiling enum-ordinalize-derive v4.3.1
+#16 8.384    Compiling pin-project-internal v1.1.10
+#16 8.410    Compiling thiserror-impl v1.0.69
+#16 8.714    Compiling futures-util v0.3.31
+#16 8.763    Compiling miette-derive v7.6.0
+#16 8.872    Compiling darling_macro v0.20.11
+#16 8.877    Compiling ref-cast-impl v1.0.24
+#16 8.904    Compiling derive_more-impl v2.0.1
+#16 9.144    Compiling pest v2.8.1
+#16 9.194    Compiling enum-ordinalize v4.3.0
+#16 9.237    Compiling educe v0.6.0
+#16 9.237    Compiling tracing v0.1.41
+#16 9.251    Compiling zerofrom v0.1.6
+#16 9.303    Compiling logos-derive v0.15.1
+#16 9.378    Compiling yoke v0.8.0
+#16 9.529    Compiling zerotrie v0.2.2
+#16 9.560    Compiling opentelemetry v0.30.0
+#16 9.588    Compiling darling v0.20.11
+#16 9.616    Compiling async-trait v0.1.89
+#16 9.627    Compiling serde_with_macros v3.14.0
+#16 9.634    Compiling zerovec v0.11.4
+#16 9.693    Compiling prost-derive v0.13.5
+#16 9.698    Compiling async-stream-impl v0.3.6
+#16 9.752    Compiling axum-core v0.5.2
+#16 9.754    Compiling tracing-subscriber v0.3.19
+#16 9.782    Compiling axum-macros v0.5.0
+#16 9.928    Compiling pin-project v1.1.10
+#16 9.941    Compiling async-recursion v1.1.1
+#16 9.959    Compiling logos v0.15.1
+#16 10.35    Compiling derive_more v2.0.1
+#16 10.48    Compiling async-stream v0.3.6
+#16 10.57    Compiling pest_meta v2.8.1
+#16 10.78    Compiling tinystr v0.8.1
+#16 10.82    Compiling potential_utf v0.1.2
+#16 10.89    Compiling icu_collections v2.0.0
+#16 10.98    Compiling icu_locale_core v2.0.0
+#16 11.31    Compiling pest_generator v2.8.1
+#16 11.32    Compiling prost v0.13.5
+#16 11.61    Compiling icu_provider v2.0.0
+#16 11.80    Compiling icu_properties v2.0.1
+#16 11.82    Compiling futures-executor v0.3.31
+#16 11.84    Compiling icu_normalizer v2.0.0
+#16 11.95    Compiling pest_derive v2.8.1
+#16 11.95    Compiling futures v0.3.31
+#16 12.84    Compiling idna_adapter v1.2.1
+#16 12.92    Compiling idna v1.0.3
+#16 13.27    Compiling url v2.5.4
+#16 13.38    Compiling cedar-policy-core v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 13.50    Compiling tokio-util v0.7.16
+#16 13.50    Compiling tokio-stream v0.1.17
+#16 13.57    Compiling backon v1.5.2
+#16 13.85    Compiling tonic v0.13.1
+#16 13.92    Compiling chrono v0.4.41
+#16 14.02    Compiling smol_str v0.3.2
+#16 14.10    Compiling serde-value v0.7.0
+#16 14.12    Compiling nonempty v0.12.0
+#16 14.15    Compiling miette v7.6.0
+#16 14.20    Compiling serde_urlencoded v0.7.1
+#16 14.26    Compiling serde_yaml v0.9.34+deprecated
+#16 14.30    Compiling h2 v0.4.12
+#16 14.34    Compiling tower v0.5.2
+#16 14.35    Compiling serde_path_to_error v0.1.17
+#16 15.10    Compiling jsonptr v0.7.1
+#16 15.20    Compiling tower-http v0.6.6
+#16 15.24    Compiling opentelemetry_sdk v0.30.0
+#16 15.33    Compiling serde_with v3.14.0
+#16 15.38    Compiling jsonpath-rust v0.7.5
+#16 15.58    Compiling json-patch v4.0.0
+#16 18.75    Compiling opentelemetry-proto v0.30.0
+#16 18.75    Compiling opentelemetry-stdout v0.30.0
+#16 18.75    Compiling tracing-opentelemetry v0.31.0
+#16 19.47    Compiling hyper v1.7.0
+#16 20.93    Compiling hyper-util v0.1.16
+#16 22.12    Compiling hyper-timeout v0.5.2
+#16 22.12    Compiling reqwest v0.12.23
+#16 22.12    Compiling axum v0.8.4
+#16 23.08    Compiling opentelemetry-http v0.30.0
+#16 23.33    Compiling opentelemetry-otlp v0.30.0
+#16 26.44    Compiling kube-core v1.1.0
+#16 31.22    Compiling rustls-webpki v0.103.4
+#16 33.67    Compiling cedar-policy-formatter v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 34.68    Compiling tokio-rustls v0.26.2
+#16 34.98    Compiling hyper-rustls v0.27.7
+#16 35.00    Compiling axum-server v0.7.2
+#16 35.50    Compiling kube-client v1.1.0
+#16 38.04    Compiling cedar-policy-symcc v0.1.0 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 38.61    Compiling kube-runtime v1.1.0
+#16 40.30    Compiling kube v1.1.0
+#16 41.39    Compiling kubernetes-cedar-authorizer v0.1.0 (/build)
+#16 58.01     Finished `release` profile [optimized] target(s) in 57.62s
+#16 DONE 58.1s
+
+#10 [stage-1 1/3] FROM gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+#10 CACHED
+
+#17 [stage-1 2/3] COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
+#17 DONE 0.0s
+
+#18 [stage-1 3/3] COPY --from=builder /tmp/cvc5 /usr/local/bin/
+#18 DONE 0.1s
+
+#19 exporting to image
+#19 exporting layers 0.1s done
+#19 writing image sha256:1d782f91be035c1f473fc8b5b94aadc6a8f0884842a53e8135081968347ed112 done
+#19 naming to localhost:5002/kubernetes-cedar-authorizer:latest done
+#19 DONE 0.1s
+if [[ "localhost:5002/kubernetes-cedar-authorizer:latest" == localhost:5002/* ]]; then docker push localhost:5002/kubernetes-cedar-authorizer:latest; fi
+The push refers to repository [localhost:5002/kubernetes-cedar-authorizer]
+3a05dfe4a500: Preparing
+f8cee5609def: Preparing
+7095412417d2: Preparing
+c3abae442368: Preparing
+6819a1af097d: Preparing
+2401c5ea32a7: Preparing
+8b8a764c859e: Preparing
+99847da578ef: Preparing
+5904c32f457c: Preparing
+6e7fbcf090d0: Preparing
+ad51d0769d16: Preparing
+4cde6b0bb6f5: Preparing
+bd3cdfae1d3f: Preparing
+6f1cdceb6a31: Preparing
+af5aa97ebe6c: Preparing
+4d049f83d9cf: Preparing
+114dde0fefeb: Preparing
+35b5ba6e08cd: Preparing
+8fa10c0194df: Preparing
+7223ea1323e8: Preparing
+2401c5ea32a7: Waiting
+af5aa97ebe6c: Waiting
+bd3cdfae1d3f: Waiting
+6e7fbcf090d0: Waiting
+4d049f83d9cf: Waiting
+4cde6b0bb6f5: Waiting
+6f1cdceb6a31: Waiting
+8fa10c0194df: Waiting
+7223ea1323e8: Waiting
+99847da578ef: Waiting
+ad51d0769d16: Waiting
+114dde0fefeb: Waiting
+8b8a764c859e: Waiting
+35b5ba6e08cd: Waiting
+5904c32f457c: Waiting
+7095412417d2: Layer already exists
+c3abae442368: Layer already exists
+6819a1af097d: Layer already exists
+2401c5ea32a7: Layer already exists
+8b8a764c859e: Layer already exists
+99847da578ef: Layer already exists
+5904c32f457c: Layer already exists
+6e7fbcf090d0: Layer already exists
+ad51d0769d16: Layer already exists
+4cde6b0bb6f5: Layer already exists
+6f1cdceb6a31: Layer already exists
+bd3cdfae1d3f: Layer already exists
+af5aa97ebe6c: Layer already exists
+4d049f83d9cf: Layer already exists
+114dde0fefeb: Layer already exists
+35b5ba6e08cd: Layer already exists
+8fa10c0194df: Layer already exists
+7223ea1323e8: Layer already exists
+f8cee5609def: Pushed
+3a05dfe4a500: Pushed
+latest: digest: sha256:c4775d46ded08bebd404f2db39a2369a3e7de6a0550196291abcc2f967684680 size: 4494
+Deleting previous kind cluster
+kind delete cluster --name kubernetes-cedar-authorizer
+Deleting cluster "kubernetes-cedar-authorizer" ...
+Creating kind cluster without the Cedar authorizer during bootstrapping
+cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
+kind create cluster --config localdev/kind-cgroupv1.yaml
+cgroup v1 is deprecated in Kubernetes and will not be supported in a future kind release, please upgrade to cgroup v2
+Creating cluster "kubernetes-cedar-authorizer" ...
+ • Ensuring node image (kindest/node:luxas_conditional_authz_4_latest) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:luxas_conditional_authz_4_latest) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-kubernetes-cedar-authorizer"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-kubernetes-cedar-authorizer
+
+Have a nice day! 👋
+Creating kubeconfig for the authorizing webhook to communicate with the API server
+docker exec -i kubernetes-cedar-authorizer-control-plane \
+	/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
+	--org system:authorizers \
+	--client-name system:authorizer:kubernetes-cedar-authorizer \
+	--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
+W1215 17:19:36.163724    1184 version.go:120] could not obtain client version; using remote version: v1.37.4
+kubectl apply -f localdev/webhook-rbac.yaml
+clusterrolebinding.rbac.authorization.k8s.io/kubernetes-cedar-authorizer created
+clusterrole.rbac.authorization.k8s.io/kubernetes-cedar-authorizer created
+./localdev/kind-with-registry.sh
+Waiting for the webhook pod
+for i in $(seq 1 60); do \
+	kubectl -n kube-system get pod kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane >/dev/null 2>&1 && break; sleep 2; \
+done
+kubectl -n kube-system wait --for=condition=Ready pod/kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane --timeout=600s
+pod/kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane condition met
+Enabling the webhook in the API server (the authorization config is reloaded on change)
+cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
+./localdev/demo.sh
+1. SelfSubjectAccessReview for alice creating a secret (22548 ms)
+  PASS: expected ok, exit code 0
+2. alice cannot create a generic secret (4780 ms)
+  PASS: expected fail, exit code 1
+3. alice can create a basic-auth secret (4681 ms)
+  PASS: expected ok, exit code 0
+4. alice cannot list secrets unconstrained (4435 ms)
+  PASS: expected fail, exit code 1
+5. alice can list secrets with a type field selector (4631 ms)
+  PASS: expected ok, exit code 0
+demo: all checks passed
