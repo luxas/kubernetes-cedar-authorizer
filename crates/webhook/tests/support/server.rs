@@ -11,14 +11,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-pub const SCHEMA: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/src/cedar_authorizer/testfiles/simple.cedarschema"
-);
-pub const POLICIES: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/src/cedar_authorizer/testfiles/simple.cedar"
-);
+pub const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/table.cedarschema");
+pub const POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/table.cedar");
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -54,7 +48,6 @@ impl Server {
                 .env("TLS_KEY_PATH", &key)
                 .env("CEDAR_SCHEMA_FILE", SCHEMA)
                 .env("CEDAR_POLICY_FILE", POLICIES)
-                .env_remove("AUTHORIZATION_RESPONSE_TYPE")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
             for (k, v) in extra_env {
