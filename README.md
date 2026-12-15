@@ -227,20 +227,7 @@ kubectl get secrets --as alice
 kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
 ```
 
-Then, follow the [getting started guide].
-
-## Running the tests
-
-You need Rust 1.89 or newer and [cvc5] 1.3.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
-The tests that use the solver fail with a clear message if cvc5 is missing or has another version.
-`make check-test-targets` (used by CI) also needs `jq`.
-
-```bash
-cargo test --locked --all-targets
-```
-
-The golden files under `src/schema/testfiles` and `src/cedar_authorizer/kube_invariants/testfiles`
-are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
+Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
 
 ## Frequently Asked Questions
 
@@ -287,6 +274,6 @@ This project:
 [conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
-[cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.3.1
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
+[DEVELOPING.md]: ./DEVELOPING.md
