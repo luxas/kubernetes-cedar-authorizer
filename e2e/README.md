@@ -26,7 +26,7 @@ Needs docker, kind v0.33.0, kubectl, python3 (standard library only), openssl.
   optional `namespace`, `name`, `subresource`, `body`, `label_selector`, `field_selector`, and `expect`:
   `allowed` (2xx) or `forbidden` (403).
 - `"status": "pending"` with a `reason` keeps a case out of the run. It is listed in the summary and never
-  counted as passed. Every pending case is a known limit of the code at this point of the stack.
+  counted as passed. Every pending case is a known limit of this version of the code.
 - `--repeat N` runs every live case N times; all runs must pass.
 
 Exit codes: 0 every live case passed, 1 a case failed, 2 setup error (including a live case that did not run).
