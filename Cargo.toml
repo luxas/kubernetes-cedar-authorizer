@@ -1,10 +1,13 @@
-[package]
-name = "kubernetes-cedar-authorizer"
+[workspace]
+resolver = "2"
+members = ["crates/schema", "crates/webhook"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 
-[dependencies]
+[workspace.dependencies]
 anyhow = "1.0.98"
 axum = {version = "0.8.4", features = ["http2", "macros"]}
 axum-server = { version = "0.7.2", features = ["tls-rustls"]}

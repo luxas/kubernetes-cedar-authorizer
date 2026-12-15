@@ -16,7 +16,7 @@ Needs docker, kind v0.33.0, kubectl, python3 (standard library only), openssl.
 - The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch
   sends an `AuthorizationConditionsReview` to `/authorize`, which the webhook does not handle, and CEL
   conditions are the form it can enforce. Conditions in Cedar form are covered by the HTTP table in
-  `tests/authorize_cases.rs`.
+  `crates/webhook/tests/authorize_cases.rs`.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. A policy set is `policies/old/<name>.cedar`; the webhook

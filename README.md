@@ -229,6 +229,11 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 
 Then, follow the [getting started guide].
 
+## Layout
+
+- `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
+- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`, with the authorization code.
+
 ## Running the tests
 
 You need Rust 1.89 or newer and [cvc5] 1.3.1 on your `PATH` (or set `CVC5=/path/to/cvc5`).
@@ -236,15 +241,15 @@ The tests that use the solver fail with a clear message if cvc5 is missing or ha
 `make check-test-targets` (used by CI) also needs `jq`.
 
 ```bash
-cargo test --locked --all-targets
+cargo test --workspace --locked --all-targets
 ```
 
-The tests under `tests/` start the real binary over TLS (they need `openssl` and `curl`):
-`tests/authorize_cases.rs` sends 32 SubjectAccessReviews from `tests/data/authorize_cases.json`
-and checks the answers, and `tests/http_contract.rs` checks the probes and the request and response shape.
+The tests under `crates/webhook/tests/` start the real binary over TLS (they need `openssl` and `curl`):
+`authorize_cases.rs` sends 32 SubjectAccessReviews from `data/authorize_cases.json`
+and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
 The end-to-end tests on kind are described in [e2e/README.md](./e2e/README.md) (`make e2e`).
 
-The golden files under `src/schema/testfiles` and `src/cedar_authorizer/kube_invariants/testfiles`
+The golden files under `crates/schema/testfiles` and `crates/webhook/src/cedar_authorizer/kube_invariants/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 
 ## Frequently Asked Questions
