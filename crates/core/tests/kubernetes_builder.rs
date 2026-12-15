@@ -85,7 +85,6 @@ fn deny_and_allow(decision: &ConditionsAwareDecision) -> (Vec<String>, Vec<Strin
 /// The name of a create without a subresource is in the body: unknown at authorization time, also when
 /// the request carries one.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_name_of_a_create_is_unknown_even_if_the_request_has_one() {
     let configuration = configuration(&[(
         "name-a",
@@ -113,7 +112,6 @@ fn configuration_for_update() -> KubernetesAuthorizer {
 
 /// A deletecollection may carry a name (from a field selector); it is unknown at authorization time.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_name_of_a_deletecollection_is_unknown_even_if_the_request_has_one() {
     let configuration = configuration(&[(
         "keep-x",
@@ -129,7 +127,6 @@ fn the_name_of_a_deletecollection_is_unknown_even_if_the_request_has_one() {
 
 /// The subresource is known at authorization time.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_subresource_is_known_at_authorization_time() {
     let configuration = configuration(&[(
         "status",
@@ -143,7 +140,6 @@ fn the_subresource_is_known_at_authorization_time() {
 
 /// The principal id is the uid when the user has one, else the SHA-256 of the username.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_principal_id_is_the_uid_else_a_digest_of_the_username() {
     let policies = [
         (
@@ -199,7 +195,6 @@ fn the_principal_id_is_the_uid_else_a_digest_of_the_username() {
 
 /// A service account principal: namespace and name from the username.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn a_service_account_principal_has_its_namespace_and_name() {
     let configuration = configuration(&[(
         "sa",
@@ -248,7 +243,6 @@ fn configuration_for_solo() -> KubernetesAuthorizer {
 
 /// Service accounts and nodes carry the username as `name` and their groups.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn service_account_and_node_principals_carry_groups_and_names() {
     let configuration = configuration(&[
         (

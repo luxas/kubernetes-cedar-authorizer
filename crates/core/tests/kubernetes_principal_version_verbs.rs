@@ -104,7 +104,6 @@ fn data(user: UserInfo, version: &str, object: serde_json::Value) -> ConditionsD
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn username_uid_and_extra_are_principal_attributes_in_both_phases() {
     let configuration = configuration(&[
         (
@@ -144,7 +143,6 @@ fn username_uid_and_extra_are_principal_attributes_in_both_phases() {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
     let configuration = configuration(&[
         (
@@ -183,7 +181,6 @@ fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn a_version_the_schema_does_not_have_fails_closed() {
     let configuration = configuration(&[
         (
@@ -213,7 +210,6 @@ fn a_version_the_schema_does_not_have_fails_closed() {
 /// An admission request without a `requestKind` version: the object is not put under any version
 /// of the schema (not the first one either), so the data cannot be built and the forbid denies.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn an_empty_request_kind_version_fails_closed() {
     let configuration = configuration(&[
         (
@@ -242,7 +238,6 @@ fn an_empty_request_kind_version_fails_closed() {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
     let configuration = configuration(&[
         (
@@ -291,7 +286,6 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
 }
 
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object() {
     let configuration = configuration(&[(
         "by-name",
@@ -327,7 +321,6 @@ fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object(
 /// for one: a DELETE, with no name, on no subresource. Each of the three conditions is pinned by a
 /// request that differs from that in one point: then the stored object's name is not taken.
 #[test]
-#[ignore = "holds from the change that makes KubernetesAuthorizer real: the stub answers NoOpinion"]
 fn the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource() {
     let configuration = configuration(&[(
         "by-name",
