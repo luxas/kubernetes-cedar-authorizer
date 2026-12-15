@@ -1,0 +1,20 @@
+d5fc5f9 Delete the old authorization code and the dead CEL t | cvc5 1.3.1 | stable | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+d5fc5f9 Delete the old authorization code and the dead CEL t | cvc5 1.3.1 | 1.89 | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+  check-test-targets exit=2 15 targets, min= tests
+  fmt ok
+3aa2a9a Move kca-schema and the remaining Cedar users onto t | cvc5 1.3.1 | stable | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+3aa2a9a Move kca-schema and the remaining Cedar users onto t | cvc5 1.3.1 | 1.89 | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+  check-test-targets exit=2 16 targets, min= tests
+  fmt ok
+955e1c4 Move cvc5 to 1.4.1 | cvc5 1.4.1 | stable | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+955e1c4 Move cvc5 to 1.4.1 | cvc5 1.4.1 | 1.89 | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+  check-test-targets exit=2 16 targets, min= tests
+  fmt ok
+b3dea11 fixup! Delete the old authorization code and the dea | cvc5 1.4.1 | stable | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+b3dea11 fixup! Delete the old authorization code and the dea | cvc5 1.4.1 | 1.89 | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+  check-test-targets exit=0 21 targets, min=1 tests
+  fmt ok
+63b693a Tidy test comments and drop the unused solver check  | cvc5 1.4.1 | stable | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+63b693a Tidy test comments and drop the unused solver check  | cvc5 1.4.1 | 1.89 | exit=0 | TOTAL passed/failed/ignored [150, 0, 0] | warnings=0
+  check-test-targets exit=0 21 targets, min=1 tests
+  fmt ok

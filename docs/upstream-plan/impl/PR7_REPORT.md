@@ -28,6 +28,12 @@ The new server is `crates/webhook/src/server.rs`: hyper http1, tokio-rustls and 
 
 hyper, hyper-util, http-body-util and tokio-rustls were already in the lock. OpenTelemetry and the tracing setup in `main.rs` are unchanged.
 
+**Source.** The brief names `5-rust-webhook` at `ea3e84b`. I took the server from `7-reads`, which is `ea3e84b` plus the read changes only:
+- `server.rs` is byte-identical in the two;
+- `git diff ea3e84b 7-reads -- crates/webhook` touches only the read parts of `config`, `main`, `service` and `wire`, plus `tests/reads.rs`.
+
+So the hardening taken is that of `ea3e84b`, minus reads. Conditions-map validation (`wire::conditions_map_is_valid`, the 128-condition limit) has been in the webhook since PR 5 and is unchanged. `ea3e84b`'s README has no hardening notes. PR 7's README settings table documents the settings and limits.
+
 ## 3. What changed
 
 **Settings** (`config.rs`, `Config::from_lookup`; table in the README):

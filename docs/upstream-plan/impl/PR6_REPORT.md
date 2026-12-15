@@ -103,3 +103,31 @@ Size: 45 files, +2,344 / −8,956. Of that:
 - **Not done:** the e2e harness or case files (held for the Rust harness of #18), #17, PR 7 work.
 - **Not run:** the kind e2e profiles (same reason as PR 5), GitHub Actions, arm64 (only its checksum was computed), cgroup v2.
 - **Not checked:** whether `schema_gen`'s output differs from the fork's output for the same cluster (only that it parses at the pin), and a full `git rebase -x` replay (each commit's tree was tested as described in section 1).
+
+## 6. Addendum: checks from the PR 6 dispatch (run after #24 was opened)
+
+The branch is now at `63b693a`. The owner added `b3dea11` (`fixup!` of `d5fc5f9`: `make check-test-targets` skips the webhook lib target, which has no tests once the old code is gone) and `63b693a` (comment tidying, and the unused cvc5 check removed from the HTTP tests).
+
+**Per commit** (`cargo test --locked --workspace --all-targets -- --test-threads=1`; log `impl/PR6_per_commit.log`):
+
+| Commit | cvc5 | stable | 1.89 | `make check-test-targets` | fmt |
+|---|---|---|---|---|---|
+| `d5fc5f9` | 1.3.1 | 150 / 0 / 0 | 150 / 0 / 0 | **fails**: the webhook lib target lists 0 tests | ok |
+| `3aa2a9a` | 1.3.1 | 150 / 0 / 0 | 150 / 0 / 0 | **fails** (same) | ok |
+| `955e1c4` | 1.4.1 | 150 / 0 / 0 | 150 / 0 / 0 | **fails** (same) | ok |
+| `b3dea11` | 1.4.1 | 150 / 0 / 0 | 150 / 0 / 0 | ok, 21 targets, each ≥ 1 test | ok |
+| `63b693a` | 1.4.1 | 150 / 0 / 0 | 150 / 0 / 0 | ok, 21 targets, each ≥ 1 test | ok |
+
+All runs had 0 warnings. My first round did not run `make check-test-targets`; the owner's fixup fixes it. At the restack, `git rebase -i --autosquash` folds `b3dea11` into `d5fc5f9`, after which every commit passes.
+
+**Every third-party lock change** (`9c3febe` to `63b693a`): packages are only removed; none is added, and no remaining package changes version.
+- Fork copies of Cedar: `cedar-policy`, `cedar-policy-core` and `cedar-policy-formatter` 4.5.1, and `cedar-policy-symcc` 0.1.0 (luxas/cedar `792e6d2`). The pin's 4.15.0 and 0.9.0 stay.
+- Second copies that only the fork needed: `logos`, `logos-codegen` and `logos-derive` 0.15.1 (0.16.2 stays), and `num-bigint` 0.4.6 (0.5.1 stays).
+- Only the fork needed: `beef` 0.5.2, `rustc_lexer` 0.1.0, `rustc_version` 0.4.1.
+- Only the old webhook code needed: `uuid` 1.18.0.
+
+**Model decoding on 1.4.1:** the 3 tests of `crates/core/tests/model_decoding.rs` pass on 1.4.1. Each one asserts on the decoded model itself: the counterexample's resource has `status`, has `status` and not `spec`, or has `spec`. A model that failed to decode would fail at `expect("the model decodes")`.
+
+**Scrub gate** (`9c3febe..63b693a`): one hit, `Symbol("R1")` in the `model_decoding.rs` doc comment. `R1` is a cvc5 datatype name, which section 7.2 of the plan allows after an eye check; the same text has been there since PR 3, and PR 6 only rewrapped the line. Getting to a literal 0 hits would mean rewording that comment.
+
+**DEVELOPING.md:** it does not exist on this stack's base; it comes from #17's `3abe21d`. The cvc5 1.4.1 edit reaches it at the restack.
