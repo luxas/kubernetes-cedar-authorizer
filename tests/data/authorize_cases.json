@@ -1,0 +1,843 @@
+{
+ "_comment": "Each case is a SubjectAccessReview spec and the expected answer of the real binary over HTTPS. holds_from: the stack PR (0, 1, 2, ...) from which the expectation holds; the case is ignored before that. vacuous_until: until that PR the expected NoOpinion is reached for another reason than the policies, and the case is counted as vacuous.",
+ "cases": [
+  {
+   "id": "superadmin-can-do-anything-on-any-verb",
+   "description": "superadmin can do anything on any verb",
+   "spec": {
+    "user": "superadmin",
+    "resourceAttributes": {
+     "verb": "*",
+     "group": "*",
+     "version": "*",
+     "resource": "*",
+     "namespace": "",
+     "name": ""
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to",
+   "description": "admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace",
+   "spec": {
+    "user": "admin",
+    "resourceAttributes": {
+     "verb": "*",
+     "group": "*",
+     "version": "*",
+     "resource": "*",
+     "namespace": "",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde",
+   "description": "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
+   "spec": {
+    "user": "admin",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "*",
+     "version": "*",
+     "resource": "*",
+     "namespace": "",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
+   "description": "serviceaccount can create pods in its own namespace, if the namespace has the label",
+   "spec": {
+    "user": "system:serviceaccount:foo:bar",
+    "resourceAttributes": {
+     "verb": "create",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "foo",
+     "name": ""
+    }
+   },
+   "expected": "conditional",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "serviceaccount-cannot-create-pods-in-another-namespace",
+   "description": "serviceaccount cannot create pods in another namespace",
+   "spec": {
+    "user": "system:serviceaccount:foo:bar",
+    "resourceAttributes": {
+     "verb": "create",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "notmatchingfoo",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "serviceaccount-cannot-create-pods-in-the-supersecret-namespa",
+   "description": "serviceaccount cannot create pods in the supersecret namespace",
+   "spec": {
+    "user": "system:serviceaccount:supersecret:bar",
+    "resourceAttributes": {
+     "verb": "create",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "supersecret",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "anonymous-user-can-get-openapi-v2",
+   "description": "anonymous user can get openapi v2",
+   "spec": {
+    "user": "system:anonymous",
+    "nonResourceAttributes": {
+     "verb": "get",
+     "path": "/openapi/v2"
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "anonymous-user-can-get-openapi-v3",
+   "description": "anonymous user can get openapi v3",
+   "spec": {
+    "user": "system:anonymous",
+    "nonResourceAttributes": {
+     "verb": "get",
+     "path": "/openapi/v3/apps.json"
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "anonymous-user-cannot-get-other-paths",
+   "description": "anonymous user cannot get other paths",
+   "spec": {
+    "user": "system:anonymous",
+    "nonResourceAttributes": {
+     "verb": "get",
+     "path": "/metrics"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "anonymous-user-cannot-get-any-path",
+   "description": "anonymous user cannot get any path",
+   "spec": {
+    "user": "system:anonymous",
+    "nonResourceAttributes": {
+     "verb": "get",
+     "path": "*"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "a-node-can-only-get-its-own-node-object",
+   "description": "a node can only get its own node object",
+   "spec": {
+    "user": "system:node:node-1",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "",
+     "version": "*",
+     "resource": "nodes",
+     "namespace": "",
+     "name": "node-1"
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "a-node-cannot-get-other-nodes",
+   "description": "a node cannot get other nodes",
+   "spec": {
+    "user": "system:node:node-1",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "",
+     "version": "*",
+     "resource": "nodes",
+     "namespace": "",
+     "name": "node-2"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "node-1-can-watch-its-own-pods-cluster-wide-except-in-the-sup",
+   "description": "node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
+   "spec": {
+    "user": "system:node:node-1",
+    "resourceAttributes": {
+     "verb": "watch",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "",
+     "name": "",
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "spec.nodeName",
+        "operator": "In",
+        "values": [
+         "node-1"
+        ]
+       },
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "node-1-cannot-watch-all-pods-cluster-wide",
+   "description": "node-1 cannot watch all pods cluster-wide",
+   "spec": {
+    "user": "system:node:node-1",
+    "resourceAttributes": {
+     "verb": "watch",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is",
+   "description": "node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
+   "spec": {
+    "user": "system:node:node-1",
+    "resourceAttributes": {
+     "verb": "watch",
+     "group": "",
+     "version": "v1",
+     "resource": "pods",
+     "namespace": "",
+     "name": "",
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "spec.nodeName",
+        "operator": "In",
+        "values": [
+         "node-1",
+         "node-2"
+        ]
+       },
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "lucas-can-get-pods-in-the-notinstorage-namespace",
+   "description": "lucas can get pods in the notinstorage namespace",
+   "spec": {
+    "user": "lucas",
+    "groups": [
+     "lucas"
+    ],
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "",
+     "version": "*",
+     "resource": "pods",
+     "namespace": "notinstorage",
+     "name": ""
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op",
+   "description": "lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)",
+   "spec": {
+    "user": "lucas",
+    "groups": [
+     "lucas"
+    ],
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "",
+     "version": "*",
+     "resource": "*",
+     "namespace": "",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "user-should-not-be-able-to-get-resource-foo-across-all-api-g",
+   "description": "user should not be able to get resource foo across all API groups when resource.apiGroup='*'",
+   "spec": {
+    "user": "explicitwildcardshouldfail",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "*",
+     "version": "*",
+     "resource": "foo",
+     "namespace": "foo",
+     "name": ""
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "user-should-be-able-to-get-resource-foo-across-all-api-group",
+   "description": "user should be able to get resource foo across all API groups when resource.apiGroup is omitted",
+   "spec": {
+    "user": "omittedconditionok",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "*",
+     "version": "*",
+     "resource": "foo",
+     "namespace": "foo",
+     "name": ""
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "singleitemwatch-can-watch-pod-bar-in-the-foo-namespace",
+   "description": "singleitemwatch can watch pod bar in the foo namespace",
+   "spec": {
+    "user": "singleitemwatch",
+    "resourceAttributes": {
+     "verb": "watch",
+     "group": "",
+     "version": "*",
+     "resource": "pods",
+     "namespace": "",
+     "name": "",
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "In",
+        "values": [
+         "foo"
+        ]
+       },
+       {
+        "key": "metadata.name",
+        "operator": "In",
+        "values": [
+         "bar"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t",
+   "description": "singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb",
+   "spec": {
+    "user": "singleitemwatch",
+    "resourceAttributes": {
+     "verb": "get",
+     "group": "",
+     "version": "*",
+     "resource": "pods",
+     "namespace": "",
+     "name": "",
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "In",
+        "values": [
+         "foo"
+        ]
+       },
+       {
+        "key": "metadata.name",
+        "operator": "In",
+        "values": [
+         "bar"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "contour-can-list-secrets-cluster-wide-except-the-supersecret",
+   "description": "contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels",
+   "spec": {
+    "user": "system:serviceaccount:foo:contour",
+    "resourceAttributes": {
+     "verb": "list",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "allowed-ingress",
+        "operator": "In",
+        "values": [
+         "contour",
+         "*"
+        ]
+       },
+       {
+        "key": "clearancelevel",
+        "operator": "NotIn",
+        "values": [
+         "supersecret",
+         "confidential"
+        ]
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr",
+   "description": "contour cannot list istio's secrets cluster-wide, if the secret has the correct labels",
+   "spec": {
+    "user": "system:serviceaccount:foo:contour",
+    "resourceAttributes": {
+     "verb": "list",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "allowed-ingress",
+        "operator": "In",
+        "values": [
+         "contour",
+         "*",
+         "istio"
+        ]
+       },
+       {
+        "key": "clearancelevel",
+        "operator": "NotIn",
+        "values": [
+         "supersecret",
+         "confidential"
+        ]
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-sec",
+   "description": "contour cannot list secrets cluster-wide, if confidential secrets could match the label selector",
+   "spec": {
+    "user": "system:serviceaccount:foo:contour",
+    "resourceAttributes": {
+     "verb": "list",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "allowed-ingress",
+        "operator": "In",
+        "values": [
+         "contour",
+         "*"
+        ]
+       },
+       {
+        "key": "clearancelevel",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-or",
+   "description": "contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match the label selector (whole clearancelevel label selector omitted)",
+   "spec": {
+    "user": "system:serviceaccount:foo:contour",
+    "resourceAttributes": {
+     "verb": "list",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "allowed-ingress",
+        "operator": "In",
+        "values": [
+         "contour",
+         "*"
+        ]
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the",
+   "description": "oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace",
+   "spec": {
+    "user": "oidc:foo",
+    "resourceAttributes": {
+     "verb": "watch",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "public-access",
+        "operator": "Exists"
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-can-impersonate-users-with-th",
+   "description": "oidc-front-proxy group members can impersonate users with the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "impersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "users",
+     "namespace": "",
+     "name": "oidc:user-1"
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-cannot-impersonate-users-with",
+   "description": "oidc-front-proxy group members cannot impersonate users without the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "impersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "users",
+     "namespace": "",
+     "name": "user-1"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-cannot-impersonate-groups-wit",
+   "description": "oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user also has the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "impersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "groups",
+     "namespace": "",
+     "name": "oidc:group-1"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-can-constrained-impersonate-u",
+   "description": "oidc-front-proxy group members can constrained impersonate users with the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "constrainedimpersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "users",
+     "namespace": "",
+     "name": "oidc:user-1"
+    }
+   },
+   "expected": "allow",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-cannot-constrained-impersonat",
+   "description": "oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "constrainedimpersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "users",
+     "namespace": "",
+     "name": "user-1"
+    }
+   },
+   "expected": "no_opinion",
+   "holds_from": 1,
+   "vacuous_until": null
+  },
+  {
+   "id": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
+   "description": "oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user also has the oidc: prefix",
+   "spec": {
+    "user": "anything",
+    "groups": [
+     "oidc-front-proxy"
+    ],
+    "resourceAttributes": {
+     "verb": "constrainedimpersonate",
+     "group": "authentication.k8s.io",
+     "version": "*",
+     "resource": "groups",
+     "namespace": "",
+     "name": "oidc:group-1"
+    }
+   },
+   "expected": "conditional",
+   "holds_from": 1,
+   "vacuous_until": null
+  }
+ ],
+ "response_type_rows": [
+  {
+   "id": "cedar-conditional-serviceaccount-create",
+   "case": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
+   "response_type": "cedar",
+   "expected": "conditional",
+   "condition_type": "cedarpolicy.com/authorization-cedar",
+   "condition_contains": "serviceaccounts-allowed"
+  },
+  {
+   "id": "cedar-conditional-constrained-impersonate-groups",
+   "case": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
+   "response_type": "cedar",
+   "expected": "conditional",
+   "condition_type": "cedarpolicy.com/authorization-cedar",
+   "condition_contains": "oidc:*"
+  },
+  {
+   "id": "cedar-allow-has-no-conditions",
+   "case": "superadmin-can-do-anything-on-any-verb",
+   "response_type": "cedar",
+   "expected": "allow"
+  },
+  {
+   "id": "cel-conditional-serviceaccount-create",
+   "case": "serviceaccount-can-create-pods-in-its-own-namespace-if-the-n",
+   "response_type": "cel",
+   "expected": "conditional",
+   "condition_type": "k8s.io/authorization-cel",
+   "condition_contains": "resource.namespaceMetadata.labels"
+  },
+  {
+   "id": "cel-conditional-constrained-impersonate-groups",
+   "case": "oidc-front-proxy-group-members-can-constrained-impersonate-g",
+   "response_type": "cel",
+   "expected": "conditional",
+   "condition_type": "k8s.io/authorization-cel",
+   "condition_contains": "startsWith('oidc:')"
+  },
+  {
+   "id": "cel-allow-has-no-conditions",
+   "case": "superadmin-can-do-anything-on-any-verb",
+   "response_type": "cel",
+   "expected": "allow"
+  }
+ ]
+}
