@@ -1,4 +1,5 @@
-//! Starts the real `kubernetes-cedar-authorizer` binary over TLS and talks to it with `curl`.
+//! Support for the integration tests: starts the real `kubernetes-cedar-authorizer` binary over TLS and
+//! talks to it with `curl`.
 //!
 //! The server binds `0.0.0.0:$PORT` (that is what the binary does today), so the port is reachable from
 //! other machines while a test runs. The certificate is a throwaway made with `openssl` for each server.

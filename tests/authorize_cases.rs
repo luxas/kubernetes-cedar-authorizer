@@ -1,10 +1,10 @@
-//! The authorization decisions of the real binary, at the HTTP boundary.
+//! Integration tests: the authorization decisions of the real binary, at the HTTP boundary.
 //!
-//! `tests/data/authorize_cases.json` holds 33 cases, each a SubjectAccessReview spec and the expected answer
+//! `tests/data/authorize_cases.yaml` holds 33 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional` or `no_opinion`), and 6 rows that check the form of a conditional answer for both
 //! values of `AUTHORIZATION_RESPONSE_TYPE` (the default is `cedar`). The server loads the fixture schema and
-//! policies in `src/cedar_authorizer/testfiles`. Needs cvc5 and the tools of
-//! `support/server.rs`.
+//! policies in `src/cedar_authorizer/testfiles`. The requests and the answers are the
+//! crate's own `SubjectAccessReview` type. Needs cvc5 and the tools of `support/server.rs`.
 //!
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
@@ -14,51 +14,92 @@ mod cvc5;
 #[path = "support/server.rs"]
 mod server;
 
-use serde_json::{json, Value};
+use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
+use kubernetes_cedar_authorizer::k8s_authorizer::{
+    SubjectAccessReview, SubjectAccessReviewConditionEffect, SubjectAccessReviewStatus,
+};
+use serde::Deserialize;
 
-fn data() -> Value {
-    serde_json::from_str(include_str!("data/authorize_cases.json")).unwrap()
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Allow,
+    Deny,
+    Conditional,
+    NoOpinion,
 }
 
-fn review(spec: &Value) -> String {
-    json!({"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": spec})
-        .to_string()
+#[derive(Deserialize)]
+struct Case {
+    id: String,
+    spec: SubjectAccessReviewSpec,
+    expected: Kind,
 }
 
-/// Posts the case and returns the `status` of the answer.
-fn status_of(server: &server::Server, case: &Value) -> Value {
-    let (code, body) = server.post("/authorize", &review(&case["spec"]));
-    assert_eq!(code, 200, "case {}: HTTP {code}: {body}", case["id"]);
-    let answer: Value = serde_json::from_str(&body).unwrap();
-    answer["status"].clone()
+#[derive(Deserialize)]
+struct Row {
+    id: String,
+    case: String,
+    response_type: String,
+    expected: Kind,
+    condition_type: Option<String>,
+    condition_contains: Option<String>,
 }
 
-fn kind_of(status: &Value) -> &'static str {
-    if status["conditionsChain"]
-        .as_array()
+#[derive(Deserialize)]
+struct Data {
+    cases: Vec<Case>,
+    response_type_rows: Vec<Row>,
+}
+
+fn data() -> Data {
+    serde_yaml::from_str(include_str!("data/authorize_cases.yaml")).unwrap()
+}
+
+/// Posts the spec and returns the `status` of the answer.
+fn status_of(
+    server: &server::Server,
+    id: &str,
+    spec: &SubjectAccessReviewSpec,
+) -> SubjectAccessReviewStatus {
+    let review = SubjectAccessReview {
+        spec: spec.clone(),
+        ..Default::default()
+    };
+    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
+    assert_eq!(code, 200, "case {id}: HTTP {code}: {body}");
+    let answer: SubjectAccessReview =
+        serde_json::from_str(&body).unwrap_or_else(|e| panic!("case {id}: {e}: {body}"));
+    answer
+        .status
+        .unwrap_or_else(|| panic!("case {id}: no status in {body}"))
+}
+
+fn kind_of(status: &SubjectAccessReviewStatus) -> Kind {
+    if status
+        .conditions_chain
+        .as_ref()
         .is_some_and(|c| !c.is_empty())
     {
-        "conditional"
-    } else if status["allowed"] == true {
-        "allow"
-    } else if status["denied"] == true {
-        "deny"
+        Kind::Conditional
+    } else if status.allowed {
+        Kind::Allow
+    } else if status.denied == Some(true) {
+        Kind::Deny
     } else {
-        "no_opinion"
+        Kind::NoOpinion
     }
 }
 
 /// Runs every case and returns how many ran.
-fn run_cases(server: &server::Server, data: &Value) -> usize {
-    let mut n = 0;
+fn run_cases(server: &server::Server, data: &Data) -> usize {
     let mut failures = vec![];
-    for case in data["cases"].as_array().unwrap() {
-        n += 1;
-        let got = kind_of(&status_of(server, case));
-        if got != case["expected"] {
+    for case in &data.cases {
+        let got = kind_of(&status_of(server, &case.id, &case.spec));
+        if got != case.expected {
             failures.push(format!(
-                "{}: expected {}, got {got}",
-                case["id"], case["expected"]
+                "{}: expected {:?}, got {got:?}",
+                case.id, case.expected
             ));
         }
     }
@@ -67,60 +108,53 @@ fn run_cases(server: &server::Server, data: &Value) -> usize {
         "failed cases:\n{}",
         failures.join("\n")
     );
-    n
+    data.cases.len()
 }
 
-fn run_rows(server: &server::Server, data: &Value, response_type: &str) -> usize {
+fn run_rows(server: &server::Server, data: &Data, response_type: &str) -> usize {
     let mut n = 0;
-    for row in data["response_type_rows"].as_array().unwrap() {
-        if row["response_type"] != response_type {
-            continue;
-        }
+    for row in data
+        .response_type_rows
+        .iter()
+        .filter(|r| r.response_type == response_type)
+    {
         n += 1;
-        let case = data["cases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["id"] == row["case"])
-            .unwrap();
-        let status = status_of(server, case);
-        assert_eq!(kind_of(&status), row["expected"], "row {}", row["id"]);
-        if row["expected"] == "conditional" {
+        let id = &row.id;
+        let case = data.cases.iter().find(|c| c.id == row.case).unwrap();
+        let status = status_of(server, id, &case.spec);
+        assert_eq!(kind_of(&status), row.expected, "row {id}");
+        if row.expected == Kind::Conditional {
             // a conditional answer neither allows nor denies at the top level
-            assert_eq!(status["allowed"], false, "row {}", row["id"]);
+            assert!(!status.allowed, "row {id}");
             assert!(
-                status["denied"].is_null() || status["denied"] == false,
-                "row {}: denied must be unset",
-                row["id"]
+                status.denied != Some(true),
+                "row {id}: denied must be unset"
             );
-            let chain = status["conditionsChain"].as_array().unwrap();
-            assert_eq!(chain.len(), 1, "row {}: one condition set", row["id"]);
-            assert_eq!(chain[0]["allowed"], false, "row {}", row["id"]);
-            assert!(
-                chain[0]["denied"].is_null() || chain[0]["denied"] == false,
-                "row {}",
-                row["id"]
-            );
-            let conditions = chain[0]["conditions"].as_array().unwrap();
-            assert_eq!(conditions.len(), 1, "row {}: one condition", row["id"]);
-            assert_eq!(conditions[0]["effect"], "Allow", "row {}", row["id"]);
+            let chain = status.conditions_chain.unwrap();
+            assert_eq!(chain.len(), 1, "row {id}: one condition set");
+            assert!(!chain[0].allowed && !chain[0].denied, "row {id}");
+            let conditions = chain[0].conditions.as_ref().unwrap();
+            assert_eq!(conditions.len(), 1, "row {id}: one condition");
             assert_eq!(
-                conditions[0]["type"], row["condition_type"],
-                "row {}",
-                row["id"]
+                conditions[0].effect,
+                SubjectAccessReviewConditionEffect::Allow,
+                "row {id}"
             );
-            let text = conditions[0]["condition"].as_str().unwrap();
-            let needle = row["condition_contains"].as_str().unwrap();
+            assert_eq!(
+                Some(&conditions[0].r#type),
+                row.condition_type.as_ref(),
+                "row {id}"
+            );
+            let text = &conditions[0].condition;
+            let needle = row.condition_contains.as_ref().unwrap();
             assert!(
                 text.contains(needle),
-                "row {}: {text:?} does not contain {needle:?}",
-                row["id"]
+                "row {id}: {text:?} does not contain {needle:?}"
             );
         } else {
             assert!(
-                status["conditionsChain"].is_null(),
-                "row {}: no conditions expected",
-                row["id"]
+                status.conditions_chain.is_none(),
+                "row {id}: no conditions expected"
             );
         }
     }
