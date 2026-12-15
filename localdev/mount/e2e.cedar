@@ -1,56 +1,34 @@
-@name("Demo secret write policy")
+@id("demo-secret-write")
 permit (
     principal is k8s::User,
     action in [k8s::Action::"create", k8s::Action::"update"],
-    resource is core::secrets
+    resource is core::Secret
 ) when {
     principal.username == "alice" &&
-    resource has request.v1.type &&
+    resource has request && resource.request has v1 && resource.request.v1 has type &&
     resource.request.v1.type == "kubernetes.io/basic-auth"
 };
 
-@name("Demo secret read policy")
+// Reads are answered NoOpinion by this version of the webhook, so this policy has no effect yet.
+@id("demo-secret-read")
 permit (
     principal is k8s::User,
     action in [k8s::Action::"list", k8s::Action::"watch"],
-    resource is core::secrets
+    resource is core::Secret
 ) when {
     principal.username == "alice" &&
-    resource has stored.v1.type &&
+    resource has stored && resource.stored has v1 && resource.stored.v1 has type &&
     resource.stored.v1.type == "kubernetes.io/basic-auth"
 };
 
-@name("Demo configmap write policy")
+@id("demo-configmap-write")
 permit (
     principal is k8s::User,
     action == k8s::Action::"create",
-    resource is core::configmaps
+    resource is core::ConfigMap
 ) when {
     principal.username == "alice" &&
-    resource has request.metadata.labels &&
-    resource.request.metadata.labels.hasTag("owner") &&
-    resource.request.metadata.labels.getTag("owner") == principal.username
-};
-
-@name("Demo configmap read policy")
-permit (
-    principal is k8s::User,
-    action in [k8s::Action::"list", k8s::Action::"watch"],
-    resource is core::configmaps
-) when {
-    principal.username == "alice" &&
-    resource has stored.metadata.labels &&
-    resource.stored.metadata.labels.hasTag("owner") &&
-    resource.stored.metadata.labels.getTag("owner") == principal.username
-};
-
-// temporary hack to get around slow authorization on reads. 
-// The CEL environment is slow to create on each request and times out on
-// internal CRD list requests.
-permit (
-    principal is k8s::User,
-    action == k8s::Action::"list",
-    resource is io::k8s::apiextensions::customresourcedefinitions
-) when {
-    principal.groups.contains("system:authenticated")
+    resource has request && resource.request has v1 && resource.request.v1 has metadata &&
+    resource.request.v1.metadata has labels && resource.request.v1.metadata.labels has owner &&
+    resource.request.v1.metadata.labels.owner == principal.username
 };
