@@ -8,9 +8,7 @@ use crate::conditions_aware_decision::ConditionsAwareDecision;
 use crate::decision::Decision;
 use crate::kubernetes::{Attributes, ConditionsData, ResourceType};
 
-pub struct KubernetesAuthorizer {
-    condition_limit: usize,
-}
+pub struct KubernetesAuthorizer {}
 
 impl KubernetesAuthorizer {
     /// `schema_text` is a Cedar schema in the Cedar syntax, `policies` are `(id, text)` pairs,
@@ -20,14 +18,9 @@ impl KubernetesAuthorizer {
         _schema_text: &str,
         _policies: &[(&str, &str)],
         _resource_types: Vec<ResourceType>,
-        condition_limit: usize,
+        _condition_limit: usize,
     ) -> Result<Self, String> {
-        Ok(Self { condition_limit })
-    }
-
-    /// The greatest number of conditions of one `ConditionsMap`.
-    pub fn condition_limit(&self) -> usize {
-        self.condition_limit
+        Ok(Self {})
     }
 
     /// What a caller that does not ask for conditions gets.
