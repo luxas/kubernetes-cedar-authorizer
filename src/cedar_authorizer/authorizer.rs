@@ -254,7 +254,9 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                                     RecordBuilderImpl::new()
                                                     // TODO: Use partialvalue here and unknown/unset instead of this Option<Unknown> style
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(resource_type_namespace_name.as_ref()))))
+                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(
+                                                        format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(
+                                                            resource_type_namespace_name.as_ref()))))
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     // TODO: Enforce all these invariants early on, instead of here (late).
                                                     // In that case, we can guard against ever starting to consider a faulty schema and

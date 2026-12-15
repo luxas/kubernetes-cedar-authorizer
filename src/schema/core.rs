@@ -241,12 +241,16 @@ pub(super) static META_NS: LazyLock<Option<Name>> =
 
 // TODO: Evaluate the EntityWrapper again
 pub(crate) static MAP_STRINGSTRING: LazyLock<(CedarTypeName, EntityType<RawName>)> =
-    LazyLock::new(|| make_stringmap_type((&TypeWrapper::String).into()).unwrap());
+    LazyLock::new(|| make_stringmap_type((&TypeWrapper::String).into(), None).unwrap());
 
 pub(crate) static MAP_STRINGSTRINGSET: LazyLock<(CedarTypeName, EntityType<RawName>)> =
     LazyLock::new(|| {
         // TODO: Add an optional "first" property for the values.
-        make_stringmap_type((&TypeWrapper::Set(Box::new(TypeWrapper::String))).into()).unwrap()
+        make_stringmap_type(
+            (&TypeWrapper::Set(Box::new(TypeWrapper::String))).into(),
+            None,
+        )
+        .unwrap()
     });
 
 pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
@@ -260,11 +264,11 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
         // Required sets
         (
             "labels".into(),
-            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.full_name()).required(),
+            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.unqualified_raw_name()).required(),
         ),
         (
             "annotations".into(),
-            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.full_name()).required(),
+            TypeWrapper::EntityRef(MAP_STRINGSTRING.0.unqualified_raw_name()).required(),
         ),
         (
             "finalizers".into(),
@@ -274,6 +278,17 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
         ("deletionTimestamp".into(), TypeWrapper::String.optional()), // TODO: timestamp
         ("generateName".into(), TypeWrapper::String.optional()),
     ]),
+    kind: TypeKind::EntityType {
+        members_of_types: Vec::new(),
+        apply_to_actions_as_principal: Vec::new(),
+        apply_to_actions_as_resource: Vec::new(),
+        tags: None,
+    },
+});
+
+pub static ENTITY_UNKNOWNSTRING: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+    name: CedarTypeName::new(META_NS.clone(), "UnknownString").unwrap(),
+    attrs: BTreeMap::from([("value".into(), TypeWrapper::String.optional())]),
     kind: TypeKind::EntityType {
         members_of_types: Vec::new(),
         apply_to_actions_as_principal: Vec::new(),
@@ -318,6 +333,7 @@ pub(crate) fn build_base() -> Result<Fragment<RawName>> {
     RESOURCE_NONRESOURCEURL.apply(&mut f)?;
 
     ENTITY_OBJECTMETA.apply(&mut f)?;
+    ENTITY_UNKNOWNSTRING.apply(&mut f)?;
     namespace_of_fragment(&mut f, MAP_STRINGSTRING.0.cedar_namespace.clone())
         .entity_types
         .insert(

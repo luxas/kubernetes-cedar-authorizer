@@ -46,8 +46,11 @@ pub(crate) fn applyspec_for_action<'a>(
     }))
 }
 
-pub fn make_stringmap_type(val_ty: Type<RawName>) -> Option<(CedarTypeName, EntityType<RawName>)> {
-    get_type_name(&val_ty, false).map(|(ns, val_ty_name)| {
+pub fn make_stringmap_type(
+    val_ty: Type<RawName>,
+    current_namespace: Option<Name>,
+) -> Option<(CedarTypeName, EntityType<RawName>)> {
+    get_type_name(&val_ty, false, current_namespace).map(|(ns, val_ty_name)| {
         (
             CedarTypeName::new(ns, &format!("StringTo{val_ty_name}Map")).unwrap(),
             EntityType {
@@ -75,7 +78,11 @@ pub fn make_stringmap_type(val_ty: Type<RawName>) -> Option<(CedarTypeName, Enti
 // builds the name of the map entity type, for a given value type. If the value type
 // is a simple type, the entity lives in the meta namespace, otherwise, it lives in
 // the same namespace as the type being referred to.
-fn get_type_name(val_ty: &Type<RawName>, is_set_elem: bool) -> Option<(Option<Name>, String)> {
+fn get_type_name(
+    val_ty: &Type<RawName>,
+    is_set_elem: bool,
+    current_namespace: Option<Name>,
+) -> Option<(Option<Name>, String)> {
     match val_ty {
         Type::Type { ty, .. } => match ty {
             TypeVariant::String => Some((META_NS.clone(), "String".to_string())),
@@ -85,14 +92,18 @@ fn get_type_name(val_ty: &Type<RawName>, is_set_elem: bool) -> Option<(Option<Na
                 element: inner_set_elem,
             } => match is_set_elem {
                 true => None, // Don't support nested sets for now
-                false => get_type_name(inner_set_elem.deref(), true)
+                false => get_type_name(inner_set_elem.deref(), true, current_namespace.clone())
                     .map(|(ns, name)| (ns, format!("{name}Set"))),
             },
             TypeVariant::Entity { name } => Some(split_rawname(name)),
             TypeVariant::EntityOrCommon { type_name } => Some(split_rawname(type_name)),
             _ => None,
         },
-        Type::CommonTypeRef { type_name, .. } => Some(split_rawname(type_name)),
+        Type::CommonTypeRef { type_name, .. } => {
+            let (ns, name) = split_rawname(type_name);
+            // If namespace is None (unqualified name), use current_namespace
+            Some((ns.or(current_namespace), name))
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-use cedar_policy_core::ast::Name;
+use cedar_policy_core::ast::{Annotation, AnyId, Name};
 use cedar_policy_core::validator::json_schema::{
     CommonType, Fragment, RecordType, Type, TypeVariant,
 };
@@ -14,7 +14,7 @@ use super::util::namespace_of_fragment;
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-pub(crate) fn group_to_cedar_ns(group: &str) -> Result<Option<Name>> {
+pub fn group_to_cedar_ns(group: &str) -> Result<Option<Name>> {
     let parts: Vec<String> = match group.len() {
         0 => vec!["core".into()],
         _ => group
@@ -34,9 +34,20 @@ pub fn with_kubernetes_groupversion(
     gv: &CedarGroupVersion,
     api_resource_list: &APIResourceList,
 ) -> Result<()> {
-    // TODO: Add annotation to the cedar_ns with the API group
-
-    //let cedar_ns = namespace_of_fragment(&mut fragment, gv.cedar_name.clone());
+    // Add annotation to the cedar_ns with the API group
+    let cedar_ns = namespace_of_fragment(fragment, gv.cedar_name.clone());
+    let api_group_annotation: AnyId = "apiGroup".parse().map_err(|e| {
+        super::err::SchemaProcessingError::Unknown(format!(
+            "Failed to parse apiGroup annotation key: {e}"
+        ))
+    })?;
+    cedar_ns.annotations.0.insert(
+        api_group_annotation,
+        Some(Annotation {
+            val: gv.group.clone().into(),
+            loc: None,
+        }),
+    );
 
     // let k8s_cedar_ns = namespace_of_fragment(&mut fragment, K8S_NS.clone());
     /*let all_resource_actions: Vec<ActionUID> = k8s_cedar_ns.actions.keys().filter_map(|a| {
@@ -86,9 +97,18 @@ pub fn with_kubernetes_groupversion(
         )?;
 
         // Phase 1: Initialize top-level GVR type, if not exist
+        let resource_type_name = gv.resource_type_name(&resource.name)?;
+        // Use unqualified name for same-namespace references to avoid Cedar conversion bugs
+        let versioned_type_ref = if payload_versionlist_type_name.cedar_namespace
+            == resource_type_name.cedar_namespace
+        {
+            RawName::new_from_unreserved(payload_versionlist_type_name.type_name.clone(), None)
+        } else {
+            payload_versionlist_type_name.full_name()
+        };
         let mut et = EntityWrapper {
             // resource.name is either something like "pods" or "pods/exec" => "pods" or "pods_exec"
-            name: gv.resource_type_name(&resource.name)?,
+            name: resource_type_name,
             attrs: BTreeMap::from([
                 ("apiGroup".into(), TypeWrapper::String.required()),
                 //("apiVersion".into(), TypeWrapper::String.required()), TODO: Add later if needed
@@ -97,11 +117,11 @@ pub fn with_kubernetes_groupversion(
                 ("name".into(), TypeWrapper::String.required()),
                 (
                     "stored".into(),
-                    TypeWrapper::CommonRef(payload_versionlist_type_name.full_name()).optional(),
+                    TypeWrapper::CommonRef(versioned_type_ref.clone()).optional(),
                 ),
                 (
                     "request".into(),
-                    TypeWrapper::CommonRef(payload_versionlist_type_name.full_name()).optional(),
+                    TypeWrapper::CommonRef(versioned_type_ref).optional(),
                 ),
             ]),
             kind: TypeKind::EntityType {
@@ -125,6 +145,23 @@ pub fn with_kubernetes_groupversion(
         }
         // TODO: Update-only if not exists
         et.apply(fragment)?;
+
+        // Add the "kind" annotation to the entity type so it can be retrieved later
+        let resource_type_ns = namespace_of_fragment(fragment, et.name.cedar_namespace.clone());
+        if let Some(entity_type) = resource_type_ns.entity_types.get_mut(&et.name.type_name) {
+            let kind_annotation_key: AnyId = "kind".parse().map_err(|e| {
+                super::err::SchemaProcessingError::Unknown(format!(
+                    "Failed to parse kind annotation key: {e}"
+                ))
+            })?;
+            entity_type.annotations.0.insert(
+                kind_annotation_key,
+                Some(Annotation {
+                    val: kind.to_string().into(),
+                    loc: None,
+                }),
+            );
+        }
 
         // The GVR (e.g. core, v1, serviceaccounts/token) might be "backed by" a different payload GVK,
         // e.g. (authentication.k8s.io, v1, TokenRequest).
@@ -186,10 +223,21 @@ pub fn with_kubernetes_groupversion(
             ..
         } = &mut payload_versionlist_type.ty
         {
+            // Use unqualified name if referencing a type in the same namespace
+            let versioned_payload_type_ref = if versioned_payload_openapi_type
+                .cedar_type_name
+                .cedar_namespace
+                == payload_versionlist_type_name.cedar_namespace
+            {
+                versioned_payload_openapi_type
+                    .cedar_type_name
+                    .unqualified_raw_name()
+            } else {
+                versioned_payload_openapi_type.cedar_type_name.full_name()
+            };
             record.attributes.insert(
                 payload_gv.version.as_str().into(),
-                TypeWrapper::CommonRef(versioned_payload_openapi_type.cedar_type_name.full_name())
-                    .optional(),
+                TypeWrapper::CommonRef(versioned_payload_type_ref).optional(),
             );
         }
 

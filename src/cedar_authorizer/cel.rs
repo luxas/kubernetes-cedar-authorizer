@@ -145,8 +145,16 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
                 cedar_to_cel(arg1, entity_uid_mapper)?,
                 cedar_to_cel(arg2, entity_uid_mapper)?
             ))),
-            cedar_ast::BinaryOp::GetTag => todo!(),
-            cedar_ast::BinaryOp::HasTag => todo!(),
+            cedar_ast::BinaryOp::GetTag => Ok(CELExpression::new_unchecked(format!(
+                r#"{}[{}]"#,
+                cedar_to_cel(arg1, entity_uid_mapper)?,
+                cedar_to_cel(arg2, entity_uid_mapper)?
+            ))),
+            cedar_ast::BinaryOp::HasTag => Ok(CELExpression::new_unchecked(format!(
+                r#"has({}[{}])"#,
+                cedar_to_cel(arg1, entity_uid_mapper)?,
+                cedar_to_cel(arg2, entity_uid_mapper)?
+            ))),
             cedar_ast::BinaryOp::In => Err(CedarToCelError::UnsupportedOperator(*op)),
             cedar_ast::BinaryOp::Less => Ok(CELExpression::new_unchecked(format!(
                 "({} < {})",

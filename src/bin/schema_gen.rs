@@ -7,6 +7,11 @@ use kubernetes_cedar_authorizer::schema::{
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Initialize rustls crypto provider
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    rustls::crypto::CryptoProvider::install_default(provider)
+        .map_err(|_| anyhow::anyhow!("Failed to install crypto provider"))?;
+
     let mut cedar_schema = build_base_schema(Vec::new())?;
 
     let config = Config::infer().await?;

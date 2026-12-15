@@ -36,6 +36,12 @@ impl CedarTypeName {
         RawName::from_name(internal)
     }
 
+    /// Returns an unqualified RawName (just the type name, no namespace)
+    /// Use this when referencing types within the same namespace
+    pub fn unqualified_raw_name(&self) -> RawName {
+        RawName::new_from_unreserved(self.type_name.clone(), None)
+    }
+
     pub fn name(&self) -> Name {
         Name::unqualified_name(self.type_name.clone())
             .qualify_with_name(self.cedar_namespace.as_ref())

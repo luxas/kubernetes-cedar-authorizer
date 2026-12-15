@@ -15,12 +15,23 @@ registry:
 	fi
 
 .PHONY: image-build
-image-build:
+image-build: registry
 	$(DOCKER) build -t ${IMG} .
 	[[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]] && $(DOCKER) push $(IMG)
 
+localdev/mount/certs/server.crt:
+	@echo "Generating self-signed certificate and key..."
+	@mkdir -p localdev/mount/certs
+	openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/server.key \
+		-out localdev/mount/certs/server.crt -days 365 -nodes \
+		-subj "/CN=kubernetes-cedar-authorizer/O=kubernetes-cedar-authorizer" \
+		-addext "subjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1"
+
+.PHONY: certs
+certs: localdev/mount/certs/server.crt
+
 .PHONY: kind
-kind: image-build registry
+kind: image-build registry certs
 	@echo "Deleting previous kind cluster"
 	kind delete cluster --name kubernetes-cedar-authorizer
 	# TODO: Populate localdev/mount/certs with certs for the webhook
@@ -36,13 +47,32 @@ kind: image-build registry
 	kubectl apply -f localdev/webhook-rbac.yaml
 
 	./localdev/kind-with-registry.sh
-	@echo "Waiting for webhook to start up and generate certificates"
-	while [[ ! -f localdev/mount/certs/server.crt ]]; do sleep 1; done
-	@echo "Webhook have started, configure Kubernetes to authorize using it"
 	cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
-
 
 .PHONY: reviewable
 reviewable:
 	cargo fmt
 	cargo test
+
+SCHEMA_FILE=./localdev/mount/e2e.cedarschema
+POLICY_FILE=./localdev/mount/e2e.cedar
+SCHEMA_FILENAME=$(shell basename $(SCHEMA_FILE) )
+
+## Run a local docker container
+.PHONY: local-docker
+local-docker: certs
+	docker run -p 8443:8443 \
+		-it \
+		--name kubernetes-cedar-authorizer-local \
+		--rm \
+		 -v ./localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
+		 -v ${SCHEMA_FILE}:/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
+		 -v ${POLICY_FILE}:/kubernetes-cedar-authorizer/local.cedar \
+		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/server.crt \
+		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/server.key \
+		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
+		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/local.cedar \
+		 -e AUTHORIZATION_RESPONSE_TYPE=cel \
+		 -e RUST_BACKTRACE=full \
+		 -e TRACE_STDOUT=true \
+		 localhost:5002/kubernetes-cedar-authorizer:latest

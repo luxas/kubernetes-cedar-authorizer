@@ -5,7 +5,7 @@ name: kubernetes-cedar-authorizer
 featureGates:
   AuthorizeNodeWithSelectors: true
   AuthorizeWithSelectors: true
-  SubjectAccessReviewConditions: true
+  ConditionalAuthorization: true
 nodes:
 - role: control-plane
   image: kindest/node:luxas_conditional_authz_2_latest
@@ -14,6 +14,7 @@ nodes:
     kind: ClusterConfiguration
     apiServer:
       extraArgs:
+        enable-admission-plugins: AuthorizationConditionsEnforcer
         authorization-config: /kubernetes-cedar-authorizer/apiserver-authz-config.yaml
       extraVolumes:
       - hostPath: /kubernetes-cedar-authorizer
