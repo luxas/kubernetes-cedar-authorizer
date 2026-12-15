@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build with BuildKit (the default in current Docker); TARGETARCH is set by BuildKit.
-# The builder and the runtime image must agree on glibc: bookworm (2.36) on both sides.
-FROM rust:1.89-slim-bookworm AS builder
+# The builder and the runtime image must agree on glibc: trixie (2.41) on both sides.
+FROM rust:1.89-slim-trixie AS builder
 
 ARG TARGETARCH
 # cvc5 1.3.1: the pinned Cedar fork cannot decode some models of 1.4.1 (HTTP 500 "failed to decode model")
@@ -36,7 +36,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
 
 # Minimal runtime image (glibc and libgcc only; cvc5 is a static binary)
-FROM gcr.io/distroless/cc-debian12
+FROM gcr.io/distroless/cc-debian13
 
 COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
 COPY --from=builder /tmp/cvc5 /usr/local/bin/
