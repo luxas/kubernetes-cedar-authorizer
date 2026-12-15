@@ -1,0 +1,9 @@
+[package]
+name = "kca-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# Pure crate: no Cedar, no I/O, no async.
+[dependencies]
+serde_json = { workspace = true }
