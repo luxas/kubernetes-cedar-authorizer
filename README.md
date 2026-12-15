@@ -232,8 +232,28 @@ The webhook speaks the conditional authorization API of Kubernetes v1.38:
 - `GET /debug/counters`: conditions reviews per user, only with `CEDAR_DEBUG_COUNTERS=1` (404 otherwise).
 - `GET /healthz`, `GET /readyz`.
 
-It listens on `0.0.0.0:$PORT` (default 8443) with TLS (`TLS_CERT_PATH`, `TLS_KEY_PATH`), and reads `CEDAR_SCHEMA_FILE` and
-`CEDAR_POLICY_FILE` at start. A policy's `@id` annotation is its id; without one the id is `policy<n>`.
+It serves HTTP/1.1 over TLS and reads its settings from the environment at start:
+
+| Variable | Meaning |
+|---|---|
+| `LISTEN_ADDR` | Address to listen on. Default `127.0.0.1:8443` (loopback). |
+| `PORT` | Alias kept from earlier versions: `PORT=<n>` alone means `LISTEN_ADDR=127.0.0.1:<n>`. Setting both is an error. Earlier versions listened on `0.0.0.0:$PORT`; to listen on other interfaces, set `LISTEN_ADDR`. |
+| `TLS_CERT_PATH`, `TLS_KEY_PATH` | The server certificate and key (PEM). |
+| `CEDAR_CLIENT_CA_FILE` | CA certificates (PEM). If set, a client must present a certificate one of them signed, or the TLS handshake fails. |
+| `CEDAR_ALLOW_UNAUTHENTICATED` | `1` allows a non-loopback `LISTEN_ADDR` without `CEDAR_CLIENT_CA_FILE`; any client that reaches the address is then served. Without it, a non-loopback address without a client CA is a start-up error. |
+| `CEDAR_SCHEMA_FILE` | The Cedar schema. |
+| `CEDAR_POLICY_DIR` | A directory of `*.cedar` files, read in file name order. A directory without any policy is a start-up error. |
+| `CEDAR_POLICY_FILE` | Alias kept from earlier versions: one policy file. Setting both is an error. |
+| `CEDAR_DEBUG_COUNTERS` | `1` turns on `GET /debug/counters`. |
+
+A policy's `@id` annotation is its id. Without one, the id is `policy<n>` in a policy file and `<file stem>.policy<n>` in
+a policy directory, with `n` counting from 0. Ids must be unique.
+
+Limits: request bodies up to 8 MiB (413 above), 256 connections (more are closed at once), 10 s for the TLS handshake
+and for the request headers, and 30 s for the body (408). SIGTERM and SIGINT stop the server.
+
+Any setting that cannot be used (an unreadable file, a policy that does not validate, a bad address) ends the process
+with an error that names it, before the socket is bound.
 
 The schema describes the principal (`username`, `groups`, `uid`, `extra`) and one entity type per resource and
 subresource, with `apiGroup`, `resource`, `subresource`, `namespace`, `name`, and `request` and `stored` holding the new

@@ -1,7 +1,7 @@
 //! Starts the real `kubernetes-cedar-authorizer` binary over TLS and talks to it with `curl`.
 //!
-//! The server binds `0.0.0.0:$PORT` (that is what the binary does today), so the port is reachable from
-//! other machines while a test runs. The certificate is a throwaway made with `openssl` for each server.
+//! The server binds `127.0.0.1:<port>` (`LISTEN_ADDR`), so the port is not reachable from other machines.
+//! The certificate is a throwaway made with `openssl` for each server.
 //! Needs `openssl` and `curl` on the `PATH`.
 
 use std::net::TcpListener;
@@ -42,7 +42,7 @@ impl Server {
                 .unwrap()
                 .port();
             let mut cmd = Command::new(env!("CARGO_BIN_EXE_kubernetes-cedar-authorizer"));
-            cmd.env("PORT", port.to_string())
+            cmd.env("LISTEN_ADDR", format!("127.0.0.1:{port}"))
                 .env("TLS_CERT_PATH", &cert)
                 .env("TLS_KEY_PATH", &key)
                 .env("CEDAR_SCHEMA_FILE", SCHEMA)
