@@ -406,7 +406,7 @@
   },
   {
    "id": "rbac-rbac-grant-alone-allows",
-   "title": "control for the forbid case: the same RBAC grant for another user allows the get",
+   "title": "the webhook abstains (no policy matches the user) and the RBAC grant allows the get",
    "steps": [
     {
      "verb": "get",
@@ -415,7 +415,7 @@
      "name": "cm-g"
     }
    ],
-   "user": "ci-granted",
+   "user": "granted",
    "setup": [
     {
      "group": "rbac.authorization.k8s.io",
@@ -463,7 +463,7 @@
        {
         "apiGroup": "rbac.authorization.k8s.io",
         "kind": "User",
-        "name": "e2e-ci-granted"
+        "name": "e2e-granted"
        }
       ]
      }
