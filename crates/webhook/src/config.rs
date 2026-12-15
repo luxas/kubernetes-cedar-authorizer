@@ -17,7 +17,96 @@ use kca_core::cedar_adapter::{split_policies, Policies, Schema};
 use kca_core::kubernetes::{KubernetesAuthorizer, ResourceType};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+/// The address the webhook listens on unless `LISTEN_ADDR` or `PORT` says otherwise: loopback.
+pub const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:8443";
+
+/// Where the policies come from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PolicySource {
+    /// `CEDAR_POLICY_DIR`: the `*.cedar` files of a directory.
+    Directory(PathBuf),
+    /// `CEDAR_POLICY_FILE`: one file.
+    File(PathBuf),
+}
+
+/// The environment of the webhook.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// `LISTEN_ADDR`; `PORT` alone means `127.0.0.1:$PORT`. Default `127.0.0.1:8443`.
+    pub listen_address: SocketAddr,
+    pub tls_cert_path: PathBuf,
+    pub tls_key_path: PathBuf,
+    /// `CEDAR_CLIENT_CA_FILE`: if set, a client must present a certificate this CA signed.
+    pub client_ca_file: Option<PathBuf>,
+    /// Set by `CEDAR_ALLOW_UNAUTHENTICATED=1`: a non-loopback address without a client CA.
+    pub allow_unauthenticated: bool,
+    pub schema_file: PathBuf,
+    pub policies: PolicySource,
+    /// `GET /debug/counters`: off unless `CEDAR_DEBUG_COUNTERS=1`.
+    pub debug_counters: bool,
+}
+
+impl Config {
+    /// Reads the configuration from a lookup function (the environment, or a map in tests). An empty
+    /// value counts as unset. An error names the variable.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
+        let get = |name: &str| lookup(name).filter(|value| !value.is_empty());
+        let listen_address = match (get("LISTEN_ADDR"), get("PORT")) {
+            (Some(_), Some(_)) => {
+                return Err("LISTEN_ADDR and PORT are both set: set only LISTEN_ADDR".into())
+            }
+            (Some(address), None) => address
+                .parse()
+                .map_err(|error| format!("LISTEN_ADDR {address:?}: {error}"))?,
+            (None, Some(port)) => {
+                let port: u16 = port
+                    .parse()
+                    .map_err(|error| format!("PORT {port:?}: {error}"))?;
+                SocketAddr::from(([127, 0, 0, 1], port))
+            }
+            (None, None) => DEFAULT_LISTEN_ADDRESS.parse().expect("a valid address"),
+        };
+        let policies = match (get("CEDAR_POLICY_DIR"), get("CEDAR_POLICY_FILE")) {
+            (Some(_), Some(_)) => return Err(
+                "CEDAR_POLICY_DIR and CEDAR_POLICY_FILE are both set: set only CEDAR_POLICY_DIR"
+                    .into(),
+            ),
+            (Some(directory), None) => PolicySource::Directory(directory.into()),
+            (None, Some(file)) => PolicySource::File(file.into()),
+            (None, None) => PolicySource::File("policies.cedar".into()),
+        };
+        let config = Config {
+            listen_address,
+            tls_cert_path: get("TLS_CERT_PATH")
+                .unwrap_or_else(|| "./kubernetes-cedar-authorizer.crt".into())
+                .into(),
+            tls_key_path: get("TLS_KEY_PATH")
+                .unwrap_or_else(|| "./kubernetes-cedar-authorizer.key".into())
+                .into(),
+            client_ca_file: get("CEDAR_CLIENT_CA_FILE").map(PathBuf::from),
+            allow_unauthenticated: get("CEDAR_ALLOW_UNAUTHENTICATED").as_deref() == Some("1"),
+            schema_file: get("CEDAR_SCHEMA_FILE")
+                .unwrap_or_else(|| "k8s.cedarschema".into())
+                .into(),
+            policies,
+            debug_counters: get("CEDAR_DEBUG_COUNTERS").as_deref() == Some("1"),
+        };
+        // Off loopback, a caller must prove who it is, unless the operator says otherwise.
+        if !config.listen_address.ip().is_loopback()
+            && config.client_ca_file.is_none()
+            && !config.allow_unauthenticated
+        {
+            return Err(format!(
+                "LISTEN_ADDR {} is not loopback: set CEDAR_CLIENT_CA_FILE, or CEDAR_ALLOW_UNAUTHENTICATED=1 to serve any client",
+                config.listen_address
+            ));
+        }
+        Ok(config)
+    }
+}
 
 /// The greatest number of conditions of one `ConditionsMap` (`+k8s:maxItems=128`, `conditionsmap.go`).
 pub const CONDITION_LIMIT: usize = 128;
@@ -95,14 +184,24 @@ fn annotation(definition: &Value, key: &str) -> Option<String> {
     definition["annotations"][key].as_str().map(str::to_string)
 }
 
-/// The policies of a policy file: `(id, text)` pairs in file order. The id is the policy's `@id`
-/// annotation if it has one, else `policy<n>` with `n` counting from 0 (Cedar's own numbering).
-pub fn policies_of_text(text: &str) -> Result<Vec<(String, String)>, String> {
-    let texts = split_policies(text).map_err(|error| format!("policies: {error}"))?;
+/// The policies of a policy text: `(id, text)` pairs in text order. The id is the policy's `@id`
+/// annotation if it has one, else `default_id(n)` with `n` counting from 0 (Cedar's own numbering).
+fn policies_of(
+    text: &str,
+    default_id: impl Fn(usize) -> String,
+) -> Result<Vec<(String, String)>, String> {
+    let texts = split_policies(text).map_err(|error| error.to_string())?;
+    Ok(texts
+        .into_iter()
+        .enumerate()
+        .map(|(n, text)| (id_annotation(&text).unwrap_or_else(|| default_id(n)), text))
+        .collect())
+}
+
+/// An error if an id is empty, has a backslash or is used twice.
+fn unique(policies: Vec<(String, String)>) -> Result<Vec<(String, String)>, String> {
     let mut ids = BTreeSet::new();
-    let mut policies = Vec::new();
-    for (n, text) in texts.into_iter().enumerate() {
-        let id = id_annotation(&text).unwrap_or_else(|| format!("policy{n}"));
+    for (n, (id, _)) in policies.iter().enumerate() {
         // an escape would end the text scan of `id_annotation` early: an id with one is not read as written
         if id.is_empty() || id.contains('\\') {
             return Err(format!(
@@ -112,10 +211,52 @@ pub fn policies_of_text(text: &str) -> Result<Vec<(String, String)>, String> {
         if !ids.insert(id.clone()) {
             return Err(format!("policies: the id {id:?} is used twice"));
         }
-        policies.push((id, text));
     }
+    Ok(policies)
+}
+
+/// The policies of a policy file: `(id, text)` pairs in file order. The id is the policy's `@id`
+/// annotation if it has one, else `policy<n>` with `n` counting from 0 (Cedar's own numbering).
+pub fn policies_of_text(text: &str) -> Result<Vec<(String, String)>, String> {
+    let policies = unique(
+        policies_of(text, |n| format!("policy{n}"))
+            .map_err(|error| format!("policies: {error}"))?,
+    )?;
     if policies.is_empty() {
         return Err("policies: the file has no policy".into());
+    }
+    Ok(policies)
+}
+
+/// The policies of the `*.cedar` files of a directory, in the order of the file names. The id of a
+/// policy is its `@id` annotation if it has one, else `<file stem>.policy<n>`, with `n` counting from 0
+/// in that file. Ids are unique across the files. A directory without any policy is an error: an empty
+/// directory, or a mount that failed, would otherwise answer NoOpinion to everything.
+pub fn policies_of_directory(directory: &Path) -> Result<Vec<(String, String)>, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "cedar"))
+        .collect();
+    files.sort();
+    let mut policies = Vec::new();
+    for file in files {
+        let stem = file
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .ok_or_else(|| format!("{}: not a UTF-8 file name", file.display()))?
+            .to_string();
+        policies.extend(
+            policies_of(&read(&file)?, |n| format!("{stem}.policy{n}"))
+                .map_err(|error| format!("{}: {error}", file.display()))?,
+        );
+    }
+    let policies = unique(policies)?;
+    if policies.is_empty() {
+        return Err(format!(
+            "{}: no policies (no *.cedar file with a policy)",
+            directory.display()
+        ));
     }
     Ok(policies)
 }
@@ -131,16 +272,27 @@ fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// Load and check the schema file and the policy file.
-pub fn load(schema_file: &Path, policy_file: &Path) -> Result<KubernetesAuthorizer, String> {
-    load_texts(&read(schema_file)?, &read(policy_file)?)
+/// Load and check the schema file and the policies of a configuration.
+pub fn load(config: &Config) -> Result<KubernetesAuthorizer, String> {
+    let schema_text = read(&config.schema_file)?;
+    let policies = match &config.policies {
+        PolicySource::Directory(directory) => policies_of_directory(directory)?,
+        PolicySource::File(file) => policies_of_text(&read(file)?)?,
+    };
+    load_policies(&schema_text, &policies)
 }
 
 /// Load and check a schema and policies given as text.
 pub fn load_texts(schema_text: &str, policy_text: &str) -> Result<KubernetesAuthorizer, String> {
+    load_policies(schema_text, &policies_of_text(policy_text)?)
+}
+
+fn load_policies(
+    schema_text: &str,
+    policies: &[(String, String)],
+) -> Result<KubernetesAuthorizer, String> {
     let resource_types = resource_types_of_schema(schema_text)?;
-    let texts = policies_of_text(policy_text)?;
-    let pairs: Vec<(&str, &str)> = texts
+    let pairs: Vec<(&str, &str)> = policies
         .iter()
         .map(|(id, text)| (id.as_str(), text.as_str()))
         .collect();
