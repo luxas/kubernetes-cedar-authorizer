@@ -78,6 +78,11 @@ kind: image-build certs
 demo:
 	./localdev/demo.sh
 
+# The kind end-to-end tests; needs the node image from `make node-image` (see e2e/README.md).
+.PHONY: e2e
+e2e:
+	./e2e/run.sh
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt
