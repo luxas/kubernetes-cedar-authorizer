@@ -1,4 +1,4 @@
-//! Shared by the integration tests and (through `#[path]`) by the unit tests in `src/`.
+//! Test helper: checks that the cvc5 the tests run against is the supported version.
 
 /// The cvc5 version this crate is tested against: the version whose models the pinned Cedar fork can decode.
 pub const REQUIRED_CVC5_VERSION: &str = "1.3.1";
