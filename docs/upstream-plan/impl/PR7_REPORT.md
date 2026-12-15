@@ -141,3 +141,30 @@ The binary name, image, endpoints, `TLS_*`, `CEDAR_SCHEMA_FILE`, the probe paths
   - `RUST_LOG`'s `h2=error` (h2 is gone; harmless).
 - **Not checked:** GitHub Actions; arm64 images (only the digests are multi-arch); cgroup v2; behaviour with the API server's own `timeout: 3s` under load; interactive `make local-docker` (its container shape was run detached instead).
 - **Workflow copies:** `impl/workflows/upstream-7-webhook-hardening/.github/workflows/`, unchanged from PR 6 (the TLS tests need `openssl`, which GitHub's Ubuntu runners have). Not pushed.
+
+## 10. Addendum: checks from the PR 7 dispatch (run after #25 was opened)
+
+**Third commit `f5b8044`** (README only): the API server must use `subjectAccessReviewVersion: v1` and `failurePolicy: Deny`. The webhook's non-decision answers (400, 413, 408) are then a Deny. A client certificate is checked against the CA only. A Namespace created with `generateName` has no namespace and no name in the AdmissionRequest, so a policy should test `resource.name`. The wording comes from the reviewed `e2e/README.md` (commits `c1de95a` and `3863cbe`), moved to the root README because `e2e/` waits for #18.
+
+**Per commit** (`cargo test --locked --workspace --all-targets -- --test-threads=1`, cvc5 1.4.1; log `impl/PR7_per_commit.log`):
+
+| Commit | stable | 1.89 | `make check-test-targets` | fmt |
+|---|---|---|---|---|
+| `e268ff6` | 164 / 0 / 0 | 164 / 0 / 0 | ok, 23 targets, each ≥ 1 test | ok |
+| `45df105` | 164 / 0 / 0 | 164 / 0 / 0 | ok | ok |
+| `f5b8044` | 164 / 0 / 0 | 164 / 0 / 0 | ok | ok |
+
+All runs had 0 warnings.
+
+**Scrub gate** (`63b693a..f5b8044`): 0 hits.
+
+**The review rounds' hardening, minus reads, and where each part is:**
+- Already in the webhook since PR 5, with tests and with mutants killed in PR 5:
+  - oversize fold: `a_map_the_api_server_would_refuse_is_folded_not_sent` and `conditions_beyond_the_limits_of_the_api_server_are_not_sent`;
+  - panic fails closed on both endpoints: `a_panic_in_the_evaluation_fails_closed_on_both_endpoints`;
+  - conditions-map validation as in Kubernetes: `wire::conditions_map_is_valid`;
+  - counters off by default: `counters_are_off_unless_asked_for`.
+- Added in PR 7: TLS, mTLS, the loopback rule, the limits, and the policy directory (sections 3 to 5).
+- Review 1's m-5 (pin the literal 8 MiB) is covered by `the_limits_are_the_documented_ones`.
+
+**Parked items** stay parked and are now `FOLLOWUPS.md` 34: the unbounded counters map, no certificate reload, no per-request time limit, and undeclared `extra` keys dropped. `FOLLOWUPS.md` 35 is the leftover `webhook-kubeconfig`/RBAC step of the local flow.
