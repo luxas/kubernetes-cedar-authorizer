@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 const SCHEMA: &str = r#"
 namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> } };
-  action "create" appliesTo { principal: [User], resource: [core::ConfigMap], context: {} };
+  entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> }, "serviceAccountNamespace": String, "serviceAccountName": String };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> }, "nodeName": String };
+  action "create" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
 }
 namespace core {
   entity ConfigMap = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String };
@@ -22,7 +24,7 @@ namespace core {
 fn configuration() -> CedarConfiguration<KubernetesEntityBuilder> {
     let policies = [(
         "without-a",
-        r#"permit (principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when { !(principal.extra has a) };"#,
+        r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { !(principal.extra has a) };"#,
     )];
     let resource_types = vec![ResourceType {
         api_group: "".into(),
@@ -38,14 +40,14 @@ fn configuration() -> CedarConfiguration<KubernetesEntityBuilder> {
     }
 }
 
-fn create_by(extra: &[(&str, &str)]) -> Attributes {
+fn create_by(username: &str, extra: &[(&str, &str)]) -> Attributes {
     let extra: BTreeMap<String, Vec<String>> = extra
         .iter()
         .map(|(k, v)| (k.to_string(), vec![v.to_string()]))
         .collect();
     Attributes {
         user: UserInfo {
-            username: "alice".into(),
+            username: username.into(),
             extra,
             ..Default::default()
         },
@@ -59,23 +61,34 @@ fn create_by(extra: &[(&str, &str)]) -> Attributes {
 #[test]
 fn a_declared_extra_key_the_user_lacks_is_absent_at_authorization_time() {
     let configuration = configuration();
-    // the user has another key: a fix that marks keys only when `extra` is empty does not cover this
-    assert_eq!(
-        configuration.conditions_aware_authorize(&create_by(&[("b", "x")])),
-        ConditionsAwareDecision::Unconditional(Decision::Allow)
-    );
-    assert_eq!(
-        configuration.conditions_aware_authorize(&create_by(&[])),
-        ConditionsAwareDecision::Unconditional(Decision::Allow)
-    );
-    // a user who has the key is not allowed
-    assert_eq!(
-        configuration.conditions_aware_authorize(&create_by(&[("a", "x")])),
-        ConditionsAwareDecision::Unconditional(Decision::NoOpinion)
-    );
-    // the marker is only in the partial request: the builder still builds it
-    assert!(matches!(
-        configuration.builder.to_partial(&create_by(&[("b", "x")])),
-        ToPartial::Built(_)
-    ));
+    // one principal entity type each: User, ServiceAccount and Node
+    for username in ["alice", "system:serviceaccount:ns:sa", "system:node:n"] {
+        // the user has another key: a fix that marks keys only when `extra` is empty does not cover this
+        assert_eq!(
+            configuration.conditions_aware_authorize(&create_by(username, &[("b", "x")])),
+            ConditionsAwareDecision::Unconditional(Decision::Allow),
+            "{username}"
+        );
+        assert_eq!(
+            configuration.conditions_aware_authorize(&create_by(username, &[])),
+            ConditionsAwareDecision::Unconditional(Decision::Allow),
+            "{username}"
+        );
+        // a user who has the key is not allowed
+        assert_eq!(
+            configuration.conditions_aware_authorize(&create_by(username, &[("a", "x")])),
+            ConditionsAwareDecision::Unconditional(Decision::NoOpinion),
+            "{username}"
+        );
+        // the marker is only in the partial request: the builder still builds it
+        assert!(
+            matches!(
+                configuration
+                    .builder
+                    .to_partial(&create_by(username, &[("b", "x")])),
+                ToPartial::Built(_)
+            ),
+            "{username}"
+        );
+    }
 }
