@@ -1,7 +1,7 @@
-// The policies of the case table (tests/authorize_cases.rs), for tests/data/table.cedarschema. They say
-// what the policies of `src/cedar_authorizer/testfiles/simple.cedar` say, in the new schema shape. The
-// policies of that file on non-resource paths and on constrained impersonation have no counterpart: this
-// authorizer answers those requests NoOpinion.
+// The policies of the case table (tests/authorize_cases.rs), for tests/data/table.cedarschema, in the new
+// schema shape. They are a translation of the policies the table was first written for; those on
+// non-resource paths and on constrained impersonation have no counterpart: this authorizer answers those
+// requests NoOpinion.
 
 // admin and superadmin can do anything
 @id("admins")

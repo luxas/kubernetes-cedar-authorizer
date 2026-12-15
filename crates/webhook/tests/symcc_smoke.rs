@@ -1,6 +1,5 @@
 //! Smoke test of cvc5 and `cedar-policy-symcc` with the repository fixtures in `tests/data/symcc`. It asserts
-//! on the solver's answers and writes no file. It runs no code of this crate: that path is covered by
-//! `test_is_authorized`.
+//! on the solver's answers and writes no file. It runs no code of this crate.
 
 #[path = "support/cvc5.rs"]
 mod cvc5;
