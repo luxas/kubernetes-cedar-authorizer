@@ -1,0 +1,527 @@
+if [[ "$(docker inspect -f '{{.State.Running}}' "kind-registry" 2>/dev/null || true)" != 'true' ]]; then \
+	docker rm -f "kind-registry" >/dev/null 2>&1 || true; \
+	docker run \
+		-d --restart=always -p "127.0.0.1:5002:5000" --network bridge --name "kind-registry" \
+		registry:2; \
+fi
+docker build -t localhost:5002/kubernetes-cedar-authorizer:latest .
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.30kB done
+#1 DONE 0.0s
+
+#2 resolve image config for docker.io/docker/dockerfile:1
+#2 DONE 0.6s
+
+#3 docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#3 CACHED
+
+#4 [internal] load build definition from Dockerfile
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/rust:1.89-slim-bookworm
+#5 ...
+
+#6 [internal] load metadata for gcr.io/distroless/cc-debian12:latest
+#6 DONE 0.4s
+
+#5 [internal] load metadata for docker.io/library/rust:1.89-slim-bookworm
+#5 DONE 0.5s
+
+#7 [internal] load .dockerignore
+#7 transferring context: 153B done
+#7 DONE 0.0s
+
+#8 [builder 1/7] FROM docker.io/library/rust:1.89-slim-bookworm@sha256:d7fc7de78bb8c1469933aeecbf801314d30d7d6e9f0578bba4cfa285bfa37fe6
+#8 DONE 0.0s
+
+#9 [internal] load build context
+#9 transferring context: 1.18MB 0.1s
+#9 ...
+
+#10 [stage-1 1/3] FROM gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+#10 resolve gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa 0.2s done
+#10 DONE 0.2s
+
+#9 [internal] load build context
+#9 transferring context: 3.59MB 0.2s done
+#9 DONE 0.3s
+
+#11 [builder 2/7] RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip     && rm -rf /var/lib/apt/lists/*
+#11 CACHED
+
+#12 [builder 3/7] RUN case "amd64" in       amd64) arch=x86_64; sum="1a1cda20d2df4938fa4944a69f33ddc9172e319ece0eed0aa09c4d7abede3ed1" ;;       arm64) arch=arm64;  sum="fe2b661834a82fd8830f7a757c340f0e20041fa41e19b038fa02ace0eaf1c6f2" ;;       *) echo "unsupported TARGETARCH 'amd64': build with BuildKit on amd64 or arm64" >&2; exit 1 ;;     esac     && curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-1.3.1/cvc5-Linux-${arch}-static.zip"     && echo "${sum}  /tmp/cvc5.zip" > /tmp/cvc5.sha256     && sha256sum -c /tmp/cvc5.sha256     && unzip -q /tmp/cvc5.zip -d /tmp/cvc5-extracted     && mv "/tmp/cvc5-extracted/cvc5-Linux-${arch}-static/bin/cvc5" /tmp/cvc5
+#12 CACHED
+
+#13 [builder 4/7] WORKDIR /build
+#13 CACHED
+
+#14 [builder 5/7] COPY Cargo.toml Cargo.lock ./
+#14 DONE 0.1s
+
+#15 [builder 6/7] COPY crates/ crates/
+#15 DONE 0.1s
+
+#16 [builder 7/7] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     cargo build --release --locked -p kca-webhook --bin kubernetes-cedar-authorizer     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
+#16 1.200  Downloading crates ...
+#16 1.379   Downloaded linked_hash_set v0.1.6
+#16 1.393   Downloaded logos v0.16.2
+#16 1.393   Downloaded rustc-literal-escaper v0.0.8
+#16 1.393   Downloaded linked-hash-map v0.5.6
+#16 1.395   Downloaded logos-derive v0.16.2
+#16 1.414   Downloaded logos-codegen v0.16.2
+#16 1.414   Downloaded educe v0.8.2
+#16 1.418   Downloaded itertools v0.15.0
+#16 1.554    Compiling proc-macro2 v1.0.101
+#16 1.555    Compiling unicode-ident v1.0.18
+#16 1.555    Compiling quote v1.0.47
+#16 1.555    Compiling libc v0.2.191
+#16 1.555    Compiling autocfg v1.5.0
+#16 1.555    Compiling cfg-if v1.0.3
+#16 1.555    Compiling parking_lot_core v0.9.11
+#16 1.555    Compiling itoa v1.0.15
+#16 1.555    Compiling memchr v2.7.5
+#16 1.555    Compiling serde_core v1.0.230
+#16 1.555    Compiling pin-project-lite v0.2.16
+#16 1.555    Compiling equivalent v1.0.2
+#16 1.557    Compiling allocator-api2 v0.2.21
+#16 1.557    Compiling foldhash v0.1.5
+#16 1.557    Compiling shlex v1.3.0
+#16 1.557    Compiling smallvec v1.15.1
+#16 1.557    Compiling futures-core v0.3.31
+#16 1.557    Compiling serde v1.0.230
+#16 1.557    Compiling version_check v0.9.5
+#16 1.559    Compiling bytes v1.10.1
+#16 1.559    Compiling thiserror v2.0.16
+#16 1.560    Compiling once_cell v1.21.3
+#16 1.560    Compiling typenum v1.18.0
+#16 1.668    Compiling log v0.4.27
+#16 1.672    Compiling scopeguard v1.2.0
+#16 1.754    Compiling zmij v1.0.23
+#16 1.773    Compiling serde_json v1.0.157
+#16 1.873    Compiling tracing-core v0.1.34
+#16 1.894    Compiling futures-sink v0.3.31
+#16 1.934    Compiling foldhash v0.2.0
+#16 1.977    Compiling slab v0.4.11
+#16 1.980    Compiling regex-syntax v0.8.12
+#16 2.028    Compiling pin-utils v0.1.0
+#16 2.057    Compiling futures-channel v0.3.31
+#16 2.147    Compiling fnv v1.0.7
+#16 2.169    Compiling futures-io v0.3.31
+#16 2.244    Compiling generic-array v0.14.7
+#16 2.254    Compiling percent-encoding v2.3.1
+#16 2.254    Compiling futures-task v0.3.31
+#16 2.278    Compiling rustversion v1.0.22
+#16 2.331    Compiling either v1.19.0
+#16 2.350    Compiling base64 v0.22.1
+#16 2.395    Compiling lock_api v0.4.13
+#16 2.397    Compiling num-traits v0.2.19
+#16 2.450    Compiling http v1.3.1
+#16 2.575    Compiling hashbrown v0.15.5
+#16 2.588    Compiling itertools v0.14.0
+#16 2.754    Compiling tower-service v0.3.3
+#16 2.873    Compiling iana-time-zone v0.1.63
+#16 2.890    Compiling siphasher v1.0.1
+#16 2.904    Compiling aho-corasick v1.1.3
+#16 3.344    Compiling stable_deref_trait v1.2.0
+#16 3.474    Compiling phf_shared v0.11.3
+#16 3.514    Compiling keccak v0.1.5
+#16 3.534    Compiling httparse v1.10.1
+#16 3.556    Compiling bit-vec v0.8.0
+#16 3.623    Compiling fixedbitset v0.5.7
+#16 3.623    Compiling term v1.1.0
+#16 3.744    Compiling precomputed-hash v0.1.1
+#16 3.874    Compiling fs_extra v1.3.0
+#16 3.874    Compiling getrandom v0.3.3
+#16 3.921    Compiling same-file v1.0.6
+#16 3.935    Compiling dunce v1.0.5
+#16 3.954    Compiling new_debug_unreachable v1.0.6
+#16 4.099    Compiling indexmap v2.10.0
+#16 4.099    Compiling bit-set v0.8.0
+#16 4.184    Compiling ascii-canvas v4.0.0
+#16 4.276    Compiling ena v0.14.3
+#16 4.276    Compiling walkdir v2.5.0
+#16 4.314    Compiling syn v2.0.106
+#16 4.378    Compiling syn v3.0.10
+#16 4.391    Compiling ident_case v1.0.1
+#16 4.404    Compiling try-lock v0.2.5
+#16 4.448    Compiling atomic-waker v1.1.2
+#16 4.574    Compiling unicode-xid v0.2.6
+#16 4.674    Compiling zerocopy v0.8.26
+#16 4.694    Compiling zeroize v1.8.1
+#16 4.700    Compiling pico-args v0.5.0
+#16 4.708    Compiling strsim v0.11.1
+#16 4.794    Compiling want v0.3.1
+#16 4.854    Compiling httpdate v1.0.3
+#16 4.984    Compiling tower-layer v0.3.3
+#16 4.984    Compiling aws-lc-rs v1.13.3
+#16 5.095    Compiling tinyvec_macros v0.1.1
+#16 5.140    Compiling ipnet v2.11.0
+#16 5.184    Compiling http-body v1.0.1
+#16 5.224    Compiling crypto-common v0.1.6
+#16 5.257    Compiling block-buffer v0.10.4
+#16 5.337    Compiling http-body-util v0.1.3
+#16 5.352    Compiling tinyvec v1.10.0
+#16 5.414    Compiling rustls-pki-types v1.12.0
+#16 5.414    Compiling digest v0.10.7
+#16 5.414    Compiling form_urlencoded v1.2.1
+#16 5.464    Compiling sync_wrapper v1.0.2
+#16 5.534    Compiling jobserver v0.1.33
+#16 5.614    Compiling ref-cast v1.0.24
+#16 5.657    Compiling sha3 v0.10.8
+#16 5.657    Compiling anyhow v1.0.99
+#16 5.757    Compiling mime v0.3.17
+#16 5.824    Compiling ryu v1.0.20
+#16 5.824    Compiling unicode-width v0.1.14
+#16 5.934    Compiling regex-automata v0.4.19
+#16 6.040    Compiling cc v1.2.33
+#16 6.056    Compiling parking_lot v0.12.4
+#16 6.071    Compiling petgraph v0.7.1
+#16 6.264    Compiling mio v1.2.6
+#16 6.282    Compiling signal-hook-registry v1.4.6
+#16 6.357    Compiling socket2 v0.6.7
+#16 6.425    Compiling string_cache v0.8.9
+#16 6.615    Compiling unicode-normalization v0.1.24
+#16 6.894    Compiling getrandom v0.2.16
+#16 6.914    Compiling untrusted v0.9.0
+#16 6.955    Compiling unicode-script v0.5.7
+#16 7.044    Compiling writeable v0.6.1
+#16 7.116    Compiling litemap v0.8.0
+#16 7.629    Compiling rustls v0.23.31
+#16 7.661    Compiling semver v1.0.28
+#16 7.764    Compiling cmake v0.1.54
+#16 7.824    Compiling unicode-security v0.1.2
+#16 7.864    Compiling ucd-trie v0.1.7
+#16 8.049    Compiling icu_normalizer_data v2.0.0
+#16 8.083    Compiling crossbeam-utils v0.8.21
+#16 8.134    Compiling icu_properties_data v2.0.1
+#16 8.245    Compiling rustc_version v0.4.1
+#16 8.314    Compiling bitflags v2.9.2
+#16 8.324    Compiling subtle v2.6.1
+#16 8.358    Compiling iri-string v0.7.8
+#16 8.358    Compiling thiserror v1.0.69
+#16 8.474    Compiling rand_core v0.9.3
+#16 8.617    Compiling typed-arena v2.0.2
+#16 8.624    Compiling arrayvec v0.5.2
+#16 8.664    Compiling unicode-width v0.2.3
+#16 8.704    Compiling k8s-openapi v0.25.0
+#16 9.242    Compiling ppv-lite86 v0.2.21
+#16 9.284    Compiling ordered-float v2.10.1
+#16 9.291    Compiling logos-codegen v0.15.1
+#16 9.297    Compiling pretty v0.12.5
+#16 9.334    Compiling parking v2.2.1
+#16 9.357    Compiling lazy_static v1.5.0
+#16 9.374    Compiling openssl-probe v0.1.6
+#16 9.444    Compiling concurrent-queue v2.5.0
+#16 9.535    Compiling beef v0.5.2
+#16 9.551    Compiling rustls-native-certs v0.8.1
+#16 9.597    Compiling rustc_lexer v0.1.0
+#16 9.677    Compiling ahash v0.8.12
+#16 9.714    Compiling unsafe-libyaml v0.2.11
+#16 9.764    Compiling utf8_iter v1.0.4
+#16 9.764    Compiling aws-lc-sys v0.30.0
+#16 9.767    Compiling ring v0.17.14
+#16 9.924    Compiling psm v0.1.26
+#16 9.980    Compiling stacker v0.1.25
+#16 10.00    Compiling itertools v0.15.0
+#16 10.13    Compiling event-listener v5.4.1
+#16 10.19    Compiling secrecy v0.10.3
+#16 10.36    Compiling pem v3.0.5
+#16 10.38    Compiling home v0.5.11
+#16 10.46    Compiling rand_chacha v0.9.0
+#16 10.47    Compiling regex-syntax v0.6.29
+#16 10.49    Compiling fastrand v2.3.0
+#16 10.66    Compiling rustc-literal-escaper v0.0.8
+#16 10.69    Compiling event-listener-strategy v0.5.4
+#16 10.92    Compiling regex v1.13.2
+#16 10.93    Compiling lalrpop-util v0.22.2
+#16 10.95    Compiling synstructure v0.13.2
+#16 10.96    Compiling darling_core v0.24.1
+#16 11.52    Compiling lalrpop v0.22.2
+#16 11.70    Compiling rand v0.9.2
+#16 11.97    Compiling logos-codegen v0.16.2
+#16 12.10    Compiling async-broadcast v0.7.2
+#16 12.59    Compiling hostname v0.4.1
+#16 12.69    Compiling fs-err v3.1.1
+#16 12.81    Compiling cedar-policy v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 12.87    Compiling overload v0.1.1
+#16 12.92    Compiling cedar-policy v4.15.0 (https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4)
+#16 13.04    Compiling nu-ansi-term v0.46.0
+#16 13.12    Compiling sharded-slab v0.1.7
+#16 13.27    Compiling num-integer v0.1.46
+#16 13.33    Compiling tracing-log v0.2.0
+#16 13.45    Compiling regex-automata v0.1.10
+#16 13.63    Compiling thread_local v1.1.9
+#16 13.67    Compiling cpufeatures v0.2.17
+#16 13.77    Compiling num-bigint v0.4.6
+#16 13.81    Compiling sha2 v0.10.9
+#16 13.96    Compiling serde_derive v1.0.230
+#16 14.08    Compiling tokio-macros v2.7.2
+#16 14.13    Compiling thiserror-impl v2.0.16
+#16 14.21    Compiling tracing-attributes v0.1.30
+#16 14.24    Compiling futures-macro v0.3.31
+#16 14.27    Compiling zerofrom-derive v0.1.6
+#16 14.28    Compiling yoke-derive v0.8.0
+#16 14.36    Compiling zerovec-derive v0.11.1
+#16 14.46    Compiling enum-ordinalize-derive v4.4.2
+#16 14.79    Compiling displaydoc v0.2.5
+#16 14.85    Compiling miette-derive v7.6.0
+#16 15.20    Compiling ref-cast-impl v1.0.24
+#16 15.24    Compiling pin-project-internal v1.1.10
+#16 15.47    Compiling tokio v1.54.2
+#16 15.71    Compiling enum-ordinalize v4.4.2
+#16 15.82    Compiling futures-util v0.3.31
+#16 15.85    Compiling educe v0.6.0
+#16 16.19    Compiling thiserror-impl v1.0.69
+#16 16.33    Compiling derive_more-impl v2.0.1
+#16 16.41    Compiling educe v0.8.2
+#16 16.46    Compiling logos-derive v0.16.2
+#16 16.92    Compiling tracing v0.1.41
+#16 16.96    Compiling darling_macro v0.24.1
+#16 17.00    Compiling pest v2.8.1
+#16 17.12    Compiling logos-derive v0.15.1
+#16 17.34    Compiling zerofrom v0.1.6
+#16 17.58    Compiling yoke v0.8.0
+#16 17.72    Compiling opentelemetry v0.30.0
+#16 17.95    Compiling async-stream-impl v0.3.6
+#16 17.95    Compiling prost-derive v0.13.5
+#16 18.06    Compiling zerovec v0.11.4
+#16 18.09    Compiling zerotrie v0.2.2
+#16 18.24    Compiling pin-project v1.1.10
+#16 18.44    Compiling async-trait v0.1.89
+#16 18.87    Compiling darling v0.24.1
+#16 18.90    Compiling derive_more v2.0.1
+#16 19.02    Compiling serde_with_macros v3.25.0
+#16 19.05    Compiling logos v0.15.1
+#16 19.09    Compiling logos v0.16.2
+#16 19.27    Compiling pest_meta v2.8.1
+#16 19.38    Compiling async-stream v0.3.6
+#16 19.38    Compiling matchers v0.1.0
+#16 19.39    Compiling axum-core v0.5.2
+#16 19.46    Compiling axum-macros v0.5.0
+#16 19.53    Compiling async-recursion v1.1.1
+#16 19.56    Compiling rustls-pemfile v2.2.0
+#16 19.65    Compiling tracing-subscriber v0.3.19
+#16 19.89    Compiling matchit v0.8.4
+#16 20.30    Compiling tinystr v0.8.1
+#16 20.41    Compiling potential_utf v0.1.2
+#16 20.53    Compiling arc-swap v1.7.1
+#16 20.61    Compiling futures-executor v0.3.31
+#16 20.66    Compiling icu_locale_core v2.0.0
+#16 20.71    Compiling icu_collections v2.0.0
+#16 20.77    Compiling pest_generator v2.8.1
+#16 20.80    Compiling uuid v1.18.0
+#16 21.03    Compiling chrono v0.4.46
+#16 21.05    Compiling miette v7.6.0
+#16 21.11    Compiling nonempty v0.12.0
+#16 21.12    Compiling smol_str v0.3.2
+#16 21.17    Compiling jsonptr v0.7.1
+#16 21.54    Compiling linked-hash-map v0.5.6
+#16 21.69    Compiling serde-value v0.7.0
+#16 21.80    Compiling serde_urlencoded v0.7.1
+#16 21.87    Compiling linked_hash_set v0.1.6
+#16 21.94    Compiling json-patch v4.0.0
+#16 22.08    Compiling serde_yaml v0.9.34+deprecated
+#16 22.08    Compiling opentelemetry_sdk v0.30.0
+#16 22.10    Compiling icu_provider v2.0.0
+#16 22.25    Compiling futures v0.3.31
+#16 22.25    Compiling serde_with v3.25.0
+#16 22.36    Compiling prost v0.13.5
+#16 22.37    Compiling serde_path_to_error v0.1.17
+#16 22.40    Compiling pest_derive v2.8.1
+#16 22.72    Compiling icu_properties v2.0.1
+#16 22.72    Compiling icu_normalizer v2.0.0
+#16 23.70    Compiling jsonpath-rust v0.7.5
+#16 24.60    Compiling idna_adapter v1.2.1
+#16 24.86    Compiling idna v1.0.3
+#16 25.28    Compiling tokio-util v0.7.16
+#16 25.33    Compiling backon v1.5.2
+#16 25.51    Compiling tokio-stream v0.1.17
+#16 25.79    Compiling url v2.5.4
+#16 26.23    Compiling tonic v0.13.1
+#16 26.82    Compiling h2 v0.4.12
+#16 26.98    Compiling tower v0.5.2
+#16 27.05    Compiling cedar-policy-core v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 27.05    Compiling cedar-policy-core v4.15.0 (https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4)
+#16 28.49    Compiling tower-http v0.6.6
+#16 29.31    Compiling opentelemetry-proto v0.30.0
+#16 29.35    Compiling opentelemetry-stdout v0.30.0
+#16 29.40    Compiling tracing-opentelemetry v0.31.0
+#16 35.43    Compiling hyper v1.7.0
+#16 38.09    Compiling hyper-util v0.1.16
+#16 40.33    Compiling hyper-timeout v0.5.2
+#16 40.33    Compiling reqwest v0.12.23
+#16 40.33    Compiling axum v0.8.4
+#16 41.97    Compiling opentelemetry-http v0.30.0
+#16 42.76    Compiling opentelemetry-otlp v0.30.0
+#16 45.47    Compiling kube-core v1.1.0
+#16 55.15    Compiling rustls-webpki v0.103.4
+#16 56.66    Compiling cedar-policy-formatter v4.5.1 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 58.77    Compiling cedar-policy-formatter v4.15.0 (https://github.com/cedar-policy/cedar.git?rev=ea938ca4f27fbfed10dd9d9c75c8feda0c3b5598#ea938ca4)
+#16 59.86    Compiling tokio-rustls v0.26.2
+#16 60.30    Compiling hyper-rustls v0.27.7
+#16 60.68    Compiling kube-client v1.1.0
+#16 62.08    Compiling cedar-policy-symcc v0.1.0 (https://github.com/luxas/cedar.git?rev=792e6d246440433f2d2a6a6adeadc910859919fc#792e6d24)
+#16 62.15    Compiling axum-server v0.7.2
+#16 65.45    Compiling kube-runtime v1.1.0
+#16 67.52    Compiling kca-core v0.1.0 (/build/crates/core)
+#16 68.38    Compiling kube v1.1.0
+#16 68.46    Compiling kca-schema v0.1.0 (/build/crates/schema)
+#16 69.80    Compiling kca-webhook v0.1.0 (/build/crates/webhook)
+#16 114.5     Finished `release` profile [optimized] target(s) in 1m 53s
+#16 DONE 114.6s
+
+#10 [stage-1 1/3] FROM gcr.io/distroless/cc-debian12:latest@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+#10 CACHED
+
+#17 [stage-1 2/3] COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
+#17 DONE 0.1s
+
+#18 [stage-1 3/3] COPY --from=builder /tmp/cvc5 /usr/local/bin/
+#18 DONE 0.2s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 0.2s done
+#19 writing image sha256:208be238826d56a8ed0ec682bc7feb431bfeb7eba2fef0c5bff316779f358fa1 done
+#19 naming to localhost:5002/kubernetes-cedar-authorizer:latest done
+#19 DONE 0.2s
+if [[ "localhost:5002/kubernetes-cedar-authorizer:latest" == localhost:5002/* ]]; then docker push localhost:5002/kubernetes-cedar-authorizer:latest; fi
+The push refers to repository [localhost:5002/kubernetes-cedar-authorizer]
+c5a48b93055b: Preparing
+47a39a91f2eb: Preparing
+7095412417d2: Preparing
+c3abae442368: Preparing
+6819a1af097d: Preparing
+2401c5ea32a7: Preparing
+8b8a764c859e: Preparing
+99847da578ef: Preparing
+5904c32f457c: Preparing
+6e7fbcf090d0: Preparing
+ad51d0769d16: Preparing
+4cde6b0bb6f5: Preparing
+bd3cdfae1d3f: Preparing
+6f1cdceb6a31: Preparing
+af5aa97ebe6c: Preparing
+4d049f83d9cf: Preparing
+114dde0fefeb: Preparing
+35b5ba6e08cd: Preparing
+8fa10c0194df: Preparing
+7223ea1323e8: Preparing
+ad51d0769d16: Waiting
+4cde6b0bb6f5: Waiting
+bd3cdfae1d3f: Waiting
+6f1cdceb6a31: Waiting
+af5aa97ebe6c: Waiting
+4d049f83d9cf: Waiting
+114dde0fefeb: Waiting
+35b5ba6e08cd: Waiting
+8fa10c0194df: Waiting
+7223ea1323e8: Waiting
+2401c5ea32a7: Waiting
+8b8a764c859e: Waiting
+99847da578ef: Waiting
+5904c32f457c: Waiting
+6e7fbcf090d0: Waiting
+6819a1af097d: Layer already exists
+7095412417d2: Layer already exists
+c3abae442368: Layer already exists
+99847da578ef: Layer already exists
+5904c32f457c: Layer already exists
+2401c5ea32a7: Layer already exists
+8b8a764c859e: Layer already exists
+4cde6b0bb6f5: Layer already exists
+6e7fbcf090d0: Layer already exists
+ad51d0769d16: Layer already exists
+6f1cdceb6a31: Layer already exists
+af5aa97ebe6c: Layer already exists
+114dde0fefeb: Layer already exists
+bd3cdfae1d3f: Layer already exists
+35b5ba6e08cd: Layer already exists
+8fa10c0194df: Layer already exists
+4d049f83d9cf: Layer already exists
+7223ea1323e8: Layer already exists
+47a39a91f2eb: Pushed
+c5a48b93055b: Pushed
+latest: digest: sha256:a58a78b34e61e65993836afe7671d7935a44cf5c1edb349f1f3ddb9955c6c595 size: 4494
+Generating self-signed certificate and key...
+openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/server.key \
+	-out localdev/mount/certs/server.crt -days 365 -nodes \
+	-config <(printf '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=kubernetes-cedar-authorizer\nO=kubernetes-cedar-authorizer\n[ext]\nsubjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1\n')
+Generating a 4096 bit RSA private key
+..................++
+..........................................................................++
+writing new private key to 'localdev/mount/certs/server.key'
+-----
+Deleting previous kind cluster
+kind delete cluster --name kubernetes-cedar-authorizer
+Deleting cluster "kubernetes-cedar-authorizer" ...
+Creating kind cluster without the Cedar authorizer during bootstrapping
+cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
+kind create cluster --config localdev/kind-cgroupv1.yaml
+cgroup v1 is deprecated in Kubernetes and will not be supported in a future kind release, please upgrade to cgroup v2
+Creating cluster "kubernetes-cedar-authorizer" ...
+ • Ensuring node image (kindest/node:v1.38.0-rc.0-conditional-authorization) 🖼️  ...
+ ✓ Ensuring node image (kindest/node:v1.38.0-rc.0-conditional-authorization) 🖼️
+ • Preparing nodes 📦   ...
+ ✓ Preparing nodes 📦 
+ • Writing configuration 📜  ...
+ ✓ Writing configuration 📜
+ • Starting control-plane 🕹️  ...
+ ✓ Starting control-plane 🕹️
+ • Installing CNI 🔌  ...
+ ✓ Installing CNI 🔌
+ • Installing StorageClass 💾  ...
+ ✓ Installing StorageClass 💾
+Set kubectl context to "kind-kubernetes-cedar-authorizer"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-kubernetes-cedar-authorizer
+
+Thanks for using kind! 😊
+Creating kubeconfig for the authorizing webhook to communicate with the API server
+docker exec -i kubernetes-cedar-authorizer-control-plane \
+	/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
+	--org system:authorizers \
+	--client-name system:authorizer:kubernetes-cedar-authorizer \
+	--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
+kubectl apply -f localdev/webhook-rbac.yaml
+clusterrolebinding.rbac.authorization.k8s.io/kubernetes-cedar-authorizer created
+clusterrole.rbac.authorization.k8s.io/kubernetes-cedar-authorizer created
+./localdev/kind-with-registry.sh
+Waiting for the webhook pod
+for i in $(seq 1 60); do \
+	kubectl -n kube-system get pod kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane >/dev/null 2>&1 && break; sleep 2; \
+done
+kubectl -n kube-system wait --for=condition=Ready pod/kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane --timeout=600s
+pod/kubernetes-cedar-authorizer-kubernetes-cedar-authorizer-control-plane condition met
+Enabling the webhook in the API server (the authorization config is reloaded on change)
+cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
+./localdev/demo.sh
+1. SelfSubjectAccessReview for alice creating a secret (776 ms)
+  FAIL: expected ok, exit code 1
+    error: error validating "STDIN": error validating data: failed to check CRD: failed to list CRDs: customresourcedefinitions.apiextensions.k8s.io is forbidden: User "alice" cannot list resource "customresourcedefinitions" in API group "apiextensions.k8s.io" at the cluster scope; if you choose to ignore these errors, turn validation off with --validate=false
+  FAIL: the output does not match 'allowed:'
+    error: error validating "STDIN": error validating data: failed to check CRD: failed to list CRDs: customresourcedefinitions.apiextensions.k8s.io is forbidden: User "alice" cannot list resource "customresourcedefinitions" in API group "apiextensions.k8s.io" at the cluster scope; if you choose to ignore these errors, turn validation off with --validate=false
+2. alice cannot create a generic secret (61 ms)
+  PASS: expected fail, exit code 1
+3. alice can create a basic-auth secret (71 ms)
+  PASS: expected ok, exit code 0
+4. alice cannot list secrets unconstrained (66 ms)
+  PASS: expected fail, exit code 1
+5. alice can list secrets with a type field selector
+  SKIPPED: this version answers reads NoOpinion
+demo: 2 check(s) failed
+make: *** [demo] Error 1
+1. SelfSubjectAccessReview for alice creating a secret (46 ms)
+  PASS: expected ok, exit code 0
+2. alice cannot create a generic secret (53 ms)
+  PASS: expected fail, exit code 1
+3. alice can create a basic-auth secret (47 ms)
+  PASS: expected ok, exit code 0
+4. alice cannot list secrets unconstrained (46 ms)
+  PASS: expected fail, exit code 1
+5. alice can list secrets with a type field selector
+  SKIPPED: this version answers reads NoOpinion
+demo: all checks passed
