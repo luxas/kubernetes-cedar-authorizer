@@ -1,0 +1,222 @@
+policy_set: conditional
+cases:
+- id: cond-create-opaque-allowed
+  title: create allowed when the secret has type Opaque
+  steps:
+  - verb: create
+    resource: secrets
+    expect: allowed
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-1
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  user: w1
+  groups:
+  - writers
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-1
+- id: cond-create-basic-auth-forbidden
+  title: create forbidden when the secret has another type
+  steps:
+  - verb: create
+    resource: secrets
+    expect: forbidden
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-2
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  user: w2
+  groups:
+  - writers
+- id: cond-create-not-writer-forbidden
+  title: create forbidden for a user outside the writers group
+  steps:
+  - verb: create
+    resource: secrets
+    expect: forbidden
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-3
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  user: nw
+- id: cond-update-stored-opaque-allowed
+  title: update allowed when the stored secret has type Opaque
+  steps:
+  - verb: update
+    resource: secrets
+    expect: allowed
+    name: cs-4
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-4
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  user: w4
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-4
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-4
+- id: cond-update-stored-basic-auth-forbidden
+  title: update forbidden when the stored secret has another type
+  steps:
+  - verb: update
+    resource: secrets
+    expect: forbidden
+    name: cs-5
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-5
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  user: w5
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-5
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-5
+- id: cond-delete-stored-opaque-allowed
+  title: delete allowed when the stored secret is not of type basic-auth
+  steps:
+  - verb: delete
+    resource: secrets
+    expect: allowed
+    name: cs-6
+  user: w6
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-6
+      type: Opaque
+      stringData:
+        username: u
+        password: p
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-6
+- id: cond-delete-stored-basic-auth-forbidden
+  title: delete forbidden when the stored secret is of type basic-auth
+  steps:
+  - verb: delete
+    resource: secrets
+    expect: forbidden
+    name: cs-7
+  user: w7
+  groups:
+  - writers
+  setup:
+  - verb: create
+    resource: secrets
+    body:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: cs-7
+      type: kubernetes.io/basic-auth
+      stringData:
+        username: u
+        password: p
+  cleanup:
+  - verb: delete
+    resource: secrets
+    name: cs-7
+- id: cond-forbid-request-body
+  title: a forbid on the request body (data key danger) denies a create the permit
+    allows
+  steps:
+  - verb: create
+    resource: configmaps
+    expect: forbidden
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-8
+      data:
+        danger: '1'
+  user: w8
+  groups:
+  - writers
+  status: pending
+  reason: the old translation emits has(map['key']) for hasTag, which is not valid
+    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
+    so the API server never allows it; with such a forbid loaded the old core answers
+    HTTP 500 to every create
+- id: cond-create-data-key-allowed
+  title: create allowed when data has the key team equal to the user name
+  steps:
+  - verb: create
+    resource: configmaps
+    expect: allowed
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-9
+      data:
+        team: e2e-w9
+  user: w9
+  groups:
+  - writers
+  status: pending
+  reason: the old translation emits has(map['key']) for hasTag, which is not valid
+    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
+    so the API server never allows it
