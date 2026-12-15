@@ -33,16 +33,29 @@ image-build: registry
 	$(DOCKER) build -t ${IMG} .
 	if [[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]]; then $(DOCKER) push $(IMG); fi
 
-# The config is inline because `openssl req -addext` needs OpenSSL 1.1.1 or newer.
-localdev/mount/certs/server.crt:
-	@echo "Generating self-signed certificate and key..."
-	@mkdir -p localdev/mount/certs
-	openssl req -x509 -newkey rsa:4096 -keyout localdev/mount/certs/server.key \
-		-out localdev/mount/certs/server.crt -days 365 -nodes \
-		-config <(printf '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=kubernetes-cedar-authorizer\nO=kubernetes-cedar-authorizer\n[ext]\nsubjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1\n')
+# Throwaway certificates for local development: a CA, the webhook's server certificate and the API server's
+# client certificate, both signed by the CA. The webhook requires a client certificate of the CA
+# (CEDAR_CLIENT_CA_FILE). The keys are made readable to all because the image runs as uid 65532 and reads
+# them through a hostPath mount; do not reuse them anywhere else.
+CERTS = localdev/mount/certs
+$(CERTS)/client.crt:
+	@echo "Generating a CA, a server certificate and a client certificate..."
+	@mkdir -p $(CERTS)
+	openssl req -x509 -newkey rsa:4096 -nodes -days 365 -subj /CN=kubernetes-cedar-authorizer-ca \
+		-keyout $(CERTS)/ca.key -out $(CERTS)/ca.crt
+	openssl req -newkey rsa:4096 -nodes -subj /CN=kubernetes-cedar-authorizer \
+		-keyout $(CERTS)/server.key -out $(CERTS)/server.csr
+	openssl x509 -req -in $(CERTS)/server.csr -CA $(CERTS)/ca.crt -CAkey $(CERTS)/ca.key -CAcreateserial \
+		-days 365 -out $(CERTS)/server.crt \
+		-extfile <(printf 'subjectAltName=DNS:localhost,DNS:kubernetes-cedar-authorizer,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n')
+	openssl req -newkey rsa:4096 -nodes -subj /CN=kube-apiserver \
+		-keyout $(CERTS)/client.key -out $(CERTS)/client.csr
+	openssl x509 -req -in $(CERTS)/client.csr -CA $(CERTS)/ca.crt -CAkey $(CERTS)/ca.key -CAcreateserial \
+		-days 365 -out $(CERTS)/client.crt -extfile <(printf 'extendedKeyUsage=clientAuth\n')
+	chmod 0644 $(CERTS)/server.key $(CERTS)/client.key
 
 .PHONY: certs
-certs: localdev/mount/certs/server.crt
+certs: $(CERTS)/client.crt
 
 WEBHOOK_POD = kubernetes-cedar-authorizer-${KIND_CLUSTER}-control-plane
 
@@ -96,23 +109,28 @@ check-test-targets:
 		done
 
 SCHEMA_FILE=./localdev/mount/e2e.cedarschema
-POLICY_FILE=./localdev/mount/e2e.cedar
+POLICY_DIR=./localdev/mount/policies
 SCHEMA_FILENAME=$(shell basename $(SCHEMA_FILE) )
 
-## Run a local docker container
+## Run a local docker container. The port is published on 127.0.0.1 only; inside the container the webhook
+## listens on all of the container's interfaces and requires a client certificate of the CA, for example
+## curl --cacert localdev/mount/certs/ca.crt --cert localdev/mount/certs/client.crt
+##   --key localdev/mount/certs/client.key https://localhost:8443/readyz
 .PHONY: local-docker
 local-docker: certs image-build
-	docker run -p 8443:8443 \
+	docker run -p 127.0.0.1:8443:8443 \
 		-it \
 		--name kubernetes-cedar-authorizer-local \
 		--rm \
 		 -v ${CURDIR}/localdev/mount/certs:/kubernetes-cedar-authorizer/certs \
 		 -v ${CURDIR}/${SCHEMA_FILE}:/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
-		 -v ${CURDIR}/${POLICY_FILE}:/kubernetes-cedar-authorizer/local.cedar \
+		 -v ${CURDIR}/${POLICY_DIR}:/kubernetes-cedar-authorizer/policies \
+		 -e LISTEN_ADDR=0.0.0.0:8443 \
 		 -e TLS_CERT_PATH=/kubernetes-cedar-authorizer/certs/server.crt \
 		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/server.key \
+		 -e CEDAR_CLIENT_CA_FILE=/kubernetes-cedar-authorizer/certs/ca.crt \
 		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
-		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/local.cedar \
+		 -e CEDAR_POLICY_DIR=/kubernetes-cedar-authorizer/policies \
 		 -e RUST_BACKTRACE=full \
 		 -e TRACE_STDOUT=true \
 		 ${IMG}
