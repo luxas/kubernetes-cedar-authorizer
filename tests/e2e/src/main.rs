@@ -43,9 +43,6 @@ struct Args {
     /// run every live case this many times; all must pass
     #[arg(long, default_value_t = 1)]
     repeat: u32,
-    /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)
-    #[arg(long, default_value = "cel")]
-    response_type: String,
     /// leave the cluster running
     #[arg(long)]
     keep: bool,
@@ -107,7 +104,6 @@ async fn run(args: Args) -> Result<u8> {
         &args.node_image,
         &args.webhook_image,
         &schema,
-        &args.response_type,
     );
     let mut results: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new(); // case id -> one entry per repetition, None = pass
     let outcome = execute(&args, &sets, &mut cl, &mut results).await;
