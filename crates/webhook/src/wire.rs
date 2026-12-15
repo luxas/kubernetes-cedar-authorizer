@@ -9,7 +9,7 @@
 use kca_core::conditions_aware_decision::ConditionsAwareDecision;
 use kca_core::conditions_map::{Condition, ConditionsMap};
 use kca_core::decision::Decision;
-use kca_core::kubernetes::{Attributes, ConditionsData, UserInfo};
+use kca_core::kubernetes::{Attributes, ConditionsData, SelectorRequirement, UserInfo};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,6 +64,39 @@ pub struct ResourceAttributes {
     pub resource: Option<String>,
     pub subresource: Option<String>,
     pub name: Option<String>,
+    pub version: Option<String>,
+    pub field_selector: Option<SelectorAttributes>,
+    pub label_selector: Option<SelectorAttributes>,
+}
+
+/// `FieldSelectorAttributes` and `LabelSelectorAttributes`: the `requirements`; `rawSelector` is ignored (the
+/// API server's webhook client always sends the parsed requirements, and webhooks are told to ignore the raw form).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SelectorAttributes {
+    pub requirements: Option<Vec<SelectorRequirementWire>>,
+}
+
+/// `metav1.FieldSelectorRequirement` / `metav1.LabelSelectorRequirement`.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct SelectorRequirementWire {
+    pub key: Option<String>,
+    pub operator: Option<String>,
+    pub values: Option<Vec<String>>,
+}
+
+fn requirements(selector: Option<SelectorAttributes>) -> Vec<SelectorRequirement> {
+    selector
+        .and_then(|selector| selector.requirements)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|requirement| SelectorRequirement {
+            key: requirement.key.unwrap_or_default(),
+            operator: requirement.operator.unwrap_or_default(),
+            values: requirement.values.unwrap_or_default(),
+        })
+        .collect()
 }
 
 #[derive(Deserialize, Default)]
@@ -105,6 +138,9 @@ impl SubjectAccessReviewSpec {
             subresource: resource_attributes.subresource.unwrap_or_default(),
             name: resource_attributes.name.unwrap_or_default(),
             namespace: resource_attributes.namespace.unwrap_or_default(),
+            api_version: resource_attributes.version.unwrap_or_default(),
+            field_selector: requirements(resource_attributes.field_selector),
+            label_selector: requirements(resource_attributes.label_selector),
         })
     }
 }

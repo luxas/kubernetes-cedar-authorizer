@@ -77,6 +77,19 @@ fn effect_of(policy: &Policy) -> Effect {
 pub struct Schema(cedar_policy::Schema);
 
 impl Schema {
+    /// Whether the schema declares the action. A read whose action the schema does not declare is out of scope.
+    pub fn declares_action(&self, action: &Uid) -> bool {
+        match action.to_entity_uid() {
+            Ok(uid) => self.0.actions().any(|declared| *declared == uid),
+            Err(_) => false,
+        }
+    }
+
+    /// The Cedar schema, for the SymCC crate (the only other crate that names Cedar types).
+    pub fn cedar_schema(&self) -> &cedar_policy::Schema {
+        &self.0
+    }
+
     /// Parse a schema in Cedar schema syntax.
     pub fn parse(cedarschema_text: &str) -> Result<Schema, AdapterError> {
         let (schema, _warnings) =
@@ -181,6 +194,8 @@ pub struct PartialInput {
     request: PartialRequest,
     entities: PartialEntities,
     action: Uid,
+    principal: Uid,
+    resource: Uid,
 }
 
 impl PartialInput {
@@ -206,12 +221,18 @@ impl PartialInput {
             &schema.0,
         )
         .map_err(adapter_error)?;
-        Ok(PartialInput { request, entities, action: action.clone() })
+        Ok(PartialInput { request, entities, action: action.clone(), principal: principal.clone(), resource: resource.clone() })
     }
 
     /// The action of the partial request. Lean `partialInput.1.action`.
     pub fn action(&self) -> &Uid {
         &self.action
+    }
+
+    /// The principal, action and resource entity uids of the request: the types of the request environment a
+    /// SymCC query is asked in.
+    pub fn request_uids(&self) -> (&Uid, &Uid, &Uid) {
+        (&self.principal, &self.action, &self.resource)
     }
 }
 
@@ -294,6 +315,13 @@ pub struct ResidualPolicy {
     pub is_false: bool,
     pub has_error: bool,
     residual: Policy,
+}
+
+impl ResidualPolicy {
+    /// The residual as a Cedar policy, for the SymCC crate.
+    pub fn cedar_policy(&self) -> &Policy {
+        &self.residual
+    }
 }
 
 /// Cedar's partial evaluation of every policy, in the order of the policies. Lean

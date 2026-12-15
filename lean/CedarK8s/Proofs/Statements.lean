@@ -43,7 +43,7 @@ theorem erroring_forbid_is_deny_at_authorization : ErroringForbidIsDenyAtAuthori
       exact ⟨_, ⟨r, ⟨⟨hr, hfalse⟩, hef⟩, rfl⟩, hstatic⟩)
   unfold issueFromResiduals
   rw [hearly]
-  rfl
+  split <;> rfl
 
 theorem erroring_deny_condition_is_deny_at_evaluation : ErroringDenyConditionIsDenyAtEvaluation := by
   intro configuration m d c hc he
@@ -83,42 +83,42 @@ theorem unbuildable_data_fails_closed : UnbuildableDataFailsClosed := by
       simp [BooleanOrError.isTrue, BooleanOrError.isError]
 
 theorem cedar_partialEvaluation_exact : CedarPartialEvaluationExact := by
-  intro configuration a d hc hD
-  exact partialEvaluation_exact (cedarAuthorizer configuration) _ (cedarAuthorizer_lawful configuration)
+  intro configuration a d hO hc hD
+  exact partialEvaluation_exact (cedarAuthorizer configuration) _ (cedarAuthorizer_lawful configuration hO)
     (cedarPartialEvaluationSafe configuration) a d hc hD
 
 theorem cedar_partialEvaluation_allowSound : CedarPartialEvaluationAllowSound := by
-  intro configuration a d hc
-  exact partialEvaluation_allowSound (cedarAuthorizer configuration) _ (cedarAuthorizer_sound configuration)
+  intro configuration a d hO hc
+  exact partialEvaluation_allowSound (cedarAuthorizer configuration) _ (cedarAuthorizer_sound configuration hO)
     (cedarPartialEvaluationSafe configuration) a d hc
 
 theorem cedar_enforcement_forward : CedarEnforcementForward := by
-  intro configuration Request attributesOf conditionsDataOf hconsistent request hserved
-  exact enforcement_forward (cedarAuthorizer configuration) (cedarAuthorizer_sound configuration) _ _
+  intro configuration Request attributesOf conditionsDataOf hO hconsistent request hserved
+  exact enforcement_forward (cedarAuthorizer configuration) (cedarAuthorizer_sound configuration hO) _ _
     (hconsistent request) hserved
 
 theorem cedar_enforcement_exact : CedarEnforcementExact := by
-  intro configuration Request attributesOf conditionsDataOf hconsistent request hdomain
-  exact enforcement_exact (cedarAuthorizer configuration) (cedarAuthorizer_lawful configuration) _ _
+  intro configuration Request attributesOf conditionsDataOf hO hconsistent request hdomain
+  exact enforcement_exact (cedarAuthorizer configuration) (cedarAuthorizer_lawful configuration hO) _ _
     (hconsistent request) hdomain
 
 theorem cedarUnionMember_is : CedarUnionMemberIs :=
   fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem cedar_union_sound : CedarUnionSound := by
-  intro configuration name others hnames hothers
+  intro configuration name others hO hnames hothers
   refine union_sound _ hnames ?_
   intro member hmem
   rcases List.mem_cons.mp hmem with rfl | hmem
-  · exact cedarAuthorizer_sound configuration
+  · exact cedarAuthorizer_sound configuration hO
   · exact hothers member hmem
 
 theorem cedar_union_lawful : CedarUnionLawful := by
-  intro configuration name others hnames hothers
+  intro configuration name others hO hnames hothers
   refine union_lawful _ hnames ?_
   intro member hmem
   rcases List.mem_cons.mp hmem with rfl | hmem
-  · exact cedarAuthorizer_lawful configuration
+  · exact cedarAuthorizer_lawful configuration hO
   · exact hothers member hmem
 
 end CedarK8s

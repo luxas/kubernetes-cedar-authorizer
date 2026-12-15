@@ -9,6 +9,7 @@
 import argparse
 import base64
 import copy
+import urllib.parse
 import hashlib
 import glob
 import json
@@ -219,6 +220,16 @@ class Runner:
             return api.request("DELETE", resource_path(group, version, resource, namespace) + q, s.get("options"), who, grp)
         if verb == "get":
             return api.request("GET", resource_path(group, version, resource, namespace, name), None, who, grp)
+        if verb in ("list", "watch"):
+            # a read of the collection, with the selectors the API server turns into SubjectAccessReview requirements
+            query = []
+            if verb == "watch":
+                query += ["watch=true", "timeoutSeconds=1"]
+            for key, parameter in (("label_selector", "labelSelector"), ("field_selector", "fieldSelector")):
+                if key in s:
+                    query.append(f"{parameter}={urllib.parse.quote(s[key], safe='')}")
+            q = ("?" + "&".join(query)) if query else ""
+            return api.request("GET", resource_path(group, version, resource, namespace) + q, None, who, grp)
         raise Fail(f"unknown verb {verb}")
 
     def request_step(self, case, s, ns, user, groups, setup):

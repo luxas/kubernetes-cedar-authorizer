@@ -70,6 +70,8 @@ noncomputable def tableCodec : ResidualCodec where
 
 /-- A configuration with no policies (the policies are given as residuals below) and one request. -/
 def toyBuilder : EntityBuilder where
+  isRead := fun _ => false
+  selectionDefined := fun _ h => Bool.noConfusion h
   Attributes := Unit
   ConditionsData := Unit
   toPartial _ := some (default, default)
@@ -413,6 +415,6 @@ theorem condition_of_forbidOpenTrue :
 /-- **The domain is inhabited**: without policies Cedar's partial evaluation succeeds with no residual
 policy, every one of which is trivially encodable, within the limit. -/
 theorem domain_inhabited : Domain (toyConfiguration 128) () () :=
-  ⟨(default, default), [], rfl, rfl, by simp, by simp [conditionsMapOfResiduals, ConditionsMap.all]⟩
+  ⟨rfl, (default, default), [], rfl, rfl, by simp, by simp [conditionsMapOfResiduals, ConditionsMap.all]⟩
 
 end CedarK8s.Examples

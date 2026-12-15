@@ -68,7 +68,9 @@ fn user_with_extra(extra: &[(&str, &[&str])]) -> UserInfo {
 }
 
 fn attributes(user: UserInfo, verb: &str, resource: &str, name: &str) -> Attributes {
-    Attributes { user, verb: verb.into(), api_group: "".into(), resource: resource.into(), name: name.into(), ..Default::default() }
+    Attributes { user, verb: verb.into(), api_group: "".into(), resource: resource.into(), name: name.into(),
+        ..Default::default()
+    }
 }
 
 fn data(user: UserInfo, version: &str, object: serde_json::Value) -> ConditionsData {

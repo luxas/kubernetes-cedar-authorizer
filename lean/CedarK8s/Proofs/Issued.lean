@@ -30,19 +30,21 @@ theorem forall₂_any {α β : Type} {R : α → β → Prop} {l : List α} {l' 
   | nil => rfl
   | cons hab _ ih => simp [List.any_cons, hfg _ _ hab, ih]
 
-/-- What `Consistent` says once the builder's answers are known: Cedar's checked relation, for the
-concrete request with the action of the attributes. -/
-theorem consistent_iff_of_some {a : (cedarWorld configuration).Attributes}
+/-- What `Consistent` gives once the builder's answers are known: Cedar's checked relation, for the
+concrete request with the action of the attributes (and, for a read, that the object is selected). -/
+theorem valid_of_consistent {a : (cedarWorld configuration).Attributes}
     {d : (cedarWorld configuration).ConditionsData}
     {partialInput : Cedar.TPE.PartialRequest × Cedar.TPE.PartialEntities}
     {concreteInput : Cedar.Spec.Request × Cedar.Spec.Entities}
     (hpartial : configuration.builder.toPartial a = some partialInput)
     (hconcrete : configuration.builder.toConcrete d = some concreteInput) :
-    (cedarWorld configuration).Consistent a d ↔
+    (cedarWorld configuration).Consistent a d →
       Adapter.isValidAndConsistent configuration.schema
         (Adapter.withAction concreteInput.1 partialInput.1.action) concreteInput.2
         partialInput.1 partialInput.2 = .ok () := by
-  simp only [cedarWorld, hpartial, hconcrete]
+  intro h
+  simp only [cedarWorld, hpartial, hconcrete] at h
+  exact h.1
 
 /-- A consistent pair is one the builder answers for. -/
 theorem builder_of_consistent {a : (cedarWorld configuration).Attributes}
@@ -59,7 +61,7 @@ theorem builder_of_consistent {a : (cedarWorld configuration).Attributes}
     cases hd : configuration.builder.toConcrete d with
     | none => simp [cedarWorld, hp, hd] at hc
     | some concreteInput =>
-      exact ⟨partialInput, concreteInput, rfl, rfl, (consistent_iff_of_some configuration hp hd).mp hc⟩
+      exact ⟨partialInput, concreteInput, rfl, rfl, valid_of_consistent configuration hp hd hc⟩
 
 /-- **`full` is `full` of the residuals** on a valid and consistent request: Cedar preserves the
 outcome of every policy, the error outcome included. -/

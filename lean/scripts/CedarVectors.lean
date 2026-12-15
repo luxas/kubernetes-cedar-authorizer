@@ -1,4 +1,5 @@
 import CedarK8s.Examples.EndToEnd
+import CedarK8s.Examples.Reads
 
 /-! Conformance vectors for the Rust port of the Cedar authorizer (`crates/core`), printed as JSON.
 
@@ -136,6 +137,38 @@ def conditionsMapVectors : List String :=
         jsonObject ([("deny", quote deny), ("noOpinion", quote noOpinion), ("allow", quote allow)] ++
           partialFields ++ [("evaluate", evaluated)])
 
+/-! ## Reads
+
+On the fixture of `CedarK8s/Examples/Reads.lean`: what the authorizer decides for a read, with the model oracle
+(it enumerates the tiers `a`, `b`, `restricted` and evaluates the policies on each) and with the oracle that never
+answers, and `full` and `Consistent` for each object (tier) of the model. -/
+
+def readVerbs : List String := ["list", "get", "delete"]
+def readNamespaces : List String := ["dev", "prod", "kube-system"]
+def readSelectors : List (Option (List String)) :=
+  [none, some ["a"], some ["a", "b"], some ["b"], some ["a", "restricted"], some ["restricted"], some ["a", "b", "restricted"]]
+
+def readAttributesGrid : List CedarK8s.Examples.Reads.Attributes :=
+  readVerbs.flatMap fun verb => readNamespaces.flatMap fun ns => readSelectors.map fun tiers => ⟨verb, ns, tiers⟩
+
+def readDecisionName (x : ConditionsAwareDecision CedarK8s.Examples.Reads.ConditionsData) : String :=
+  match x with
+  | .unconditional decision => decisionName decision
+  | .conditionsMap _ => "ConditionsMap"
+  | .union _ => "Union"
+
+def readVectors : List String :=
+  readAttributesGrid.map fun a =>
+    let tierFields := CedarK8s.Examples.Reads.tiers.map fun t =>
+      let d : CedarK8s.Examples.Reads.ConditionsData := ⟨a.«namespace», t⟩
+      jsonObject [("tier", quote t), ("consistent", jsonBool (CedarK8s.Examples.Reads.consistent a d)),
+        ("full", quote (decisionName (CedarK8s.Examples.Reads.fullOn a d)))]
+    jsonObject [("verb", quote a.verb), ("namespace", quote a.«namespace»),
+      ("tiers", match a.tiers with | none => "null" | some ts => jsonList (ts.map quote)),
+      ("model", quote (readDecisionName (CedarK8s.Examples.Reads.issued CedarK8s.Examples.Reads.modelOracle a))),
+      ("silent", quote (readDecisionName (CedarK8s.Examples.Reads.issued CedarK8s.Examples.Reads.silentOracle a))),
+      ("objects", jsonList tierFields)]
+
 def vectorSection (name : String) (vectors : List String) : String :=
   quote name ++ ": [\n" ++ ",\n".intercalate vectors ++ "\n]"
 
@@ -146,5 +179,6 @@ def main : IO Unit := do
   IO.println "{"
   IO.println (vectorSection "issued" issuedVectors ++ ",")
   IO.println (vectorSection "evaluated" evaluatedVectors ++ ",")
-  IO.println (vectorSection "conditionsMap" conditionsMapVectors)
+  IO.println (vectorSection "conditionsMap" conditionsMapVectors ++ ",")
+  IO.println (vectorSection "reads" readVectors)
   IO.println "}"

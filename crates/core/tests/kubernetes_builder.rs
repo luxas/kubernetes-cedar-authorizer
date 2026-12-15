@@ -56,11 +56,14 @@ fn request(verb: &str, subresource: &str, name: &str, user: UserInfo) -> Attribu
         subresource: subresource.into(),
         name: name.into(),
         namespace: "team-a".into(),
+        ..Default::default()
     }
 }
 
 fn alice() -> UserInfo {
-    UserInfo { username: "alice".into(), uid: String::new(), groups: vec!["system:authenticated".into()], ..Default::default() }
+    UserInfo { username: "alice".into(), uid: String::new(), groups: vec!["system:authenticated".into()],
+        ..Default::default()
+    }
 }
 
 fn deny_and_allow(decision: &ConditionsAwareDecision) -> (Vec<String>, Vec<String>) {
@@ -134,12 +137,16 @@ fn the_principal_id_is_the_uid_else_a_digest_of_the_username() {
         ),
     ];
     let configuration = configuration(&policies);
-    let with_uid = UserInfo { username: "bob".into(), uid: "u-1".into(), groups: vec![], ..Default::default() };
+    let with_uid = UserInfo { username: "bob".into(), uid: "u-1".into(), groups: vec![],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", with_uid)), Decision::Deny);
     // no uid: the digest of "alice"
     assert_eq!(configuration.authorize(&request("update", "", "cm", alice())), Decision::Deny);
     // another user without a uid is allowed
-    let carol = UserInfo { username: "carol".into(), uid: String::new(), groups: vec![], ..Default::default() };
+    let carol = UserInfo { username: "carol".into(), uid: String::new(), groups: vec![],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", carol)), Decision::Allow);
     // a uid wins over the username digest: alice with a uid is not the forbidden digest
     let alice_with_uid = UserInfo { uid: "u-2".into(), ..alice() };
@@ -153,13 +160,19 @@ fn a_service_account_principal_has_its_namespace_and_name() {
         "sa",
         r#"permit (principal is k8s::ServiceAccount, action == k8s::Action::"update", resource) when { principal.serviceAccountNamespace == "ns" && principal.serviceAccountName == "builder" };"#,
     )]);
-    let builder = UserInfo { username: "system:serviceaccount:ns:builder".into(), uid: "sa-1".into(), groups: vec![], ..Default::default() };
+    let builder = UserInfo { username: "system:serviceaccount:ns:builder".into(), uid: "sa-1".into(), groups: vec![],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", builder)), Decision::Allow);
-    let other = UserInfo { username: "system:serviceaccount:builder:ns".into(), uid: "sa-2".into(), groups: vec![], ..Default::default() };
+    let other = UserInfo { username: "system:serviceaccount:builder:ns".into(), uid: "sa-2".into(), groups: vec![],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", other)), Decision::NoOpinion);
     // a malformed service account name: no namespace, the whole rest is the name
     let configuration = configuration_for_solo();
-    let solo = UserInfo { username: "system:serviceaccount:solo".into(), uid: "sa-3".into(), groups: vec![], ..Default::default() };
+    let solo = UserInfo { username: "system:serviceaccount:solo".into(), uid: "sa-3".into(), groups: vec![],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", solo)), Decision::Allow);
 }
 
@@ -179,10 +192,16 @@ fn service_account_and_node_principals_carry_groups_and_names() {
         ("forbid-node", r#"forbid (principal is k8s::Node, action, resource) when { principal.groups.contains("system:nodes") && principal.username == "system:node:n1" && principal.nodeName == "n1" };"#),
     ]);
     let service_account =
-        UserInfo { username: "system:serviceaccount:ns:b".into(), uid: "u1".into(), groups: vec!["system:serviceaccounts".into()], ..Default::default() };
+        UserInfo { username: "system:serviceaccount:ns:b".into(), uid: "u1".into(), groups: vec!["system:serviceaccounts".into()],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", service_account)), Decision::Deny);
-    let node = UserInfo { username: "system:node:n1".into(), uid: "u2".into(), groups: vec!["system:nodes".into()], ..Default::default() };
+    let node = UserInfo { username: "system:node:n1".into(), uid: "u2".into(), groups: vec!["system:nodes".into()],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", node)), Decision::Deny);
-    let other = UserInfo { username: "system:node:n2".into(), uid: "u3".into(), groups: vec!["system:nodes".into()], ..Default::default() };
+    let other = UserInfo { username: "system:node:n2".into(), uid: "u3".into(), groups: vec!["system:nodes".into()],
+        ..Default::default()
+    };
     assert_eq!(configuration.authorize(&request("update", "", "cm", other)), Decision::Allow);
 }

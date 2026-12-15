@@ -22,7 +22,7 @@ theorem interpretation_of_issued_map {a : (cedarWorld configuration).Attributes}
 
 /-- Every refinement of the issued decision: an unconditional decision, or a map that refines the
 issued one, each faithful to `full` and, on the domain, equal to it. -/
-theorem refinement_cases {a : (cedarWorld configuration).Attributes} {d : (cedarWorld configuration).ConditionsData}
+theorem refinement_cases (hO : OracleSound configuration) {a : (cedarWorld configuration).Attributes} {d : (cedarWorld configuration).ConditionsData}
     (hc : (cedarWorld configuration).Consistent a d)
     {x : ConditionsAwareDecision (cedarWorld configuration).ConditionsData}
     (hx : plainRefinements (cedarAuthorizer configuration) a d x) :
@@ -31,7 +31,7 @@ theorem refinement_cases {a : (cedarWorld configuration).Attributes} {d : (cedar
     (∃ refined, x = .conditionsMap refined ∧ refined.wellFormed = true ∧
         Faithful (full configuration a d) (refined.evaluate (conditionOutcome configuration d)) ∧
         (Domain configuration a d → refined.evaluate (conditionOutcome configuration d) = full configuration a d)) := by
-  have hfaith := issued_faithful hc
+  have hfaith := issued_faithful hO hc
   have hexact := fun hD => issued_exact hc hD
   unfold plainRefinements at hx
   cases h : conditionsAwareAuthorize configuration a with
@@ -87,7 +87,9 @@ theorem issued_condition_evaluate_none {a : (cedarWorld configuration).Attribute
   · cases hm
   · split at hm
     · cases hm
-    · exact issueFromResiduals_condition_evaluate_none _ hm
+    · split at hm
+      · cases hm
+      · exact issueFromResiduals_condition_evaluate_none _ hm
 
 theorem cedar_selfEvaluationAgrees (configuration : CedarConfiguration) :
     SelfEvaluationAgrees (cedarAuthorizer configuration) := by
@@ -96,11 +98,11 @@ theorem cedar_selfEvaluationAgrees (configuration : CedarConfiguration) :
   have hnone : c.evaluate = none := issued_condition_evaluate_none hm c hc
   simp [Condition.selfEvaluate, hnone]
 
-theorem cedarAuthorizer_sound (configuration : CedarConfiguration) :
+theorem cedarAuthorizer_sound (configuration : CedarConfiguration) (hO : OracleSound configuration) :
     Sound (full configuration) (plainRefinements (cedarAuthorizer configuration)) (cedarAuthorizer configuration) := by
   refine ⟨conditionsAwareAuthorize_good, ?_, ?_, ?_, cedar_selfEvaluationAgrees configuration, ?_, ?_, ?_, ?_⟩
   · intro a d hc
-    have hfaith := issued_faithful hc
+    have hfaith := issued_faithful hO hc
     unfold plainRefinements
     cases h : conditionsAwareAuthorize configuration a with
     | unconditional decision => simp only [cedarAuthorizer, h]
@@ -111,7 +113,7 @@ theorem cedarAuthorizer_sound (configuration : CedarConfiguration) :
       exact Or.inr ⟨m, rfl, ConditionsMap.refines_refl _ m (hfaith.conditionsMap m h).1⟩
     | union inner => exact absurd h (conditionsAwareAuthorize_ne_union a inner)
   · intro a d hc x hx
-    rcases refinement_cases hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, hwf, _⟩
+    rcases refinement_cases hO hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, hwf, _⟩
     · exact ConditionsAwareDecision.good_unconditional _
     · exact ConditionsAwareDecision.good_conditionsMap hwf
   · intro hnone d
@@ -121,15 +123,15 @@ theorem cedarAuthorizer_sound (configuration : CedarConfiguration) :
   · intro a
     exact ⟨Nat.le_refl _, id⟩
   · intro a d hc hx
-    rcases refinement_cases hc hx with ⟨y, hy, hf, _⟩ | ⟨refined, hy, _⟩
+    rcases refinement_cases hO hc hx with ⟨y, hy, hf, _⟩ | ⟨refined, hy, _⟩
     · cases hy; exact hf.1 rfl
     · cases hy
   · intro a d hc x hx hu hev
-    rcases refinement_cases hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, _, hf, _⟩
+    rcases refinement_cases hO hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, _, hf, _⟩
     · simp [ConditionsAwareDecision.isUnconditional] at hu
     · exact hf.1 hev
   · intro a d hc hfull x hx
-    rcases refinement_cases hc hx with ⟨y, rfl, hf, _⟩ | ⟨refined, rfl, _, hf, _⟩
+    rcases refinement_cases hO hc hx with ⟨y, rfl, hf, _⟩ | ⟨refined, rfl, _, hf, _⟩
     · have hy := hf.2 hfull
       subst hy
       refine ⟨by simp [ConditionsAwareDecision.possibleDecisions, DecisionSet.singleton], fun _ => rfl, fun hu => ?_⟩
@@ -140,22 +142,22 @@ theorem cedarAuthorizer_sound (configuration : CedarConfiguration) :
       refine ⟨by simpa [ConditionsAwareDecision.possibleDecisions, DecisionSet.has] using hposs, fun hu => ?_, fun _ => hdeny⟩
       simp [ConditionsAwareDecision.isUnconditional] at hu
 
-theorem cedarAuthorizer_lawful (configuration : CedarConfiguration) :
+theorem cedarAuthorizer_lawful (configuration : CedarConfiguration) (hO : OracleSound configuration) :
     Lawful (Domain configuration) (full configuration) (plainRefinements (cedarAuthorizer configuration))
       (cedarAuthorizer configuration) := by
-  refine ⟨cedarAuthorizer_sound configuration, fun _ _ _ _ => rfl, ?_, ?_, ?_⟩
+  refine ⟨cedarAuthorizer_sound configuration hO, fun _ _ _ _ => rfl, ?_, ?_, ?_⟩
   · intro a d hc hD x hx
-    rcases refinement_cases hc hx with ⟨y, rfl, _, he⟩ | ⟨refined, rfl, _, _, he⟩
+    rcases refinement_cases hO hc hx with ⟨y, rfl, _, he⟩ | ⟨refined, rfl, _, _, he⟩
     · rw [ConditionsAwareDecision.possibleDecisions_unconditional_has, he hD]; simp
     · have := ConditionsMap.evaluate_mem_possibleDecisions (conditionOutcome configuration d) refined
       rw [he hD] at this
       simpa [ConditionsAwareDecision.possibleDecisions] using this
   · intro a d hc hD decision hx
-    rcases refinement_cases hc hx with ⟨y, hy, _, he⟩ | ⟨refined, hy, _⟩
+    rcases refinement_cases hO hc hx with ⟨y, hy, _, he⟩ | ⟨refined, hy, _⟩
     · injection hy with hy; rw [hy, he hD]
     · cases hy
   · intro a d hc hD x hx hu
-    rcases refinement_cases hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, _, _, he⟩
+    rcases refinement_cases hO hc hx with ⟨y, rfl, _⟩ | ⟨refined, rfl, _, _, he⟩
     · simp [ConditionsAwareDecision.isUnconditional] at hu
     · exact he hD
 

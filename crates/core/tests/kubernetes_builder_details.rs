@@ -36,9 +36,13 @@ fn configuration(with_deletecollection: bool, policies: &[(&str, &str)]) -> Ceda
     ];
     CedarConfiguration { schema: Schema::parse(&schema_text).unwrap(), policies: Policies::parse(policies).unwrap(), builder: KubernetesEntityBuilder::new(&schema_text, resource_types).unwrap(), condition_limit: 128 }
 }
-fn alice() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![], ..Default::default() } }
+fn alice() -> UserInfo { UserInfo { username: "alice".into(), uid: String::new(), groups: vec![],
+        ..Default::default()
+    } }
 fn request(verb: &str, subresource: &str, name: &str) -> Attributes {
-    Attributes { user: alice(), verb: verb.into(), api_group: "".into(), resource: "configmaps".into(), subresource: subresource.into(), name: name.into(), namespace: "ns".into() }
+    Attributes { user: alice(), verb: verb.into(), api_group: "".into(), resource: "configmaps".into(), subresource: subresource.into(), name: name.into(), namespace: "ns".into(),
+        ..Default::default()
+    }
 }
 fn data(operation: &str, subresource: &str, name: &str, object: serde_json::Value) -> ConditionsData {
     ConditionsData { user_info: alice(), request_kind_group: "".into(), request_kind_version: "v1".into(), request_resource_group: "".into(), request_resource: "configmaps".into(), request_sub_resource: subresource.into(), name: name.into(), namespace: "ns".into(), operation: operation.into(), object, old_object: serde_json::Value::Null }

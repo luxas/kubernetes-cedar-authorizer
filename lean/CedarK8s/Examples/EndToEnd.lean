@@ -101,6 +101,8 @@ def actionOf (verb : String) : Option EntityUID :=
   if verb = "create" then some createAction else if verb = "update" then some updateAction else none
 
 def builder : EntityBuilder where
+  isRead := fun _ => false
+  selectionDefined := fun _ h => Bool.noConfusion h
   Attributes := Attributes
   ConditionsData := ConditionsData
   -- a verb that is no write of the schema is out of scope
@@ -189,7 +191,7 @@ def consistent (a : Attributes) (d : ConditionsData) : Bool :=
 theorem consistent_iff (a : Attributes) (d : ConditionsData) (conditionLimit : Nat) :
     consistent a d = true ↔ (cedarWorld (configuration conditionLimit)).Consistent a d := by
   unfold consistent cedarWorld configuration configurationWith
-  simp only
+  simp only [show builder.isRead a = false from rfl, Bool.false_eq_true, false_implies, and_true]
   split
   · split <;> simp_all
   · simp_all
@@ -215,7 +217,7 @@ theorem domain_of_inDomain (conditionLimit : Nat) (a : Attributes) (d : Conditio
     split at h
     · rename_i residualPolicies hresiduals
       simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-      refine ⟨partialInput, residualPolicies, hpartial, hresiduals, fun r hr hfalse => ?_, h.2⟩
+      refine ⟨rfl, partialInput, residualPolicies, hpartial, hresiduals, fun r hr hfalse => ?_, h.2⟩
       rcases h.1 r hr with (hf | he) | henc
       · rw [hfalse] at hf; cases hf
       · exact Or.inl he

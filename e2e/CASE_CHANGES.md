@@ -28,3 +28,13 @@ Deployment controller can write the object between the two requests
 other case field changed. A 409 Conflict comes from storage before validating admission, so the
 first attempt sends no conditions review and the `acr_reviews` count is unchanged. No case expects a
 409 from an `update` step.
+
+## Reads (branch `7-reads`)
+
+| What | Change | Why |
+|---|---|---|
+| write cases (`writes`, `conditional`, `verbs`, `fold`, `fixtures`, `failures`, `legacy`) | none: the diff of their JSON and policies is empty | reads do not touch the write path (`WriteIssuedUnchanged`) |
+| `cases/cedar/reads.json` and 8 policy files | new: 8 cases | reads are in scope; `docs/reads/READS_PLAN.md` section 5 |
+| `cases/cedar/skipped.json` | the reasons of the read cases change; no case is removed | the reason "writes only for now" is no longer true: the remaining read cases need types the schema lacks, or are non-resource requests |
+| `harness/run.py`, `harness/casekit.py` | `list` and `watch` steps with `label_selector` and `field_selector`; selector requirements in `sar` steps | a read is a request too |
+| `crates/webhook/Dockerfile`, `build-image.sh` | cvc5 in the image; runtime image Debian 13 | the solver of the reads; a binary that spawns a process refers to glibc 2.39 symbols (`pidfd_spawnp`) |
