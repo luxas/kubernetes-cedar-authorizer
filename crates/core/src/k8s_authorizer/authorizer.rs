@@ -1,11 +1,7 @@
-use std::collections::HashMap;
-use std::fmt::Display;
-
-use crate::cedar_authorizer::kube_invariants;
+use std::fmt::{Debug, Display};
 
 use super::err::AuthorizerError;
-use cedar_policy_core::ast::{self, EntityUID};
-use k8s_apiserver_authz::Attributes;
+use k8s_apiserver_authz::{Attributes, SubjectAccessReviewCondition};
 
 pub trait KubernetesAuthorizer: Sync {
     /// Determines whether the request is authorized.
@@ -40,12 +36,12 @@ impl Reason {
     pub fn unexpected_error() -> Self {
         "Got unexpected error".to_string().into()
     }
-    pub fn allowed_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
+    pub fn allowed_by_policies(action: &str, policy_ids: &impl Debug) -> Self {
         format!("action {action} allowed by policies {policy_ids:?}").into()
     }
     /// A forbid matched outright. That is NoOpinion, not Deny: the policies did not allow the request, and the
     /// authorizers after this one decide.
-    pub fn no_allow_or_forbid_matched(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
+    pub fn no_allow_or_forbid_matched(action: &str, policy_ids: &impl Debug) -> Self {
         format!(
             "action {action}: no allow policy matched, or a forbid policy matched (forbid policies {policy_ids:?})"
         )
@@ -54,10 +50,7 @@ impl Reason {
     pub fn no_allow_policy_match(action: &str) -> Self {
         format!("no allow policy matched action {action}").into()
     }
-    pub fn not_unconditionally_allowed(
-        action: &str,
-        conditions: &kube_invariants::PolicySet,
-    ) -> Self {
+    pub fn not_unconditionally_allowed(action: &str, conditions: &impl Display) -> Self {
         format!("action {action} is not unconditionally allowed. conditions: '{conditions}'").into()
     }
     pub fn with_cause(self, cause: Reason) -> Self {
@@ -123,12 +116,9 @@ impl Response {
             errors: errors.into_iter().collect(),
         }
     }
-    pub fn conditional(
-        policies: kube_invariants::PolicySet,
-        unknown_jsonpaths_to_uid: HashMap<String, EntityUID>,
-    ) -> Self {
+    pub fn conditional(conditions: Vec<SubjectAccessReviewCondition>) -> Self {
         Self {
-            decision: Decision::Conditional(policies, unknown_jsonpaths_to_uid),
+            decision: Decision::Conditional(conditions),
             reason: Default::default(),
             errors: Default::default(),
         }
@@ -138,7 +128,9 @@ impl Response {
 #[derive(Debug, PartialEq)]
 pub enum Decision {
     Allow,
-    Conditional(kube_invariants::PolicySet, HashMap<String, EntityUID>),
+    /// The request is allowed if the conditions hold for the object of the request: every condition in the
+    /// form the SubjectAccessReview carries it.
+    Conditional(Vec<SubjectAccessReviewCondition>),
     Deny,
     NoOpinion,
 }
@@ -147,10 +139,10 @@ impl Display for Decision {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Decision::Allow => write!(f, "Decision::Allow"),
-            Decision::Conditional(policies, unknown_jsonpaths_to_uid) => write!(
-                f,
-                r#"Decision::Conditional: {policies} ({unknown_jsonpaths_to_uid:?})"#
-            ),
+            Decision::Conditional(conditions) => {
+                let ids: Vec<&str> = conditions.iter().map(|c| c.id.as_str()).collect();
+                write!(f, "Decision::Conditional: {ids:?}")
+            }
             Decision::Deny => write!(f, "Decision::Deny"),
             Decision::NoOpinion => write!(f, "Decision::NoOpinion"),
         }
