@@ -82,7 +82,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("serviceaccounts-allowed"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("serviceaccounts-allowed")) == "true"))))
+            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("serviceaccounts-allowed") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("serviceaccounts-allowed") == "true"))))
           };
 - id: serviceaccount-cannot-create-pods-status-by-the-pods-policy
   title: the subresource is part of the request, so a policy on resourceCombined == "pods" does

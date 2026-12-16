@@ -10,6 +10,7 @@ k8s-apiserver-authz = { path = "../k8s-apiserver-authz" }
 cedar-policy = { workspace = true }
 cedar-policy-core = { workspace = true }
 itertools = { workspace = true }
+nonempty = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 smol_str = { workspace = true }

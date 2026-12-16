@@ -40,7 +40,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
           };
 - id: cond-create-basic-auth-forbidden
   title: create forbidden when the secret has another type
@@ -79,7 +79,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
           };
 - id: cond-create-not-writer-forbidden
   title: create forbidden for a user outside the writers group
@@ -152,7 +152,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
           };
 - id: cond-update-stored-basic-auth-forbidden
   title: update forbidden when the stored secret has another type
@@ -208,7 +208,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
           };
 - id: cond-delete-stored-opaque-allowed
   title: delete allowed when the stored secret is not of type basic-auth
@@ -255,7 +255,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
           };
 - id: cond-delete-stored-basic-auth-forbidden
   title: delete forbidden when the stored secret is of type basic-auth
@@ -302,7 +302,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
           };
 - id: cond-forbid-request-body
   title: a forbid on the request body (data key danger) denies a create the permit
@@ -351,7 +351,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
           };
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
@@ -362,7 +362,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w8"))))
           };
       - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
@@ -372,7 +372,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
           };
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
@@ -420,7 +420,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
           };
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
@@ -431,7 +431,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w9"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w9"))))
           };
       - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
@@ -441,7 +441,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
           };
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role
@@ -539,7 +539,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
           };
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
@@ -550,7 +550,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w10"))))
           };
       - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
@@ -560,5 +560,5 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
           };

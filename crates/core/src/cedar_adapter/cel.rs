@@ -176,6 +176,14 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
             cedar_to_cel(expr, entity_uid_mapper)?,
             attr
         ))),
+        cedar_ast::ExprKind::ExtHasAttr { expr, attrs } => cedar_to_cel(
+            &super::fork::construct_exprs_extended_has::<cedar_ast::ExprBuilder<()>>(
+                expr.as_ref().clone(),
+                attrs,
+                None,
+            ),
+            entity_uid_mapper,
+        ),
         cedar_ast::ExprKind::HasAttr { expr, attr } => Ok(CELExpression::new_unchecked(format!(
             "has({}.{})",
             cedar_to_cel(expr, entity_uid_mapper)?,
