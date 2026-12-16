@@ -1,0 +1,24 @@
+[package]
+name = "kca-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# The authorization engine: no HTTP, no files, no process, no Kubernetes client.
+[dependencies]
+k8s-apiserver-authz = { path = "../k8s-apiserver-authz" }
+anyhow = { workspace = true }
+cedar-policy = { workspace = true }
+cedar-policy-core = { workspace = true }
+cedar-policy-symcc = { workspace = true }
+itertools = { workspace = true }
+nonempty = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+smol_str = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+rand = { workspace = true }
+tokio = { workspace = true }

@@ -3,14 +3,11 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use itertools::Itertools;
-use kubernetes_cedar_authorizer::{
-    cedar_authorizer::{self, symcc::LocalSolverFactory},
-    k8s_authorizer::{
-        self, KubernetesAuthorizer, SubjectAccessReview, SubjectAccessReviewConditionSet,
-        SubjectAccessReviewStatus,
-    },
+use kca_core::{
+    cedar_authorizer::{self, ConditionFormat},
+    k8s_authorizer::{AuthorizerError, SubjectAccessReview},
 };
+use kubernetes_cedar_authorizer::solver::{LocalSolver, LocalSolverFactory};
 
 use axum_server::tls_rustls::RustlsConfig;
 use cedar_policy::PolicySet;
@@ -20,7 +17,6 @@ use std::sync::Arc;
 use axum::extract::State;
 use cedar_policy::SchemaWarning;
 use cedar_policy_core::{extensions::Extensions, validator::json_schema::Fragment};
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use tracing::{error, instrument};
 
@@ -141,8 +137,17 @@ async fn run() -> Result<(), SetupError> {
     )
     .map_err(SetupError::todo)?;
 
+    // The language of the conditions of a conditional answer: `cel`, or `cedar` (the default and any other value).
+    let condition_format = match std::env::var("AUTHORIZATION_RESPONSE_TYPE")
+        .map(|v| v.to_lowercase())
+        .as_deref()
+    {
+        Ok("cel") => ConditionFormat::Cel,
+        _ => ConditionFormat::Cedar,
+    };
+
     let authorizer = Arc::new(
-        cedar_authorizer::CedarKubeAuthorizer::new(policies, LocalSolverFactory)
+        cedar_authorizer::CedarKubeAuthorizer::new(policies, LocalSolverFactory, condition_format)
             .map_err(SetupError::todo)?,
     );
 
@@ -183,8 +188,6 @@ enum SetupError {
     BindFailed(std::io::Error),
     #[error("Failed to install crypto provider")]
     CryptoProviderFailed,
-    #[error("Failed to create Kubernetes client: {0}")]
-    KubernetesClientFailed(#[from] kube::Error),
     #[error("Unknown error: {0}")]
     Unknown(Box<dyn std::error::Error>),
 }
@@ -195,10 +198,21 @@ impl SetupError {
     }
 }
 
-type CedarKubeAuthorizer = cedar_authorizer::authorizer::CedarKubeAuthorizer<
-    cedar_authorizer::symcc::LocalSolverFactory,
-    cedar_authorizer::LocalSolver,
->;
+type CedarKubeAuthorizer = cedar_authorizer::CedarKubeAuthorizer<LocalSolverFactory, LocalSolver>;
+
+/// A request the authorizer could not evaluate: HTTP 500, with the error as the body.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+struct EvaluationFailed(#[from] AuthorizerError);
+
+impl axum::response::IntoResponse for EvaluationFailed {
+    fn into_response(self) -> axum::response::Response {
+        axum::response::Response::builder()
+            .status(axum::http::StatusCode::INTERNAL_SERVER_ERROR)
+            .body(axum::body::Body::from(self.to_string()))
+            .unwrap()
+    }
+}
 
 async fn healthz_handler() -> &'static str {
     "ok"
@@ -213,107 +227,8 @@ async fn readyz_handler() -> &'static str {
 async fn authorize_handler(
     State(authorizer): State<Arc<CedarKubeAuthorizer>>,
     Json(review): Json<SubjectAccessReview>,
-) -> Result<Json<SubjectAccessReview>, k8s_authorizer::AuthorizerError> {
-    let attrs = k8s_authorizer::Attributes::from_subject_access_review(&review)?;
-    let is_authorized = authorizer.is_authorized(attrs).await?;
-
-    let mut conditions_chain = None;
-    // if we have a conditional decision,
-    if let k8s_authorizer::Decision::Conditional(ref policies, ref jsonpaths_to_uid) =
-        is_authorized.decision
-    {
-        // Determine response type from environment variable (defaults to "cedar")
-        let response_type = std::env::var("AUTHORIZATION_RESPONSE_TYPE")
-            .unwrap_or_else(|_| "cedar".to_string())
-            .to_lowercase();
-
-        if response_type == "cel" {
-            let uid_to_celvar = jsonpaths_to_uid.iter().map(|(jsonpath, uid)| {
-                (
-                    uid.clone(),
-                    match jsonpath.as_str() {
-                        "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
-                        "resource.namespace" => "namespaceObject".to_string(),
-                        "resource.request.metadata" => "object.metadata".to_string(),
-                        "resource.stored.metadata" => "oldObject.metadata".to_string(),
-                        _ => match (
-                            jsonpath.strip_prefix("resource.request.v"),
-                            jsonpath.strip_prefix("resource.stored.v"),
-                        ) {
-                            (Some(_), None) => "object".to_string(),
-                            (None, Some(_)) => "oldObject".to_string(),
-                            _ => jsonpath.clone(),
-                        },
-                    },
-                )
-            });
-            let fixup_mappings = HashMap::from([
-                (
-                    "resource.name.value".to_string(),
-                    "request.name".to_string(),
-                ),
-                // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
-                // That is the difference between CEL's request.reuestResource and request.resource
-                (
-                    "resource.apiGroup.value".to_string(),
-                    "request.requestResource.group".to_string(),
-                ),
-                // TODO: Split resourceCombined into resource and subresource
-                (
-                    "namespaceObject.name".to_string(),
-                    "namespaceObject.metadata.name".to_string(),
-                ),
-            ]);
-            let mut entity_uid_mapper =
-                cedar_authorizer::cel::DefaultEntityToCelVariableMapper::new(uid_to_celvar);
-            let cel_conditions =
-                cedar_authorizer::kube_invariants::AuthorizationConditions::from_policy_set(
-                    policies,
-                    &mut entity_uid_mapper,
-                )?;
-            let cel_conditions =
-                cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
-            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
-                allowed: false,
-                denied: false,
-                failure_mode: None,
-                conditions: Some(cel_conditions.to_conditions_chain()),
-            }]);
-        } else {
-            // Default to Cedar response type
-            conditions_chain = Some(vec![SubjectAccessReviewConditionSet {
-                allowed: false,
-                denied: false,
-                failure_mode: None,
-                conditions:
-                    cedar_authorizer::kube_invariants::residual_policy_set_to_conditions_chain(
-                        policies,
-                    ),
-            }]);
-        }
-    }
-
-    let status = Some(SubjectAccessReviewStatus {
-        allowed: is_authorized.decision == k8s_authorizer::Decision::Allow,
-        denied: match is_authorized.decision {
-            k8s_authorizer::Decision::Allow => None,
-            k8s_authorizer::Decision::Conditional(_, _) => None,
-            k8s_authorizer::Decision::Deny => Some(true),
-            k8s_authorizer::Decision::NoOpinion => None,
-        },
-        reason: Some(is_authorized.reason.to_string()),
-        evaluation_error: Some(
-            is_authorized
-                .errors
-                .iter()
-                .map(|e| e.to_string())
-                .join("\n"),
-        ),
-        conditions_chain: conditions_chain,
-    });
-    let review = SubjectAccessReview { status, ..review };
-    // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
-    // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
-
-    Ok(Json(review))
+) -> Result<Json<SubjectAccessReview>, EvaluationFailed> {
+    Ok(Json(
+        kca_core::review::authorize(review, authorizer.as_ref()).await?,
+    ))
 }
