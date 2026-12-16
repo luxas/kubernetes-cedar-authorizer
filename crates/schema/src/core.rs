@@ -19,10 +19,10 @@ pub static K8S_NONRESOURCE_NS: LazyLock<Option<Name>> =
     LazyLock::new(|| Some(Name::from_str("k8s::nonresource").unwrap()));
 
 // TODO: Make it an error to try to use this manually, e.g. through k8s RBAC.
-pub(crate) static RESOURCE_ACTION_ANY: LazyLock<ActionUID> =
+pub static RESOURCE_ACTION_ANY: LazyLock<ActionUID> =
     LazyLock::new(|| ActionUID(K8S_NS.clone(), "*".to_string()));
 
-pub(crate) static NONRESOURCE_ACTION_ANY: LazyLock<ActionUID> =
+pub static NONRESOURCE_ACTION_ANY: LazyLock<ActionUID> =
     LazyLock::new(|| ActionUID(K8S_NONRESOURCE_NS.clone(), "*".to_string()));
 
 // For resource-requests only
@@ -64,11 +64,11 @@ static NONRESOURCE_ACTIONS: LazyLock<[ActionUID; 8]> = LazyLock::new(|| {
     ]
 });
 
-pub(crate) static PRINCIPALS: [&LazyLock<EntityWrapper>; 3] =
+pub static PRINCIPALS: [&LazyLock<EntityWrapper>; 3] =
     [&PRINCIPAL_USER, &PRINCIPAL_SERVICEACCOUNT, &PRINCIPAL_NODE];
 
 // Entity ID is user UID, or a random UUID
-pub(crate) static PRINCIPAL_USER: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+pub static PRINCIPAL_USER: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "User").unwrap(),
     attrs: BTreeMap::from([
         // User "interface"
@@ -95,7 +95,7 @@ pub(crate) static PRINCIPAL_USER: LazyLock<EntityWrapper> = LazyLock::new(|| Ent
     },
 });
 
-pub(crate) static PRINCIPAL_UNAUTHENTICATEDUSER: LazyLock<EntityWrapper> =
+pub static PRINCIPAL_UNAUTHENTICATEDUSER: LazyLock<EntityWrapper> =
     LazyLock::new(|| EntityWrapper {
         name: CedarTypeName::new(K8S_NS.clone(), "UnauthenticatedUser").unwrap(),
         attrs: BTreeMap::from([]),
@@ -111,42 +111,41 @@ pub(crate) static PRINCIPAL_UNAUTHENTICATEDUSER: LazyLock<EntityWrapper> =
         },
     });
 
-pub(crate) static PRINCIPAL_SERVICEACCOUNT: LazyLock<EntityWrapper> =
-    LazyLock::new(|| EntityWrapper {
-        name: CedarTypeName::new(K8S_NS.clone(), "ServiceAccount").unwrap(),
-        attrs: BTreeMap::from([
-            // User "interface"
-            ("username".into(), TypeWrapper::String.required()),
-            (
-                "groups".into(),
-                TypeWrapper::Set(Box::new(TypeWrapper::String)).required(),
-            ),
-            ("uid".into(), TypeWrapper::String.optional()),
-            (
-                "extra".into(),
-                TypeWrapper::EntityRef(MAP_STRINGSTRINGSET.0.full_name()).required(),
-            ),
-            // ServiceAccount-specific
-            ("name".into(), TypeWrapper::String.required()), // TODO: Mount in the "whole" SA here?
-            (
-                "namespace".into(),
-                TypeWrapper::CommonRef(ENTITY_NAMESPACE.name.full_name()).required(),
-            ),
-        ]),
-        kind: TypeKind::EntityType {
-            // TODO: We might want to add "in [k8s::Namespace]" to the type, but not before we know if we _really_ need it.
-            members_of_types: Vec::new(),
-            apply_to_actions_as_principal: Vec::from([
-                Vec::from(RESOURCE_ACTIONS.as_slice()).as_slice(),
-                Vec::from(NONRESOURCE_ACTIONS.as_slice()).as_slice(),
-            ])
-            .concat(), // TODO: How to know all verbs at this point?
-            apply_to_actions_as_resource: Vec::new(),
-            tags: None,
-        },
-    });
+pub static PRINCIPAL_SERVICEACCOUNT: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+    name: CedarTypeName::new(K8S_NS.clone(), "ServiceAccount").unwrap(),
+    attrs: BTreeMap::from([
+        // User "interface"
+        ("username".into(), TypeWrapper::String.required()),
+        (
+            "groups".into(),
+            TypeWrapper::Set(Box::new(TypeWrapper::String)).required(),
+        ),
+        ("uid".into(), TypeWrapper::String.optional()),
+        (
+            "extra".into(),
+            TypeWrapper::EntityRef(MAP_STRINGSTRINGSET.0.full_name()).required(),
+        ),
+        // ServiceAccount-specific
+        ("name".into(), TypeWrapper::String.required()), // TODO: Mount in the "whole" SA here?
+        (
+            "namespace".into(),
+            TypeWrapper::CommonRef(ENTITY_NAMESPACE.name.full_name()).required(),
+        ),
+    ]),
+    kind: TypeKind::EntityType {
+        // TODO: We might want to add "in [k8s::Namespace]" to the type, but not before we know if we _really_ need it.
+        members_of_types: Vec::new(),
+        apply_to_actions_as_principal: Vec::from([
+            Vec::from(RESOURCE_ACTIONS.as_slice()).as_slice(),
+            Vec::from(NONRESOURCE_ACTIONS.as_slice()).as_slice(),
+        ])
+        .concat(), // TODO: How to know all verbs at this point?
+        apply_to_actions_as_resource: Vec::new(),
+        tags: None,
+    },
+});
 
-pub(crate) static PRINCIPAL_NODE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+pub static PRINCIPAL_NODE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "Node").unwrap(),
     attrs: BTreeMap::from([
         // User "interface"
@@ -179,7 +178,7 @@ pub(crate) static PRINCIPAL_NODE: LazyLock<EntityWrapper> = LazyLock::new(|| Ent
 // TODO: Generate the entity ID for all resources non-deterministically, so users can't "abuse" it.
 
 // ID is .metadata.uid of Namespace. Or maybe just the name?
-pub(crate) static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+pub static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "Namespace").unwrap(),
     attrs: BTreeMap::from([
         ("name".into(), TypeWrapper::String.required()),
@@ -197,7 +196,7 @@ pub(crate) static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| E
 });
 
 // ID is just a random UUID to avoid people depending on the Entity ID.
-pub(crate) static RESOURCE_RESOURCE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+pub static RESOURCE_RESOURCE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "Resource").unwrap(),
     attrs: BTreeMap::from([
         ("apiGroup".into(), TypeWrapper::String.required()),
@@ -221,29 +220,28 @@ pub(crate) static RESOURCE_RESOURCE: LazyLock<EntityWrapper> = LazyLock::new(|| 
 });
 
 // ID is just a random UUID to avoid people depending on the Entity ID.
-pub(crate) static RESOURCE_NONRESOURCEURL: LazyLock<EntityWrapper> =
-    LazyLock::new(|| EntityWrapper {
-        name: CedarTypeName::new(K8S_NONRESOURCE_NS.clone(), "NonResourceURL").unwrap(),
-        attrs: BTreeMap::from([("path".into(), TypeWrapper::String.required())]),
-        kind: TypeKind::EntityType {
-            members_of_types: Vec::new(),
-            apply_to_actions_as_principal: Vec::new(),
-            apply_to_actions_as_resource: Vec::from([
-                Vec::from(NONRESOURCE_ACTIONS.as_slice()).as_slice()
-            ])
-            .concat(),
-            tags: None,
-        },
-    });
+pub static RESOURCE_NONRESOURCEURL: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+    name: CedarTypeName::new(K8S_NONRESOURCE_NS.clone(), "NonResourceURL").unwrap(),
+    attrs: BTreeMap::from([("path".into(), TypeWrapper::String.required())]),
+    kind: TypeKind::EntityType {
+        members_of_types: Vec::new(),
+        apply_to_actions_as_principal: Vec::new(),
+        apply_to_actions_as_resource: Vec::from([
+            Vec::from(NONRESOURCE_ACTIONS.as_slice()).as_slice()
+        ])
+        .concat(),
+        tags: None,
+    },
+});
 
 pub(super) static META_NS: LazyLock<Option<Name>> =
     LazyLock::new(|| Some(Name::from_str("meta").unwrap()));
 
 // TODO: Evaluate the EntityWrapper again
-pub(crate) static MAP_STRINGSTRING: LazyLock<(CedarTypeName, EntityType<RawName>)> =
+pub static MAP_STRINGSTRING: LazyLock<(CedarTypeName, EntityType<RawName>)> =
     LazyLock::new(|| make_stringmap_type((&TypeWrapper::String).into(), None).unwrap());
 
-pub(crate) static MAP_STRINGSTRINGSET: LazyLock<(CedarTypeName, EntityType<RawName>)> =
+pub static MAP_STRINGSTRINGSET: LazyLock<(CedarTypeName, EntityType<RawName>)> =
     LazyLock::new(|| {
         // TODO: Add an optional "first" property for the values.
         make_stringmap_type(
@@ -360,6 +358,6 @@ mod test {
             .expect("test schema can be displayed");
         println!("{core_fragment}");
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden("src/schema/testfiles/core.cedarschema", &core_fragment_str);
+        crate::util::assert_golden("testfiles/core.cedarschema", &core_fragment_str);
     }
 }

@@ -15,7 +15,7 @@ use kubernetes_cedar_authorizer::cvc5;
 use testcases::case::{case_files, load_files, PolicySet, Request, Run};
 use testcases::sar::{self, Decision};
 
-const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
@@ -149,7 +149,7 @@ fn the_policies_validate_against_their_schemas() {
 /// writes it: `cedar format -w <file>`.
 #[test]
 fn the_policy_files_are_formatted() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = &Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = std::process::Command::new("git")
         .args(["ls-files", "--", "*.cedar"])
         .current_dir(root)
