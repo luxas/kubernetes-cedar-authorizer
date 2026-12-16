@@ -65,18 +65,16 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy4
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels)
           ? (''serviceaccounts-allowed'' in resource.namespaceMetadata.labels) : false)
           ? (resource.namespaceMetadata.labels[''serviceaccounts-allowed''] == ''true'')
           : false) : false) : false) : false) : false) : false) : false)'
     cedar:
-    - conditions:
-      - id: policy4
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(

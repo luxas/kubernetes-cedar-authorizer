@@ -1,12 +1,13 @@
-//! The SubjectAccessReview of the tests: the official type of `k8s-openapi`, plus the one field it lacks.
+//! The SubjectAccessReview of the tests: the official type of `k8s-openapi`, plus what Kubernetes v1.38.0-rc.0 adds.
 //!
 //! Checked against `k8s-openapi` 0.25.0 with the feature `v1_33` (the version `kube` 1.1.0 is built for):
 //! `api::authorization::v1::SubjectAccessReviewStatus` has `allowed`, `denied`, `evaluationError` and `reason`.
-//! It lacks the proposed conditional-authorization field `status.conditionsChain` (a list of condition sets, each
-//! with `allowed`, `denied`, `failureMode` and `conditions` of `id`, `effect`, `type`, `condition`,
-//! `description`). Only that field and the types below it are hand-written (`ConditionSet`, `Condition`,
-//! `ConditionEffect`). `SubjectAccessReview`, its spec, its status and the `SelfSubjectAccessReview` are
-//! `k8s-openapi`'s.
+//! It lacks the conditional-authorization fields of v1.38.0-rc.0 (`types.go` at `3e91cbd`): `spec.authorizationOptions`
+//! and `status.conditionalDecision` (a `ConditionsAwareDecision`: a `type` and its member, here a `conditionsMap` of
+//! `denyConditions`, `noOpinionConditions` and `allowConditions`, each condition with `id`, `condition`, `type` and
+//! `description`, or a `union` of the decisions of several authorizers). Only those are hand-written
+//! (`ConditionsAwareDecision`, `ConditionsMap`, `Condition`, `UnionedDecision`). `SubjectAccessReview`, its spec, its
+//! status and the `SelfSubjectAccessReview` are `k8s-openapi`'s.
 //!
 //! The decode is strict on the wire so that a renamed or dropped field fails a test (the server's own type and
 //! a decode into it share the same serde code, so a round trip alone would not notice): the body is checked as
@@ -20,59 +21,121 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Go `ConditionsAwareDecision`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConditionSet {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub allowed: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub denied: bool,
+pub struct ConditionsAwareDecision {
+    pub r#type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure_mode: Option<String>,
+    pub conditions_map: Option<ConditionsMap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conditions: Option<Vec<Condition>>,
+    pub union: Option<Vec<UnionedDecision>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_opinion: Option<Value>,
 }
 
+/// One authorizer's decision in a `Union`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UnionedDecision {
+    #[serde(default)]
+    pub authorizer_name: String,
+    pub decision: ConditionsAwareDecision,
+}
+
+/// Go `ConditionsMap`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConditionsMap {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deny_conditions: Vec<Condition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub no_opinion_conditions: Vec<Condition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_conditions: Vec<Condition>,
+}
+
+/// Go `Condition`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Condition {
     pub id: String,
-    pub effect: ConditionEffect,
-    pub r#type: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub condition: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub r#type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub enum ConditionEffect {
-    Allow,
-    DenyRequest,
-    DenyNoOpinion,
-}
-
-impl ConditionSet {
-    /// The set as the tests compare it. The server does not fix two things, and a case cannot state them:
-    /// the order of the conditions (the API says they are an unordered set keyed by `id`), and the uuid that
-    /// the Cedar translation puts in the name of an entity (`meta::V1ObjectMeta::"<uuid>"`) in each answer.
-    /// The conditions are sorted by `id` and the uuids are numbered by their first appearance in a condition.
-    pub fn normalized(&self) -> ConditionSet {
-        let mut set = self.clone();
-        if let Some(conditions) = &mut set.conditions {
-            conditions.sort_by(|a, b| a.id.cmp(&b.id));
-            for c in conditions {
+impl ConditionsMap {
+    /// The map as the tests compare it. The server does not fix two things, and a case cannot state them:
+    /// the order of the conditions in a list (the API says each is a set keyed by `id`), and the uuid that the
+    /// Cedar translation puts in the name of an entity (`meta::V1ObjectMeta::"<uuid>"`) in each answer. The
+    /// conditions are sorted by `id` and the uuids are numbered by their first appearance in a condition.
+    pub fn normalized(&self) -> ConditionsMap {
+        let mut map = self.clone();
+        for list in [
+            &mut map.deny_conditions,
+            &mut map.no_opinion_conditions,
+            &mut map.allow_conditions,
+        ] {
+            list.sort_by(|a, b| a.id.cmp(&b.id));
+            for c in list {
                 c.condition = number_uuids(&c.condition);
             }
         }
-        set
+        map
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.deny_conditions.is_empty()
+            && self.no_opinion_conditions.is_empty()
+            && self.allow_conditions.is_empty()
     }
 }
 
-/// The chain as the tests compare it: see `ConditionSet::normalized`.
-pub fn normalized(chain: &Option<Vec<ConditionSet>>) -> Option<Vec<ConditionSet>> {
-    chain
-        .as_ref()
-        .map(|sets| sets.iter().map(ConditionSet::normalized).collect())
+impl ConditionsAwareDecision {
+    /// The leaves of the decision, depth first, with the name of the authorizer of each (empty at the top).
+    pub fn leaves(&self) -> Vec<(String, &ConditionsAwareDecision)> {
+        match &self.union {
+            Some(union) if self.r#type == "Union" => union
+                .iter()
+                .flat_map(|unioned| {
+                    unioned
+                        .decision
+                        .leaves()
+                        .into_iter()
+                        .map(|(name, leaf)| {
+                            let name = if name.is_empty() {
+                                unioned.authorizer_name.clone()
+                            } else {
+                                name
+                            };
+                            (name, leaf)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+            _ => vec![(String::new(), self)],
+        }
+    }
+
+    /// The `ConditionsMap` of the decision, when it is one.
+    pub fn conditions_map(&self) -> Option<&ConditionsMap> {
+        (self.r#type == "ConditionsMap")
+            .then_some(self.conditions_map.as_ref())
+            .flatten()
+    }
+}
+
+/// The map as the tests compare it: see `ConditionsMap::normalized`.
+pub fn normalized(map: Option<&ConditionsMap>) -> Option<ConditionsMap> {
+    map.map(ConditionsMap::normalized)
 }
 
 /// Replaces each uuid (8-4-4-4-12 hex digits) with `<uuid1>`, `<uuid2>`, ... by first appearance.
@@ -110,13 +173,13 @@ fn number_uuids(text: &str) -> String {
     out
 }
 
-/// The keys `status` may have: the four of `k8s-openapi` and `conditionsChain`.
+/// The keys `status` may have: the four of `k8s-openapi` and `conditionalDecision`.
 const STATUS_KEYS: [&str; 5] = [
     "allowed",
     "denied",
     "reason",
     "evaluationError",
-    "conditionsChain",
+    "conditionalDecision",
 ];
 
 /// The kind of an answer, as the tests state it.
@@ -129,11 +192,11 @@ pub enum Kind {
     NoOpinion,
 }
 
-/// A decoded answer: the official status and the conditions chain, which the official status lacks.
+/// A decoded answer: the official status and the conditional decision, which the official status lacks.
 #[derive(Debug, Clone)]
 pub struct Answer {
     pub status: SubjectAccessReviewStatus,
-    pub conditions_chain: Option<Vec<ConditionSet>>,
+    pub conditional_decision: Option<ConditionsAwareDecision>,
 }
 
 /// A request body: the spec in an official `SubjectAccessReview`, which serializes `apiVersion` and `kind`.
@@ -143,6 +206,16 @@ pub fn request(spec: SubjectAccessReviewSpec) -> SubjectAccessReview {
         spec,
         status: None,
     }
+}
+
+/// A request body of a client that handles conditional decisions: `spec.authorizationOptions` with the decision types
+/// of Go `ConditionalAuthorizationDecisionTypesList`. An answer to it may have `status.conditionalDecision`.
+pub fn conditional_request(spec: SubjectAccessReviewSpec) -> Value {
+    let mut body = serde_json::to_value(request(spec)).expect("a review serializes");
+    body["spec"]["authorizationOptions"] = serde_json::json!({
+        "handledDecisionTypes": ["Allow", "ConditionsMap", "Deny", "NoOpinion", "Union"]
+    });
+    body
 }
 
 impl Answer {
@@ -161,7 +234,7 @@ impl Answer {
         if !status.contains_key("allowed") {
             return Err(format!("status has no allowed: {body}"));
         }
-        let conditions_chain = match status.get("conditionsChain") {
+        let conditional_decision = match status.get("conditionalDecision") {
             Some(chain) => {
                 Some(serde_json::from_value(chain.clone()).map_err(|e| format!("{e}: {body}"))?)
             }
@@ -171,7 +244,7 @@ impl Answer {
             .map_err(|e| format!("{e}: {body}"))?;
         Ok(Answer {
             status,
-            conditions_chain,
+            conditional_decision,
         })
     }
 
@@ -185,11 +258,7 @@ impl Answer {
 
     pub fn kind(&self) -> Kind {
         let status = &self.status;
-        if self
-            .conditions_chain
-            .as_ref()
-            .is_some_and(|c| !c.is_empty())
-        {
+        if self.conditional_decision.is_some() {
             Kind::Conditional
         } else if status.allowed {
             Kind::Allow
@@ -204,8 +273,9 @@ impl Answer {
         self.status.reason.as_deref().unwrap_or_default()
     }
 
-    /// Checks the shape of the answer: a conditional answer neither allows nor denies at the top, and
-    /// `allowed` and `denied` are not both true.
+    /// Checks the shape of the answer: a conditional answer neither allows nor denies at the top, and has no
+    /// reason and no evaluation error (Go: they must have their zero values), and `allowed` and `denied` are not
+    /// both true.
     pub fn check_shape(&self) -> Result<(), String> {
         let status = &self.status;
         if status.allowed && status.denied == Some(true) {
@@ -213,6 +283,16 @@ impl Answer {
         }
         if self.kind() == Kind::Conditional && (status.allowed || status.denied == Some(true)) {
             return Err("a conditional answer must have allowed false and denied unset".into());
+        }
+        if self.kind() == Kind::Conditional
+            && (!self.reason().is_empty()
+                || !status
+                    .evaluation_error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .is_empty())
+        {
+            return Err("a conditional answer must have no reason and no evaluation error".into());
         }
         Ok(())
     }
@@ -238,10 +318,10 @@ mod tests {
     }
 
     #[test]
-    fn a_renamed_chain_fails() {
+    fn a_renamed_decision_fails() {
         let body = ALLOW.replace(
             r#""allowed":true"#,
-            r#""allowed":false,"conditionChain":[]"#,
+            r#""allowed":false,"conditionsDecision":{}"#,
         );
         assert!(Answer::decode(&body).unwrap_err().contains("unknown key"));
     }
@@ -256,21 +336,17 @@ mod tests {
         );
         let c = |id: &str| Condition {
             id: id.into(),
-            effect: ConditionEffect::Allow,
             r#type: "t".into(),
             condition: "c".into(),
             description: None,
         };
-        let set = ConditionSet {
-            allowed: false,
-            denied: false,
-            failure_mode: None,
-            conditions: Some(vec![c("policy4"), c("policy3")]),
+        let map = ConditionsMap {
+            allow_conditions: vec![c("policy4"), c("policy3")],
+            ..Default::default()
         };
-        let ids: Vec<_> = set
+        let ids: Vec<_> = map
             .normalized()
-            .conditions
-            .unwrap()
+            .allow_conditions
             .iter()
             .map(|c| c.id.clone())
             .collect();
@@ -278,13 +354,40 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_is_conditional() {
-        let chain = r#""allowed":false,"conditionsChain":[{"conditions":[{"id":"a","effect":"DenyNoOpinion","type":"t","condition":"c"}]}]"#;
-        let a = Answer::decode(&ALLOW.replace(r#""allowed":true"#, chain)).unwrap();
+    fn a_conditions_map_is_conditional() {
+        let decision = r#""allowed":false,"conditionalDecision":{"type":"ConditionsMap","conditionsMap":{"noOpinionConditions":[{"id":"example.com/a","type":"t","condition":"c"}]}}"#;
+        let a = Answer::decode(&ALLOW.replace(r#""allowed":true"#, decision)).unwrap();
         assert_eq!(a.kind(), Kind::Conditional);
+        a.check_shape().unwrap();
+        let decision = a.conditional_decision.unwrap();
         assert_eq!(
-            a.conditions_chain.unwrap()[0].conditions.as_ref().unwrap()[0].effect,
-            ConditionEffect::DenyNoOpinion
+            decision.conditions_map().unwrap().no_opinion_conditions[0].id,
+            "example.com/a"
+        );
+        assert_eq!(decision.leaves().len(), 1);
+    }
+
+    #[test]
+    fn the_leaves_of_a_union_are_named_by_their_authorizer() {
+        let decision: ConditionsAwareDecision = serde_json::from_value(serde_json::json!({
+            "type": "Union",
+            "union": [
+                {"authorizerName": "cedar", "decision": {"type": "ConditionsMap", "conditionsMap": {}}},
+                {"authorizerName": "rbac", "decision": {"type": "Allow", "allow": {}}}
+            ]
+        }))
+        .unwrap();
+        let leaves: Vec<_> = decision
+            .leaves()
+            .into_iter()
+            .map(|(name, leaf)| (name, leaf.r#type.clone()))
+            .collect();
+        assert_eq!(
+            leaves,
+            [
+                ("cedar".to_string(), "ConditionsMap".to_string()),
+                ("rbac".to_string(), "Allow".to_string())
+            ]
         );
     }
 }

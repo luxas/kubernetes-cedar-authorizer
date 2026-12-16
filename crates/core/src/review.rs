@@ -1,13 +1,17 @@
 //! The answer to a SubjectAccessReview, from any authorizer.
 
 use crate::k8s_authorizer::{
-    Attributes, AuthorizerError, Decision, KubernetesAuthorizer, SubjectAccessReview,
-    SubjectAccessReviewConditionSet, SubjectAccessReviewStatus,
+    Attributes, AuthorizerError, ConditionsAwareDecision, ConditionsMap, Decision, FailureDecision,
+    KubernetesAuthorizer, SubjectAccessReview, SubjectAccessReviewStatus,
 };
 
 /// Asks the authorizer about the request of the review, and returns the review with its status set.
 ///
 /// An error is a request the authorizer could not evaluate: the caller answers it as a failure, not as a review.
+///
+/// A conditional decision is a `ConditionsMap` in `status.conditionalDecision` when the client handles conditions
+/// (`spec.authorizationOptions`); a client that does not gets the decision it fails closed to (Go
+/// `FailureDecision`): Deny if a condition could deny, else NoOpinion.
 pub async fn authorize(
     review: SubjectAccessReview,
     authorizer: &impl KubernetesAuthorizer,
@@ -15,11 +19,23 @@ pub async fn authorize(
     let attrs = Attributes::from_subject_access_review(&review)?;
     let response = authorizer.is_authorized(attrs).await?;
 
+    let conditional_decision = match response.decision {
+        Decision::Conditional(ref conditions) => Some(ConditionsAwareDecision::conditions_map(
+            conditions.iter().cloned().collect::<ConditionsMap>(),
+        )),
+        Decision::Allow | Decision::Deny | Decision::NoOpinion => None,
+    };
+    // What a client that does not handle conditions gets instead.
+    let (conditional_decision, failed_closed) = match conditional_decision {
+        Some(decision) if !review.handles_conditions() => (None, Some(decision.failure_decision())),
+        decision => (decision, None),
+    };
+
     let status = Some(SubjectAccessReviewStatus {
         allowed: response.decision == Decision::Allow,
-        denied: match response.decision {
-            Decision::Deny => Some(true),
-            Decision::Allow | Decision::Conditional(_) | Decision::NoOpinion => None,
+        denied: match (&response.decision, failed_closed) {
+            (Decision::Deny, _) | (_, Some(FailureDecision::Deny)) => Some(true),
+            _ => None,
         },
         reason: Some(response.reason.to_string()),
         evaluation_error: Some(
@@ -30,15 +46,7 @@ pub async fn authorize(
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
-        conditions_chain: match response.decision {
-            Decision::Conditional(conditions) => Some(vec![SubjectAccessReviewConditionSet {
-                allowed: false,
-                denied: false,
-                failure_mode: None,
-                conditions: Some(conditions),
-            }]),
-            Decision::Allow | Decision::Deny | Decision::NoOpinion => None,
-        },
+        conditional_decision,
     });
     // TODO: Handle generateName precision; we cannot do an exact match, but we can do a prefix match.
     // Or try it out, most likely the server already generated a name from the prefix at the time AdmissionReview is sent.
@@ -49,7 +57,8 @@ pub async fn authorize(
 mod tests {
     use super::*;
     use crate::k8s_authorizer::{
-        Reason, Response, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect,
+        AuthorizationOptions, Condition, Reason, Response, SubjectAccessReviewCondition,
+        SubjectAccessReviewConditionEffect,
     };
 
     /// Gives the answer it was made with, once.
@@ -110,7 +119,7 @@ mod tests {
         assert_eq!(status.denied, None);
         assert_eq!(status.reason.as_deref(), Some("allowed by policy0"));
         assert_eq!(status.evaluation_error.as_deref(), Some(""));
-        assert!(status.conditions_chain.is_none());
+        assert!(status.conditional_decision.is_none());
     }
 
     #[tokio::test]
@@ -126,35 +135,79 @@ mod tests {
                 r#"action get: no allow policy matched, or a forbid policy matched (forbid policies ["policy3"])"#
             )
         );
-        assert!(status.conditions_chain.is_none());
+        assert!(status.conditional_decision.is_none());
+    }
+
+    fn conditions() -> Vec<SubjectAccessReviewCondition> {
+        let condition = |id: &str, effect| SubjectAccessReviewCondition {
+            id: id.to_string(),
+            effect,
+            r#type: "example.com/a-type".to_string(),
+            condition: format!("the condition of {id}"),
+            description: None,
+        };
+        vec![
+            condition(
+                "example.com/policy0",
+                SubjectAccessReviewConditionEffect::Allow,
+            ),
+            condition(
+                "example.com/policy1",
+                SubjectAccessReviewConditionEffect::DenyNoOpinion,
+            ),
+            condition(
+                "example.com/policy2",
+                SubjectAccessReviewConditionEffect::Allow,
+            ),
+        ]
     }
 
     #[tokio::test]
-    async fn a_conditional_answer_is_one_condition_set_that_neither_allows_nor_denies() {
-        let condition = SubjectAccessReviewCondition {
-            id: "policy0".to_string(),
-            effect: SubjectAccessReviewConditionEffect::Allow,
-            r#type: "example.com/a-type".to_string(),
-            condition: "a condition".to_string(),
-            description: None,
-        };
-        let status = status_of(Ok(Response::conditional(vec![condition]))).await;
+    async fn a_conditional_answer_is_a_conditions_map_for_a_client_that_handles_conditions() {
+        let mut get_pods = get_pods();
+        get_pods.authorization_options = Some(AuthorizationOptions::conditional());
+        let status = authorize(
+            get_pods,
+            &Fake::new(Ok(Response::conditional(conditions()))),
+        )
+        .await
+        .unwrap()
+        .status
+        .unwrap();
         assert!(!status.allowed);
         assert_eq!(status.denied, None);
         assert_eq!(status.reason.as_deref(), Some(""));
-        let chain = status.conditions_chain.unwrap();
-        assert_eq!(chain.len(), 1);
-        assert!(!chain[0].allowed && !chain[0].denied);
-        assert!(chain[0].failure_mode.is_none());
-        let conditions = chain[0].conditions.as_ref().unwrap();
-        assert_eq!(conditions.len(), 1);
-        assert_eq!(conditions[0].id, "policy0");
+        let decision = status.conditional_decision.unwrap();
+        assert_eq!(decision.r#type, "ConditionsMap");
+        let map = decision.conditions_map.unwrap();
+        let ids = |list: &[Condition]| list.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         assert_eq!(
-            conditions[0].effect,
-            SubjectAccessReviewConditionEffect::Allow
+            ids(&map.allow_conditions),
+            ["example.com/policy0", "example.com/policy2"]
         );
-        assert_eq!(conditions[0].r#type, "example.com/a-type");
-        assert_eq!(conditions[0].condition, "a condition");
+        assert_eq!(ids(&map.no_opinion_conditions), ["example.com/policy1"]);
+        assert!(map.deny_conditions.is_empty());
+        assert_eq!(map.allow_conditions[0].r#type, "example.com/a-type");
+        assert_eq!(
+            map.allow_conditions[0].condition,
+            "the condition of example.com/policy0"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_client_that_does_not_handle_conditions_gets_the_failure_decision() {
+        // No authorizationOptions: unconditional decisions only. No condition can deny: NoOpinion.
+        let status = status_of(Ok(Response::conditional(conditions()))).await;
+        assert!(!status.allowed);
+        assert_eq!(status.denied, None);
+        assert!(status.conditional_decision.is_none());
+        // A condition that could deny: Deny.
+        let mut deny = conditions();
+        deny[1].effect = SubjectAccessReviewConditionEffect::DenyRequest;
+        let status = status_of(Ok(Response::conditional(deny))).await;
+        assert!(!status.allowed);
+        assert_eq!(status.denied, Some(true));
+        assert!(status.conditional_decision.is_none());
     }
 
     #[tokio::test]

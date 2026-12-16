@@ -1,4 +1,4 @@
-apiVersion: apiserver.config.k8s.io/v1beta1
+apiVersion: apiserver.config.k8s.io/v1
 kind: AuthorizationConfiguration
 authorizers:
 - type: Node
@@ -14,6 +14,11 @@ authorizers:
     # NOTE: NoOpinion is just for development. 
     # Production workloads should likely use `Deny`
     failurePolicy: NoOpinion 
+    # AuthorizationConditionsReviews go to /conditionsreview (the second context of the kubeconfig); the API server
+    # asks the webhook for conditional decisions only when this is set
+    conditionsReview:
+      version: v1alpha1
+      kubeConfigContextName: conditions
     connectionInfo:
       type: KubeConfigFile
       kubeConfigFile: /kubernetes-cedar-authorizer/authorization-webhook-kubeconfig.yaml
