@@ -6,7 +6,8 @@ tests/parity/run.sh <base commit> [--all-types]
 
 builds the webhook of `<base commit>` (in a worktree under `tests/parity/.work`) and of this tree, starts both with
 the same schema and policies, sends both the same SubjectAccessReviews and prints every answer that differs. It needs
-`cvc5` like the tests do (`CVC5` names the binary), and no cluster. The exit code is 0 if no answer differs.
+`cvc5` like the tests do (`CVC5` names the binary; `BASE_CVC5` names another one for the base build, when the two
+need different versions), and no cluster. The exit code is 0 if no answer differs.
 
 Use it for a change that should not change any answer, or to see exactly which answers a change changes. The cases
 in `tests/testfiles` check the answers someone wrote down; this checks that nothing else moved.

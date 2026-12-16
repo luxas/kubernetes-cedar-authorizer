@@ -1,0 +1,257 @@
+# The `cedar:` condition texts of the conditional cases as Cedar luxas/cedar@792e6d2 printed them, before the
+# workspace moved to cedar-policy/cedar@ea938ca (Cedar 4.15). Copied by script from the case files of the commit
+# before the move. The integration test condition_texts_agree checks that each one parses, with the pinned Cedar, to
+# the same policy as the text its case records now.
+- file: conditional
+  case: cond-create-opaque-allowed
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+    };
+- file: conditional
+  case: cond-create-basic-auth-forbidden
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+    };
+- file: conditional
+  case: cond-update-stored-opaque-allowed
+  id: kubernetes.cedarpolicy.com/policy1
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+    };
+- file: conditional
+  case: cond-update-stored-basic-auth-forbidden
+  id: kubernetes.cedarpolicy.com/policy1
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+    };
+- file: conditional
+  case: cond-delete-stored-opaque-allowed
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+    };
+- file: conditional
+  case: cond-delete-stored-basic-auth-forbidden
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+    };
+- file: conditional
+  case: cond-forbid-request-body
+  id: kubernetes.cedarpolicy.com/policy5
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+    };
+- file: conditional
+  case: cond-forbid-request-body
+  id: kubernetes.cedarpolicy.com/policy3
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
+    };
+- file: conditional
+  case: cond-forbid-request-body
+  id: kubernetes.cedarpolicy.com/policy4
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+    };
+- file: conditional
+  case: cond-create-data-key-allowed
+  id: kubernetes.cedarpolicy.com/policy5
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+    };
+- file: conditional
+  case: cond-create-data-key-allowed
+  id: kubernetes.cedarpolicy.com/policy3
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w9"))))
+    };
+- file: conditional
+  case: cond-create-data-key-allowed
+  id: kubernetes.cedarpolicy.com/policy4
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+    };
+- file: conditional
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy5
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+    };
+- file: conditional
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy3
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
+    };
+- file: conditional
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy4
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+    };
+- file: demo
+  case: demo-secret-basic-auth-create-allowed
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+    };
+- file: demo
+  case: demo-secret-opaque-create-forbidden
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+    };
+- file: demo
+  case: demo-configmap-owner-label-create-allowed
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+    };
+- file: demo
+  case: demo-configmap-other-owner-create-forbidden
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+    };
+- file: demo
+  case: demo-configmap-no-label-create-forbidden
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+    };
+- file: simple
+  case: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
+  id: kubernetes.cedarpolicy.com/policy4
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("serviceaccounts-allowed"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("serviceaccounts-allowed")) == "true"))))
+    };
+- file: conditional
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  id: kubernetes.cedarpolicy.com/policy5
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+    };
+- file: conditional
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  id: kubernetes.cedarpolicy.com/policy6
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true
+    };
