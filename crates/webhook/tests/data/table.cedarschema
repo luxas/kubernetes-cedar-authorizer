@@ -4,8 +4,10 @@
 // The annotations map the resources to the entity types.
 
 namespace meta {
-  type Labels = { "serviceaccounts-allowed"?: String, "env"?: String };
-  type ObjectMeta = { "name"?: String, "labels"?: Labels };
+  type Labels = {
+    "serviceaccounts-allowed"?: String, "env"?: String, "allowed-ingress"?: String, "clearancelevel"?: String
+  };
+  type ObjectMeta = { "name"?: String, "namespace"?: String, "labels"?: Labels };
   type Extra = {};
 }
 
@@ -49,9 +51,10 @@ namespace core {
 
   type NodeV1 = { "metadata"?: meta::ObjectMeta };
   type VersionedNode = { "v1"?: NodeV1 };
+  // nodes are cluster-scoped: no namespace
   @resource("nodes")
   entity Node = {
-    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "apiGroup": String, "resource": String, "subresource"?: String, "name"?: String,
     "request"?: VersionedNode, "stored"?: VersionedNode
   };
 

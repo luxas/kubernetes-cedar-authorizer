@@ -1,5 +1,5 @@
-//! Reads (`get`, `list`, `watch`), the verb `*` and non-resource requests are answered NoOpinion by this
-//! version of the webhook, even when a policy would allow them: the authorizer decides writes only.
+//! The verb `*` and non-resource requests are answered NoOpinion, even when a policy would allow them: the
+//! authorizer decides one verb on one resource type at a time. Reads are in `reads.rs`.
 
 mod common;
 
@@ -21,16 +21,14 @@ fn resource_spec(verb: &str) -> Value {
 }
 
 #[test]
-fn reads_and_the_star_verb_are_no_opinion() {
+fn the_star_verb_is_no_opinion() {
     let service = common::service_with(POLICIES, false);
     // control: the same policy allows a write
     assert_eq!(status(&service, resource_spec("delete"))["allowed"], true);
-    for verb in ["get", "list", "watch", "*"] {
-        let status = status(&service, resource_spec(verb));
-        assert_eq!(status["allowed"], false, "{verb}: {status}");
-        assert!(status["denied"].is_null(), "{verb}: {status}");
-        assert!(status["conditionalDecision"].is_null(), "{verb}: {status}");
-    }
+    let status = status(&service, resource_spec("*"));
+    assert_eq!(status["allowed"], false, "{status}");
+    assert!(status["denied"].is_null(), "{status}");
+    assert!(status["conditionalDecision"].is_null(), "{status}");
 }
 
 #[test]

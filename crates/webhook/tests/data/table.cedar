@@ -47,6 +47,22 @@ when {
   resource.stored.v1.spec.nodeName == principal.nodeName
 };
 
+// the contour and istio ingress controllers can list and watch the secrets that allow all ingresses
+// (allowed-ingress=*) or this one, and that carry a clearancelevel label other than supersecret and confidential
+@id("ingress-secrets")
+permit (principal is k8s::ServiceAccount, action in [k8s::Action::"list", k8s::Action::"watch"], resource is core::Secret)
+when {
+  ["contour", "istio"].contains(principal.serviceAccountName) &&
+  resource has stored && resource.stored has v1 && resource.stored.v1 has metadata &&
+  resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has "allowed-ingress" &&
+  (resource.stored.v1.metadata.labels["allowed-ingress"] == "*" ||
+   resource.stored.v1.metadata.labels["allowed-ingress"] == principal.serviceAccountName) &&
+  resource.stored.v1.metadata.labels has clearancelevel
+} unless {
+  resource.stored.v1.metadata.labels.clearancelevel == "supersecret" ||
+  resource.stored.v1.metadata.labels.clearancelevel == "confidential"
+};
+
 // oidc users can watch secrets
 @id("oidc-secrets")
 permit (principal is k8s::User, action == k8s::Action::"watch", resource is core::Secret)

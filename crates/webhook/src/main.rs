@@ -82,7 +82,27 @@ async fn run() -> Result<(), String> {
         },
         if config.debug_counters { "on" } else { "off" }
     );
-    let service = Arc::new(service::Service::new(authorizer, config.debug_counters));
+    let mut service = service::Service::new(authorizer, config.debug_counters);
+    // The solver of the reads (cvc5 through the solver pool). Without it, a read that needs it is answered
+    // Deny (a forbid is open) or NoOpinion, never Allow.
+    match kca_symcc::PoolSource::new(kca_symcc::PoolConfig {
+        max_solvers: kca_symcc::SOLVER_SLOTS,
+        ..Default::default()
+    })
+    .await
+    {
+        Ok(source) => {
+            let timeout = std::time::Duration::from_millis(config.read_solver_timeout_milliseconds);
+            let oracle = kca_symcc::SymccOracle::new(source, timeout, kca_symcc::SOLVER_SLOTS);
+            service = service.with_read_oracle(Arc::new(oracle));
+            info!(
+                "Read solver ready (timeout {} ms)",
+                config.read_solver_timeout_milliseconds
+            );
+        }
+        Err(error) => warn!("No read solver ({error}): reads that need one are not allowed"),
+    }
+    let service = Arc::new(service);
     // PID 1 in a container gets SIGTERM, not SIGINT.
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|error| error.to_string())?;

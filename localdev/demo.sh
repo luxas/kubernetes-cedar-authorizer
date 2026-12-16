@@ -62,10 +62,13 @@ run "3. alice can create a basic-auth secret" ok - \
 run "4. alice cannot list secrets unconstrained" fail "forbidden" \
   "${KUBECTL[@]}" get secrets --as alice
 
-# 5. A list with a field selector: this version of the webhook answers reads NoOpinion, so the
-#    conditional read policy has no effect yet
-echo "5. alice can list secrets with a type field selector"
-echo "  SKIPPED: this version answers reads NoOpinion"
+# 5. Allowed: the read policy allows every secret the field selector can return
+run "5. alice can list secrets with a type field selector" ok - \
+  "${KUBECTL[@]}" get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
+if ! grep -q "basic-secret" <<<"${LAST_OUT}"; then
+  echo "  FAIL: the list does not contain basic-secret"
+  failures=$((failures + 1))
+fi
 
 "${KUBECTL[@]}" delete secret basic-secret --ignore-not-found >/dev/null 2>&1
 

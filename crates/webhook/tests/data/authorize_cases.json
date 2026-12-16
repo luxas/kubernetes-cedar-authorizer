@@ -1,5 +1,5 @@
 {
- "_comment": "Each case is a SubjectAccessReview spec and the expected answer of the binary over HTTPS: allow, conditional or no_opinion. status: live (the answer comes from the policies), ignored (an allow or a conditional answer this version does not give; reason says why), vacuous (the expected no_opinion is given for the reason named, not because of the policies; the case runs and is counted). detail_rows check the form of a conditional answer and of an allow.",
+ "_comment": "Each case is a SubjectAccessReview spec and the expected answer of the binary over HTTPS: allow, conditional, deny or no_opinion. note: why an expected answer changed. status: live (the answer comes from the policies), ignored (an allow or a conditional answer this version does not give; reason says why), vacuous (the expected no_opinion is given for the reason named, not because of the policies; the case runs and is counted). detail_rows check the form of a conditional answer and of an allow.",
  "cases": [
   {
    "id": "superadmin-can-do-anything-on-any-verb",
@@ -41,7 +41,7 @@
    "id": "admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde",
    "description": "admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
    "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "reason": "the group or the resource * is out of scope: this authorizer decides one resource type at a time",
    "spec": {
     "user": "admin",
     "resourceAttributes": {
@@ -166,8 +166,7 @@
   {
    "id": "a-node-can-only-get-its-own-node-object",
    "description": "a node can only get its own node object",
-   "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -184,8 +183,7 @@
   {
    "id": "a-node-cannot-get-other-nodes",
    "description": "a node cannot get other nodes",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -202,8 +200,7 @@
   {
    "id": "node-1-can-watch-its-own-pods-cluster-wide-except-in-the-sup",
    "description": "node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
-   "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -238,8 +235,7 @@
   {
    "id": "node-1-cannot-watch-all-pods-cluster-wide",
    "description": "node-1 cannot watch all pods cluster-wide",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -251,13 +247,13 @@
      "name": ""
     }
    },
-   "expected": "no_opinion"
+   "expected": "deny",
+   "note": "was no_opinion: the earlier authorizer answered NoOpinion here; the supersecret forbid may apply to an object this read can return, and a forbid that may apply is Deny"
   },
   {
    "id": "node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is",
    "description": "node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:node:node-1",
     "resourceAttributes": {
@@ -293,8 +289,7 @@
   {
    "id": "lucas-can-get-pods-in-the-notinstorage-namespace",
    "description": "lucas can get pods in the notinstorage namespace",
-   "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "lucas",
     "groups": [
@@ -315,7 +310,7 @@
    "id": "lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op",
    "description": "lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)",
    "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "reason": "the group or the resource * is out of scope: this authorizer decides one resource type at a time",
    "spec": {
     "user": "lucas",
     "groups": [
@@ -336,7 +331,7 @@
    "id": "user-should-not-be-able-to-get-resource-foo-across-all-api-g",
    "description": "user should not be able to get resource foo across all API groups when resource.apiGroup='*'",
    "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "reason": "the group or the resource * is out of scope: this authorizer decides one resource type at a time",
    "spec": {
     "user": "explicitwildcardshouldfail",
     "resourceAttributes": {
@@ -354,7 +349,7 @@
    "id": "user-should-be-able-to-get-resource-foo-across-all-api-group",
    "description": "user should be able to get resource foo across all API groups when resource.apiGroup is omitted",
    "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "reason": "the group or the resource * is out of scope: this authorizer decides one resource type at a time",
    "spec": {
     "user": "omittedconditionok",
     "resourceAttributes": {
@@ -372,7 +367,7 @@
    "id": "singleitemwatch-can-watch-pod-bar-in-the-foo-namespace",
    "description": "singleitemwatch can watch pod bar in the foo namespace",
    "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "reason": "with the version * the selectors cannot narrow the objects: the supersecret forbid may apply, so the read is Deny (fails closed)",
    "spec": {
     "user": "singleitemwatch",
     "resourceAttributes": {
@@ -407,8 +402,7 @@
   {
    "id": "singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t",
    "description": "singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "singleitemwatch",
     "resourceAttributes": {
@@ -438,13 +432,13 @@
      }
     }
    },
-   "expected": "no_opinion"
+   "expected": "deny",
+   "note": "was no_opinion: the earlier authorizer answered NoOpinion here; the supersecret forbid may apply to an object this read can return, and a forbid that may apply is Deny"
   },
   {
    "id": "contour-can-list-secrets-cluster-wide-except-the-supersecret",
    "description": "contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels",
-   "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -487,13 +481,65 @@
      }
     }
    },
+   "expected": "no_opinion",
+   "note": "was allow: the policy needs a clearancelevel label, and the selector clearancelevel NotIn (supersecret, confidential) also matches secrets without one (Kubernetes semantics), so not every secret this list can return is allowed; the next case adds clearancelevel Exists"
+  },
+  {
+   "id": "contour-can-list-secrets-with-a-clearancelevel-cluster-wide",
+   "description": "contour can list secrets cluster-wide that carry a clearancelevel label other than supersecret and confidential, except in the supersecret namespace",
+   "status": "live",
+   "spec": {
+    "user": "system:serviceaccount:foo:contour",
+    "resourceAttributes": {
+     "verb": "list",
+     "group": "",
+     "version": "v1",
+     "resource": "secrets",
+     "namespace": "",
+     "name": "",
+     "labelSelector": {
+      "requirements": [
+       {
+        "key": "allowed-ingress",
+        "operator": "In",
+        "values": [
+         "contour",
+         "*"
+        ]
+       },
+       {
+        "key": "clearancelevel",
+        "operator": "NotIn",
+        "values": [
+         "supersecret",
+         "confidential"
+        ]
+       },
+       {
+        "key": "clearancelevel",
+        "operator": "Exists"
+       }
+      ]
+     },
+     "fieldSelector": {
+      "requirements": [
+       {
+        "key": "metadata.namespace",
+        "operator": "NotIn",
+        "values": [
+         "supersecret"
+        ]
+       }
+      ]
+     }
+    }
+   },
    "expected": "allow"
   },
   {
    "id": "contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr",
    "description": "contour cannot list istio's secrets cluster-wide, if the secret has the correct labels",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -542,8 +588,7 @@
   {
    "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-sec",
    "description": "contour cannot list secrets cluster-wide, if confidential secrets could match the label selector",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -590,8 +635,7 @@
   {
    "id": "contour-cannot-list-secrets-cluster-wide-if-confidential-or",
    "description": "contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match the label selector (whole clearancelevel label selector omitted)",
-   "status": "vacuous",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "system:serviceaccount:foo:contour",
     "resourceAttributes": {
@@ -631,8 +675,7 @@
   {
    "id": "oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the",
    "description": "oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace",
-   "status": "ignored",
-   "reason": "reads (get, list, watch) are answered NoOpinion until reads are supported",
+   "status": "live",
    "spec": {
     "user": "oidc:foo",
     "resourceAttributes": {

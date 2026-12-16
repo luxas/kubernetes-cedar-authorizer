@@ -212,8 +212,7 @@ kubectl create secret --as alice generic basic-secret --type=kubernetes.io/basic
 # Fail to get secrets unconstrained, as no policy allows this
 kubectl get secrets --as alice
 
-# Listing secrets with a field selector: this version of the webhook answers reads NoOpinion, so it is
-# forbidden although a policy for it exists
+# Succeed in listing secrets with a field selector, as the policy allows every secret the selector can return
 kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
 ```
 
@@ -250,6 +249,7 @@ It serves HTTP/1.1 over TLS and reads its settings from the environment at start
 | `CEDAR_POLICY_DIR` | A directory of `*.cedar` files, read in file name order. A directory without any policy is a start-up error. |
 | `CEDAR_POLICY_FILE` | Alias kept from earlier versions: one policy file. Setting both is an error. |
 | `CEDAR_DEBUG_COUNTERS` | `1` turns on `GET /debug/counters`. |
+| `CEDAR_READ_SOLVER_TIMEOUT_MS` | The bound on one solver query of a read, 1 to 3000, default 2000. A read asks up to two queries; its answer takes at most twice this plus half a second, which must stay below the webhook `timeout` of the API server's authorization configuration. `CVC5` names the cvc5 binary (default `cvc5` on `PATH`). |
 
 A policy's `@id` annotation is its id. Without one, the id is `policy<n>` in a policy file and `<file stem>.policy<n>` in
 a policy directory, with `n` counting from 0. Ids must be unique.
@@ -281,9 +281,22 @@ and the old object under their API version. Annotations map the resources to the
 on a namespace (`""` for the core group), `@resource("<plural>")` and, for a subresource, `@subresource("<name>")` on
 an entity type. See `crates/webhook/tests/data/table.cedarschema` for an example.
 
-This version decides writes (`create`, `update`, `patch`, `delete`, `deletecollection`, `impersonate`,
-`unsafe-delete-ignore-read-errors`). Reads (`get`, `list`, `watch`), the verb `*`, constrained impersonation and
-non-resource requests are answered NoOpinion. Conditions are Cedar residual policies. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
+Writes (`create`, `update`, `patch`, `delete`, `deletecollection`, `impersonate`,
+`unsafe-delete-ignore-read-errors`) can get conditions, which are Cedar residual policies. Reads (`get`, `list`,
+`watch`) never get conditions: no enforcement point evaluates them for a read. What partial evaluation leaves open
+for a read is answered with [SymCC] and cvc5 (the solver pool of `cedar-policy-symcc`), over the objects the label
+and field selectors and the name and namespace of the request can match:
+
+- Deny if a `forbid` may apply to one of those objects, or if the solver gives no answer while a `forbid` is open;
+- Allow if every one of those objects is permitted;
+- NoOpinion otherwise, and whenever the solver gives no answer and no `forbid` is open.
+
+A selector requirement the schema cannot express (an undeclared field or label key) is left out, so the read is
+judged as a broader one; with the version `*`, the selectors cannot narrow the objects at all. A type the schema
+gives no `namespace` is cluster-scoped. Each solver query is bounded by `CEDAR_READ_SOLVER_TIMEOUT_MS`; without
+cvc5 the webhook starts, logs a warning, and allows no read that needs the solver.
+
+The verb `*`, constrained impersonation and non-resource requests are answered NoOpinion. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
 SubjectAccessReview wire before v1.38.
 
 ## Running the tests
@@ -297,9 +310,9 @@ cargo test --workspace --locked --all-targets
 ```
 
 Two of the tests under `crates/webhook/tests/` start the real binary over TLS (they need `openssl` and `curl`):
-`authorize_cases.rs` sends the 33 SubjectAccessReviews of `data/authorize_cases.json` and checks the answers, and
+`authorize_cases.rs` sends the 34 SubjectAccessReviews of `data/authorize_cases.json` and checks the answers, and
 `http_contract.rs` checks the probes and the request and response shape. The integration tests `mapping.rs`,
-`service.rs`, `annotations.rs` and `read_pins.rs` run the webhook's service in process.
+`service.rs`, `annotations.rs`, `no_opinion_pins.rs` and `reads.rs` run the webhook's service in process.
 The end-to-end tests on kind are described in [e2e/README.md](./e2e/README.md) (`make e2e`).
 
 The golden files under `crates/schema/testfiles` are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
@@ -350,5 +363,6 @@ This project:
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
 [cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.1
+[SymCC]: https://github.com/cedar-policy/cedar/tree/main/cedar-policy-symcc
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
