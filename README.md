@@ -313,6 +313,13 @@ allowed on the strength of a requirement that was not read. A type the schema
 gives no `namespace` is cluster-scoped. Each solver query is bounded by `CEDAR_READ_SOLVER_TIMEOUT_MS`; without
 cvc5 the webhook starts, logs a warning, and allows no read that needs the solver.
 
+A read whose selectors match no object at all (such as `spec.nodeName In [a]` together with `spec.nodeName In [b]`)
+reads nothing. It is Allow when some `permit` is open for the request, because every object of an empty selection
+is then permitted, and NoOpinion when none is open. Both answers grant access to no object.
+
+The `namespaces` resource must map to an entity type that declares `namespace`: the API server sets the namespace of
+a request for a Namespace to its own name, and a request that names a namespace for a type without one is Deny.
+
 The verb `*`, constrained impersonation and non-resource requests are answered NoOpinion. `docs/GETTING_STARTED.md` and `docs/impersonation.md` describe the
 SubjectAccessReview wire before v1.38.
 
