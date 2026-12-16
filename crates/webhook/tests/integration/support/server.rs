@@ -11,8 +11,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-/// The fixture of the contract tests.
-const SCHEMA: &str = concat!(
+/// The schema of the case files, and the fixture of the contract tests.
+pub const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/testfiles/e2e.cedarschema"
 );

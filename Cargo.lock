@@ -1693,6 +1693,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-parity"
+version = "0.1.0"
+dependencies = [
+ "k8s-openapi",
+ "rcgen",
+ "reqwest",
+ "serde_json",
+ "testcases",
+]
+
+[[package]]
 name = "kca-schema"
 version = "0.1.0"
 dependencies = [

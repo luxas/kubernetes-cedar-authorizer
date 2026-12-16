@@ -1,0 +1,58 @@
+schema: e2e.cedarschema
+cases:
+- id: selectors-deletecollection-with-the-owner-selector-allowed
+  title: deletecollection with a label selector that selects only the user's own configmaps is allowed
+  status:
+    run:
+      request:
+        user: e2e-janitor
+        verb: deletecollection
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: owner
+            operator: In
+            values:
+            - e2e-janitor
+      cedar:
+        allow:
+          reason: 'action deletecollection: the policies allow every object that the selectors select'
+      sar_only: a verb the kind suite cannot perform
+- id: selectors-deletecollection-without-a-selector-no-opinion
+  title: deletecollection without a selector could delete configmaps of others, so it is not allowed, and it gets no
+    conditions
+  status:
+    run:
+      request:
+        user: e2e-janitor
+        verb: deletecollection
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+      sar_only: a verb the kind suite cannot perform
+- id: selectors-deletecollection-with-another-owner-no-opinion
+  title: deletecollection with a label selector for another owner is not allowed
+  status:
+    run:
+      request:
+        user: e2e-janitor
+        verb: deletecollection
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: owner
+            operator: In
+            values:
+            - e2e-someone-else
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+      sar_only: a verb the kind suite cannot perform
