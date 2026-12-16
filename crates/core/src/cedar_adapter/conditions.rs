@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use cedar_policy_core::ast::EntityUID;
 
 use super::cel::DefaultEntityToCelVariableMapper;
-use super::kube_invariants::{self, AuthorizationConditions};
+use super::{AuthorizationConditions, PolicySet};
 use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
 
 /// The language the conditions are written in.
@@ -21,16 +21,15 @@ pub enum ConditionFormat {
 impl ConditionFormat {
     /// `policies` are the residual policies; `jsonpaths_to_uid` says which unknown entity stands for which path
     /// of the request (for example `resource.request.metadata`).
-    pub(super) fn write(
+    pub(crate) fn write(
         self,
-        policies: &kube_invariants::PolicySet,
+        policies: &PolicySet,
         jsonpaths_to_uid: &HashMap<String, EntityUID>,
     ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
         match self {
-            ConditionFormat::Cedar => Ok(kube_invariants::residual_policy_set_to_conditions_chain(
-                policies,
-            )
-            .unwrap_or_default()),
+            ConditionFormat::Cedar => {
+                Ok(super::residual_policy_set_to_conditions_chain(policies).unwrap_or_default())
+            }
             ConditionFormat::Cel => {
                 let uid_to_celvar = jsonpaths_to_uid.iter().map(|(jsonpath, uid)| {
                     (

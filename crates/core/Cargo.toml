@@ -7,7 +7,6 @@ rust-version.workspace = true
 # The authorization engine: no HTTP, no files, no process, no Kubernetes client.
 [dependencies]
 k8s-apiserver-authz = { path = "../k8s-apiserver-authz" }
-anyhow = { workspace = true }
 cedar-policy = { workspace = true }
 cedar-policy-core = { workspace = true }
 cedar-policy-symcc = { workspace = true }

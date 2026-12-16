@@ -3,6 +3,8 @@ use cedar_policy_core::tpe::err::TPEError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SchemaError {
+    #[error("{0}")]
+    Parse(String),
     #[error(transparent)]
     SchemaError(Box<cedar_policy_core::validator::SchemaError>),
     #[error(transparent)]
