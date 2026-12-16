@@ -85,6 +85,7 @@ demo:
 reviewable:
 	cargo fmt
 	cargo test --locked --all-targets
+	cargo test --locked --manifest-path tests/cases/Cargo.toml
 
 # Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
 .PHONY: check-test-targets

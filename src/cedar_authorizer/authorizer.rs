@@ -776,9 +776,10 @@ mod test {
         use std::str::FromStr;
         use std::sync::Arc;
 
-        let policies = PolicySet::from_str(include_str!("testfiles/simple.cedar")).unwrap();
+        let policies =
+            PolicySet::from_str(include_str!("../../tests/testfiles/simple.cedar")).unwrap();
         let (schema, _) = Fragment::from_cedarschema_str(
-            include_str!("testfiles/simple.cedarschema"),
+            include_str!("../../tests/testfiles/simple.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();
