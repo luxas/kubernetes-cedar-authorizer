@@ -134,44 +134,12 @@ when { principal.username like "oidc:*" && resource has stored.metadata.labels &
 // oidc-front-proxy group members can impersonate users with the oidc: prefix
 permit (
     principal is k8s::User,
-    action in [k8s::Action::"constrainedimpersonate", k8s::Action::"impersonate"],
+    action == k8s::Action::"impersonate",
     resource is io::k8s::authentication::users
 ) when {
     principal.groups.contains("oidc-front-proxy") &&
     resource.name like "oidc:*"
 };
-
-// Unconditional Allow.
-
-// oidc-front-proxy group members can impersonate groups with the oidc: prefix, but only if the impersonated user also has the oidc: prefix
-permit (
-    principal is k8s::User,
-    action == k8s::Action::"constrainedimpersonate",
-    resource is io::k8s::authentication::groups
-) when {
-    principal.groups.contains("oidc-front-proxy") &&
-    resource.name like "oidc:*" &&
-    context.impersonatedPrincipal.username like "oidc:*"
-};
-
-// CEL Condition: request.user.username.startsWith("oidc:")
-
-// node-agent foo ServiceAccount can impersonate the node it is scheduled on, but only to get pods (e.g. not Secrets)
-permit (
-    principal is k8s::ServiceAccount,
-    action == k8s::Action::"constrainedimpersonate",
-    resource is io::k8s::authentication::nodes
-) when {
-    principal.serviceAccountName == "node-agent-foo" &&
-    principal.serviceAccountNamespace == "node-agent-foo-ns" &&
-    principal.extra.hasTag("authentication.kubernetes.io/node-name") &&
-    principal.extra.getTag("authentication.kubernetes.io/node-name") == [resource.name] &&
-    context.impersonatedAction == "get" &&
-    context.impersonatedResource.apiGroup == "" &&
-    context.impersonatedResource.resourceCombined == "pods"
-};
-
-// CEL Condition: request.verb == "get" && request.resource.apiGroup == "" && request.resource.resource == "pods"
 
 // scheduledwatch may watch the pods that are scheduled: the ones that have a spec, which in this schema always has a
 // node name (spec.nodeName is required).

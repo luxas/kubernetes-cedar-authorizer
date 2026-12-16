@@ -74,24 +74,6 @@ namespace k8s {
     context: {}
   };
 
-  action "constrainedimpersonate" in ["*"] appliesTo {
-    principal: [k8s::User, k8s::ServiceAccount, k8s::Node], // Should unauthenticated users & nodes ever be allowed to impersonate?
-    resource: [k8s::Resource,io::k8s::authentication::users, io::k8s::authentication::nodes, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
-    context: {
-      "impersonatedPrincipal": {
-        // Other UserInfo fields than username. Predicates on these are returned in the condition.
-        "username": __cedar::String,
-        // TODO: Rewrite the schema such that the type for groups is UnknownStringSet,
-        // and the type for username and uid is UnknownString, such that they can be left unknown.
-        "groups"?: Set<__cedar::String>,
-        "uid"?: __cedar::String,
-        "extra"?: meta::StringToStringMap,
-      },
-      "impersonatedAction": __cedar::String,
-      "impersonatedResource": k8s::Resource
-    }
-  };
-
   action "*" appliesTo {
     principal: [k8s::User, k8s::ServiceAccount, k8s::Node, k8s::UnauthenticatedUser],
     resource: [k8s::Resource, core::pods, core::pods_status, core::nodes, core::secrets, io::k8s::authentication::users, io::k8s::authentication::nodes, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
