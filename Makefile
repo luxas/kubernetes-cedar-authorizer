@@ -66,13 +66,6 @@ kind: image-build certs
 	@echo "Creating kind cluster without the Cedar authorizer during bootstrapping"
 	cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
 	kind create cluster --config ${KIND_CONFIG}
-	@echo "Creating kubeconfig for the authorizing webhook to communicate with the API server"
-	$(DOCKER) exec -i ${KIND_CLUSTER}-control-plane \
-		/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
-		--org system:authorizers \
-		--client-name system:authorizer:kubernetes-cedar-authorizer \
-		--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
-	kubectl apply -f localdev/webhook-rbac.yaml
 	./localdev/kind-with-registry.sh
 	@echo "Waiting for the webhook pod"
 	for i in $$(seq 1 60); do \

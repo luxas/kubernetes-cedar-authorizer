@@ -1,5 +1,5 @@
 // The schema of the local development cluster (`make kind`), in the shape the webhook reads, with the
-// annotations that map the resources to the entity types. It describes only what localdev/mount/e2e.cedar
+// annotations that map the resources to the entity types. It describes only what localdev/mount/policies/e2e.cedar
 // needs.
 
 namespace meta {

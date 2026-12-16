@@ -42,7 +42,7 @@ COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
 COPY --from=builder /tmp/cvc5 /usr/local/bin/
 
 ENV RUST_BACKTRACE=1
-ENV RUST_LOG=debug,h2=error
+ENV RUST_LOG=debug
 
 USER 65532:65532
 
