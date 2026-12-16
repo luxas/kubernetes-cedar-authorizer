@@ -300,7 +300,10 @@ and field selectors and the name and namespace of the request can match:
 - NoOpinion otherwise, and whenever the solver gives no answer and no `forbid` is open.
 
 A selector requirement the schema cannot express (an undeclared field or label key) is left out, so the read is
-judged as a broader one; with the version `*`, the selectors cannot narrow the objects at all. A type the schema
+judged as a broader one; with the version `*`, the selectors cannot narrow the objects at all. For the same reason
+only the first 16 label requirements and the first 16 field requirements are read, and a requirement with more than
+16 values is left out: a larger selector costs the solver no more than one at these limits, and it is never
+allowed on the strength of a requirement that was not read. A type the schema
 gives no `namespace` is cluster-scoped. Each solver query is bounded by `CEDAR_READ_SOLVER_TIMEOUT_MS`; without
 cvc5 the webhook starts, logs a warning, and allows no read that needs the solver.
 

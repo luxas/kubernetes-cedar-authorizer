@@ -10,9 +10,10 @@ The tests that use the solver fail with a clear message if cvc5 is missing or ha
 cargo test --workspace --locked --all-targets
 ```
 
-Two of the integration tests under `crates/webhook/tests/` start the real binary over TLS (they need `openssl` and `curl`):
+Three of the integration tests under `crates/webhook/tests/` start the real binary over TLS (they need `openssl` and `curl`):
 `authorize_cases.rs` sends 34 SubjectAccessReviews from `data/authorize_cases.yaml`
-and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
+and checks the answers, `http_contract.rs` checks the probes and the request and response shape, and
+`selector_limits.rs` checks that reads with very large selectors are answered and not allowed.
 The integration tests `mapping.rs`, `service.rs`, `annotations.rs`, `no_opinion_pins.rs` and `reads.rs` run the webhook's service in process.
 The end-to-end tests on kind are described in [e2e/README.md](./e2e/README.md) (`make e2e`).
 

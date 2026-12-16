@@ -19,7 +19,10 @@
 //! Limits, stated: the solver quantifies over objects that satisfy the schema, so an object the schema types more narrowly than the
 //! stored data (a CRD that preserves unknown fields) is outside what a `Holds` covers. One compiled schema serves every read of an
 //! oracle (a webhook has one schema; `warm` compiles it at start). The slots of timed-out queries are held for a minute, so
-//! four slow queries make the reads that need a solver wait one timeout and then fail closed for that minute.
+//! four slow queries make the reads that need a solver wait one timeout and then fail closed for that minute. A larger
+//! selector costs no more than one at the limits: the selection policy reads a bounded number of requirements and values
+//! (`kca_core::kubernetes::MAX_SELECTOR_REQUIREMENTS`) and joins them as a balanced tree, so its compile recurses only
+//! as deep as the logarithm of its size.
 //!
 //! Trust: a `Holds` verdict trusts cvc5, Cedar's SMT encoder and the Rust verifier of `cedar-policy-symcc`.
 
