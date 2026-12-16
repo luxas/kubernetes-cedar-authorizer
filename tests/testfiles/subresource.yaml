@@ -1,9 +1,6 @@
 cases:
 - id: subresource-update-pods-status-by-its-policy
   title: a policy on core::pods_status allows update on pods/status (the version of the entity is V1PodStatus)
-  status: pending
-  reason: the core drops the subresource of a SubjectAccessReview and answers this as an update on pods, which the
-    policy on core::pods_status does not match (no opinion)
   sar:
     user: e2e-status-updater
     resourceAttributes:
@@ -17,8 +14,6 @@ cases:
   answer: allow
 - id: subresource-update-pods-status-by-another-user
   title: the policy on core::pods_status is for one user, so another user gets no opinion on update on pods/status
-  status: pending
-  reason: 'vacuous without subresource-update-pods-status-by-its-policy: it would pass with no policy at all'
   sar:
     user: e2e-status-other
     resourceAttributes:
@@ -45,9 +40,6 @@ cases:
   answer: allow
 - id: subresource-connect-pods-exec-is-an-untyped-resource
   title: a connect on pods/exec has versions that are record types, not entity types, and is authorized
-  status: pending
-  reason: 'the core drops the subresource of a SubjectAccessReview and answers HTTP 500: resource type core::pods is
-    not valid for the action connect'
   sar:
     user: e2e-exec-user
     resourceAttributes:

@@ -139,9 +139,6 @@ cases:
   answer: no_opinion
 - id: rbac-subresource-token-create-allowed
   title: 'subresource: the token requester can create a service account token'
-  status: pending
-  reason: the core drops the subresource of a SubjectAccessReview and answers this as a create on serviceaccounts,
-    which the policy on core::serviceaccounts_token does not match (no opinion)
   user: e2e-token-requester
   setup:
   - verb: create
@@ -170,8 +167,6 @@ cases:
     name: e2e-sa
 - id: rbac-subresource-other-user-forbidden
   title: 'subresource: another user cannot create a service account token'
-  status: pending
-  reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with no policy at all'
   user: e2e-token-requester2
   setup:
   - verb: create

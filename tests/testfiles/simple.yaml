@@ -89,9 +89,6 @@ cases:
 - id: serviceaccount-cannot-create-pods-status-by-the-pods-policy
   title: the subresource is part of the request, so a policy on resourceCombined == "pods" does
     not match a create on pods/status
-  status: pending
-  reason: the core drops the subresource of a SubjectAccessReview and answers this as a create on pods
-    (conditional)
   sar:
     user: system:serviceaccount:foo:bar
     resourceAttributes:
@@ -106,9 +103,6 @@ cases:
 - id: node-cannot-watch-pods-status-by-a-policy-on-core-pods
   title: a subresource has its own entity type (core::pods_status), so a policy on core::pods
     does not match a watch on pods/status (the same watch on pods is allowed)
-  status: pending
-  reason: the core drops the subresource of a SubjectAccessReview and answers this as a watch on pods
-    (allow)
   sar:
     user: system:node:node-1
     resourceAttributes:

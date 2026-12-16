@@ -35,7 +35,7 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 - The client is `kube` (`src/api.rs`): `Api<DynamicObject>` for the requests, and a client with `impersonate` and
   `impersonate_groups` for each user.
 - `status: pending` with a `reason` keeps a case out of the run. It is listed in the summary and never
-  counted as passed. Each pending case states in its `reason` what the core does instead.
+  counted as passed. No case is pending now.
 - `--repeat N` runs every live case N times; all runs must pass.
 
 Exit codes: 0 every live case passed, 1 a case failed, 2 setup error (including a live case that did not run, and a run in which a
