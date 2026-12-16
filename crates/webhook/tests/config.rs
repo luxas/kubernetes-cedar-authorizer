@@ -169,3 +169,20 @@ fn load_reads_the_schema_and_a_policy_directory() {
         .unwrap()
         .contains("/missing.cedarschema"));
 }
+
+#[test]
+fn an_entry_named_cedar_that_is_not_a_readable_file_is_refused() {
+    let dir = directory("unreadable");
+    std::fs::write(dir.join("a.cedar"), "permit(principal, action, resource);").unwrap();
+    std::fs::write(dir.join("other.txt"), "ignored").unwrap();
+    config::policies_of_directory(&dir).unwrap();
+    // a directory
+    std::fs::create_dir(dir.join("sub.cedar")).unwrap();
+    let error = config::policies_of_directory(&dir).unwrap_err();
+    assert!(error.contains("sub.cedar: not a regular file"), "{error}");
+    std::fs::remove_dir(dir.join("sub.cedar")).unwrap();
+    // a dangling link
+    std::os::unix::fs::symlink(dir.join("missing"), dir.join("dangling.cedar")).unwrap();
+    let error = config::policies_of_directory(&dir).unwrap_err();
+    assert!(error.contains("dangling.cedar"), "{error}");
+}
