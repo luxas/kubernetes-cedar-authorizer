@@ -833,108 +833,215 @@ impl KubernetesEntityBuilder {
     /// never dropped alone, because `In` with fewer values would narrow the selection.
     pub fn selection_policy(&self, attributes: &Attributes, entity_type: &str) -> String {
         let resource = format!("{entity_type}::{}", cedar_string(RESERVED_RESOURCE_ID));
+        let declared = |path: &[&str]| self.schema_types.path_type(entity_type, path);
+        // an object is a record or, in the schema generator's shape, an entity
+        let is_object = |t: Option<SchemaType>| {
+            matches!(
+                t,
+                Some(SchemaType::Record { .. }) | Some(SchemaType::Entity(_))
+            )
+        };
         // a type the schema gives no `stored` (a subresource, a review) has no object to select: the selection is everything
         // of that type. Requiring `has "stored"` there would make it empty and every question about it vacuously true.
-        if !matches!(
-            self.schema_types.path_type(entity_type, &["stored"]),
-            Some(SchemaType::Record { .. })
-        ) {
+        if !matches!(declared(&["stored"]), Some(SchemaType::Record { .. })) {
             return "permit (principal, action, resource) when { true };".to_string();
         }
         let mut clauses: Vec<String> = vec![format!("{resource} has \"stored\"")];
         let version = attributes.api_version.as_str();
-        let declared = |path: &[&str]| self.schema_types.path_type(entity_type, path);
         let version_ok = !version.is_empty()
             && version != "*"
-            && matches!(
-                declared(&["stored", version]),
-                Some(SchemaType::Record { .. })
-            );
+            && !OBJECT_ATTRIBUTES.contains(&version)
+            && is_object(declared(&["stored", version]));
         if version_ok {
-            let object = cedar_path(&resource, &["stored", version]);
             clauses.push(format!(
                 "{resource}[\"stored\"] has {}",
                 cedar_string(version)
             ));
-            let metadata_declared = matches!(
-                declared(&["stored", version, "metadata"]),
-                Some(SchemaType::Record { .. })
-            );
-            if metadata_declared {
-                clauses.push(format!("{object} has \"metadata\""));
-                let metadata = cedar_path(&object, &["metadata"]);
-                // name and namespace of the object are those of the request: a policy about `resource.name` or
-                // `resource.namespace` is a policy about the object
-                for (attribute, known) in [
-                    ("name", &attributes.name),
-                    ("namespace", &attributes.namespace),
-                ] {
-                    if !matches!(
-                        declared(&["stored", version, "metadata", attribute]),
+        }
+        // the metadata: beside the versions in the generator's shape (any version), else in the object of the version
+        let metadata_at: Option<Vec<&str>> = if is_object(declared(&["stored", "metadata"])) {
+            Some(vec!["stored"])
+        } else if version_ok && is_object(declared(&["stored", version, "metadata"])) {
+            Some(vec!["stored", version])
+        } else {
+            None
+        };
+        // the field selectors on metadata.name and metadata.namespace select by the resource's own name and namespace,
+        // which are those of the object: this is what ties a policy about `resource.name` or `resource.namespace` to the
+        // objects of a read, also where the object's metadata does not declare them
+        for requirement in attributes
+            .field_selector
+            .iter()
+            .take(MAX_SELECTOR_REQUIREMENTS)
+        {
+            let attribute = match requirement.key.as_str() {
+                "metadata.name" => "name",
+                "metadata.namespace" => "namespace",
+                _ => continue,
+            };
+            if requirement.values.len() > MAX_REQUIREMENT_VALUES {
+                continue;
+            }
+            let resource_has = format!("{resource} has {}", cedar_string(attribute));
+            let value = format!("{resource}[{}]", cedar_string(attribute));
+            let listed: Vec<String> = requirement
+                .values
+                .iter()
+                .filter(|value| !value.is_empty())
+                .cloned()
+                .collect();
+            // `value` is one of the listed (non-empty) values
+            // `members`: each is "value is one of the listed (non-empty) values" over one view of the value; In
+            // needs all of them, NotIn none of them
+            let members: Vec<String> = match declared(&[attribute]) {
+                Some(SchemaType::String) => {
+                    vec![format!("{}.contains({value})", cedar_set(&listed))]
+                }
+                // the namespace entity of the generator: its id is the namespace name, and so is its `name` where it
+                // declares one; both hold for every object of the read, and a policy may compare either
+                // (`resource.namespace == k8s::Namespace::"kube-system"`, `resource.namespace.name == "kube-system"`)
+                Some(SchemaType::Entity(namespace_type)) => {
+                    let uids: Vec<String> = listed
+                        .iter()
+                        .map(|value| format!("{namespace_type}::{}", cedar_string(value)))
+                        .collect();
+                    let mut members = vec![format!("[{}].contains({value})", uids.join(", "))];
+                    if matches!(
+                        self.schema_types
+                            .path_type_of_entity(&namespace_type, &["name"]),
                         Some(SchemaType::String)
                     ) {
+                        members.push(format!(
+                            "{}.contains({value}[\"name\"])",
+                            cedar_set(&listed)
+                        ));
+                    }
+                    members
+                }
+                _ => continue,
+            };
+            let all_in = members.join(" && ");
+            let none_in = members
+                .iter()
+                .map(|member| format!("!({member})"))
+                .collect::<Vec<_>>()
+                .join(" && ");
+            let empty_listed = listed.len() < requirement.values.len();
+            // an empty value stands for "no such attribute" (the field of a missing object is "", as in Go)
+            match requirement.operator.as_str() {
+                "In" if !requirement.values.is_empty() => clauses.push(if empty_listed {
+                    format!("(({resource_has} && {all_in}) || !({resource_has}))")
+                } else {
+                    format!("({resource_has} && {all_in})")
+                }),
+                "NotIn" if !requirement.values.is_empty() => clauses.push(if empty_listed {
+                    format!("({resource_has} && {none_in})")
+                } else {
+                    format!("(({resource_has} && {none_in}) || !({resource_has}))")
+                }),
+                _ => {}
+            }
+        }
+        if let Some(base_path) = &metadata_at {
+            let base = cedar_path(&resource, base_path);
+            clauses.push(format!("{base} has \"metadata\""));
+            let metadata = cedar_path(&base, &["metadata"]);
+            let mut metadata_path = base_path.clone();
+            metadata_path.push("metadata");
+            let at = |rest: &[&str]| {
+                let mut path = metadata_path.clone();
+                path.extend_from_slice(rest);
+                declared(&path)
+            };
+            // name and namespace of the object, where its metadata declares them, are those of the request (known) or
+            // of the resource (unknown, which is what ties a policy about `resource.namespace` to the object)
+            for (attribute, known) in [
+                ("name", &attributes.name),
+                ("namespace", &attributes.namespace),
+            ] {
+                if !matches!(at(&[attribute]), Some(SchemaType::String)) {
+                    continue;
+                }
+                let object_has = format!("{metadata} has {}", cedar_string(attribute));
+                let object_value = format!("{metadata}[{}]", cedar_string(attribute));
+                let resource_has = format!("{resource} has {}", cedar_string(attribute));
+                let resource_value = format!("{resource}[{}]", cedar_string(attribute));
+                if known.is_empty()
+                    && (attribute == "namespace" || READ_VERBS.contains(&attributes.verb.as_str()))
+                    && matches!(declared(&[attribute]), Some(SchemaType::String))
+                {
+                    clauses.push(format!(
+                        "(({resource_has} && {object_has} && {resource_value} == {object_value}) || (!({resource_has}) && !({object_has})))"
+                    ));
+                } else if !known.is_empty() {
+                    clauses.push(format!(
+                        "{object_has} && {object_value} == {}",
+                        cedar_string(known)
+                    ));
+                }
+            }
+            // label requirements: over a labels record with declared keys, or over the labels map of the generator
+            // (an entity whose tags are the labels)
+            let labels = cedar_path(&metadata, &["labels"]);
+            let label_form = match at(&["labels"]) {
+                Some(SchemaType::Record {
+                    attributes: keys, ..
+                }) => Some((Some(keys), false)),
+                Some(SchemaType::Entity(map_type))
+                    if matches!(
+                        self.schema_types.entity_tags(&map_type),
+                        Ok(Some(SchemaType::String))
+                    ) =>
+                {
+                    Some((None, true))
+                }
+                _ => None,
+            };
+            if let Some((keys, tagged)) = label_form {
+                for requirement in attributes
+                    .label_selector
+                    .iter()
+                    .take(MAX_SELECTOR_REQUIREMENTS)
+                {
+                    let declared_key = keys.as_ref().is_none_or(|keys| {
+                        keys.iter().any(|(name, _, _)| name == &requirement.key)
+                    });
+                    if requirement.values.len() > MAX_REQUIREMENT_VALUES || !declared_key {
                         continue;
                     }
-                    let object_has = format!("{metadata} has {}", cedar_string(attribute));
-                    let object_value = format!("{metadata}[{}]", cedar_string(attribute));
-                    let resource_has = format!("{resource} has {}", cedar_string(attribute));
-                    let resource_value = format!("{resource}[{}]", cedar_string(attribute));
-                    if known.is_empty()
-                        && (attribute == "namespace"
-                            || READ_VERBS.contains(&attributes.verb.as_str()))
-                    {
-                        clauses.push(format!(
-                            "(({resource_has} && {object_has} && {resource_value} == {object_value}) || (!({resource_has}) && !({object_has})))"
-                        ));
-                    } else if !known.is_empty() {
-                        clauses.push(format!(
-                            "{object_has} && {object_value} == {}",
-                            cedar_string(known)
-                        ));
-                    }
-                }
-                // label requirements, over a labels record with declared keys
-                if let Some(SchemaType::Record {
-                    attributes: label_keys,
-                    ..
-                }) = declared(&["stored", version, "metadata", "labels"])
-                {
-                    let labels = cedar_path(&metadata, &["labels"]);
-                    for requirement in attributes
-                        .label_selector
-                        .iter()
-                        .take(MAX_SELECTOR_REQUIREMENTS)
-                    {
-                        if requirement.values.len() > MAX_REQUIREMENT_VALUES
-                            || !label_keys
-                                .iter()
-                                .any(|(name, _, _)| name == &requirement.key)
-                        {
-                            continue;
+                    let key = cedar_string(&requirement.key);
+                    let (has, value) = if tagged {
+                        (
+                            format!("{metadata} has \"labels\" && {labels}.hasTag({key})"),
+                            format!("{labels}.getTag({key})"),
+                        )
+                    } else {
+                        (
+                            format!("{metadata} has \"labels\" && {labels} has {key}"),
+                            format!("{labels}[{key}]"),
+                        )
+                    };
+                    let values = cedar_set(&requirement.values);
+                    match requirement.operator.as_str() {
+                        "In" if !requirement.values.is_empty() => {
+                            clauses.push(format!("({has} && {values}.contains({value}))"))
                         }
-                        let has = format!(
-                            "{metadata} has \"labels\" && {labels} has {}",
-                            cedar_string(&requirement.key)
-                        );
-                        let value = format!("{labels}[{}]", cedar_string(&requirement.key));
-                        let values = cedar_set(&requirement.values);
-                        match requirement.operator.as_str() {
-                            "In" if !requirement.values.is_empty() => {
-                                clauses.push(format!("({has} && {values}.contains({value}))"))
-                            }
-                            "NotIn" if !requirement.values.is_empty() => clauses.push(format!(
-                                "(({has} && !({values}.contains({value}))) || !({has}))"
-                            )),
-                            "Exists" => clauses.push(format!("({has})")),
-                            "DoesNotExist" => clauses.push(format!("(!({has}))")),
-                            _ => {}
-                        }
+                        "NotIn" if !requirement.values.is_empty() => clauses.push(format!(
+                            "(({has} && !({values}.contains({value}))) || !({has}))"
+                        )),
+                        "Exists" => clauses.push(format!("({has})")),
+                        "DoesNotExist" => clauses.push(format!("(!({has}))")),
+                        _ => {}
                     }
                 }
             }
-            // field requirements: the field path below the object; the field of a missing object is "" (Go). The key is taken
-            // to be the JSON path of the object, as the schema generator names attributes (a built-in whose field selector
-            // key differs from its JSON path, such as Event `source`, is not expressed: no declared String at that path).
+        }
+        // field requirements: the field path below the object of the version; the field of a missing object is "" (Go).
+        // The key is taken to be the JSON path of the object, as the schema generator names attributes (a built-in whose
+        // field selector key differs from its JSON path, such as Event `source`, is not expressed: no declared String at
+        // that path). metadata.name and metadata.namespace were read above.
+        if version_ok {
+            let object = cedar_path(&resource, &["stored", version]);
             for requirement in attributes
                 .field_selector
                 .iter()

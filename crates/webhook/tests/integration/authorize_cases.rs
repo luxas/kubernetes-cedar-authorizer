@@ -13,8 +13,8 @@
 //! `no_opinion` is given for the reason named, not because of the policies; the case runs and is counted
 //! apart. The test prints the three counts. A live case with `reason_contains` also checks the reason.
 
-use crate::support::sar::SubjectAccessReview;
 use crate::support::cvc5;
+use crate::support::sar::SubjectAccessReview;
 use crate::support::server;
 use serde_json::{json, Value};
 
@@ -187,9 +187,9 @@ fn the_case_table() {
     assert_eq!(
         counts,
         Counts {
-            live: 20,
-            ignored: 7,
-            vacuous: 9,
+            live: 22,
+            ignored: 6,
+            vacuous: 8,
         }
     );
     assert_eq!(rows, 2);

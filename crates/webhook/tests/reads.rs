@@ -16,29 +16,29 @@ namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
   entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
-  action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
+  action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
 }
 @apiGroup("")
 namespace core {
   type ConfigMapV1 = { "metadata"?: meta::ObjectMeta };
   type Versioned = { "v1"?: ConfigMapV1 };
-  @resource("configmaps") entity ConfigMap = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
+  entity configmaps = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
 }
 "#;
 
 /// `reader` may list the ConfigMaps of tier a (needs the object); `blocked` is forbidden to list those labelled
 /// restricted (needs the object); `everyone` is decided by partial evaluation alone.
 const POLICIES: &str = r#"
-permit(principal is k8s::User, action == k8s::Action::"list", resource is core::ConfigMap)
+permit(principal is k8s::User, action == k8s::Action::"list", resource is core::configmaps)
 when { principal.username == "reader" && resource has stored && resource.stored has v1 && resource.stored.v1 has metadata && resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has tier && resource.stored.v1.metadata.labels.tier == "a" };
-permit(principal is k8s::User, action == k8s::Action::"list", resource is core::ConfigMap)
+permit(principal is k8s::User, action == k8s::Action::"list", resource is core::configmaps)
 when { principal.username == "blocked" };
-forbid(principal is k8s::User, action == k8s::Action::"list", resource is core::ConfigMap)
+forbid(principal is k8s::User, action == k8s::Action::"list", resource is core::configmaps)
 when { principal.username == "blocked" && resource has stored && resource.stored has v1 && resource.stored.v1 has metadata && resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has restricted && resource.stored.v1.metadata.labels.restricted == "yes" };
-permit(principal is k8s::User, action == k8s::Action::"get", resource is core::ConfigMap) when { principal.username == "everyone" };
-forbid(principal is k8s::User, action == k8s::Action::"watch", resource is core::ConfigMap) when { principal.username == "nobody" };
+permit(principal is k8s::User, action == k8s::Action::"get", resource is core::configmaps) when { principal.username == "everyone" };
+forbid(principal is k8s::User, action == k8s::Action::"watch", resource is core::configmaps) when { principal.username == "nobody" };
 "#;
 
 fn service(_test: &str) -> Service {
@@ -101,7 +101,13 @@ fn allowed(status: &Value) -> bool {
     status["allowed"] == json!(true)
 }
 
+/// A Deny: of the policies (a forbid that applies or may apply, or a read the solver cannot decide), answered
+/// NoOpinion with the reason and `denied` unset so that RBAC still decides; or of a failure (a panic), answered Deny.
 fn denied(status: &Value) -> bool {
+    if status["reason"] == "no allow policy matched, or a forbid policy matched" {
+        assert!(status["denied"].is_null(), "{status}");
+        return true;
+    }
     status["denied"] == json!(true)
 }
 
@@ -151,7 +157,7 @@ async fn without_a_solver_a_read_that_needs_one_is_never_allowed() {
     // only a permit is open: NoOpinion
     let reply = status(&service, sar("reader", "list", tier_a(), false)).await;
     assert_eq!((allowed(&reply), denied(&reply)), (false, false), "{reply}");
-    // a forbid is open: Deny
+    // a forbid is open: a Deny of the policies, answered NoOpinion with the reason
     let reply = status(&service, sar("blocked", "list", tier_a(), false)).await;
     assert_eq!((allowed(&reply), denied(&reply)), (false, true), "{reply}");
 }

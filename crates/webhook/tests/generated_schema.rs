@@ -69,6 +69,10 @@ fn the_policies_of_the_demo_and_the_e2e_harness_load() {
             "conditional",
             include_str!("../../../tests/e2e/testfiles/conditional.cedar"),
         ),
+        (
+            "reads",
+            include_str!("../../../tests/e2e/testfiles/reads.cedar"),
+        ),
     ] {
         load_texts(SCHEMA, policies).unwrap_or_else(|error| panic!("{name}: {error}"));
     }
@@ -113,5 +117,46 @@ fn the_demo_secret_policy_answers_on_the_generated_schema() {
     assert_eq!(
         authorizer.authorize(&attributes("bob")),
         Decision::NoOpinion
+    );
+}
+
+/// On the generated schema a read's field selectors on the namespace and the name narrow through the resource
+/// itself: the namespace entity by its uid (the namespace name) and its `name`, so that a forbid on
+/// `resource.namespace == k8s::Namespace::"kube-system"` cannot apply to a read that leaves that namespace out.
+#[test]
+fn a_read_selects_by_the_namespace_entity_and_the_labels_map() {
+    use kca_core::authorizer::EntityBuilder;
+    use kca_core::kubernetes::{KubernetesEntityBuilder, SelectorRequirement};
+    let builder =
+        KubernetesEntityBuilder::new(SCHEMA, resource_types_of_schema(SCHEMA).unwrap()).unwrap();
+    let requirement = |key: &str, operator: &str, values: &[&str]| SelectorRequirement {
+        key: key.into(),
+        operator: operator.into(),
+        values: values.iter().map(|value| value.to_string()).collect(),
+    };
+    let attributes = Attributes {
+        user: UserInfo {
+            username: "alice".into(),
+            ..Default::default()
+        },
+        verb: "list".into(),
+        resource: "configmaps".into(),
+        api_version: "v1".into(),
+        field_selector: vec![requirement("metadata.namespace", "NotIn", &["kube-system"])],
+        label_selector: vec![requirement("tier", "In", &["a"])],
+        ..Default::default()
+    };
+    let selection = builder.selection(&attributes).expect("a selection");
+    // NotIn: neither the uid nor the name is listed (not "not both", which a namespace entity named otherwise
+    // than its uid would satisfy)
+    assert!(
+        selection.contains(r#"!([k8s::Namespace::"kube-system"].contains("#)
+            && selection.contains(r#"!(["kube-system"].contains("#),
+        "{selection}"
+    );
+    assert!(selection.contains(r#".hasTag("tier")"#), "{selection}");
+    assert!(
+        selection.contains(r#"["stored"]["metadata"]"#),
+        "{selection}"
     );
 }

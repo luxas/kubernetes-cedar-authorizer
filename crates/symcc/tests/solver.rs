@@ -33,14 +33,14 @@ async fn oracle() -> SymccOracle<Arc<PoolSource>> {
 
 /// `permit` for every list of ConfigMaps: only the `forbid` policies matter.
 const PERMIT_LIST: &str =
-    r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap);"#;
+    r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps);"#;
 
 /// `forbid` a list of ConfigMaps of the namespace `x`.
-const FORBID_NAMESPACE_X: &str = r#"forbid (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+const FORBID_NAMESPACE_X: &str = r#"forbid (principal, action == k8s::Action::"list", resource is core::configmaps) when {
   resource has namespace && resource.namespace == "x"
 };"#;
 
-const PERMIT_NO_TIER_OR_A: &str = r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+const PERMIT_NO_TIER_OR_A: &str = r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when {
   resource has stored && resource.stored has v1 && resource.stored.v1 has metadata &&
   ((resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has tier &&
     resource.stored.v1.metadata.labels.tier == "a") ||
@@ -146,7 +146,7 @@ fn configuration_everything(
     // a permit that reads the object, so that the read stays open and is answered by the solver
     configuration(&[(
         "everything",
-        r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+        r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when {
           resource has stored && resource.stored has v1 || !(resource has stored && resource.stored has v1)
         };"#,
     )])
@@ -187,7 +187,7 @@ async fn namespace_all_is_unknown_so_a_forbid_on_the_namespace_stays_open() {
 async fn a_field_selector_on_the_name_scopes_the_objects() {
     let configuration = configuration(&[(
         "named-web",
-        r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+        r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when {
           resource has stored && resource.stored has v1 && resource.stored.v1 has metadata &&
           resource.stored.v1.metadata has name && resource.stored.v1.metadata.name == "web"
         };"#,
@@ -285,12 +285,12 @@ fn requirement_field(
 #[tokio::test]
 async fn a_forbid_that_errors_on_a_selected_object_denies() {
     // the arithmetic overflows for large replicas: Cedar reports an error for that object, which is a Deny
-    let overflow = r#"forbid (principal, action == k8s::Action::"list", resource is apps::Deployment) when {
+    let overflow = r#"forbid (principal, action == k8s::Action::"list", resource is apps::deployments) when {
       resource has stored && resource.stored has v1 && resource.stored.v1 has spec &&
       resource.stored.v1.spec has replicas && resource.stored.v1.spec.replicas * 4611686018427387904 > 0
     };"#;
     let permit =
-        r#"permit (principal, action == k8s::Action::"list", resource is apps::Deployment);"#;
+        r#"permit (principal, action == k8s::Action::"list", resource is apps::deployments);"#;
     let configuration = configuration(&[("overflow", overflow), ("permit", permit)]);
     let oracle = oracle().await;
     let attributes = kca_core::kubernetes::Attributes {
@@ -560,7 +560,7 @@ async fn the_whole_answer_has_one_deadline() {
 async fn a_permit_that_errors_takes_nothing_from_the_permit_that_allows() {
     // the first permit is exactly `error` after partial evaluation (an overflow of constants): it never allows,
     // and it must not make the permit query fail for the second
-    let erroring = r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when { 9223372036854775807 + 1 == 0 };"#;
+    let erroring = r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when { 9223372036854775807 + 1 == 0 };"#;
     let configuration = configuration(&[
         ("erroring", erroring),
         ("tier-a", TIER_A),
@@ -593,8 +593,8 @@ fn token_list() -> kca_core::kubernetes::Attributes {
 
 #[tokio::test]
 async fn a_type_without_stored_is_judged_on_everything_of_the_type() {
-    // `core::ServiceAccountToken` has no `stored`: a selection that required it would be empty and make every question vacuously true
-    let permit_x = r#"permit (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken) when { resource has name && resource.name == "x" };"#;
+    // `core::serviceaccounts_token` has no `stored`: a selection that required it would be empty and make every question vacuously true
+    let permit_x = r#"permit (principal, action == k8s::Action::"list", resource is core::serviceaccounts_token) when { resource has name && resource.name == "x" };"#;
     let configuration = configuration(&[("permit-x", permit_x)]);
     let oracle = oracle().await;
     // the name is unknown: names other than x are not permitted
@@ -602,8 +602,8 @@ async fn a_type_without_stored_is_judged_on_everything_of_the_type() {
         decide(&configuration, &oracle, &token_list()).await,
         Decision::NoOpinion
     );
-    let forbid_x = r#"forbid (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken) when { resource has name && resource.name == "x" };"#;
-    let permit_all = r#"permit (principal, action == k8s::Action::"list", resource is core::ServiceAccountToken);"#;
+    let forbid_x = r#"forbid (principal, action == k8s::Action::"list", resource is core::serviceaccounts_token) when { resource has name && resource.name == "x" };"#;
+    let permit_all = r#"permit (principal, action == k8s::Action::"list", resource is core::serviceaccounts_token);"#;
     let configuration = self::configuration(&[("permit", permit_all), ("forbid-x", forbid_x)]);
     // a forbid on the name applies to the objects of the type: it is not ignored
     assert_eq!(
@@ -616,7 +616,7 @@ async fn a_type_without_stored_is_judged_on_everything_of_the_type() {
 
 #[tokio::test]
 async fn every_open_forbid_counts_not_only_the_first() {
-    let sensitive = r#"forbid (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+    let sensitive = r#"forbid (principal, action == k8s::Action::"list", resource is core::configmaps) when {
       resource has stored && resource.stored has v1 && resource.stored.v1 has metadata && resource.stored.v1.metadata has labels &&
       resource.stored.v1.metadata.labels has sensitive && resource.stored.v1.metadata.labels.sensitive == "yes" };"#;
     let configuration = configuration(&[
@@ -802,7 +802,7 @@ async fn the_name_of_a_list_comes_from_the_field_selector_through_the_tie() {
     // no name on the request (a client that asks a SubjectAccessReview with a selector only): resource.name is tied to the object's
     let configuration = configuration(&[(
         "named-web",
-        r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when { resource has name && resource.name == "web" };"#,
+        r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when { resource has name && resource.name == "web" };"#,
     )]);
     let oracle = oracle().await;
     let mut web = list("ns", vec![]);
@@ -899,7 +899,7 @@ async fn contradictory_selectors_are_not_allowed_without_a_permit() {
         ("forbid-restricted", FORBID_RESTRICTED),
         (
             "permit-bob",
-            r#"permit (principal is k8s::User, action == k8s::Action::"list", resource is core::ConfigMap) when { principal.username == "bob" };"#,
+            r#"permit (principal is k8s::User, action == k8s::Action::"list", resource is core::configmaps) when { principal.username == "bob" };"#,
         ),
     ]);
     let open = open_read(&with_false_permit, &list("ns", contradictory.clone()));

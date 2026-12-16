@@ -26,42 +26,44 @@ namespace k8s {
 
   action "create", "update", "delete", "get", "list", "watch", "unsafe-delete-ignore-read-errors" appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, core::ServiceAccountToken, apps::Deployment, apps::DeploymentScale,
-               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget, example::LooseWidget,
-               authorization::SubjectAccessReview, authorization::SelfSubjectAccessReview],
+    resource: [core::configmaps, core::secrets, core::persistentvolumeclaims, core::serviceaccounts_token, apps::deployments, apps::deployments_scale,
+               io::k8s::coordination::leases, autoscaling::horizontalpodautoscalers, com::example::scalablewidgets, com::example::loosewidgets,
+               io::k8s::authorization::subjectaccessreviews, io::k8s::authorization::selfsubjectaccessreviews],
     context: {}
   };
   // impersonate: SubjectAccessReview for (group "", resource users|groups, name = the impersonated name).
   action "impersonate" appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [authentication::ImpersonatedUser, authentication::ImpersonatedGroup],
+    resource: [core::users, core::groups],
     context: {}
   };
   action "patch" in ["update"] appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment, apps::DeploymentScale,
-               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget],
+    resource: [core::configmaps, core::secrets, core::persistentvolumeclaims, apps::deployments, apps::deployments_scale,
+               io::k8s::coordination::leases, autoscaling::horizontalpodautoscalers, com::example::scalablewidgets],
     context: {}
   };
   action "deletecollection" in ["delete"] appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Secret, core::PersistentVolumeClaim, apps::Deployment,
-               coordination::Lease, autoscaling::HorizontalPodAutoscaler, example::ScalableWidget],
+    resource: [core::configmaps, core::secrets, core::persistentvolumeclaims, apps::deployments,
+               io::k8s::coordination::leases, autoscaling::horizontalpodautoscalers, com::example::scalablewidgets],
     context: {}
   };
 }
 
 namespace core {
+  entity users = { "apiGroup": String, "resource": String, "name"?: String };
+  entity groups = { "apiGroup": String, "resource": String, "name"?: String };
   type ConfigMapV1 = { "metadata"?: meta::ObjectMeta, "data"?: { "approved"?: String, "mode"?: String } };
   type VersionedConfigMap = { "v1"?: ConfigMapV1 };
-  entity ConfigMap = {
+  entity configmaps = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedConfigMap, "stored"?: VersionedConfigMap
   };
 
   type SecretV1 = { "metadata"?: meta::ObjectMeta, "type"?: String };
   type VersionedSecret = { "v1"?: SecretV1 };
-  entity Secret = {
+  entity secrets = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedSecret, "stored"?: VersionedSecret
   };
@@ -70,14 +72,14 @@ namespace core {
   // stored object (the target ServiceAccount is not visible to policies).
   type TokenRequestV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "audiences"?: Set<String>, "expirationSeconds"?: Long } };
   type VersionedTokenRequest = { "v1"?: TokenRequestV1 };
-  entity ServiceAccountToken = {
+  entity serviceaccounts_token = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedTokenRequest
   };
 
   type PersistentVolumeClaimV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "storageClassName"?: String } };
   type VersionedPersistentVolumeClaim = { "v1"?: PersistentVolumeClaimV1 };
-  entity PersistentVolumeClaim = {
+  entity persistentvolumeclaims = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedPersistentVolumeClaim, "stored"?: VersionedPersistentVolumeClaim
   };
@@ -86,23 +88,23 @@ namespace core {
 namespace apps {
   type DeploymentV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
   type VersionedDeployment = { "v1"?: DeploymentV1 };
-  entity Deployment = {
+  entity deployments = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedDeployment, "stored"?: VersionedDeployment
   };
   // deployments/scale: the request body is an autoscaling/v1 Scale, not a Deployment.
   type ScaleV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
   type VersionedScale = { "v1"?: ScaleV1 };
-  entity DeploymentScale = {
+  entity deployments_scale = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedScale, "stored"?: VersionedScale
   };
 }
 
-namespace coordination {
+namespace io::k8s::coordination {
   type LeaseV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "holderIdentity"?: String } };
   type VersionedLease = { "v1"?: LeaseV1 };
-  entity Lease = {
+  entity leases = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedLease, "stored"?: VersionedLease
   };
@@ -113,42 +115,38 @@ namespace autoscaling {
   // spec.metrics is a list; how lists are exposed is the schema generator's decision, so v2 has only the scalars here.
   type HorizontalPodAutoscalerV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "maxReplicas"?: Long, "minReplicas"?: Long } };
   type VersionedHorizontalPodAutoscaler = { "v1"?: HorizontalPodAutoscalerV1, "v2"?: HorizontalPodAutoscalerV2 };
-  entity HorizontalPodAutoscaler = {
+  entity horizontalpodautoscalers = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedHorizontalPodAutoscaler, "stored"?: VersionedHorizontalPodAutoscaler
   };
 }
 
-namespace example {
+namespace com::example {
   type ScalableWidgetV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: Long } };
   type ScalableWidgetV2 = { "metadata"?: meta::ObjectMeta, "spec"?: { "replicas"?: { "max"?: Long } } };
   type VersionedScalableWidget = { "v1"?: ScalableWidgetV1, "v2"?: ScalableWidgetV2 };
   // LooseWidget's CRD preserves unknown fields, so an object can carry a spec.size that is not a Long.
   type LooseWidgetV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "size"?: Long } };
   type VersionedLooseWidget = { "v1"?: LooseWidgetV1 };
-  entity LooseWidget = {
+  entity loosewidgets = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedLooseWidget, "stored"?: VersionedLooseWidget
   };
-  entity ScalableWidget = {
+  entity scalablewidgets = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedScalableWidget, "stored"?: VersionedScalableWidget
   };
 }
 
-namespace authorization {
+namespace io::k8s::authorization {
   type SubjectAccessReviewV1 = { "metadata"?: meta::ObjectMeta, "spec"?: { "user"?: String } };
   type VersionedSubjectAccessReview = { "v1"?: SubjectAccessReviewV1 };
-  entity SubjectAccessReview = {
+  entity subjectaccessreviews = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: VersionedSubjectAccessReview
   };
-  entity SelfSubjectAccessReview = {
+  entity selfsubjectaccessreviews = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String
   };
 }
 
-namespace authentication {
-  entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String };
-  entity ImpersonatedGroup = { "apiGroup": String, "resource": String, "name"?: String };
-}

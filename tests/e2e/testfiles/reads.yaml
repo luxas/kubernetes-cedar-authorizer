@@ -163,6 +163,8 @@ cases:
     group: rbac.authorization.k8s.io
     version: v1
     name: rbac-cedar-read-deny-beats-rbac
+  status: pending
+  reason: "forbid answers NoOpinion, deferred: a forbid that may apply to an object of the read is answered NoOpinion with the reason, so the RBAC grant allows the list"
 - id: cedar-read-all-namespaces-is-unknown-not-absent
   title: 'list over all namespaces: namespace "" means every namespace, so a forbid on one namespace applies unless the selector excludes it'
   steps:

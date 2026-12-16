@@ -118,13 +118,13 @@ pub fn open_read(
     }
 }
 
-pub const TIER_A: &str = r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+pub const TIER_A: &str = r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps) when {
   resource has stored && resource.stored has v1 && resource.stored.v1 has metadata &&
   resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has tier &&
   resource.stored.v1.metadata.labels.tier == "a"
 };"#;
 
-pub const FORBID_RESTRICTED: &str = r#"forbid (principal, action == k8s::Action::"list", resource is core::ConfigMap) when {
+pub const FORBID_RESTRICTED: &str = r#"forbid (principal, action == k8s::Action::"list", resource is core::configmaps) when {
   resource has stored && resource.stored has v1 && resource.stored.v1 has metadata &&
   resource.stored.v1.metadata has labels && resource.stored.v1.metadata.labels has restricted &&
   resource.stored.v1.metadata.labels.restricted == "yes"

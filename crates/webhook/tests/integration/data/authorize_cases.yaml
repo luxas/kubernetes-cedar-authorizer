@@ -52,8 +52,7 @@ cases:
 - id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
   description: a forbid that matches outright is NoOpinion (a later authorizer decides), and the
     reason says so
-  status: vacuous
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported"
+  status: live
   spec:
     user: admin
     resourceAttributes:
@@ -206,8 +205,8 @@ cases:
       resource: pods
       namespace: ''
       name: ''
-  expected: deny
-  note: "was no_opinion: the earlier authorizer answered NoOpinion here; the supersecret forbid may apply to an object this read can return, and a forbid that may apply is Deny"
+  expected: no_opinion
+  note: "the supersecret forbid may apply to an object this read can return: that is a Deny of the policies, answered NoOpinion with the reason, as a forbid that matches outright is"
 - id: node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is
   description: node-1 cannot watch pods cluster-wide when spec.nodeName is either
     node-1 or node-2
@@ -297,8 +296,7 @@ cases:
   expected: allow
 - id: singleitemwatch-can-watch-pod-bar-in-the-foo-namespace
   description: singleitemwatch can watch pod bar in the foo namespace
-  status: ignored
-  reason: "with the version * the selectors cannot narrow the objects: the supersecret forbid may apply, so the read is Deny (fails closed)"
+  status: live
   spec:
     user: singleitemwatch
     resourceAttributes:
@@ -344,8 +342,8 @@ cases:
           operator: In
           values:
           - bar
-  expected: deny
-  note: "was no_opinion: the earlier authorizer answered NoOpinion here; the supersecret forbid may apply to an object this read can return, and a forbid that may apply is Deny"
+  expected: no_opinion
+  note: "the supersecret forbid may apply to an object this read can return: that is a Deny of the policies, answered NoOpinion with the reason, as a forbid that matches outright is"
 - id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace
   description: singleitemwatch cannot get pod bar in the foo namespace, as the authorization
     was only for the watch verb

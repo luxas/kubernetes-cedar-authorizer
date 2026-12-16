@@ -163,7 +163,10 @@ impl Service {
                 catch_unwind(AssertUnwindSafe(|| {
                     self.maybe_panic();
                     if self.authorizer.is_read(&attributes) {
-                        unconditional_status(self.read_decision(&attributes))
+                        // a forbid that may apply to an object of the read (or a read the solver cannot
+                        // decide) is a Deny of the policies: answered NoOpinion with the reason, as a forbid
+                        // that matches outright is; Allow still needs every object of the read permitted
+                        policies_status(self.read_decision(&attributes))
                     } else if aware {
                         aware_status(self.authorizer.conditions_aware_authorize(&attributes))
                     } else {

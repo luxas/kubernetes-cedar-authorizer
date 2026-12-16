@@ -181,19 +181,32 @@ impl SchemaTypes {
     }
 
     /// The type at a path of attributes below an entity type (`["stored", "v1", "metadata"]`): `None` if some
-    /// attribute on the way is not declared, or is not a record where the path goes on. Used to decide
+    /// attribute on the way is not declared, or is not a record or an entity where the path goes on. Used to decide
     /// which requirements of a selector the schema can express.
     pub fn path_type(&self, entity_type: &str, path: &[&str]) -> Option<SchemaType> {
-        let (first, rest) = path.split_first()?;
-        let mut current = self.attribute_type(entity_type, first).ok()??;
-        for name in rest {
-            current = match current {
-                SchemaType::Record { attributes, .. } => attributes
-                    .into_iter()
-                    .find(|(attribute, _, _)| attribute == name)
-                    .map(|(_, schema_type, _)| schema_type)?,
+        if path.is_empty() {
+            return None;
+        }
+        self.path_type_of_entity(entity_type, path)
+    }
+
+    /// The type at `path` below an entity type, through records and entity-typed attributes; with an empty path the
+    /// entity type itself.
+    pub fn path_type_of_entity(&self, entity_type: &str, path: &[&str]) -> Option<SchemaType> {
+        let mut current = SchemaType::Entity(entity_type.to_string());
+        for name in path {
+            let attributes = match current {
+                SchemaType::Record { attributes, .. } => attributes,
+                SchemaType::Entity(entity) => match self.entity_shape(&entity).ok()? {
+                    SchemaType::Record { attributes, .. } => attributes,
+                    _ => return None,
+                },
                 _ => return None,
             };
+            current = attributes
+                .into_iter()
+                .find(|(attribute, _, _)| attribute == name)
+                .map(|(_, schema_type, _)| schema_type)?;
         }
         Some(current)
     }

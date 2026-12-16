@@ -63,6 +63,10 @@ fn answer(server: &server::Server, body: &str) -> &'static str {
     let status = serde_json::from_str::<Value>(&text).unwrap()["status"].clone();
     if status["allowed"] == true {
         "allow"
+    } else if status["reason"] == "no allow policy matched, or a forbid policy matched" {
+        // a forbid may apply: a Deny of the policies, answered NoOpinion with this reason (`denied` unset)
+        assert!(status["denied"].is_null(), "{status}");
+        "deny"
     } else if status["denied"] == true {
         "deny"
     } else {

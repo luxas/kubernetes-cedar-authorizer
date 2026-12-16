@@ -3,84 +3,84 @@
   "apiGroup": "",
   "resource": "configmaps",
   "subresource": "",
-  "entityType": "core::ConfigMap"
+  "entityType": "core::configmaps"
  },
  {
   "apiGroup": "",
   "resource": "secrets",
   "subresource": "",
-  "entityType": "core::Secret"
+  "entityType": "core::secrets"
  },
  {
   "apiGroup": "",
   "resource": "persistentvolumeclaims",
   "subresource": "",
-  "entityType": "core::PersistentVolumeClaim"
+  "entityType": "core::persistentvolumeclaims"
  },
  {
   "apiGroup": "",
   "resource": "serviceaccounts",
   "subresource": "token",
-  "entityType": "core::ServiceAccountToken"
+  "entityType": "core::serviceaccounts_token"
  },
  {
   "apiGroup": "apps",
   "resource": "deployments",
   "subresource": "",
-  "entityType": "apps::Deployment"
+  "entityType": "apps::deployments"
  },
  {
   "apiGroup": "apps",
   "resource": "deployments",
   "subresource": "scale",
-  "entityType": "apps::DeploymentScale"
+  "entityType": "apps::deployments_scale"
  },
  {
   "apiGroup": "coordination.k8s.io",
   "resource": "leases",
   "subresource": "",
-  "entityType": "coordination::Lease"
+  "entityType": "io::k8s::coordination::leases"
  },
  {
   "apiGroup": "autoscaling",
   "resource": "horizontalpodautoscalers",
   "subresource": "",
-  "entityType": "autoscaling::HorizontalPodAutoscaler"
+  "entityType": "autoscaling::horizontalpodautoscalers"
  },
  {
   "apiGroup": "example.com",
   "resource": "scalablewidgets",
   "subresource": "",
-  "entityType": "example::ScalableWidget"
+  "entityType": "com::example::scalablewidgets"
  },
  {
   "apiGroup": "example.com",
   "resource": "loosewidgets",
   "subresource": "",
-  "entityType": "example::LooseWidget"
+  "entityType": "com::example::loosewidgets"
  },
  {
   "apiGroup": "authorization.k8s.io",
   "resource": "subjectaccessreviews",
   "subresource": "",
-  "entityType": "authorization::SubjectAccessReview"
+  "entityType": "io::k8s::authorization::subjectaccessreviews"
  },
  {
   "apiGroup": "authorization.k8s.io",
   "resource": "selfsubjectaccessreviews",
   "subresource": "",
-  "entityType": "authorization::SelfSubjectAccessReview"
+  "entityType": "io::k8s::authorization::selfsubjectaccessreviews"
  },
  {
   "apiGroup": "",
   "resource": "users",
   "subresource": "",
-  "entityType": "authentication::ImpersonatedUser"
+  "entityType": "core::users"
  },
  {
   "apiGroup": "",
   "resource": "groups",
   "subresource": "",
-  "entityType": "authentication::ImpersonatedGroup"
+  "entityType": "core::groups"
  }
 ]

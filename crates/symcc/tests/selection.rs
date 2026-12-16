@@ -133,7 +133,7 @@ fn selects(
     let entities = Entities::from_json_value(
         json!([
             {"uid": {"type": "k8s::User", "id": "u"}, "attrs": {"username": "u", "groups": [], "extra": {}}, "parents": []},
-            {"uid": {"type": "core::ConfigMap", "id": "@conditional-request"}, "attrs": resource, "parents": []},
+            {"uid": {"type": "core::configmaps", "id": "@conditional-request"}, "attrs": resource, "parents": []},
         ]),
         Some(configuration.schema.cedar_schema()),
     )
@@ -141,7 +141,7 @@ fn selects(
     let request = Request::new(
         EntityUid::from_str(r#"k8s::User::"u""#).unwrap(),
         EntityUid::from_str(r#"k8s::Action::"list""#).unwrap(),
-        EntityUid::from_str(r#"core::ConfigMap::"@conditional-request""#).unwrap(),
+        EntityUid::from_str(r#"core::configmaps::"@conditional-request""#).unwrap(),
         Context::empty(),
         None,
     )
@@ -341,11 +341,11 @@ fn namespace_all_keeps_the_forbid_on_a_namespace_open() {
     let configuration = configuration(&[
         (
             "permit",
-            r#"permit (principal, action == k8s::Action::"list", resource is core::ConfigMap);"#,
+            r#"permit (principal, action == k8s::Action::"list", resource is core::configmaps);"#,
         ),
         (
             "forbid-x",
-            r#"forbid (principal, action == k8s::Action::"list", resource is core::ConfigMap) when { resource has namespace && resource.namespace == "x" };"#,
+            r#"forbid (principal, action == k8s::Action::"list", resource is core::configmaps) when { resource has namespace && resource.namespace == "x" };"#,
         ),
     ]);
     match configuration.plan_read(&list("", vec![])) {
@@ -484,8 +484,14 @@ fn the_version_star_never_narrows_even_if_the_schema_declares_it() {
         "*",
     );
     let selection = builder.selection(&attributes).expect("a selection");
+    // the label is in the object of a version: not read. The name is the resource's own, the same in every
+    // version, so `metadata.name` still narrows through `resource.name`
     assert!(
-        !selection.contains("tier") && !selection.contains("web"),
+        !selection.contains("tier") && !selection.contains(r#"["*"]"#),
+        "{selection}"
+    );
+    assert!(
+        selection.contains(r#"["name"]"#) && selection.contains("web"),
         "{selection}"
     );
     // the same schema with the version v1 does narrow: the check is not vacuous

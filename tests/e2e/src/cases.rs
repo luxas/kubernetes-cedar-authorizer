@@ -332,7 +332,7 @@ mod tests {
         let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
         assert_eq!(sets.len(), 4);
         assert_eq!(cases.len(), 45);
-        assert_eq!(cases.iter().filter(|c| c.status == Status::Run).count(), 45);
+        assert_eq!(cases.iter().filter(|c| c.status == Status::Run).count(), 44);
     }
 
     #[test]

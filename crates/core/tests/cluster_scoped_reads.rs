@@ -12,13 +12,13 @@ namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
   entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
-  action "get", "list" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::Node, core::Pod], context: {} };
+  action "get", "list" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::nodes, core::pods], context: {} };
 }
 namespace core {
   type ObjectV1 = { "metadata"?: meta::ObjectMeta };
   type Versioned = { "v1"?: ObjectV1 };
-  entity Node = { "apiGroup": String, "resource": String, "subresource"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
-  entity Pod = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
+  entity nodes = { "apiGroup": String, "resource": String, "subresource"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
+  entity pods = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String, "request"?: Versioned, "stored"?: Versioned };
 }
 "#;
 
@@ -29,7 +29,7 @@ const POLICIES: &[(&str, &str)] = &[
     ),
     (
         "node-n1",
-        r#"permit (principal, action, resource is core::Node) when { resource has name && resource.name == "n1" };"#,
+        r#"permit (principal, action, resource is core::nodes) when { resource has name && resource.name == "n1" };"#,
     ),
 ];
 
@@ -39,13 +39,13 @@ fn authorizer() -> KubernetesAuthorizer {
             api_group: "".into(),
             resource: "nodes".into(),
             subresource: "".into(),
-            entity_type: "core::Node".into(),
+            entity_type: "core::nodes".into(),
         },
         ResourceType {
             api_group: "".into(),
             resource: "pods".into(),
             subresource: "".into(),
-            entity_type: "core::Pod".into(),
+            entity_type: "core::pods".into(),
         },
     ];
     KubernetesAuthorizer::new(SCHEMA, POLICIES, resource_types, 128).unwrap()
