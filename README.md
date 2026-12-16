@@ -258,8 +258,12 @@ loopback address or set `CEDAR_CLIENT_CA_FILE`.
 A policy's `@id` annotation is its id. Without one, the id is `policy<n>` in a policy file and `<file stem>.policy<n>` in
 a policy directory, with `n` counting from 0. Ids must be unique, not empty and without a backslash.
 
-Limits: request bodies up to 8 MiB (413 above), 256 connections (more are closed at once), 10 s for the TLS handshake
-and for the request headers, and 30 s for the body (408). SIGTERM and SIGINT stop the server.
+Limits: request bodies up to 8 MiB (413 above), 32 MiB of request bodies in flight over all connections (a request
+that finds less left than its announced length, or than 8 MiB if it announces none, is answered 503 at once), 256
+connections (more are closed at once), 10 s for the TLS handshake and for the request headers, and 30 s for the body
+(408). Bodies take at most twice the 32 MiB in memory (a body that arrives in several chunks is copied once), so
+64 MiB plus the process and the evaluations, inside the 256 Mi limit of the static pod in `localdev`. SIGTERM and
+SIGINT stop the server.
 
 Any setting that cannot be used (an unreadable file, a policy that does not validate, a bad address) ends the process
 with an error that names it, before the socket is bound.
