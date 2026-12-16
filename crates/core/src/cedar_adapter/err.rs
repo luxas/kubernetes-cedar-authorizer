@@ -21,8 +21,6 @@ pub enum SchemaError {
     PolicyIsNotStatic(ast::PolicyID),
     #[error(transparent)]
     EarlyEvaluationError(#[from] EarlyEvaluationError),
-    #[error(transparent)]
-    SolverFactoryError(#[from] crate::cedar_authorizer::symcc::SolverFactoryError),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -40,3 +38,27 @@ impl From<cedar_policy_core::validator::SchemaError> for SchemaError {
         SchemaError::SchemaError(Box::new(errors))
     }
 }
+
+// The errors of Cedar and of this adapter, as the text of an `AuthorizerError`: the interface of an authorizer names
+// no Cedar type.
+macro_rules! evaluation_error {
+    ($($error:ty),* $(,)?) => {
+        $(impl From<$error> for crate::k8s_authorizer::AuthorizerError {
+            fn from(error: $error) -> Self {
+                crate::k8s_authorizer::AuthorizerError::Evaluation(error.to_string())
+            }
+        })*
+    };
+}
+
+evaluation_error!(
+    cedar_policy_core::parser::err::ParseErrors,
+    cedar_policy_core::validator::RequestValidationError,
+    cedar_policy_core::tpe::err::TPEError,
+    cedar_policy_core::tpe::err::EntitiesError,
+    cedar_policy_core::ast::EntityAttrEvaluationError,
+    EarlyEvaluationError,
+    SchemaError,
+    super::cel::CedarToCelError,
+    serde_json::Error,
+);

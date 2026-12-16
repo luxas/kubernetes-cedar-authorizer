@@ -1,11 +1,11 @@
 //! The solver process: cvc5, spawned per request that is decided from its selectors.
 
+use crate::check::{SolverFactory, SolverFactoryError};
 use cedar_policy_symcc::{
     err::SolverError,
     solver::{Decision, Solver},
     SmtLibScript,
 };
-use kca_core::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
 use std::{path::Path, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter},
