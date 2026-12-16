@@ -132,10 +132,6 @@ cases:
   - verb: delete
     resource: configmaps
     name: cm-own
-  status: pending
-  reason: the old translation emits has(map['key']) for hasTag, which is not valid
-    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
-    so the API server never allows it
 - id: demo-configmap-other-owner-create-forbidden
   title: alice cannot create a configmap labelled owner=bob
   steps:

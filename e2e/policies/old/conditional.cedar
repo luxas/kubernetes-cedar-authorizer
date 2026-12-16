@@ -1,5 +1,4 @@
-// Conditions on the request body and on the stored object, on scalar fields: secret.type.
-// (A condition on a map key, such as labels or data, needs has(map['key']) in CEL, which is not valid CEL.)
+// Conditions on the request body and on the stored object: secret.type, and the keys of configmap.data.
 
 // Create a secret of type Opaque.
 permit(
@@ -34,6 +33,35 @@ permit(
     resource.stored.v1.type != "kubernetes.io/basic-auth"
 };
 
-// Not here: a forbid with a condition on the request body. The CEL translation of the old core fails
-// on it ("unexpected internal error compiling expression") and then fails every create (case
-// cond-forbid-request-body, pending).
+// Create a configmap when its data has the key team equal to the user name.
+permit(
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.groups.contains("writers") &&
+    resource has request.v1.data &&
+    resource.request.v1.data.hasTag("team") &&
+    resource.request.v1.data.getTag("team") == principal.username
+};
+
+// Create a configmap whose data has the key danger, and then forbid it below.
+permit(
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.groups.contains("writers") &&
+    resource has request.v1.data &&
+    resource.request.v1.data.hasTag("danger")
+};
+
+forbid(
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    resource has request.v1.data &&
+    resource.request.v1.data.hasTag("danger") &&
+    resource.request.v1.data.getTag("danger") == "1"
+};

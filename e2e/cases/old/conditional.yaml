@@ -195,11 +195,6 @@ cases:
   user: w8
   groups:
   - writers
-  status: pending
-  reason: the old translation emits has(map['key']) for hasTag, which is not valid
-    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
-    so the API server never allows it; with such a forbid loaded the old core answers
-    HTTP 500 to every create
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
   steps:
@@ -216,7 +211,3 @@ cases:
   user: w9
   groups:
   - writers
-  status: pending
-  reason: the old translation emits has(map['key']) for hasTag, which is not valid
-    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
-    so the API server never allows it
