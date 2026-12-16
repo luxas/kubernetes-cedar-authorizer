@@ -1,15 +1,22 @@
-# Written for kind v0.29.0 and Kubernetes v1.33.x
+# Used with kind v0.33.0 (`make kind`). The node image comes from `make node-image`.
+# Lines that start with `#v1 ` are for a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints `tmpfs`): `make kind`
+# removes the marker on such a host. The kubelet of this Kubernetes version needs failCgroupV1: false there, and the
+# systemd cgroup driver cannot create its slices inside the node, so the kubelet and containerd use cgroupfs.
+# The cluster name comes from `make kind` (KIND_CLUSTER).
 apiVersion: kind.x-k8s.io/v1alpha4
 kind: Cluster
-name: kubernetes-cedar-authorizer
 featureGates:
   AuthorizeNodeWithSelectors: true
   AuthorizeWithSelectors: true
   ConditionalAuthorization: true
 nodes:
 - role: control-plane
-  image: kindest/node:luxas_conditional_authz_2_latest
+  image: kindest/node:luxas_conditional_authz_4_latest
   kubeadmConfigPatches:
+#v1   - |
+#v1     kind: KubeletConfiguration
+#v1     failCgroupV1: false
+#v1     cgroupDriver: cgroupfs
   - |
     kind: ClusterConfiguration
     apiServer:
@@ -26,6 +33,9 @@ nodes:
   - hostPath: "./localdev/webhook-static-pod.yaml"
     containerPath: "/etc/kubernetes/manifests/webhook-static-pod.yaml"
 containerdConfigPatches:
+#v1 - |-
+#v1   [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+#v1     SystemdCgroup = false
 - |-
   [plugins."io.containerd.grpc.v1.cri".registry]
     config_path = "/etc/containerd/certs.d"
