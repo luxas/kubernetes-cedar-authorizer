@@ -4,3 +4,5 @@
 .e2e
 # the Kubernetes checkout of the e2e workflow
 kubernetes-src
+# the work directory of the parity tool
+tests/parity/.work

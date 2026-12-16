@@ -52,6 +52,11 @@ e2e:
 	$(DOCKER) build -t ${E2E_IMG} .
 	$(CLUSTER_TOOL) e2e --webhook-image ${E2E_IMG} $(E2E_ARGS)
 
+# Compares the answers of this tree with those of another commit: make parity BASE=<commit> (see tests/parity/README.md).
+.PHONY: parity
+parity:
+	./tests/parity/run.sh $(BASE)
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt

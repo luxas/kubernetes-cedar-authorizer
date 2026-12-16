@@ -20,6 +20,9 @@ The integration tests under `crates/webhook/tests/integration` start the real bi
 checks that the policies of each case file validate against its schema; `http_contract.rs` checks the probes and the
 request and response shape.
 
+To check that a change does not change any answer, or to see which answers it changes, compare the build of this tree
+with the build of another commit: `make parity BASE=<commit>` ([tests/parity/README.md](./tests/parity/README.md)).
+
 The golden files under `crates/schema/testfiles` and `crates/webhook/src/cedar_authorizer/kube_invariants/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 

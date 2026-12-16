@@ -2,7 +2,14 @@
 resolver = "2"
 # One workspace: the crates of the server and the test tooling under tests/. Every member is a default member,
 # so `cargo build`, `cargo test` and `cargo fmt` at the root cover them all.
-members = ["crates/k8s-apiserver-authz", "crates/schema", "crates/webhook", "tests/cases", "tests/e2e"]
+members = [
+    "crates/k8s-apiserver-authz",
+    "crates/schema",
+    "crates/webhook",
+    "tests/cases",
+    "tests/e2e",
+    "tests/parity",
+]
 
 [workspace.package]
 version = "0.1.0"
