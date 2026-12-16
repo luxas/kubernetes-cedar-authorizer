@@ -2,5 +2,6 @@
 //! `cargo test --test integration` runs them all.
 
 mod authorize_cases;
+mod condition_texts_agree;
 mod http_contract;
 mod support;

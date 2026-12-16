@@ -125,6 +125,7 @@ impl ActionUID {
         ns.actions
             .entry(self.1.as_str().into())
             .or_insert_with(|| ActionType {
+                external: false,
                 attributes: None,
                 applies_to,
                 member_of, // TODO: Apply as part of "any" action
@@ -177,6 +178,7 @@ impl EntityWrapper<'_> {
                 ns.entity_types.insert(
                     self.name.type_name.clone(),
                     EntityType {
+                        external: false,
                         kind: EntityTypeKind::Standard(StandardEntityType {
                             member_of_types: members_of_types
                                 .iter()

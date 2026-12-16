@@ -54,6 +54,7 @@ pub fn make_stringmap_type(
         (
             CedarTypeName::new(ns, &format!("StringTo{val_ty_name}Map")).unwrap(),
             EntityType {
+                external: false,
                 kind: EntityTypeKind::Standard(StandardEntityType {
                     member_of_types: Vec::new(),
                     shape: AttributesOrContext(Type::Type {

@@ -29,36 +29,40 @@ impl<'a> PartialResponseNew<'a> {
     /// of the response.
     pub(super) fn residual_policies(&self) -> Vec<ResidualPolicy> {
         let resp = &self.tpe_response;
-        let residual = |effect: Effect, id: &ast::PolicyID| ResidualPolicy {
-            id: AsRef::<str>::as_ref(id).to_string(),
+        let id =
+            |p: &tpe::response::ResidualPolicy| AsRef::<str>::as_ref(p.get_policy_id()).to_string();
+        let residual = |effect: Effect, p: &tpe::response::ResidualPolicy| ResidualPolicy {
+            id: id(p),
             effect,
-            state: match resp
-                .get_residual(id)
-                .map(residual_bool_value_ignoring_potential_errors)
-            {
-                Some(Ok(Some(false))) => ResidualState::False,
-                Some(Ok(Some(true) | None)) => ResidualState::Residual,
-                Some(Err(_)) | None => ResidualState::Error,
+            state: match residual_bool_value_ignoring_potential_errors(p.as_residual()) {
+                Ok(Some(false)) => ResidualState::False,
+                Ok(Some(true) | None) => ResidualState::Residual,
+                Err(_) => ResidualState::Error,
             },
         };
-        let satisfied = |effect: Effect, id: &ast::PolicyID| ResidualPolicy {
-            id: AsRef::<str>::as_ref(id).to_string(),
-            effect,
-            state: ResidualState::True,
+        let with_state = |effect: Effect, state: ResidualState| {
+            move |p: &tpe::response::ResidualPolicy| ResidualPolicy {
+                id: id(p),
+                effect,
+                state,
+            }
         };
-        resp.satisfied_forbids()
-            .map(|id| satisfied(Effect::Forbid, id))
+        // What the fork called the non-trivial policies is the residual and the error ones here.
+        resp.true_forbids()
+            .map(with_state(Effect::Forbid, ResidualState::True))
+            .chain(resp.residual_forbids().map(|p| residual(Effect::Forbid, p)))
             .chain(
-                resp.non_trival_forbids()
-                    .map(|id| residual(Effect::Forbid, id)),
+                resp.error_forbids()
+                    .map(with_state(Effect::Forbid, ResidualState::Error)),
             )
             .chain(
-                resp.satisfied_permits()
-                    .map(|id| satisfied(Effect::Permit, id)),
+                resp.true_permits()
+                    .map(with_state(Effect::Permit, ResidualState::True)),
             )
+            .chain(resp.residual_permits().map(|p| residual(Effect::Permit, p)))
             .chain(
-                resp.non_trival_permits()
-                    .map(|id| residual(Effect::Permit, id)),
+                resp.error_permits()
+                    .map(with_state(Effect::Permit, ResidualState::Error)),
             )
             .collect()
     }
@@ -105,13 +109,13 @@ impl<'a> PartialResponseNew<'a> {
 
     /// The residual policies with these ids, in this order.
     fn residual_policy_set(&self, ids: &[&str]) -> Result<super::PolicySet, super::SchemaError> {
-        let residuals = self.tpe_response.residual_policies();
         let ps = ast::PolicySet::try_from_iter(ids.iter().map(|id| {
-            residuals
-                .iter()
-                .find(|p| p.id().as_ref() == *id)
-                .cloned()
-                .expect("INVARIANT: the ids are of residual policies of this response")
+            ast::Policy::from(
+                self.tpe_response
+                    .get_residual_policy(&ast::PolicyID::from_string(*id))
+                    .cloned()
+                    .expect("INVARIANT: the ids are of residual policies of this response"),
+            )
         }))?;
         super::PolicySet::new(&ps, self.schema.clone())
     }
@@ -142,7 +146,7 @@ fn residual_bool_value_ignoring_potential_errors(
                 (None, _) | (_, None) => None,
             },
 
-            ResidualKind::HasAttr { .. } => None,
+            ResidualKind::HasAttr { .. } | ResidualKind::ExtHasAttr { .. } => None,
             ResidualKind::Is { .. } => None,
             ResidualKind::Like { .. } => None,
 

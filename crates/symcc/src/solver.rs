@@ -3,7 +3,7 @@
 use crate::check::{SolverFactory, SolverFactoryError};
 use cedar_policy_symcc::{
     err::SolverError,
-    solver::{Decision, Solver},
+    solver::{Decision, DecisionWithModel, Solver},
     SmtLibScript,
 };
 use std::{path::Path, process::Stdio};
@@ -89,36 +89,48 @@ impl Solver for LocalSolver {
         }
     }
 
-    async fn get_model(&mut self) -> Result<Option<String>, SolverError> {
-        self.smtlib_input().get_model().await?;
-        self.solver_stdin.flush().await?;
-        let mut output = String::new();
+    async fn enable_models(&mut self) -> Result<(), SolverError> {
+        self.smtlib_input()
+            .set_option("produce-models", "true")
+            .await
+            .map_err(Into::into)
+    }
 
-        // We assume that the output is one of the following forms:
-        // 1. "(\n<the actual model>\n)\n"
-        // 2. "(error ...)\n"
+    async fn check_sat_with_model(&mut self) -> Result<DecisionWithModel, SolverError> {
+        match self.check_sat().await? {
+            Decision::Sat => {
+                self.smtlib_input().get_model().await?;
+                self.solver_stdin.flush().await?;
+                let mut output = String::new();
 
-        // Read the first line
-        self.solver_stdout.read_line(&mut output).await?;
-        match output.as_str() {
-            "(\n" => {
-                // Read until a line ")\n"
-                loop {
-                    let len: usize = self.solver_stdout.read_line(&mut output).await?;
-                    if &output[output.len() - len..] == ")\n" {
-                        break;
+                // We assume that the output is one of the following forms:
+                // 1. "(\n<the actual model>\n)\n"
+                // 2. "(error ...)\n"
+
+                // Read the first line
+                self.solver_stdout.read_line(&mut output).await?;
+                match output.as_str() {
+                    "(\n" => {
+                        // Read until a line ")\n"
+                        loop {
+                            let len: usize = self.solver_stdout.read_line(&mut output).await?;
+                            if &output[output.len() - len..] == ")\n" {
+                                break;
+                            }
+                        }
+                        Ok(DecisionWithModel::Sat { model: output })
                     }
+                    s => match s
+                        .strip_prefix("(error \"")
+                        .and_then(|s| s.strip_suffix("\")\n"))
+                    {
+                        Some(e) => Err(SolverError::Solver(e.to_string())),
+                        _ => Err(SolverError::UnrecognizedSolverOutput(output)),
+                    },
                 }
-                Ok(Some(output))
             }
-
-            s => match s
-                .strip_prefix("(error \"")
-                .and_then(|s| s.strip_suffix("\")\n"))
-            {
-                Some(e) => Err(SolverError::Solver(e.to_string())),
-                _ => Err(SolverError::UnrecognizedSolverOutput(output)),
-            },
+            Decision::Unsat => Ok(DecisionWithModel::Unsat),
+            Decision::Unknown => Ok(DecisionWithModel::Unknown),
         }
     }
 }

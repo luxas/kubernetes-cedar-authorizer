@@ -338,5 +338,6 @@ when { principal.username == "e2e-writer" &&
     let (_, answer) = Answer::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
     assert!(!answer.status.allowed, "{body}");
     assert!(answer.conditional_decision.is_some(), "{body}");
-    assert!(body.contains(r#"hasTag(\"a\"))) || true"#), "{body}");
+    assert!(body.contains(r#"hasTag(\"a\")"#), "{body}");
+    assert!(body.contains(") || true"), "{body}");
 }
