@@ -1,0 +1,30 @@
+//! Test helper: checks that the cvc5 the tests run against is the supported version.
+
+/// The cvc5 version this crate is tested against: the version whose models the pinned Cedar fork can decode.
+pub const REQUIRED_CVC5_VERSION: &str = "1.3.1";
+
+/// Panics with a clear message unless cvc5 (`$CVC5`, default `cvc5` on `PATH`) is installed and is
+/// version 1.3.1.
+pub fn require_cvc5() {
+    let bin = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".into());
+    let out = std::process::Command::new(&bin)
+        .arg("--version")
+        .output()
+        .unwrap_or_else(|e| {
+            panic!(
+                "cvc5 not found: put it on PATH or set CVC5 (tried `{bin}`: {e}); \
+                 version {REQUIRED_CVC5_VERSION} is required"
+            )
+        });
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let first_line = stdout.lines().next().unwrap_or_default();
+    // The first line looks like "This is cvc5 version 1.3.1 [git ea1b484 on branch HEAD]".
+    let version = first_line
+        .split_whitespace()
+        .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    assert_eq!(
+        version,
+        Some(REQUIRED_CVC5_VERSION),
+        "cvc5 {REQUIRED_CVC5_VERSION} is required, but `{bin} --version` printed `{first_line}`"
+    );
+}

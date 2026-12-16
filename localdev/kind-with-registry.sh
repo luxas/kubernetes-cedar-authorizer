@@ -20,7 +20,7 @@ reg_port='5002'
 # TODO: Can we break the circular dependency of generating the certs before startup, instead of on startup by the Go code?
 
 REGISTRY_DIR="/etc/containerd/certs.d/localhost:${reg_port}"
-for node in $(kind get nodes -n kubernetes-cedar-authorizer); do
+for node in $(kind get nodes -n "${KIND_CLUSTER:-kubernetes-cedar-authorizer}"); do
   docker exec "${node}" mkdir -p "${REGISTRY_DIR}"
   cat <<EOF | docker exec -i "${node}" cp /dev/stdin "${REGISTRY_DIR}/hosts.toml"
 [host."http://${reg_name}:5000"]
