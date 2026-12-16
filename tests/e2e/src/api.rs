@@ -1,6 +1,7 @@
 //! The requests of the harness to the API server, with `kube`: the admin, and users that the admin impersonates.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -40,6 +41,8 @@ impl Reply {
 pub struct Api {
     config: Config,
     admin: Client,
+    /// The SubjectAccessReviews sent, so that a run can check that every case sent one.
+    reviews: AtomicUsize,
 }
 
 impl Api {
@@ -54,7 +57,12 @@ impl Api {
         Ok(Api {
             admin: Client::try_from(config.clone())?,
             config,
+            reviews: AtomicUsize::new(0),
         })
+    }
+
+    pub fn reviews_sent(&self) -> usize {
+        self.reviews.load(Ordering::SeqCst)
     }
 
     pub fn admin(&self) -> &Client {
@@ -63,6 +71,7 @@ impl Api {
 
     /// Creates the SubjectAccessReview of the spec (the admin asks the API server) and returns its answer.
     pub async fn review(&self, spec: &SubjectAccessReviewSpec) -> Result<Answer> {
+        self.reviews.fetch_add(1, Ordering::SeqCst);
         let body = serde_json::to_vec(&sar::request(spec.clone()))?;
         post_review(
             &self.admin,

@@ -129,7 +129,8 @@ async fn run(args: Args) -> Result<u8> {
         &args.response_type,
     );
     let mut results: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new(); // case id -> one entry per repetition, None = pass
-    let outcome = execute(&args, &sets, &mut cl, &mut results).await;
+    let mut reviews = 0; // SubjectAccessReviews sent to the API server
+    let outcome = execute(&args, &sets, &mut cl, &mut results, &mut reviews).await;
     if !(args.keep || args.reuse) {
         cl.down().await;
     }
@@ -144,12 +145,17 @@ async fn run(args: Args) -> Result<u8> {
         .count();
     let passed = results.len() - failed;
     println!(
-        "summary: live {live}, run {}, passed {passed}, failed {failed}, pending {}, repetitions {}, webhook restarts {}",
+        "summary: live {live}, run {}, passed {passed}, failed {failed}, pending {}, repetitions {}, webhook restarts {}, SubjectAccessReviews {reviews}",
         results.len(),
         pending.len(),
         args.repeat,
         cl.restarts
     );
+    // every run of a case sends one, so a case that skipped its SubjectAccessReview check is not a pass
+    if reviews != live * args.repeat as usize {
+        eprintln!("not every case checked its SubjectAccessReview");
+        return Ok(2);
+    }
     if results.len() != live {
         eprintln!("not every live case ran");
         return Ok(2);
@@ -162,6 +168,7 @@ async fn execute(
     sets: &[PolicySet],
     cl: &mut cluster::Cluster,
     results: &mut BTreeMap<String, Vec<Option<String>>>,
+    reviews: &mut usize,
 ) -> Result<()> {
     let t0 = Instant::now();
     if !args.reuse {
@@ -198,5 +205,6 @@ async fn execute(
             }
         }
     }
+    *reviews = a.reviews_sent();
     Ok(())
 }
