@@ -463,3 +463,38 @@ fn requirements_past_the_limits_only_broaden_the_selection() {
         "vacuity guard"
     );
 }
+
+#[test]
+fn the_version_star_never_narrows_even_if_the_schema_declares_it() {
+    // `*` is a wildcard of the request, not a version: a schema that happens to declare an attribute named `*`
+    // must not make the selectors narrow a read of every version
+    let text = schema_text().replace(
+        r#"type VersionedConfigMap = { "v1"?: ConfigMapV1 };"#,
+        r#"type VersionedConfigMap = { "v1"?: ConfigMapV1, "*"?: ConfigMapV1 };"#,
+    );
+    assert!(
+        text.contains(r#""*"?: ConfigMapV1"#),
+        "the schema has the version *"
+    );
+    let builder = kca_core::kubernetes::KubernetesEntityBuilder::new(&text, resource_types())
+        .expect("builder");
+    let attributes = attributes_with(
+        vec![requirement("tier", "In", &["a"])],
+        vec![requirement("metadata.name", "In", &["web"])],
+        "*",
+    );
+    let selection = builder.selection(&attributes).expect("a selection");
+    assert!(
+        !selection.contains("tier") && !selection.contains("web"),
+        "{selection}"
+    );
+    // the same schema with the version v1 does narrow: the check is not vacuous
+    let narrowed = builder
+        .selection(&attributes_with(
+            vec![requirement("tier", "In", &["a"])],
+            vec![],
+            "v1",
+        ))
+        .unwrap();
+    assert!(narrowed.contains("tier"), "{narrowed}");
+}

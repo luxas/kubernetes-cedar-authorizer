@@ -894,6 +894,25 @@ async fn contradictory_selectors_are_not_allowed_without_a_permit() {
         decide(&configuration, &oracle, &list("ns", contradictory.clone())).await,
         Decision::Allow
     );
+    // a permit that partial evaluation decided false is no open permit: still not allowed
+    let with_false_permit = self::configuration(&[
+        ("forbid-restricted", FORBID_RESTRICTED),
+        (
+            "permit-bob",
+            r#"permit (principal is k8s::User, action == k8s::Action::"list", resource is core::ConfigMap) when { principal.username == "bob" };"#,
+        ),
+    ]);
+    let open = open_read(&with_false_permit, &list("ns", contradictory.clone()));
+    assert!(open.permits.is_empty(), "the false permit is left out");
+    assert_ne!(
+        decide(
+            &with_false_permit,
+            &oracle,
+            &list("ns", contradictory.clone())
+        )
+        .await,
+        Decision::Allow
+    );
     let with_permit = self::configuration(&[("tier-a", TIER_A)]);
     // a permit exists, and the selection is empty: judged as before (the solver says every object of the empty set is allowed)
     assert_eq!(
