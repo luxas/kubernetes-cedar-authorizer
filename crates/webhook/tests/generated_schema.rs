@@ -55,7 +55,7 @@ fn the_policies_of_the_demo_and_the_e2e_harness_load() {
     for (name, policies) in [
         (
             "localdev",
-            include_str!("../../../localdev/mount/e2e.cedar"),
+            include_str!("../../../localdev/mount/policies/e2e.cedar"),
         ),
         (
             "demo",
@@ -90,7 +90,11 @@ fn a_policy_with_a_kind_name_stops_the_start() {
 /// on the request object.
 #[test]
 fn the_demo_secret_policy_answers_on_the_generated_schema() {
-    let authorizer = load_texts(SCHEMA, include_str!("../../../localdev/mount/e2e.cedar")).unwrap();
+    let authorizer = load_texts(
+        SCHEMA,
+        include_str!("../../../localdev/mount/policies/e2e.cedar"),
+    )
+    .unwrap();
     let attributes = |user: &str| Attributes {
         user: UserInfo {
             username: user.into(),

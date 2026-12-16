@@ -178,6 +178,11 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
+`make kind` runs `make certs`, which writes throwaway certificates to `localdev/mount/certs`: a CA, the
+webhook's server certificate and the API server's client certificate. The webhook runs as a static pod on
+the control-plane node, listens on `127.0.0.1:8443`, and requires a client certificate of that CA. The
+policies are the `*.cedar` files of `localdev/mount/policies`.
+
 `make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
 `tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
 Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.

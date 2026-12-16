@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Build with BuildKit (the default in current Docker); TARGETARCH is set by BuildKit.
 # The builder and the runtime image must agree on glibc: trixie (2.41) on both sides.
-FROM rust:1.89-slim-trixie AS builder
+# Base images are pinned by the digest of their multi-arch index; update tag and digest together.
+FROM rust:1.89-slim-trixie@sha256:8cffb8fe4e8a95cf0d6a2060375e5a28aff4c752155aa9f1f9193530769bdf66 AS builder
 
 ARG TARGETARCH
 ARG CVC5_VERSION=1.4.1
@@ -34,13 +35,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p kca-webhook --bin kubernetes-cedar-authorizer \
     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
 
-# Minimal runtime image (glibc and libgcc only; cvc5 is a static binary)
-FROM gcr.io/distroless/cc-debian13
+# Minimal runtime image (glibc and libgcc only; cvc5 is a static binary), as the nonroot user (uid 65532)
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 COPY --from=builder /tmp/kubernetes-cedar-authorizer /usr/local/bin/
 COPY --from=builder /tmp/cvc5 /usr/local/bin/
 
 ENV RUST_BACKTRACE=1
 ENV RUST_LOG=debug,h2=error
+
+USER 65532:65532
 
 ENTRYPOINT ["/usr/local/bin/kubernetes-cedar-authorizer"]
