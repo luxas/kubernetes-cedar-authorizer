@@ -38,7 +38,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth"))))
           };
 - id: demo-secret-opaque-create-forbidden
   title: 'README: alice cannot create a generic secret'
@@ -75,7 +75,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth"))))
+            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth"))))
           };
 - id: demo-secret-other-user-forbidden
   title: 'bob cannot create a basic-auth secret: the policy names alice'
@@ -200,7 +200,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
           };
 - id: demo-configmap-other-owner-create-forbidden
   title: alice cannot create a configmap labelled owner=bob
@@ -236,7 +236,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
           };
 - id: demo-configmap-no-label-create-forbidden
   title: alice cannot create a configmap without the owner label
@@ -270,7 +270,7 @@ cases:
             action,
             resource
           ) when {
-            true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
           };
 - id: demo-configmap-list-label-selector-allowed
   title: alice lists configmaps with the label selector owner=e2e-alice

@@ -27,7 +27,9 @@ tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+cedar-policy = { workspace = true }
 kca-cases = { path = "../../tests/cases" }
 k8s-openapi = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }
+serde_yaml = "0.9"

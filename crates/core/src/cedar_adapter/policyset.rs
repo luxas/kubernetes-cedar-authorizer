@@ -6,7 +6,7 @@ use std::{
 
 use cedar_policy_core::{
     ast::{self, Expr, ExprKind},
-    tpe::{entities::PartialEntities, request::PartialRequest, residual::Residual},
+    tpe::{entities::PartialEntities, request::PartialRequest},
 };
 
 use super::{
@@ -139,7 +139,9 @@ impl PolicySet {
             ExprKind::ExtensionFunctionApp { .. } => true,
 
             ExprKind::GetAttr { expr, .. } => Self::expr_could_error(expr),
-            ExprKind::HasAttr { expr, .. } => Self::expr_could_error(expr),
+            ExprKind::HasAttr { expr, .. } | ExprKind::ExtHasAttr { expr, .. } => {
+                Self::expr_could_error(expr)
+            }
 
             ExprKind::If {
                 test_expr,
@@ -182,7 +184,9 @@ impl PolicySet {
                 args.iter().any(Self::expr_has_in_k8s_resource)
             }
             ExprKind::GetAttr { expr, .. } => Self::expr_has_in_k8s_resource(expr),
-            ExprKind::HasAttr { expr, .. } => Self::expr_has_in_k8s_resource(expr),
+            ExprKind::HasAttr { expr, .. } | ExprKind::ExtHasAttr { expr, .. } => {
+                Self::expr_has_in_k8s_resource(expr)
+            }
 
             ExprKind::If {
                 test_expr,
@@ -239,6 +243,7 @@ impl PolicySet {
     ) -> Result<HashMap<ast::PolicyID, ast::PolicyID>, ast::PolicySetError> {
         self.policies
             .merge_policyset(other.as_ref(), rename_duplicates)
+            .map(|renames| renames.into_iter().collect())
     }
 
     pub fn tpe<'a>(
@@ -256,9 +261,8 @@ impl PolicySet {
 
         // TODO: Add res.is_error() instead of this matches!()
         let erroring_forbids = res
-            .non_trival_forbids()
-            .filter(|id| matches!(res.get_residual(id).unwrap(), Residual::Error(_)))
-            .cloned()
+            .error_forbids()
+            .map(|p| p.get_policy_id().clone())
             .collect::<Vec<_>>();
         if !erroring_forbids.is_empty() {
             return Err(EarlyEvaluationError::PolicyCouldError(erroring_forbids));
@@ -281,7 +285,7 @@ impl AsRef<ast::PolicySet> for PolicySet {
 impl TryFrom<PolicySet> for cedar_policy::PolicySet {
     type Error = cedar_policy::PolicySetError;
     fn try_from(ps: PolicySet) -> Result<Self, Self::Error> {
-        ps.policies.try_into()
+        Ok(ps.policies.into())
     }
 }
 

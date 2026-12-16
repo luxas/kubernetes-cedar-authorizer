@@ -244,12 +244,13 @@ fn field_selector_to_expr(
                     .clone(),
             );
 
-            let field_exists = crate::fork::construct_exprs_extended_has::<ast::ExprBuilder<()>>(
-                object.clone(),
-                &NonEmpty::collect(key.split(".").map(|s| s.to_smolstr()))
-                    .expect("str.split yields at least one item"),
-                None,
-            );
+            let field_exists =
+                kca_core::cedar_adapter::construct_exprs_extended_has::<ast::ExprBuilder<()>>(
+                    object.clone(),
+                    &NonEmpty::collect(key.split(".").map(|s| s.to_smolstr()))
+                        .expect("str.split yields at least one item"),
+                    None,
+                );
 
             let mut field = object;
             for field_part in key.split(".") {
@@ -468,7 +469,7 @@ mod test {
                 HashMap::from([("resource.name".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Any,
                 true,
-                Some(r#"true && (["node1", "node2"].contains(meta::UnknownString::"foo"["value"]))"#.to_string()),
+                Some(r#"true && ["node1", "node2"].contains(meta::UnknownString::"foo".value)"#.to_string()),
             ),
             (
                 "Simple metadata.namespace case, with In predicate and leading dot, for namespace-scoped resource",
@@ -479,7 +480,7 @@ mod test {
                 HashMap::from([("resource.namespace".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Any,
                 true,
-                Some(r#"true && (["ns1", "ns2"].contains(meta::UnknownString::"foo"["value"]))"#.to_string()),
+                Some(r#"true && ["ns1", "ns2"].contains(meta::UnknownString::"foo".value)"#.to_string()),
             ),
             (
                 "Simple metadata.namespace case, with In predicate and leading dot, for cluster-scoped resource",
@@ -490,7 +491,7 @@ mod test {
                 HashMap::from([("resource.namespace".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Any,
                 false,
-                Some(r#"false && (["ns1", "ns2"].contains(meta::UnknownString::"foo"["value"]))"#.to_string()),
+                Some(r#"false && ["ns1", "ns2"].contains(meta::UnknownString::"foo".value)"#.to_string()),
             ),
             (
                 "Simple spec.nodeName case, with In predicate",
@@ -501,7 +502,7 @@ mod test {
                 HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Exact("v1".to_string()),
                 true,
-                Some(r#"((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) && (["node1", "node2"].contains((core::V1Node::"foo"["spec"])["nodeName"]))"#.to_string()),
+                Some(r#"(core::V1Node::"foo" has spec) && (core::V1Node::"foo".spec has nodeName) && ["node1", "node2"].contains(core::V1Node::"foo".spec.nodeName)"#.to_string()),
             ),
             (
                 "spec.nodeName with NotIn also selects an object without the field",
@@ -512,7 +513,7 @@ mod test {
                 HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Exact("v1".to_string()),
                 true,
-                Some(r#"if ((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) then (!(["node1"].contains((core::V1Node::"foo"["spec"])["nodeName"]))) else true"#.to_string()),
+                Some(r#"if (core::V1Node::"foo" has spec) && (core::V1Node::"foo".spec has nodeName) then !["node1"].contains(core::V1Node::"foo".spec.nodeName) else true"#.to_string()),
             ),
             (
                 "spec.nodeName with In and the empty value also selects an object without the field",
@@ -523,7 +524,7 @@ mod test {
                 HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Exact("v1".to_string()),
                 true,
-                Some(r#"if ((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) then ([""].contains((core::V1Node::"foo"["spec"])["nodeName"])) else true"#.to_string()),
+                Some(r#"if (core::V1Node::"foo" has spec) && (core::V1Node::"foo".spec has nodeName) then [""].contains(core::V1Node::"foo".spec.nodeName) else true"#.to_string()),
             ),
             (
                 "spec.nodeName with NotIn and the empty value selects only objects that have the field",
@@ -534,7 +535,7 @@ mod test {
                 HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Exact("v1".to_string()),
                 true,
-                Some(r#"((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) && (!([""].contains((core::V1Node::"foo"["spec"])["nodeName"])))"#.to_string()),
+                Some(r#"(core::V1Node::"foo" has spec) && (core::V1Node::"foo".spec has nodeName) && (![""].contains(core::V1Node::"foo".spec.nodeName))"#.to_string()),
             ),
             (
                 // The authorizer never puts the namespace of a cluster-scoped resource in the unknowns today; this guards
@@ -547,7 +548,7 @@ mod test {
                 HashMap::from([("resource.namespace".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
                 StarWildcardStringSelector::Any,
                 false,
-                Some(r#"if false then (!(["ns1"].contains(meta::UnknownString::"foo"["value"]))) else true"#.to_string()),
+                Some(r#"if false then !["ns1"].contains(meta::UnknownString::"foo".value) else true"#.to_string()),
             ),
             (
                 "Simple spec.nodeName case, with In predicate, but unknown apiVersion",
@@ -615,7 +616,7 @@ mod test {
                     "resource.stored.metadata".to_string(),
                     r#"meta::V1ObjectMeta::"foo""#.parse().unwrap(),
                 )]),
-                r#"true && (((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo"))) && (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))))"#,
+                r#"true && ((meta::V1ObjectMeta::"foo" has labels) && meta::V1ObjectMeta::"foo".labels.hasTag("foo") && ["bar", "baz"].contains(meta::V1ObjectMeta::"foo".labels.getTag("foo")))"#,
             ),
             (
                 "One In and one NotIn predicate: NotIn also selects an object without the label",
@@ -639,7 +640,7 @@ mod test {
                     "resource.stored.metadata".to_string(),
                     r#"meta::V1ObjectMeta::"foo""#.parse().unwrap(),
                 )]),
-                r#"(true && (((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo"))) && (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))))) && (if ((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("bar"))) then (!(["quux", "qux"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("bar")))) else true)"#,
+                r#"true && ((meta::V1ObjectMeta::"foo" has labels) && meta::V1ObjectMeta::"foo".labels.hasTag("foo") && ["bar", "baz"].contains(meta::V1ObjectMeta::"foo".labels.getTag("foo"))) && (if (meta::V1ObjectMeta::"foo" has labels) && meta::V1ObjectMeta::"foo".labels.hasTag("bar") then !["quux", "qux"].contains(meta::V1ObjectMeta::"foo".labels.getTag("bar")) else true)"#,
             ),
             (
                 "DoesNotExist also selects an object that has no labels at all",
@@ -651,7 +652,7 @@ mod test {
                     "resource.stored.metadata".to_string(),
                     r#"meta::V1ObjectMeta::"foo""#.parse().unwrap(),
                 )]),
-                r#"true && (!((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo"))))"#,
+                r#"true && (!((meta::V1ObjectMeta::"foo" has labels) && meta::V1ObjectMeta::"foo".labels.hasTag("foo")))"#,
             ),
         ];
         for (test_name, label_selectors, unknown_jsonpaths_to_uid, expected_expr) in tests {

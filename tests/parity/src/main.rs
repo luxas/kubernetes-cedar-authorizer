@@ -52,6 +52,7 @@ impl Server {
         schema: &Path,
         policies: &Path,
         response_type: &str,
+        cvc5: Option<&str>,
     ) -> Server {
         std::fs::create_dir_all(dir).unwrap();
         let (cert, key) = (dir.join("server.crt"), dir.join("server.key"));
@@ -76,7 +77,11 @@ impl Server {
                 .local_addr()
                 .unwrap()
                 .port();
-            let child = Command::new(binary)
+            let mut command = Command::new(binary);
+            if let Some(cvc5) = cvc5 {
+                command.env("CVC5", cvc5);
+            }
+            let child = command
                 .env("PORT", port.to_string())
                 .env("TLS_CERT_PATH", &cert)
                 .env("TLS_KEY_PATH", &key)
@@ -400,16 +405,22 @@ fn main() {
         let schema = std::fs::read_to_string(&schema_file).expect("the schema");
         let requests = requests(set, &schema, all_types);
         for response_type in ["cedar", "cel"] {
-            let start = |binary: &Path, name: &str| {
+            let start = |binary: &Path, name: &str, cvc5: Option<&str>| {
                 Server::start(
                     binary,
                     &work.join(name),
                     &schema_file,
                     &set.policy_file,
                     response_type,
+                    cvc5,
                 )
             };
-            let (base_server, head_server) = (start(base, "base"), start(head, "head"));
+            // `BASE_CVC5`: the cvc5 of the base build, when it needs another version than this tree (`CVC5`).
+            let base_cvc5 = std::env::var("BASE_CVC5").ok();
+            let (base_server, head_server) = (
+                start(base, "base", base_cvc5.as_deref()),
+                start(head, "head", None),
+            );
             let (base_answers, head_answers) = std::thread::scope(|scope| {
                 let base_thread = scope.spawn(|| {
                     requests
