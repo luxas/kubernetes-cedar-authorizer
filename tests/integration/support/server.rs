@@ -1,12 +1,11 @@
 //! Support for the integration tests: starts the real `kubernetes-cedar-authorizer` binary over TLS and
-//! talks to it with `curl`.
+//! talks to it with `reqwest`.
 //!
 //! The server binds `0.0.0.0:$PORT` (that is what the binary does today), so the port is reachable from
-//! other machines while a test runs. The certificate is a throwaway made with `openssl` for each server.
-//! Needs `openssl` and `curl` on the `PATH`.
+//! other machines while a test runs. The certificate is a throwaway made with `rcgen` for each server.
 
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -25,7 +24,7 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 pub struct Server {
     child: Child,
     port: u16,
-    ca: PathBuf,
+    client: reqwest::blocking::Client,
 }
 
 impl Server {
@@ -38,7 +37,13 @@ impl Server {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let (cert, key) = (dir.join("server.crt"), dir.join("server.key"));
-        make_certificate(&dir, &cert, &key);
+        let ca = make_certificate(&cert, &key);
+        let client = reqwest::blocking::Client::builder()
+            .tls_built_in_root_certs(false)
+            .add_root_certificate(reqwest::Certificate::from_pem(ca.as_bytes()).unwrap())
+            .timeout(Duration::from_secs(60))
+            .build()
+            .unwrap();
 
         // Bind and drop to find a free port. Another process can take it before the server binds, so retry.
         let mut last = String::new();
@@ -64,7 +69,7 @@ impl Server {
             let mut server = Server {
                 child,
                 port,
-                ca: cert.clone(),
+                client: client.clone(),
             };
             match server.wait_ready() {
                 Ok(()) => return server,
@@ -80,7 +85,7 @@ impl Server {
             if let Some(status) = self.child.try_wait().unwrap() {
                 return Err(format!("the server exited with {status}"));
             }
-            if matches!(self.curl("GET", "/readyz", None), Ok((200, _))) {
+            if matches!(self.request("GET", "/readyz", None), Ok((200, _))) {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -90,44 +95,29 @@ impl Server {
 
     /// Returns the HTTP status and the body.
     pub fn get(&self, path: &str) -> (u16, String) {
-        self.curl("GET", path, None).unwrap()
+        self.request("GET", path, None).unwrap()
     }
 
     pub fn post(&self, path: &str, body: &str) -> (u16, String) {
-        self.curl("POST", path, Some(body)).unwrap()
+        self.request("POST", path, Some(body)).unwrap()
     }
 
-    fn curl(&self, method: &str, path: &str, body: Option<&str>) -> Result<(u16, String), String> {
-        let mut cmd = Command::new("curl");
-        cmd.args(["--silent", "--show-error", "--max-time", "60", "--cacert"])
-            .arg(&self.ca)
-            .args(["--request", method, "--write-out", "\n%{http_code}"]);
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+    ) -> Result<(u16, String), String> {
+        let url = format!("https://127.0.0.1:{}{path}", self.port);
+        let mut request = self.client.request(method.parse().unwrap(), url);
         if let Some(body) = body {
-            cmd.args([
-                "--header",
-                "content-type: application/json",
-                "--data-binary",
-                body,
-            ]);
+            request = request
+                .header("content-type", "application/json")
+                .body(body.to_string());
         }
-        cmd.arg(format!("https://127.0.0.1:{}{path}", self.port));
-        let out = cmd.output().map_err(|e| format!("curl: {e}"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "curl failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-            ));
-        }
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        let (body, code) = text
-            .rsplit_once('\n')
-            .ok_or("no status code in the curl output")?;
-        Ok((
-            code.trim()
-                .parse()
-                .map_err(|_| format!("bad status code {code:?}"))?,
-            body.to_string(),
-        ))
+        let response = request.send().map_err(|e| e.to_string())?;
+        let code = response.status().as_u16();
+        Ok((code, response.text().map_err(|e| e.to_string())?))
     }
 }
 
@@ -138,28 +128,13 @@ impl Drop for Server {
     }
 }
 
-/// A self-signed certificate for 127.0.0.1. The config is a file because `openssl req -addext` needs OpenSSL 1.1.1.
-fn make_certificate(dir: &Path, cert: &Path, key: &Path) {
-    let conf = dir.join("openssl.cnf");
-    std::fs::write(
-        &conf,
-        "[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n",
-    )
-    .unwrap();
-    let out = Command::new("openssl")
-        .args([
-            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config",
-        ])
-        .arg(&conf)
-        .arg("-keyout")
-        .arg(key)
-        .arg("-out")
-        .arg(cert)
-        .output()
-        .expect("openssl is installed");
-    assert!(
-        out.status.success(),
-        "openssl failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+/// Writes a self-signed certificate for `localhost` and 127.0.0.1 and its key, and returns the certificate as PEM.
+fn make_certificate(cert: &Path, key: &Path) -> String {
+    let certified =
+        rcgen::generate_simple_self_signed(vec!["localhost".to_string(), "127.0.0.1".to_string()])
+            .unwrap();
+    let pem = certified.cert.pem();
+    std::fs::write(cert, &pem).unwrap();
+    std::fs::write(key, certified.key_pair.serialize_pem()).unwrap();
+    pem
 }
