@@ -1,0 +1,254 @@
+# Reads, decided with the solver: list, watch and get with label and field selectors. Each case has its
+# own user, and its policies in reads.cedar apply only to that user.
+cases:
+- id: cedar-read-subset-holds
+  title: 'list and watch: allowed when every object the selector can match is allowed by a permit; a wider selector, or none, is not'
+  steps:
+  - verb: list
+    resource: configmaps
+    label_selector: tier=a
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    expect: forbidden
+  - verb: list
+    resource: configmaps
+    label_selector: 'tier in (a,b)'
+    expect: forbidden
+  - verb: watch
+    resource: configmaps
+    label_selector: tier=a
+    expect: allowed
+  - verb: watch
+    resource: configmaps
+    expect: forbidden
+- id: cedar-read-forbid-overlap
+  title: 'list: a forbid that may apply to a selected object denies the read; a selector that excludes the forbidden objects removes the overlap'
+  steps:
+  - verb: list
+    resource: configmaps
+    expect: forbidden
+  - verb: list
+    resource: configmaps
+    label_selector: 'restricted in (yes,no)'
+    expect: forbidden
+  - verb: list
+    resource: configmaps
+    label_selector: 'restricted!=yes'
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    label_selector: '!restricted'
+    expect: allowed
+  - verb: watch
+    resource: configmaps
+    expect: forbidden
+  - verb: watch
+    resource: configmaps
+    label_selector: restricted=no
+    expect: allowed
+- id: cedar-read-no-opinion-falls-through-to-rbac
+  title: 'list: not provably allowed and no forbid applies is NoOpinion, so RBAC decides; the policies still allow what they can prove'
+  steps:
+  - verb: list
+    resource: configmaps
+    label_selector: 'tier in (a,b)'
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    label_selector: tier=a
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    expect: allowed
+  setup:
+  - verb: create
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: rbac-cedar-read-no-opinion-falls-through-to-rbac
+      rules:
+      - apiGroups:
+        - ''
+        resources:
+        - configmaps
+        verbs:
+        - list
+        - watch
+  - verb: create
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: rbac-cedar-read-no-opinion-falls-through-to-rbac
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: Role
+        name: rbac-cedar-read-no-opinion-falls-through-to-rbac
+      subjects:
+      - apiGroup: rbac.authorization.k8s.io
+        kind: User
+        name: e2e-cedar-read-no-opinion-falls-through-to-rbac
+  cleanup:
+  - verb: delete
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-cedar-read-no-opinion-falls-through-to-rbac
+  - verb: delete
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-cedar-read-no-opinion-falls-through-to-rbac
+- id: cedar-read-deny-beats-rbac
+  title: 'list: a forbid that may apply to a selected object is a Deny, which RBAC cannot overrule'
+  steps:
+  - verb: list
+    resource: configmaps
+    expect: forbidden
+  - verb: list
+    resource: configmaps
+    label_selector: 'restricted!=yes'
+    expect: allowed
+  setup:
+  - verb: create
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: rbac-cedar-read-deny-beats-rbac
+      rules:
+      - apiGroups:
+        - ''
+        resources:
+        - configmaps
+        verbs:
+        - list
+        - watch
+  - verb: create
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: rbac-cedar-read-deny-beats-rbac
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: Role
+        name: rbac-cedar-read-deny-beats-rbac
+      subjects:
+      - apiGroup: rbac.authorization.k8s.io
+        kind: User
+        name: e2e-cedar-read-deny-beats-rbac
+  cleanup:
+  - verb: delete
+    resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-cedar-read-deny-beats-rbac
+  - verb: delete
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-cedar-read-deny-beats-rbac
+- id: cedar-read-all-namespaces-is-unknown-not-absent
+  title: 'list over all namespaces: namespace "" means every namespace, so a forbid on one namespace applies unless the selector excludes it'
+  steps:
+  - verb: list
+    resource: configmaps
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    cluster_scoped: true
+    expect: forbidden
+  - verb: list
+    resource: configmaps
+    cluster_scoped: true
+    field_selector: 'metadata.namespace!=kube-system'
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    namespace: kube-public
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    namespace: kube-system
+    expect: forbidden
+- id: cedar-read-name-from-the-field-selector
+  title: 'list: a field selector on metadata.name names the object; without it the name is unknown'
+  steps:
+  - verb: list
+    resource: configmaps
+    field_selector: metadata.name=web
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    expect: forbidden
+  - verb: get
+    resource: configmaps
+    name: web
+    expect: allowed
+  - verb: get
+    resource: configmaps
+    name: db
+    expect: forbidden
+  setup:
+  - verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: web
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: web
+- id: cedar-read-get-is-decided-without-selectors
+  title: 'get: the name is in the URL; a policy on the name decides it, a policy on the stored object cannot be proven for one name'
+  steps:
+  - verb: get
+    resource: configmaps
+    name: locked
+    expect: forbidden
+  - verb: get
+    resource: configmaps
+    name: open
+    expect: allowed
+  - verb: list
+    resource: configmaps
+    expect: allowed
+  setup:
+  - verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: locked
+  - verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: open
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: open
+  - verb: delete
+    resource: configmaps
+    name: locked

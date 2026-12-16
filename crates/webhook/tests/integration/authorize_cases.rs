@@ -6,7 +6,7 @@
 //! five decision types. The server loads `data/table.cedarschema` and `data/table.cedar`: the schema and
 //! policies of the earlier authorizer's table, except that the namespace-label permit reads the label of the
 //! pod in the request, since the namespace object is not shown to policies. Every answer is decoded into the
-//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs the tools of `support/server.rs`.
+//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs cvc5 (the server answers reads with it) and the tools of `support/server.rs`.
 //!
 //! Each case has a status. `live`: the answer comes from the policies. `ignored`: an allow or a conditional
 //! answer that this version does not give, with the reason; it is not sent. `vacuous`: the expected
@@ -14,6 +14,7 @@
 //! apart. The test prints the three counts. A live case with `reason_contains` also checks the reason.
 
 use crate::support::sar::SubjectAccessReview;
+use crate::support::cvc5;
 use crate::support::server;
 use serde_json::{json, Value};
 
@@ -173,6 +174,8 @@ fn run_rows(server: &server::Server, data: &Value) -> usize {
 
 #[test]
 fn the_case_table() {
+    cvc5::require_cvc5();
+    cvc5::require_cvc5();
     let data = data();
     let server = server::Server::start(&[]);
     let counts = run_cases(&server, &data);
@@ -184,9 +187,9 @@ fn the_case_table() {
     assert_eq!(
         counts,
         Counts {
-            live: 6,
-            ignored: 12,
-            vacuous: 16
+            live: 19,
+            ignored: 7,
+            vacuous: 9,
         }
     );
     assert_eq!(rows, 2);

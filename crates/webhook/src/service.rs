@@ -7,13 +7,18 @@
 //! it.
 
 use crate::wire::*;
+use kca_core::authorizer::{OpenRead, QueryAnswer, ReadPlan};
+use kca_core::cedar_adapter::Schema;
 use kca_core::conditions_aware_decision::ConditionsAwareDecision;
 use kca_core::conditions_map::ConditionsMap;
 use kca_core::decision::Decision;
 use kca_core::kubernetes::KubernetesAuthorizer;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::Mutex;
 
 /// An HTTP answer.
@@ -37,8 +42,39 @@ impl Reply {
     }
 }
 
+/// What answers the two questions about the objects a read can return (`kca_symcc::SymccOracle`; tests use doubles).
+/// `(forbid, permit)`: see `kca_core::authorizer::read_decision`.
+pub trait ReadOracle: Send + Sync {
+    /// Get ready for this schema (compile it once, at start). `false`: it cannot be used, every answer will be `NoAnswer`.
+    fn warm(&self, _schema: &Schema) -> bool {
+        true
+    }
+
+    fn answer<'a>(
+        &'a self,
+        schema: &'a Schema,
+        open: &'a OpenRead,
+    ) -> Pin<Box<dyn Future<Output = (QueryAnswer, QueryAnswer)> + Send + 'a>>;
+}
+
+impl<Source: kca_symcc::SolverSource + 'static> ReadOracle for kca_symcc::SymccOracle<Source> {
+    fn warm(&self, schema: &Schema) -> bool {
+        kca_symcc::SymccOracle::warm(self, schema)
+    }
+
+    fn answer<'a>(
+        &'a self,
+        schema: &'a Schema,
+        open: &'a OpenRead,
+    ) -> Pin<Box<dyn Future<Output = (QueryAnswer, QueryAnswer)> + Send + 'a>> {
+        Box::pin(kca_symcc::SymccOracle::answer(self, schema, open))
+    }
+}
+
 pub struct Service {
     authorizer: KubernetesAuthorizer,
+    /// `None`: no solver. A read that partial evaluation leaves open is then answered `NoAnswer` (never Allow).
+    read_oracle: Option<Arc<dyn ReadOracle>>,
     /// `Some` only with `CEDAR_DEBUG_COUNTERS=1`.
     counters: Option<Mutex<BTreeMap<String, u64>>>,
     /// Tests only: panic inside the evaluation, to show that a panic fails closed.
@@ -49,8 +85,39 @@ impl Service {
     pub fn new(authorizer: KubernetesAuthorizer, debug_counters: bool) -> Service {
         Service {
             authorizer,
+            read_oracle: None,
             counters: debug_counters.then(|| Mutex::new(BTreeMap::new())),
             panic_in_evaluation: false,
+        }
+    }
+
+    /// The solver that answers reads partial evaluation leaves open.
+    pub fn with_read_oracle(mut self, oracle: Arc<dyn ReadOracle>) -> Service {
+        if !oracle.warm(&self.authorizer.schema()) {
+            tracing::warn!(
+                "The schema does not compile for the solver: reads that need it are not allowed"
+            );
+        }
+        self.read_oracle = Some(oracle);
+        self
+    }
+
+    /// The decision of a read: what partial evaluation decided, or what the solver says about the objects the
+    /// selectors can match. Runs on a blocking thread (the solver is asynchronous). Never a conditional decision:
+    /// no enforcement point evaluates conditions for a read. Never Allow when the solver does not answer.
+    fn read_decision(&self, attributes: &kca_core::kubernetes::Attributes) -> Decision {
+        match self.authorizer.plan_read(attributes) {
+            ReadPlan::Decided(decision) => decision,
+            ReadPlan::Open(open) => {
+                let (forbid, permit) =
+                    match (&self.read_oracle, tokio::runtime::Handle::try_current()) {
+                        (Some(oracle), Ok(handle)) => {
+                            handle.block_on(oracle.answer(&self.authorizer.schema(), &open))
+                        }
+                        _ => (QueryAnswer::NoAnswer, QueryAnswer::NoAnswer),
+                    };
+                KubernetesAuthorizer::finish_read(&open, forbid, permit)
+            }
         }
     }
 
@@ -95,9 +162,8 @@ impl Service {
                 // a panic in Cedar or the builder is a Deny, not a dropped connection
                 catch_unwind(AssertUnwindSafe(|| {
                     self.maybe_panic();
-                    // shortcut: reads stay NoOpinion until the webhook asks the solver (the next commit)
                     if self.authorizer.is_read(&attributes) {
-                        unconditional_status(Decision::NoOpinion)
+                        unconditional_status(self.read_decision(&attributes))
                     } else if aware {
                         aware_status(self.authorizer.conditions_aware_authorize(&attributes))
                     } else {

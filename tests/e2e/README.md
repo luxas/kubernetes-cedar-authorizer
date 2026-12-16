@@ -11,7 +11,7 @@ make e2e                 # or: e2e/run.sh [--repeat 5] [--keep] [--cases GLOB] [
 
 Needs docker, kind v0.33.0, a Rust toolchain (the harness is the package in `tests/e2e/`, `kca-e2e`; it is not part of
 the root package, so `cargo test` at the repository root does not build it), and openssl. `cargo test` in `tests/e2e/`
-checks that the case files parse and that there are 38 cases.
+checks that the case files parse and that there are 45 cases.
 
 ## What runs
 
@@ -20,7 +20,7 @@ checks that the case files parse and that there are 38 cases.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases and the policies sit side by side in `testfiles/`: the cases in `<name>.yaml` run against the policy set `<name>.cedar` beside them; the webhook
-  reads its policies once at start, so it is restarted once per set (three sets).
+  reads its policies once at start, so it is restarted once per set (four sets).
 - A case file lists cases. A case lists `setup` and `cleanup` steps (run by the
   admin) and `steps` (run as the user `e2e-<user>` with the case's `groups`). A step has `verb`, `resource`,
   optional `namespace`, `name`, `subresource`, `body`, `label_selector`, `field_selector`, and `expect`:
