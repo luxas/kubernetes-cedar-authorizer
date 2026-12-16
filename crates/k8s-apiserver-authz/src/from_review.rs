@@ -204,4 +204,106 @@ mod tests {
             Err(ParseError::InvalidUsername(..))
         ));
     }
+
+    fn list_pods() -> ReviewResourceAttributes {
+        ReviewResourceAttributes {
+            verb: Some("list".into()),
+            version: Some("v1".into()),
+            resource: Some("pods".into()),
+            ..Default::default()
+        }
+    }
+
+    fn field(
+        key: &str,
+        value: &str,
+    ) -> k8s_openapi::api::authorization::v1::FieldSelectorAttributes {
+        k8s_openapi::api::authorization::v1::FieldSelectorAttributes {
+            raw_selector: None,
+            requirements: Some(vec![
+                k8s_openapi::apimachinery::pkg::apis::meta::v1::FieldSelectorRequirement {
+                    key: key.into(),
+                    operator: "In".into(),
+                    values: Some(vec![value.into()]),
+                },
+            ]),
+        }
+    }
+
+    #[test]
+    fn the_uid_and_the_extra_of_the_user_are_read() {
+        let mut review = review(list_pods());
+        review.spec.uid = Some("u-1".into());
+        review.spec.extra =
+            Some([("scopes".to_string(), vec!["a".to_string(), "b".to_string()])].into());
+        let attributes = Attributes::from_subject_access_review(&review).unwrap();
+        assert_eq!(attributes.user.uid.as_deref(), Some("u-1"));
+        assert_eq!(
+            attributes.user.extra.get("scopes"),
+            Some(&vec!["a".to_string(), "b".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_raw_selector_is_refused() {
+        let mut attributes = list_pods();
+        attributes.label_selector = Some(
+            k8s_openapi::api::authorization::v1::LabelSelectorAttributes {
+                raw_selector: Some("app=a".into()),
+                requirements: None,
+            },
+        );
+        assert!(matches!(
+            Attributes::from_subject_access_review(&review(attributes)),
+            Err(ParseError::InvalidLabelSelectorRequirement(_))
+        ));
+        let mut attributes = list_pods();
+        attributes.field_selector = Some(
+            k8s_openapi::api::authorization::v1::FieldSelectorAttributes {
+                raw_selector: Some("metadata.name=a".into()),
+                requirements: None,
+            },
+        );
+        assert!(matches!(
+            Attributes::from_subject_access_review(&review(attributes)),
+            Err(ParseError::InvalidFieldSelectorRequirement(_))
+        ));
+    }
+
+    #[test]
+    fn a_name_and_a_namespace_in_the_field_selector_fold_into_the_request() {
+        for (key, value) in [("metadata.name", "p1"), ("metadata.namespace", "ns1")] {
+            let mut attributes = list_pods();
+            attributes.field_selector = Some(field(key, value));
+            let attributes = Attributes::from_subject_access_review(&review(attributes)).unwrap();
+            let mut resource = match attributes.request_type {
+                RequestType::Resource(resource) => resource,
+                RequestType::NonResource(_) => unreachable!(),
+            };
+            resource.default_from_selectors().unwrap();
+            let folded = match key {
+                "metadata.name" => resource.name.to_string(),
+                _ => resource.namespace.to_string(),
+            };
+            assert_eq!(folded, value, "{key}");
+        }
+        // A name in the spec and another one in the field selector are refused.
+        let mut attributes = list_pods();
+        attributes.name = Some("p2".into());
+        attributes.field_selector = Some(field("metadata.name", "p1"));
+        let attributes = Attributes::from_subject_access_review(&review(attributes)).unwrap();
+        let RequestType::Resource(mut resource) = attributes.request_type else {
+            unreachable!()
+        };
+        assert!(matches!(
+            resource.default_from_selectors(),
+            Err(ParseError::InvalidFieldSelectorRequirement(_))
+        ));
+    }
+
+    #[test]
+    fn the_anonymous_user_is_any_user() {
+        assert!(UserInfo::is_any_username("system:anonymous"));
+        assert!(!UserInfo::is_any_username("alice"));
+    }
 }

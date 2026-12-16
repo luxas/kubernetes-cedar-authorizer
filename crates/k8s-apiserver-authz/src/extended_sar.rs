@@ -41,10 +41,12 @@ pub struct SubjectAccessReviewStatus {
 pub struct SubjectAccessReviewConditionSet {
     /// Allowed specifies whether this condition set is unconditionally allowed.
     /// Mutually exclusive with Denied and Conditions.
+    #[serde(default)]
     pub allowed: bool,
 
     /// Denied specifies whether this condition set is unconditionally denied.
     /// Mutually exclusive with Allowed and Conditions.
+    #[serde(default)]
     pub denied: bool,
 
     /// FailureMode specifies the failure mode for this condition set.
@@ -400,55 +402,6 @@ impl<'de> Deserialize<'de> for SubjectAccessReview {
     }
 }
 
-// Conversion helpers to/from k8s-openapi types
-
-impl From<k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus>
-    for SubjectAccessReviewStatus
-{
-    fn from(base: k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus) -> Self {
-        Self {
-            allowed: base.allowed,
-            denied: base.denied,
-            evaluation_error: base.evaluation_error,
-            reason: base.reason,
-            conditions_chain: None,
-        }
-    }
-}
-
-impl From<SubjectAccessReviewStatus>
-    for k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus
-{
-    fn from(extended: SubjectAccessReviewStatus) -> Self {
-        Self {
-            allowed: extended.allowed,
-            denied: extended.denied,
-            evaluation_error: extended.evaluation_error,
-            reason: extended.reason,
-        }
-    }
-}
-
-impl From<k8s_openapi::api::authorization::v1::SubjectAccessReview> for SubjectAccessReview {
-    fn from(base: k8s_openapi::api::authorization::v1::SubjectAccessReview) -> Self {
-        Self {
-            metadata: base.metadata,
-            spec: base.spec,
-            status: base.status.map(SubjectAccessReviewStatus::from),
-        }
-    }
-}
-
-impl From<SubjectAccessReview> for k8s_openapi::api::authorization::v1::SubjectAccessReview {
-    fn from(extended: SubjectAccessReview) -> Self {
-        Self {
-            metadata: extended.metadata,
-            spec: extended.spec,
-            status: extended.status.map(|s| s.into()),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,23 +435,13 @@ mod tests {
     }
 
     #[test]
-    fn test_conversion_from_k8s_openapi() {
-        let base = k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus {
-            allowed: true,
-            denied: None,
-            reason: Some("test".to_string()),
-            evaluation_error: None,
-        };
-
-        let extended: SubjectAccessReviewStatus = base.clone().into();
-        assert_eq!(extended.allowed, base.allowed);
-        assert_eq!(extended.denied, base.denied);
-        assert_eq!(extended.reason, base.reason);
-        assert_eq!(extended.conditions_chain, None);
-
-        let back: k8s_openapi::api::authorization::v1::SubjectAccessReviewStatus = extended.into();
-        assert_eq!(back.allowed, base.allowed);
-        assert_eq!(back.denied, base.denied);
-        assert_eq!(back.reason, base.reason);
+    fn a_condition_set_as_go_writes_it_decodes() {
+        // Go omits `allowed` and `denied` when they are false.
+        let set: SubjectAccessReviewConditionSet = serde_json::from_str(
+            r#"{"conditions":[{"id":"a","effect":"Allow","type":"t","condition":"true"}]}"#,
+        )
+        .unwrap();
+        assert!(!set.allowed && !set.denied);
+        assert_eq!(set.conditions.unwrap().len(), 1);
     }
 }
