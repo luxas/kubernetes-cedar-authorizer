@@ -1,3 +1,6 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
 REGISTRY_NAME = kind-registry
 REGISTRY_HOST = localhost
 REGISTRY_PORT = 5002
@@ -52,7 +55,19 @@ kind: image-build registry certs
 .PHONY: reviewable
 reviewable:
 	cargo fmt
-	cargo test
+	cargo test --locked --all-targets
+
+# Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
+.PHONY: check-test-targets
+check-test-targets:
+	@cargo test --locked --all-targets --no-run --message-format=json 2>/dev/null \
+		| jq -r 'select(.reason=="compiler-artifact" and .profile.test==true and .executable!=null) | [.target.name,.executable] | @tsv' \
+		| while IFS=$$'\t' read -r name exe; do \
+			case "$$name" in kubernetes-cedar-authorizer|schema_gen) continue;; esac; \
+			n=$$("$$exe" --list 2>/dev/null | grep -c ': test$$' || true); \
+			echo "$$name: $$n tests"; \
+			if [[ "$$n" -lt 1 ]]; then echo "test target $$name lists no tests" >&2; exit 1; fi; \
+		done
 
 SCHEMA_FILE=./localdev/mount/e2e.cedarschema
 POLICY_FILE=./localdev/mount/e2e.cedar
