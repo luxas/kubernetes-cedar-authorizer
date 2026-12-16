@@ -263,7 +263,7 @@ impl PolicySet {
     /// object holds. The authorizer asks this when it cannot build the object of the request (the connect options
     /// of a connect subresource are records, not entities): such a policy would otherwise never see the object.
     /// An evaluation error counts as yes.
-    pub fn reads_an_object_not_built(
+    pub fn reads_an_object_not_built_in(
         &self,
         request: &PartialRequest,
         entities: &PartialEntities,

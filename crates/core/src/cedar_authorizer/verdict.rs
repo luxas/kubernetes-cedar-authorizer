@@ -2,21 +2,20 @@
 //! true or residual; the verdict adds what the request can carry (conditions, a selector check) and the cause of the
 //! answer; `respond` turns it into the answer on the wire, with the reason rendered from the cause.
 
-use cedar_policy_core::ast::PolicyID;
-
-use crate::cedar_adapter::{ConditionFormat, Conditions};
+use crate::cedar_adapter::{ConditionFormat, Residuals};
+use crate::decision::PolicyId;
 use crate::k8s_authorizer::{AuthorizerError, Response};
 
 pub enum Verdict {
     Allow(AllowCause),
     NoOpinion(NoOpinionCause),
-    Conditional(Box<Conditions>),
+    Conditional(Box<Residuals>),
     // A Deny variant goes here when forbid-as-Deny lands.
 }
 
 pub enum AllowCause {
     /// These permits are true, and no forbid is true or residual.
-    Permits(Vec<PolicyID>),
+    Permits(Vec<PolicyId>),
     /// The selector check: the policies allow every object that the selectors select.
     EverySelectedObject,
 }
@@ -26,14 +25,14 @@ pub enum NoOpinionCause {
     NoPermit,
     /// These forbids are true. That is NoOpinion: the policies do not allow the request, and the authorizers after
     /// this one decide. (A forbid mode that answers Deny would choose here.)
-    Forbidden(Vec<PolicyID>),
+    Forbidden(Vec<PolicyId>),
     /// The selector check: the selectors also select objects that the policies do not allow. One solver question
     /// cannot tell a forbid from a missing permit.
     NotEverySelectedObject,
     /// The answer depends on conditions that the request cannot carry.
     ConditionsUnsupported {
         why: Unsupported,
-        conditions: Box<Conditions>,
+        conditions: Box<Residuals>,
     },
     /// A condition reads a request or stored object that the schema types as another shape than the object of the
     /// request, so it cannot be sent.
@@ -94,16 +93,16 @@ impl NoOpinionCause {
                     Unsupported::VerbAny => {
                         return format!(
                             "action {action} is not unconditionally allowed. conditions: '{}'",
-                            conditions.policies
+                            conditions
                         )
                     }
                 };
-                if conditions.forbids.is_empty() {
+                let forbids = conditions.forbids();
+                if forbids.is_empty() {
                     format!("action {action}: the answer depends on conditions, which {request} cannot carry")
                 } else {
                     format!(
-                        "action {action}: a forbid policy matches on conditions (forbid policies {:?}), which {request} cannot carry",
-                        conditions.forbids
+                        "action {action}: a forbid policy matches on conditions (forbid policies {forbids:?}), which {request} cannot carry"
                     )
                 }
             }
@@ -124,7 +123,7 @@ impl Verdict {
     /// action is allowed (the permits of all of them), else NoOpinion for the first action that is not allowed. A
     /// conditional action is not allowed: the verb `*` carries no conditions.
     pub fn all_of(verdicts: Vec<(String, Verdict)>) -> Verdict {
-        let mut ids: Vec<PolicyID> = Vec::new();
+        let mut ids: Vec<PolicyId> = Vec::new();
         for (action, verdict) in verdicts {
             let cause = match verdict {
                 Verdict::Allow(AllowCause::Permits(permits)) => {
@@ -143,7 +142,7 @@ impl Verdict {
                 cause: Box::new(cause),
             });
         }
-        ids.sort_by_key(|id| id.to_string());
+        ids.sort_by_key(|id| id.0.clone());
         ids.dedup();
         Verdict::Allow(AllowCause::Permits(ids))
     }
@@ -161,15 +160,12 @@ pub fn respond(
         Verdict::NoOpinion(cause) => {
             Response::no_opinion().with_reason(cause.reason(action).into())
         }
-        Verdict::Conditional(conditions) => Response::conditional(
-            format.write(&conditions.policies, &conditions.unknown_jsonpaths_to_uid)?,
-        ),
+        Verdict::Conditional(conditions) => Response::conditional(conditions.conditions(format)?),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
     use std::sync::Arc;
 
     use cedar_policy_core::extensions::Extensions;
@@ -179,12 +175,12 @@ mod tests {
     use crate::cedar_adapter::{PolicySet, Schema};
     use crate::k8s_authorizer::{Decision, Reason};
 
-    fn id(s: &str) -> PolicyID {
-        PolicyID::from_string(s)
+    fn id(s: &str) -> PolicyId {
+        PolicyId::from(s)
     }
 
     /// Conditions of one residual permit `policy0`, and of the residual forbid `policy1` if `forbid`.
-    fn conditions(forbid: bool) -> Box<Conditions> {
+    fn conditions(forbid: bool) -> Box<Residuals> {
         let (fragment, _) = Fragment::from_cedarschema_str(
             include_str!("../../../../tests/testfiles/e2e.cedarschema"),
             Extensions::all_available(),
@@ -196,11 +192,9 @@ mod tests {
         if forbid {
             text += "\nforbid (principal, action, resource) when { resource.name == \"b\" };";
         }
-        Box::new(Conditions {
-            forbids: if forbid { vec![id("policy1")] } else { vec![] },
-            policies: PolicySet::from_str(&text, schema).unwrap(),
-            unknown_jsonpaths_to_uid: HashMap::new(),
-        })
+        Box::new(Residuals::of_policies(
+            PolicySet::from_str(&text, schema).unwrap(),
+        ))
     }
 
     fn no_opinion(reason: &str) -> (Decision, Reason) {
@@ -303,7 +297,7 @@ mod tests {
                 r#"action get: a forbid policy matches on conditions (forbid policies [PolicyID("policy1")]), which the verb get cannot carry"#
             )
         );
-        let policies = conditions(false).policies.to_string();
+        let policies = conditions(false).to_string();
         assert_eq!(
             answer(
                 "update",
@@ -357,8 +351,8 @@ mod tests {
             ConditionFormat::Cedar,
         )
         .unwrap();
-        let written = ConditionFormat::Cedar
-            .write(&conditions(false).policies, &HashMap::new())
+        let written = conditions(false)
+            .conditions(ConditionFormat::Cedar)
             .unwrap();
         assert_eq!(response.decision, Decision::Conditional(written));
         assert_eq!(response.reason, Reason::default());
@@ -408,7 +402,7 @@ mod tests {
             no_opinion("no allow policy matched action delete")
         );
         // A conditional action is not allowed, also when the other actions are.
-        let policies = conditions(false).policies.to_string();
+        let policies = conditions(false).to_string();
         assert_eq!(
             all(vec![
                 ("create", allow(&["p0"])),
