@@ -9,7 +9,7 @@ pub enum AuthorizerError {
     #[error("{0}")]
     Evaluation(String),
     #[error(transparent)]
-    AuthorizerParseError(#[from] k8s_apiserver_authz::ParseError),
+    AuthorizerParseError(#[from] crate::request::ParseError),
     #[error("Unexpected schema shape: {0}")]
     UnexpectedSchemaShape(String),
 }

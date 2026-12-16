@@ -298,80 +298,6 @@ pub struct ResourceAttributes {
     pub label_selector: Option<Vec<Selector>>,
 }
 
-impl ResourceAttributes {
-    pub fn is_typed_resource(&self) -> bool {
-        matches!(
-            (&self.api_group, &self.resource),
-            (
-                StarWildcardStringSelector::Exact(_),
-                CombinedResource::ResourceOnly { .. }
-                    | CombinedResource::ResourceSubresource { .. }
-            )
-        )
-    }
-
-    // TODO: Should we validate to only allow only field selectors for specific verbs?
-    // TODO: The more generic solution here is to allow multiple values for a field selector,
-    // get a residual, and use the SAT/SMT/symbolic compiler method to make sure that all possible values
-    // are authorized.
-    pub fn default_from_selectors(&mut self) -> Result<(), ParseError> {
-        if let Some(field_selectors) = &self.field_selector {
-            for field_selector in field_selectors {
-                match field_selector.key.as_str() {
-                    // Populate the name field from the field selector, if present, like Kubernetes does.
-                    "metadata.name" => {
-                        match (&self.name, field_selector.exact_match()) {
-                            // Fold the field selector value into the spec requirement, just like Kubernetes RequestInfo code does.
-                            (EmptyWildcardStringSelector::Any, Some(fieldselector_name)) => {
-                                self.name = EmptyWildcardStringSelector::Exact(fieldselector_name);
-                            }
-                            // No requirements, nothing to do.
-                            (EmptyWildcardStringSelector::Any, None) => (),
-                            // If name is specified both in the SAR spec and in the field selector, they must match.
-                            (
-                                EmptyWildcardStringSelector::Exact(spec_name),
-                                Some(fieldselector_name),
-                            ) => {
-                                if spec_name.as_str() != fieldselector_name {
-                                    return Err(ParseError::InvalidFieldSelectorRequirement(format!("if metadata.name is specified both on the SubjectAccessReview spec ({spec_name}) and in the field selector ({fieldselector_name}), they must match")));
-                                }
-                            }
-                            // This is the usual case, name is specified in the SAR spec, but no field selector is present.
-                            (EmptyWildcardStringSelector::Exact(_), None) => (),
-                        }
-                    }
-                    // Populate the namespace field from the field selector in the similar manner, however, UNLIKE Kubernetes.
-                    // We here choose to be consistent with the way we populate the name field, and not Kubernetes.
-                    "metadata.namespace" => {
-                        match (&self.namespace, field_selector.exact_match()) {
-                            // Fold the field selector value into the spec requirement.
-                            (EmptyWildcardStringSelector::Any, Some(fieldselector_namespace)) => {
-                                self.namespace =
-                                    EmptyWildcardStringSelector::Exact(fieldselector_namespace);
-                            }
-                            // No requirements, nothing to do.
-                            (EmptyWildcardStringSelector::Any, None) => (),
-                            // If namespace is specified both in the SAR spec and in the field selector, they must match.
-                            (
-                                EmptyWildcardStringSelector::Exact(spec_namespace),
-                                Some(fieldselector_namespace),
-                            ) => {
-                                if spec_namespace.as_str() != fieldselector_namespace {
-                                    return Err(ParseError::InvalidFieldSelectorRequirement(format!("if metadata.namespace is specified both on the SubjectAccessReview spec ({spec_namespace}) and in the field selector ({fieldselector_namespace}), they must match")));
-                                }
-                            }
-                            // This is the usual case, namespace is specified in the SAR spec, but no field selector is present.
-                            (EmptyWildcardStringSelector::Exact(_), None) => (),
-                        }
-                    }
-                    _ => (),
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 pub struct UserInfo {
     // name returns the name that uniquely identifies this user among all
     // other active users.
@@ -397,11 +323,4 @@ pub struct UserInfo {
     // In order to faithfully round-trip through an impersonation flow, these keys
     // MUST be lowercase.
     pub extra: BTreeMap<String, Vec<String>>,
-}
-
-impl UserInfo {
-    // TODO: Also check for system:unauthenticated group?
-    pub fn is_any_username(username: &str) -> bool {
-        username == "system:anonymous"
-    }
 }

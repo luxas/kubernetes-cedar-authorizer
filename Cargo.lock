@@ -1495,7 +1495,6 @@ dependencies = [
  "k8s-openapi",
  "serde",
  "serde_json",
- "thiserror 2.0.16",
 ]
 
 [[package]]
@@ -1530,6 +1529,7 @@ dependencies = [
  "cedar-policy-symcc",
  "itertools 0.14.0",
  "k8s-apiserver-authz",
+ "k8s-openapi",
  "nonempty",
  "rand 0.9.2",
  "serde",

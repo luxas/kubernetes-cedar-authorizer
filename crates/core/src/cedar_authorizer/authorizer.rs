@@ -78,7 +78,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
     fn construct_principal(user: &UserInfo) -> Result<BuiltEntity, AuthorizerError> {
         // If the principal is any, it must match any user and use partial evaluation. Disregard any existing attributes.
-        if UserInfo::is_any_username(&user.name) {
+        if crate::reading::is_any_username(&user.name) {
             return Ok(EntityBuilder::new().build(PRINCIPAL_UNAUTHENTICATEDUSER.clone()));
         }
 
@@ -227,11 +227,8 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
                                 match &resource_attrs.api_version {
                                     StarWildcardStringSelector::Exact(api_version) => {
-                                        let api_group_version: SmolStr = if api_group.is_empty() {
-                                            api_version.to_smolstr()
-                                        } else {
-                                            format!("{api_group}/{api_version}").into()
-                                        };
+                                        let api_group_version =
+                                            api_group_version(api_group, api_version);
 
                                         // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
                                         // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
@@ -713,7 +710,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                     .get_action_capabilities(&K8S_NS, &action_str);
                 if action_capability.supports_selectors(resource_attrs) {
                     // Populate the resource attributes from the field selectors, if present.
-                    resource_attrs.default_from_selectors()?;
+                    crate::reading::default_from_selectors(resource_attrs)?;
                 } else {
                     resource_attrs.field_selector = None;
                     resource_attrs.label_selector = None;
@@ -910,8 +907,23 @@ fn get_kind_from_record(
         })
 }
 
+/// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
+fn api_group_version(api_group: &str, api_version: &str) -> SmolStr {
+    if api_group.is_empty() {
+        api_version.to_smolstr()
+    } else {
+        format!("{api_group}/{api_version}").into()
+    }
+}
+
 #[cfg(test)]
 mod test {
+    #[test]
+    fn the_api_version_names_the_group_unless_it_is_the_core_group() {
+        assert_eq!(super::api_group_version("", "v1"), "v1");
+        assert_eq!(super::api_group_version("apps", "v1"), "apps/v1");
+    }
+
     use crate::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
     use crate::k8s_authorizer::Decision;
     use cedar_policy_symcc::solver::LocalSolver;
@@ -924,6 +936,35 @@ mod test {
         fn new_solver(&self) -> Result<LocalSolver, SolverFactoryError> {
             Ok(LocalSolver::cvc5()?)
         }
+    }
+
+    /// The cvc5 version the test runs against, as the webhook's tests check it (`kca-webhook`'s `cvc5.rs`).
+    const REQUIRED_CVC5_VERSION: &str = "1.3.1";
+
+    /// Panics with a clear message unless cvc5 (`$CVC5`, default `cvc5` on `PATH`) is installed and is
+    /// version 1.3.1.
+    fn require_cvc5() {
+        let bin = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".into());
+        let out = std::process::Command::new(&bin)
+            .arg("--version")
+            .output()
+            .unwrap_or_else(|e| {
+                panic!(
+                    "cvc5 not found: put it on PATH or set CVC5 (tried `{bin}`: {e}); \
+                     version {REQUIRED_CVC5_VERSION} is required"
+                )
+            });
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let first_line = stdout.lines().next().unwrap_or_default();
+        // The first line looks like "This is cvc5 version 1.3.1 [git ea1b484 on branch HEAD]".
+        let version = first_line
+            .split_whitespace()
+            .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
+        assert_eq!(
+            version,
+            Some(REQUIRED_CVC5_VERSION),
+            "cvc5 {REQUIRED_CVC5_VERSION} is required, but `{bin} --version` printed `{first_line}`"
+        );
     }
 
     /// The conditions are compared by effect and text: the ids of the expected policies are those of their own
@@ -945,6 +986,7 @@ mod test {
 
     #[tokio::test]
     async fn test_is_authorized() {
+        require_cvc5();
         use crate::cedar_authorizer::kube_invariants;
         use crate::k8s_authorizer::test_utils::{AttributesBuilder, SelectorBuilder};
         use crate::k8s_authorizer::Selector;
@@ -1331,8 +1373,10 @@ mod test {
 
         for (description, attrs, expected_resp) in test_cases {
             println!("{description}");
-            let resp = authorizer.is_authorized_response(attrs).await;
-            // An error (for example a solver failure) is turned into NoOpinion by the conversion; it must not pass.
+            let resp = authorizer
+                .is_authorized(attrs)
+                .await
+                .unwrap_or_else(|e| panic!("{description}: {e:?}"));
             assert!(
                 resp.errors.is_empty(),
                 "got errors: {:?} (decision {})",
