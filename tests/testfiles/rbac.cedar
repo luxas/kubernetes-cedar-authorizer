@@ -20,7 +20,7 @@ permit(
     principal.username like "e2e-ci-*"
 };
 
-// A subresource (case rbac-subresource-token-create-allowed is pending, see its reason).
+// A subresource has its own entity type, resource_subresource (case rbac-subresource-token-create-allowed).
 permit(
     principal is k8s::User,
     action == k8s::Action::"create",

@@ -139,10 +139,6 @@ cases:
   answer: no_opinion
 - id: rbac-subresource-token-create-allowed
   title: 'subresource: the token requester can create a service account token'
-  status: pending
-  reason: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token
-    in this core ("no allow policy matched action create"), and a policy on resource.resourceCombined
-    fails validation with the generated schema (HTTP 500)
   user: e2e-token-requester
   setup:
   - verb: create
@@ -164,15 +160,13 @@ cases:
         audiences:
         - e2e
   outcome: allowed
+  answer: allow
   cleanup:
   - verb: delete
     resource: serviceaccounts
     name: e2e-sa
 - id: rbac-subresource-other-user-forbidden
   title: 'subresource: another user cannot create a service account token'
-  status: pending
-  reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with
-    no policy at all'
   user: e2e-token-requester2
   setup:
   - verb: create
@@ -194,6 +188,7 @@ cases:
         audiences:
         - e2e
   outcome: forbidden
+  answer: no_opinion
   cleanup:
   - verb: delete
     resource: serviceaccounts
