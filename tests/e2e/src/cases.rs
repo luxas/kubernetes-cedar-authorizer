@@ -1,205 +1,29 @@
-//! The case files in `testfiles/` and how a case runs against the API server.
+//! How a case of `tests/testfiles` runs on kind (the format is described in `kca_cases::case`).
 //!
-//! A case file `<name>.yaml` lists cases, and the policy set they run against is `<name>.cedar` beside it. A case is a list of steps
-//! that a user (impersonated by the admin) sends to the API server, each with the expected outcome. A case
-//! with `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted
-//! as passed.
+//! For each case:
+//! 1. The admin runs the `setup` steps.
+//! 2. The SubjectAccessReview of the case goes to the API server (create `subjectaccessreviews` as the admin).
+//!    Its answer must be the `answer` of the case, or the `on_kind` kind, where an authorizer behind the webhook
+//!    (RBAC) decides. A conditional answer does not show in a SubjectAccessReview (the API server of
+//!    `conditional_authz_4` fills `conditionsChain` only in a SelfSubjectAccessReview), so a conditional case also
+//!    sends a SelfSubjectAccessReview as the user, and its `conditionsChain` must be the `cel` one of the case
+//!    (the webhook runs with `AUTHORIZATION_RESPONSE_TYPE=cel` on kind).
+//! 3. A case with a `request` sends it as the user, and the real outcome (and message and items) must be the
+//!    expected one, which shows that the SubjectAccessReview agrees with the request.
+//! 4. The admin runs the `cleanup` steps, always.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use anyhow::{bail, Result};
+use kca_cases::case::{Case, Step};
+use kca_cases::sar::{self, ConditionSet, Kind};
 
-use anyhow::{bail, Context, Result};
-use serde::Deserialize;
-use serde_json::Value;
-
-use crate::api::{send, Api, Reply};
-
-pub const NAMESPACE: &str = "e2e-ns";
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CaseFile {
-    cases: Vec<Case>,
-}
-
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    #[default]
-    Run,
-    Pending,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Expect {
-    Allowed,
-    Forbidden,
-}
-
-impl Expect {
-    fn as_str(self) -> &'static str {
-        match self {
-            Expect::Allowed => "allowed",
-            Expect::Forbidden => "forbidden",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Verb {
-    Create,
-    Get,
-    List,
-    Watch,
-    Update,
-    Patch,
-    Delete,
-}
-
-impl Verb {
-    fn as_str(self) -> String {
-        format!("{self:?}").to_lowercase()
-    }
-}
-
-fn default_version() -> String {
-    "v1".into()
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Step {
-    pub verb: Verb,
-    pub resource: String,
-    #[serde(default)]
-    pub group: String,
-    #[serde(default = "default_version")]
-    pub version: String,
-    /// Absent: the namespace `e2e-ns`. Empty: none.
-    pub namespace: Option<String>,
-    #[serde(default)]
-    pub cluster_scoped: bool,
-    pub name: Option<String>,
-    pub subresource: Option<String>,
-    pub body: Option<Value>,
-    pub label_selector: Option<String>,
-    pub field_selector: Option<String>,
-    /// Overrides the groups of the case for this step.
-    pub groups: Option<Vec<String>>,
-    pub expect: Option<Expect>,
-    pub message_contains: Option<String>,
-    pub expect_items: Option<Vec<String>>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Case {
-    pub id: String,
-    #[allow(dead_code)] // describes the case in the file
-    pub title: String,
-    #[serde(default)]
-    pub status: Status,
-    pub reason: Option<String>,
-    /// The user is `e2e-<user>`, by default `e2e-<id>`.
-    pub user: Option<String>,
-    #[serde(default)]
-    pub groups: Vec<String>,
-    #[serde(default)]
-    pub setup: Vec<Step>,
-    pub steps: Vec<Step>,
-    #[serde(default)]
-    pub cleanup: Vec<Step>,
-}
-
-/// The cases of one file, in file order, and the policy file beside it.
-pub struct PolicySet {
-    pub policy_file: PathBuf,
-    pub cases: Vec<Case>,
-}
-
-impl PolicySet {
-    pub fn runnable(&self) -> impl Iterator<Item = &Case> {
-        self.cases.iter().filter(|c| c.status == Status::Run)
-    }
-}
-
-/// Loads the files that match the globs, in sorted path order. Fails on a malformed case.
-pub fn load_cases(patterns: &[String]) -> Result<Vec<PolicySet>> {
-    let mut paths = vec![];
-    for pat in patterns {
-        for p in glob::glob(pat).with_context(|| format!("bad glob {pat}"))? {
-            paths.push(p?);
-        }
-    }
-    paths.sort();
-    let mut sets: Vec<PolicySet> = vec![];
-    for path in paths {
-        let text = std::fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-        let file: CaseFile =
-            serde_yaml::from_str(&text).with_context(|| path.display().to_string())?;
-        for c in &file.cases {
-            validate_case(c, &path)?;
-        }
-        let policy_file = path.with_extension("cedar");
-        if !policy_file.is_file() {
-            bail!(
-                "{}: no policy file {} beside it",
-                path.display(),
-                policy_file.display()
-            );
-        }
-        sets.push(PolicySet {
-            policy_file,
-            cases: file.cases,
-        });
-    }
-    let mut seen = HashSet::new();
-    let mut dup: Vec<&str> = vec![];
-    for c in sets.iter().flat_map(|s| &s.cases) {
-        if !seen.insert(c.id.as_str()) {
-            dup.push(&c.id);
-        }
-    }
-    if !dup.is_empty() {
-        dup.sort();
-        bail!("duplicate case ids: {dup:?}");
-    }
-    Ok(sets)
-}
-
-fn validate_case(c: &Case, path: &Path) -> Result<()> {
-    let p = path.display();
-    if c.status == Status::Pending && c.reason.as_deref().unwrap_or("").is_empty() {
-        bail!("{p}: pending case {} needs a reason", c.id);
-    }
-    for s in &c.steps {
-        if s.expect.is_none() {
-            bail!("{p}: case {}: step needs expect allowed or forbidden", c.id);
-        }
-    }
-    Ok(())
-}
-
-async fn do_step(
-    a: &Api,
-    step: &Step,
-    user: Option<&str>,
-    default_groups: &[String],
-) -> Result<Reply> {
-    match user {
-        Some(user) => {
-            let groups = step.groups.as_deref().unwrap_or(default_groups);
-            send(&a.impersonating(user, groups)?, step).await
-        }
-        None => send(a.admin(), step).await,
-    }
-}
+use crate::api::{send, Api};
 
 async fn admin_step(a: &Api, step: &Step) -> Result<()> {
-    let r = do_step(a, step, None, &[]).await?;
-    if r.status >= 300 && r.status != 409 && !(step.verb == Verb::Delete && r.status == 404) {
+    let r = send(a.admin(), step).await?;
+    if r.status >= 300
+        && r.status != 409
+        && !(step.verb == kca_cases::case::Verb::Delete && r.status == 404)
+    {
         bail!(
             "admin step failed ({}): {step:?} -> {}",
             r.status,
@@ -213,12 +37,11 @@ fn head(s: &str) -> String {
     s.chars().take(300).collect()
 }
 
-/// Runs the setup, the steps as the user and then the cleanup (always). Returns None when the case passed,
-/// else the problems. An error means the setup or a step could not be sent at all.
+/// Runs the case. Returns None when it passed, else the problems. An error means the setup, the
+/// SubjectAccessReview or the request could not be sent at all.
 pub async fn run_case(a: &Api, c: &Case) -> Result<Option<String>> {
-    let user = format!("e2e-{}", c.user.as_deref().unwrap_or(&c.id));
     let mut problems = vec![];
-    let result = steps(a, c, &user, &mut problems).await;
+    let result = steps(a, c, &mut problems).await;
     for s in &c.cleanup {
         if let Err(e) = admin_step(a, s).await {
             // a failed cleanup must not hide the result
@@ -233,67 +56,81 @@ pub async fn run_case(a: &Api, c: &Case) -> Result<Option<String>> {
     })
 }
 
-async fn steps(a: &Api, c: &Case, user: &str, problems: &mut Vec<String>) -> Result<()> {
+async fn steps(a: &Api, c: &Case, problems: &mut Vec<String>) -> Result<()> {
     for s in &c.setup {
         admin_step(a, s).await?;
     }
-    for (i, s) in c.steps.iter().enumerate() {
-        let n = i + 1;
-        let expect = s.expect.expect("validated").as_str();
-        let r = do_step(a, s, Some(user), &c.groups).await?;
-        let msg = r.message.clone();
-        if r.outcome() != expect {
+    let spec = c.spec();
+    let want = c.answer.as_ref().expect("validated");
+
+    let answer = a.review(&spec).await?;
+    answer.check_shape().map_err(anyhow::Error::msg)?;
+    let want_kind = c.on_kind.unwrap_or(want.kind);
+    // observed on conditional_authz_4: a conditional decision of the webhook shows in a SubjectAccessReview as neither
+    // allowed nor denied, the same as no opinion
+    let seen = match answer.kind() {
+        Kind::NoOpinion if want_kind == Kind::Conditional => Kind::Conditional,
+        k => k,
+    };
+    if seen != want_kind {
+        problems.push(format!(
+            "SubjectAccessReview: expected {want_kind:?}, got {:?}: {}",
+            answer.kind(),
+            head(answer.reason())
+        ));
+    }
+    if want.kind == Kind::Conditional {
+        // An authorizer after the webhook that allows adds its own set, which is unconditionally allowed.
+        let mut want_chain = want.cel.clone().expect("validated");
+        if c.on_kind == Some(Kind::Allow) {
+            want_chain.push(ConditionSet {
+                allowed: true,
+                denied: false,
+                failure_mode: None,
+                conditions: None,
+            });
+        }
+        let own = a.self_review(&spec).await?;
+        if sar::normalized(&own.conditions_chain) != sar::normalized(&Some(want_chain.clone())) {
             problems.push(format!(
-                "step {n} ({} {}): expected {expect}, got {}: {}",
-                s.verb.as_str(),
-                s.resource,
-                r.outcome(),
-                head(&msg)
+                "SelfSubjectAccessReview: expected conditions {want_chain:?}, got {:?}",
+                own.conditions_chain
             ));
-        } else if let Some(want) = s.message_contains.as_deref().filter(|w| !msg.contains(w)) {
-            problems.push(format!(
-                "step {n}: message does not contain {want:?}: {}",
-                head(&msg)
-            ));
-        } else if let (Some(want), Verb::List) = (&s.expect_items, s.verb) {
-            let mut names = r.names.clone();
-            names.sort();
-            let mut want = want.clone();
-            want.sort();
-            if names != want {
-                problems.push(format!("step {n}: expected items {want:?}, got {names:?}"));
-            }
+        }
+    }
+
+    let Some(step) = &c.request else {
+        return Ok(());
+    };
+    let user = c.user.as_deref().expect("validated");
+    let client = a.impersonating(user, &c.groups)?;
+    let r = send(&client, step).await?;
+    let expect = format!("{:?}", c.outcome.expect("validated")).to_lowercase();
+    if r.outcome() != expect {
+        problems.push(format!(
+            "request ({} {}): expected {expect}, got {}: {}",
+            step.verb.as_str(),
+            step.resource,
+            r.outcome(),
+            head(&r.message)
+        ));
+    } else if let Some(want) = c
+        .message_contains
+        .as_deref()
+        .filter(|w| !r.message.contains(w))
+    {
+        problems.push(format!(
+            "request: message does not contain {want:?}: {}",
+            head(&r.message)
+        ));
+    } else if let Some(want) = &c.expect_items {
+        let mut names = r.names.clone();
+        names.sort();
+        let mut want = want.clone();
+        want.sort();
+        if names != want {
+            problems.push(format!("request: expected items {want:?}, got {names:?}"));
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_case_files_are_valid() {
-        let pattern = format!("{}/testfiles/*.yaml", env!("CARGO_MANIFEST_DIR"));
-        let sets = load_cases(&[pattern]).unwrap();
-        let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
-        assert_eq!(sets.len(), 3);
-        assert_eq!(cases.len(), 38);
-        assert_eq!(cases.iter().filter(|c| c.status == Status::Run).count(), 36);
-    }
-
-    #[test]
-    fn a_pending_case_needs_a_reason() {
-        let c: Case =
-            serde_yaml::from_str("{id: a, title: t, status: pending, steps: []}").unwrap();
-        assert!(validate_case(&c, Path::new("f.yaml")).is_err());
-    }
-
-    #[test]
-    fn a_step_needs_an_expectation() {
-        let c: Case =
-            serde_yaml::from_str("{id: a, title: t, steps: [{verb: get, resource: pods}]}")
-                .unwrap();
-        assert!(validate_case(&c, Path::new("f.yaml")).is_err());
-    }
 }

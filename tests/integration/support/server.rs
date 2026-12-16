@@ -10,14 +10,16 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+/// The schema the case files use unless one sits beside them, and the fixture of the contract tests.
 pub const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/src/cedar_authorizer/testfiles/simple.cedarschema"
+    "/localdev/mount/e2e.cedarschema"
 );
-pub const POLICIES: &str = concat!(
+const SIMPLE_SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/src/cedar_authorizer/testfiles/simple.cedar"
+    "/tests/testfiles/simple.cedarschema"
 );
+const SIMPLE_POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles/simple.cedar");
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -28,8 +30,17 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts the binary with the fixture schema and policies, plus `extra_env`.
+    /// Starts the binary with the policies and schema of `tests/testfiles/simple`, plus `extra_env`.
     pub fn start(extra_env: &[(&str, &str)]) -> Server {
+        Server::start_with(
+            Path::new(SIMPLE_SCHEMA),
+            Path::new(SIMPLE_POLICIES),
+            extra_env,
+        )
+    }
+
+    /// Starts the binary with a schema and a policy file, plus `extra_env`.
+    pub fn start_with(schema: &Path, policies: &Path, extra_env: &[(&str, &str)]) -> Server {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "server-{}-{}",
             std::process::id(),
@@ -57,8 +68,8 @@ impl Server {
             cmd.env("PORT", port.to_string())
                 .env("TLS_CERT_PATH", &cert)
                 .env("TLS_KEY_PATH", &key)
-                .env("CEDAR_SCHEMA_FILE", SCHEMA)
-                .env("CEDAR_POLICY_FILE", POLICIES)
+                .env("CEDAR_SCHEMA_FILE", schema)
+                .env("CEDAR_POLICY_FILE", policies)
                 .env_remove("AUTHORIZATION_RESPONSE_TYPE")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());

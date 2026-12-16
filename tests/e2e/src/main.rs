@@ -1,9 +1,9 @@
 //! Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook.
 //!
-//! A case file testfiles/<name>.yaml lists cases and runs against the policy set testfiles/<name>.cedar. The webhook is
-//! restarted once per policy set. A case is a list of steps that a user (impersonated by the admin) sends
-//! to the API server, each with the expected outcome. A case with `status: pending` is not run and
-//! needs a `reason`; it is listed in the summary and never counted as passed.
+//! The case files are tests/testfiles/<name>.yaml, shared with the integration tests (see `kca_cases::case`; how a
+//! case runs on kind is in `cases.rs`). A file runs against the policy set <name>.cedar beside it, and the webhook is
+//! restarted once per policy set. A case with `status: pending` is not run and needs a `reason`; it is listed in the
+//! summary and never counted as passed.
 //!
 //! Exit codes: 0 every live case passed, 1 a live case failed, 2 setup error.
 
@@ -22,7 +22,8 @@ use k8s_openapi::api::core::v1::Namespace;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::PostParams;
 
-use cases::{load_cases, run_case, PolicySet, Status, NAMESPACE};
+use cases::run_case;
+use kca_cases::case::{case_files, load_files, PolicySet, Status, NAMESPACE};
 
 const E2E: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -40,7 +41,7 @@ struct Args {
         default_value = "kindest/node:luxas_conditional_authz_4_latest"
     )]
     node_image: String,
-    /// glob of case files (default: testfiles/*.yaml)
+    /// glob of case files (default: tests/testfiles/*.yaml)
     #[arg(long)]
     cases: Vec<String>,
     /// run every live case this many times; all must pass
@@ -76,12 +77,22 @@ async fn main() -> ExitCode {
 }
 
 async fn run(args: Args) -> Result<u8> {
-    let patterns = if args.cases.is_empty() {
-        vec![format!("{E2E}/testfiles/*.yaml")]
+    let paths = if args.cases.is_empty() {
+        case_files(&Path::new(E2E).join("../testfiles"))?
     } else {
-        args.cases.clone()
+        let mut paths = vec![];
+        for pattern in &args.cases {
+            for path in glob::glob(pattern)? {
+                paths.push(path?);
+            }
+        }
+        paths.sort();
+        paths
     };
-    let sets = load_cases(&patterns)?;
+    let all = load_files(&paths).map_err(anyhow::Error::msg)?;
+    // A file with a schema of its own (the fixture `simple`) cannot run against the generated schema of the cluster.
+    let (sets, own_schema): (Vec<_>, Vec<_>) =
+        all.into_iter().partition(|s| s.schema_file.is_none());
     let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
     let live = cases.iter().filter(|c| c.status == Status::Run).count();
     let pending: Vec<_> = cases
@@ -89,10 +100,15 @@ async fn run(args: Args) -> Result<u8> {
         .filter(|c| c.status == Status::Pending)
         .collect();
     println!(
-        "{} cases in {} policy sets: {live} live, {} pending",
+        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own): {}",
         cases.len(),
         sets.len(),
-        pending.len()
+        pending.len(),
+        own_schema
+            .iter()
+            .map(|s| format!("{} ({} cases)", s.name, s.cases.len()))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     for c in &pending {
         println!("  pending {}: {}", c.id, c.reason.as_deref().unwrap_or(""));

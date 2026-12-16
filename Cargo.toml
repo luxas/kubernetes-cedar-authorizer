@@ -41,4 +41,3 @@ uuid = { version = "1.17.0", features = ["v4"] }
 kca-cases = { path = "tests/cases" }
 rcgen = "0.13"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-manual-roots"] }
-serde_yaml = "0.9"

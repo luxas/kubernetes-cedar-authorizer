@@ -13,7 +13,9 @@
 //! raw JSON for the keys of `status` and for `allowed`, `k8s-openapi` requires the `apiVersion` and `kind`, and the
 //! extension rejects unknown fields.
 
-use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewSpec};
+use k8s_openapi::api::authorization::v1::{
+    SubjectAccessReview, SubjectAccessReviewSpec, SubjectAccessReviewStatus,
+};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -47,18 +49,6 @@ pub enum ConditionEffect {
     Allow,
     DenyRequest,
     DenyNoOpinion,
-}
-
-/// The only part of the answer that `k8s-openapi` cannot decode.
-#[derive(Deserialize)]
-struct Extension {
-    status: Option<StatusExtension>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StatusExtension {
-    conditions_chain: Option<Vec<ConditionSet>>,
 }
 
 impl ConditionSet {
@@ -139,10 +129,10 @@ pub enum Kind {
     NoOpinion,
 }
 
-/// A decoded answer: the official review and the conditions chain.
+/// A decoded answer: the official status and the conditions chain, which the official status lacks.
 #[derive(Debug, Clone)]
 pub struct Answer {
-    pub review: SubjectAccessReview,
+    pub status: SubjectAccessReviewStatus,
     pub conditions_chain: Option<Vec<ConditionSet>>,
 }
 
@@ -156,8 +146,8 @@ pub fn request(spec: SubjectAccessReviewSpec) -> SubjectAccessReview {
 }
 
 impl Answer {
-    /// Decodes the body of an answer. Fails on a missing `status` or `status.allowed`, a wrong `apiVersion` or `kind`, an
-    /// unknown key of `status` and an unknown field of a condition.
+    /// Decodes the `status` of the body of any review (a SubjectAccessReview or a SelfSubjectAccessReview). Fails on
+    /// a missing `status` or `status.allowed`, an unknown key of `status` and an unknown field of a condition.
     pub fn decode(body: &str) -> Result<Answer, String> {
         let raw: Value = serde_json::from_str(body).map_err(|e| format!("{e}: {body}"))?;
         let status = raw
@@ -171,18 +161,30 @@ impl Answer {
         if !status.contains_key("allowed") {
             return Err(format!("status has no allowed: {body}"));
         }
-        let review: SubjectAccessReview =
-            serde_json::from_value(raw.clone()).map_err(|e| format!("{e}: {body}"))?;
-        let extension: Extension =
-            serde_json::from_value(raw).map_err(|e| format!("{e}: {body}"))?;
+        let conditions_chain = match status.get("conditionsChain") {
+            Some(chain) => {
+                Some(serde_json::from_value(chain.clone()).map_err(|e| format!("{e}: {body}"))?)
+            }
+            None => None,
+        };
+        let status = serde_json::from_value(Value::Object(status.clone()))
+            .map_err(|e| format!("{e}: {body}"))?;
         Ok(Answer {
-            review,
-            conditions_chain: extension.status.and_then(|s| s.conditions_chain),
+            status,
+            conditions_chain,
         })
     }
 
+    /// Decodes the body of the answer to a SubjectAccessReview: `k8s-openapi`'s type, which needs the right
+    /// `apiVersion` and `kind`, and the answer in it.
+    pub fn decode_review(body: &str) -> Result<(SubjectAccessReview, Answer), String> {
+        let review: SubjectAccessReview =
+            serde_json::from_str(body).map_err(|e| format!("{e}: {body}"))?;
+        Ok((review, Answer::decode(body)?))
+    }
+
     pub fn kind(&self) -> Kind {
-        let status = self.review.status.as_ref().expect("decode checked status");
+        let status = &self.status;
         if self
             .conditions_chain
             .as_ref()
@@ -199,17 +201,13 @@ impl Answer {
     }
 
     pub fn reason(&self) -> &str {
-        self.review
-            .status
-            .as_ref()
-            .and_then(|s| s.reason.as_deref())
-            .unwrap_or_default()
+        self.status.reason.as_deref().unwrap_or_default()
     }
 
     /// Checks the shape of the answer: a conditional answer neither allows nor denies at the top, and
     /// `allowed` and `denied` are not both true.
     pub fn check_shape(&self) -> Result<(), String> {
-        let status = self.review.status.as_ref().expect("decode checked status");
+        let status = &self.status;
         if status.allowed && status.denied == Some(true) {
             return Err("allowed and denied at once".into());
         }

@@ -1,78 +1,109 @@
-//! Integration tests: the authorization decisions of the real binary, at the HTTP boundary.
+//! Integration tests: the answers of the real binary at the HTTP boundary, for every case of
+//! `tests/testfiles` (see `kca_cases::case` for the format; the kind suite in `tests/e2e` runs the same files).
 //!
-//! `tests/data/authorize_cases.yaml` holds 34 cases, each a SubjectAccessReview spec and the expected answer
-//! (`allow`, `conditional` or `no_opinion`), and 6 rows that check the form of a conditional answer for both
-//! values of `AUTHORIZATION_RESPONSE_TYPE` (the default is `cedar`). The server loads the fixture schema and
-//! policies in `src/cedar_authorizer/testfiles`. The requests and the answers are the
-//! `SubjectAccessReview` of `k8s-openapi` and the conditions chain of `kca_cases::sar`. Needs cvc5 and the tools of `support/server.rs`.
+//! For each case file the server starts with the policies `<name>.cedar` and the schema beside them or the
+//! generated one, once for each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The
+//! SubjectAccessReview of each case (its `sar`, or the one derived from its `request`) is posted, and the
+//! answer must be the case's `answer`: the kind, the reason, and for a conditional answer the exact
+//! `conditionsChain` of that response type.
 //!
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
 
+use std::path::{Path, PathBuf};
+
 use crate::support::server;
-use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
-use kca_cases::sar::{self, Answer, ConditionEffect, Kind};
+use kca_cases::case::{case_files, load_files, Case, PolicySet};
+use kca_cases::sar::{self, Answer};
 use kubernetes_cedar_authorizer::cvc5;
-use serde::Deserialize;
 
-#[derive(Deserialize)]
-struct Case {
-    id: String,
-    spec: SubjectAccessReviewSpec,
-    expected: Kind,
-    /// A text the `reason` of the answer must contain.
-    reason_contains: Option<String>,
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
+
+/// The number of cases that run in the files: `simple` 34, `conditional` 10, `demo` 15, `rbac` 12 (a file has
+/// pending cases too, which no suite runs). A dropped case fails the tests.
+const RUNNING_CASES: usize = 71;
+
+/// The value of `AUTHORIZATION_RESPONSE_TYPE`.
+#[derive(Clone, Copy)]
+enum ResponseType {
+    Cedar,
+    Cel,
 }
 
-#[derive(Deserialize)]
-struct Row {
-    id: String,
-    case: String,
-    response_type: String,
-    expected: Kind,
-    condition_type: Option<String>,
-    condition_contains: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Data {
-    cases: Vec<Case>,
-    response_type_rows: Vec<Row>,
-}
-
-fn data() -> Data {
-    serde_yaml::from_str(include_str!("data/authorize_cases.yaml")).unwrap()
-}
-
-/// Posts the spec and returns the decoded answer.
-fn answer_of(server: &server::Server, id: &str, spec: &SubjectAccessReviewSpec) -> Answer {
-    let review = sar::request(spec.clone());
-    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
-    assert_eq!(code, 200, "case {id}: HTTP {code}: {body}");
-    let answer = Answer::decode(&body).unwrap_or_else(|e| panic!("case {id}: {e}"));
-    answer
-        .check_shape()
-        .unwrap_or_else(|e| panic!("case {id}: {e}"));
-    answer
-}
-
-/// Runs every case and returns how many ran.
-fn run_cases(server: &server::Server, data: &Data) -> usize {
-    let mut failures = vec![];
-    for case in &data.cases {
-        let answer = answer_of(server, &case.id, &case.spec);
-        let got = answer.kind();
-        if let Some(text) = &case.reason_contains {
-            let reason = answer.reason();
-            if !reason.contains(text.as_str()) {
-                failures.push(format!("{}: reason {reason:?} lacks {text:?}", case.id));
-            }
+impl ResponseType {
+    fn env(self) -> &'static str {
+        match self {
+            ResponseType::Cedar => "cedar",
+            ResponseType::Cel => "cel",
         }
-        if got != case.expected {
-            failures.push(format!(
-                "{}: expected {:?}, got {got:?}",
-                case.id, case.expected
-            ));
+    }
+}
+
+fn sets() -> Vec<PolicySet> {
+    let paths = case_files(Path::new(TESTFILES)).unwrap();
+    load_files(&paths).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Posts the SubjectAccessReview of the case and decodes the answer.
+fn ask(server: &server::Server, case: &Case) -> Result<Answer, String> {
+    let review = sar::request(case.spec());
+    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
+    if code != 200 {
+        return Err(format!("HTTP {code}: {body}"));
+    }
+    let (_, answer) = Answer::decode_review(&body)?;
+    answer.check_shape()?;
+    Ok(answer)
+}
+
+/// Compares the answer with what the case expects for the response type. Returns the problems.
+fn check(case: &Case, answer: &Answer, response_type: ResponseType) -> Vec<String> {
+    let want = case.answer.as_ref().expect("validated");
+    let mut problems = vec![];
+    if answer.kind() != want.kind {
+        problems.push(format!("expected {:?}, got {:?}", want.kind, answer.kind()));
+    }
+    if let Some(text) = &want.reason_contains {
+        if !answer.reason().contains(text.as_str()) {
+            problems.push(format!("reason {:?} lacks {text:?}", answer.reason()));
+        }
+    }
+    let want_chain = match response_type {
+        ResponseType::Cedar => &want.cedar,
+        ResponseType::Cel => &want.cel,
+    };
+    if sar::normalized(&answer.conditions_chain) != sar::normalized(want_chain) {
+        problems.push(format!(
+            "conditionsChain: expected {want_chain:?}, got {:?}",
+            answer.conditions_chain
+        ));
+    }
+    problems
+}
+
+/// Runs every case of every file and returns how many ran.
+fn run(response_type: ResponseType) -> usize {
+    let mut failures = vec![];
+    let mut ran = 0;
+    for set in sets() {
+        let schema = set
+            .schema_file
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(server::SCHEMA));
+        let server = server::Server::start_with(
+            &schema,
+            &set.policy_file,
+            &[("AUTHORIZATION_RESPONSE_TYPE", response_type.env())],
+        );
+        for case in set.runnable() {
+            ran += 1;
+            let problems = match ask(&server, case) {
+                Ok(answer) => check(case, &answer, response_type),
+                Err(e) => vec![e],
+            };
+            for p in problems {
+                failures.push(format!("{}/{}: {p}", set.name, case.id));
+            }
         }
     }
     assert!(
@@ -80,67 +111,21 @@ fn run_cases(server: &server::Server, data: &Data) -> usize {
         "failed cases:\n{}",
         failures.join("\n")
     );
-    data.cases.len()
-}
-
-fn run_rows(server: &server::Server, data: &Data, response_type: &str) -> usize {
-    let mut n = 0;
-    for row in data
-        .response_type_rows
-        .iter()
-        .filter(|r| r.response_type == response_type)
-    {
-        n += 1;
-        let id = &row.id;
-        let case = data.cases.iter().find(|c| c.id == row.case).unwrap();
-        let answer = answer_of(server, id, &case.spec);
-        assert_eq!(answer.kind(), row.expected, "row {id}");
-        if row.expected == Kind::Conditional {
-            let chain = answer.conditions_chain.unwrap();
-            assert_eq!(chain.len(), 1, "row {id}: one condition set");
-            assert!(!chain[0].allowed && !chain[0].denied, "row {id}");
-            let conditions = chain[0].conditions.as_ref().unwrap();
-            assert_eq!(conditions.len(), 1, "row {id}: one condition");
-            assert_eq!(conditions[0].effect, ConditionEffect::Allow, "row {id}");
-            assert_eq!(
-                Some(&conditions[0].r#type),
-                row.condition_type.as_ref(),
-                "row {id}"
-            );
-            let text = &conditions[0].condition;
-            let needle = row.condition_contains.as_ref().unwrap();
-            assert!(
-                text.contains(needle),
-                "row {id}: {text:?} does not contain {needle:?}"
-            );
-        } else {
-            assert!(
-                answer.conditions_chain.is_none(),
-                "row {id}: no conditions expected"
-            );
-        }
-    }
-    n
+    ran
 }
 
 #[test]
 fn cases_with_the_default_response_type() {
     cvc5::require_cvc5();
-    let data = data();
-    let server = server::Server::start(&[]);
-    let cases = run_cases(&server, &data);
-    let rows = run_rows(&server, &data, "cedar");
-    println!("cases run: {cases}; response-type rows (cedar): {rows}");
-    assert_eq!(cases, 34);
-    assert_eq!(rows, 3);
+    let ran = run(ResponseType::Cedar);
+    println!("cases run (cedar): {ran}");
+    assert_eq!(ran, RUNNING_CASES);
 }
 
 #[test]
 fn cases_with_the_cel_response_type() {
     cvc5::require_cvc5();
-    let data = data();
-    let server = server::Server::start(&[("AUTHORIZATION_RESPONSE_TYPE", "cel")]);
-    let rows = run_rows(&server, &data, "cel");
-    println!("response-type rows (cel): {rows}");
-    assert_eq!(rows, 3);
+    let ran = run(ResponseType::Cel);
+    println!("cases run (cel): {ran}");
+    assert_eq!(ran, RUNNING_CASES);
 }

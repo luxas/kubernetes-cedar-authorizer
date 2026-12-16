@@ -12,7 +12,12 @@ use kube::config::{KubeConfigOptions, Kubeconfig};
 use kube::core::{ApiResource, DynamicObject};
 use kube::{Client, Config, Error};
 
-use crate::cases::{Step, Verb, NAMESPACE};
+use k8s_openapi::api::authorization::v1::{
+    SelfSubjectAccessReview, SelfSubjectAccessReviewSpec, SubjectAccessReviewSpec,
+};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kca_cases::case::{Step, Verb, NAMESPACE};
+use kca_cases::sar::{self, Answer};
 
 /// What a request got: the HTTP status, the message of an error and, for a list, the names of the items.
 pub struct Reply {
@@ -56,6 +61,41 @@ impl Api {
         &self.admin
     }
 
+    /// Creates the SubjectAccessReview of the spec (the admin asks the API server) and returns its answer.
+    pub async fn review(&self, spec: &SubjectAccessReviewSpec) -> Result<Answer> {
+        let body = serde_json::to_vec(&sar::request(spec.clone()))?;
+        post_review(
+            &self.admin,
+            "/apis/authorization.k8s.io/v1/subjectaccessreviews",
+            body,
+        )
+        .await
+    }
+
+    /// Creates a SelfSubjectAccessReview as the user and the groups of the spec. It is the only review of the API
+    /// server that shows `conditionsChain`.
+    pub async fn self_review(&self, spec: &SubjectAccessReviewSpec) -> Result<Answer> {
+        let review = SelfSubjectAccessReview {
+            metadata: ObjectMeta::default(),
+            spec: SelfSubjectAccessReviewSpec {
+                resource_attributes: spec.resource_attributes.clone(),
+                non_resource_attributes: spec.non_resource_attributes.clone(),
+            },
+            status: None,
+        };
+        let user = spec
+            .user
+            .as_deref()
+            .context("a SelfSubjectAccessReview needs the user of the spec")?;
+        let client = self.impersonating(user, spec.groups.as_deref().unwrap_or_default())?;
+        post_review(
+            &client,
+            "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+            serde_json::to_vec(&review)?,
+        )
+        .await
+    }
+
     /// A client of the admin that impersonates `user` with `groups`.
     pub fn impersonating(&self, user: &str, groups: &[String]) -> Result<Client> {
         let mut config = self.config.clone();
@@ -63,6 +103,16 @@ impl Api {
         config.auth_info.impersonate_groups = Some(groups.to_vec());
         Ok(Client::try_from(config)?)
     }
+}
+
+/// Posts a review and decodes the status of the answer as text: the types of `kube` and `k8s-openapi` would drop
+/// `conditionsChain`.
+async fn post_review(client: &Client, path: &str, body: Vec<u8>) -> Result<Answer> {
+    let request = kube::core::Request::new(path).create(&PostParams::default(), body)?;
+    let text = tokio::time::timeout(Duration::from_secs(60), client.request_text(request))
+        .await
+        .context("the API server did not answer in 60s")??;
+    Answer::decode(&text).map_err(anyhow::Error::msg)
 }
 
 /// Sends the step with `client`. An answer of the API server with an error status is a `Reply`, not an error.

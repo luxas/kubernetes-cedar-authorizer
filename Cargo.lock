@@ -1643,7 +1643,6 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "serde_yaml",
  "smol_str",
  "thiserror 2.0.16",
  "tokio",

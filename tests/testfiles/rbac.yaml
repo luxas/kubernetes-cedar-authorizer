@@ -1,12 +1,7 @@
 cases:
 - id: rbac-group-get-configmap-allowed
   title: a member of cm-readers can get a configmap
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: allowed
-    name: cm-a
-  user: reader
+  user: e2e-reader
   groups:
   - cm-readers
   setup:
@@ -17,18 +12,19 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-a
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-a
+  outcome: allowed
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-a
+  answer: allow
 - id: rbac-group-get-secret-forbidden
   title: a member of cm-readers cannot get a secret
-  steps:
-  - verb: get
-    resource: secrets
-    expect: forbidden
-    name: s-r
-  user: reader2
+  user: e2e-reader2
   groups:
   - cm-readers
   setup:
@@ -43,18 +39,19 @@ cases:
       stringData:
         username: u
         password: p
+  request:
+    verb: get
+    resource: secrets
+    name: s-r
+  outcome: forbidden
   cleanup:
   - verb: delete
     resource: secrets
     name: s-r
+  answer: no_opinion
 - id: rbac-non-member-get-forbidden
   title: a user outside cm-readers cannot get a configmap
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: forbidden
-    name: cm-b
-  user: stranger
+  user: e2e-stranger
   setup:
   - verb: create
     resource: configmaps
@@ -63,41 +60,44 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-b
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-b
+  outcome: forbidden
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-b
+  answer: no_opinion
 - id: rbac-group-list-allowed
   title: a member of cm-readers can list configmaps
-  steps:
-  - verb: list
-    resource: configmaps
-    expect: allowed
-  user: reader3
+  user: e2e-reader3
   groups:
   - cm-readers
+  request:
+    verb: list
+    resource: configmaps
+  outcome: allowed
+  answer: allow
 - id: rbac-group-create-forbidden
   title: a member of cm-readers cannot create a configmap
-  steps:
-  - verb: create
+  user: e2e-reader4
+  groups:
+  - cm-readers
+  request:
+    verb: create
     resource: configmaps
-    expect: forbidden
     body:
       apiVersion: v1
       kind: ConfigMap
       metadata:
         name: cm-c
-  user: reader4
-  groups:
-  - cm-readers
+  outcome: forbidden
+  answer: no_opinion
 - id: rbac-prefix-user-get-allowed
   title: 'prefix matching: e2e-ci-bot can get a configmap'
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: allowed
-    name: cm-d
-  user: ci-bot
+  user: e2e-ci-bot
   setup:
   - verb: create
     resource: configmaps
@@ -106,18 +106,19 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-d
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-d
+  outcome: allowed
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-d
+  answer: allow
 - id: rbac-prefix-other-user-get-forbidden
   title: 'prefix matching: e2e-dev-bot cannot get a configmap'
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: forbidden
-    name: cm-e
-  user: dev-bot
+  user: e2e-dev-bot
   setup:
   - verb: create
     resource: configmaps
@@ -126,25 +127,23 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-e
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-e
+  outcome: forbidden
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-e
+  answer: no_opinion
 - id: rbac-subresource-token-create-allowed
   title: 'subresource: the token requester can create a service account token'
-  steps:
-  - verb: create
-    resource: serviceaccounts
-    expect: allowed
-    name: e2e-sa
-    subresource: token
-    body:
-      apiVersion: authentication.k8s.io/v1
-      kind: TokenRequest
-      spec:
-        audiences:
-        - e2e
-  user: token-requester
+  status: pending
+  reason: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token
+    in this core ("no allow policy matched action create"), and a policy on resource.resourceCombined
+    fails validation with the generated schema (HTTP 500)
+  user: e2e-token-requester
   setup:
   - verb: create
     resource: serviceaccounts
@@ -153,21 +152,10 @@ cases:
       kind: ServiceAccount
       metadata:
         name: e2e-sa
-  cleanup:
-  - verb: delete
+  request:
+    verb: create
     resource: serviceaccounts
     name: e2e-sa
-  status: pending
-  reason: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token
-    in this core ("no allow policy matched action create"), and a policy on resource.resourceCombined
-    fails validation with the generated schema (HTTP 500)
-- id: rbac-subresource-other-user-forbidden
-  title: 'subresource: another user cannot create a service account token'
-  steps:
-  - verb: create
-    resource: serviceaccounts
-    expect: forbidden
-    name: e2e-sa2
     subresource: token
     body:
       apiVersion: authentication.k8s.io/v1
@@ -175,7 +163,17 @@ cases:
       spec:
         audiences:
         - e2e
-  user: token-requester2
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: serviceaccounts
+    name: e2e-sa
+- id: rbac-subresource-other-user-forbidden
+  title: 'subresource: another user cannot create a service account token'
+  status: pending
+  reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with
+    no policy at all'
+  user: e2e-token-requester2
   setup:
   - verb: create
     resource: serviceaccounts
@@ -184,26 +182,31 @@ cases:
       kind: ServiceAccount
       metadata:
         name: e2e-sa2
+  request:
+    verb: create
+    resource: serviceaccounts
+    name: e2e-sa2
+    subresource: token
+    body:
+      apiVersion: authentication.k8s.io/v1
+      kind: TokenRequest
+      spec:
+        audiences:
+        - e2e
+  outcome: forbidden
   cleanup:
   - verb: delete
     resource: serviceaccounts
     name: e2e-sa2
-  status: pending
-  reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with
-    no policy at all'
 - id: rbac-forbid-is-no-opinion-rbac-grant-allows
-  title: a forbid that matches is NoOpinion, so an RBAC role that grants the same get allows it
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: allowed
-    name: cm-f
-  user: denied
+  title: a forbid that matches is NoOpinion, so an RBAC role that grants the same
+    get allows it
+  user: e2e-denied
   setup:
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: create
+  - verb: create
     resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
     body:
       apiVersion: rbac.authorization.k8s.io/v1
       kind: Role
@@ -216,10 +219,10 @@ cases:
         - configmaps
         verbs:
         - get
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: create
+  - verb: create
     resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
     body:
       apiVersion: rbac.authorization.k8s.io/v1
       kind: RoleBinding
@@ -240,34 +243,36 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-f
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-f
+  outcome: allowed
+  on_kind: allow
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-f
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: delete
+  - verb: delete
     resource: rolebindings
-    name: rbac-fc2
-  - group: rbac.authorization.k8s.io
+    group: rbac.authorization.k8s.io
     version: v1
-    verb: delete
-    resource: roles
     name: rbac-fc2
+  - verb: delete
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-fc2
+  answer: no_opinion
 - id: rbac-rbac-grant-alone-allows
   title: the webhook abstains (no policy matches the user) and the RBAC grant allows
     the get
-  steps:
-  - verb: get
-    resource: configmaps
-    expect: allowed
-    name: cm-g
-  user: granted
+  user: e2e-granted
   setup:
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: create
+  - verb: create
     resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
     body:
       apiVersion: rbac.authorization.k8s.io/v1
       kind: Role
@@ -280,10 +285,10 @@ cases:
         - configmaps
         verbs:
         - get
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: create
+  - verb: create
     resource: rolebindings
+    group: rbac.authorization.k8s.io
+    version: v1
     body:
       apiVersion: rbac.authorization.k8s.io/v1
       kind: RoleBinding
@@ -304,28 +309,30 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-g
+  request:
+    verb: get
+    resource: configmaps
+    name: cm-g
+  outcome: allowed
+  on_kind: allow
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-g
-  - group: rbac.authorization.k8s.io
-    version: v1
-    verb: delete
+  - verb: delete
     resource: rolebindings
-    name: rbac-fc
-  - group: rbac.authorization.k8s.io
+    group: rbac.authorization.k8s.io
     version: v1
-    verb: delete
-    resource: roles
     name: rbac-fc
+  - verb: delete
+    resource: roles
+    group: rbac.authorization.k8s.io
+    version: v1
+    name: rbac-fc
+  answer: no_opinion
 - id: rbac-delete-group-allowed
   title: a member of cm-deleters can delete a configmap
-  steps:
-  - verb: delete
-    resource: configmaps
-    expect: allowed
-    name: cm-h
-  user: deleter
+  user: e2e-deleter
   groups:
   - cm-deleters
   setup:
@@ -336,18 +343,19 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-h
+  request:
+    verb: delete
+    resource: configmaps
+    name: cm-h
+  outcome: allowed
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-h
+  answer: allow
 - id: rbac-delete-non-member-forbidden
   title: a user outside cm-deleters cannot delete a configmap
-  steps:
-  - verb: delete
-    resource: configmaps
-    expect: forbidden
-    name: cm-i
-  user: deleter2
+  user: e2e-deleter2
   setup:
   - verb: create
     resource: configmaps
@@ -356,7 +364,25 @@ cases:
       kind: ConfigMap
       metadata:
         name: cm-i
+  request:
+    verb: delete
+    resource: configmaps
+    name: cm-i
+  outcome: forbidden
   cleanup:
   - verb: delete
     resource: configmaps
     name: cm-i
+  answer: no_opinion
+- id: rbac-sar-only-group-get-configmap-allowed
+  title: only a SubjectAccessReview, no request - a member of cm-readers may get configmaps
+  sar:
+    user: e2e-reader-sar
+    groups:
+    - cm-readers
+    resourceAttributes:
+      verb: get
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: allow

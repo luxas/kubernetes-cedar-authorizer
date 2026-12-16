@@ -45,8 +45,8 @@ fn a_review_gets_a_review_back() {
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     assert_eq!(code, 200, "{body}");
     // the official type decodes only `apiVersion: authorization.k8s.io/v1` and `kind: SubjectAccessReview`
-    let answer = Answer::decode(&body).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(answer.review.spec, spec, "the spec is echoed");
+    let (review, _) = Answer::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(review.spec, spec, "the spec is echoed");
 }
 
 #[test]
@@ -67,8 +67,8 @@ fn a_conditional_answer_has_a_conditions_chain_array() {
     let review = sar::request(spec);
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     assert_eq!(code, 200, "{body}");
-    let answer = Answer::decode(&body).unwrap_or_else(|e| panic!("{e}"));
-    assert!(!answer.review.status.as_ref().unwrap().allowed, "{body}");
+    let (_, answer) = Answer::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!answer.status.allowed, "{body}");
     let chain = answer
         .conditions_chain
         .unwrap_or_else(|| panic!("no conditionsChain: {body}"));
