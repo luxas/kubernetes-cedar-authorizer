@@ -1,0 +1,8 @@
+09d58a4 Answer reads in kca-core and add the kca-symcc solve | stable | exit=0 | TOTAL passed/failed/ignored [203, 0, 0] | warnings=0
+09d58a4 Answer reads in kca-core and add the kca-symcc solve | 1.89 | exit=0 | TOTAL passed/failed/ignored [203, 0, 0] | warnings=0
+  check-test-targets exit=0 27 targets, min=1 tests
+  fmt ok
+3b759ef Answer reads in the webhook with the solver pool | stable | exit=0 | TOTAL passed/failed/ignored [210, 0, 0] | warnings=0
+3b759ef Answer reads in the webhook with the solver pool | 1.89 | exit=0 | TOTAL passed/failed/ignored [210, 0, 0] | warnings=0
+  check-test-targets exit=0 28 targets, min=1 tests
+  fmt ok
