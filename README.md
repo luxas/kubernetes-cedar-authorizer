@@ -147,21 +147,18 @@ A couple of critical features of Cedar are:
 
 ## Quickstart
 
-Install [kind] v0.29.0 and [kubectl] v1.33.0, e.g. through [Homebrew] on macOS:
+You need `docker` (or a CLI-compatible alternative, activate with e.g.
+`DOCKER=podman make ...`), `make`, `openssl`, [kind] v0.33.0 and [kubectl], for
+example through [Homebrew] on macOS:
 
 ```console
 $ brew install kind kubectl
 ...
 $ kind version
-kind v0.29.0 go1.24.6 darwin/arm64
-$ kubectl version               
-Client Version: v1.33.4
+kind v0.33.0 go1.26.7 darwin/arm64
 ```
 
-You'll also need `make` and `docker` (or a CLI-compatible alternative, activate
-with e.g. `DOCKER=podman make ...`).
-
-Clone Lucas' Kubernetes fork, and checkout the `conditional_authz_4` branch:
+Clone Lucas' Kubernetes fork, and check out the `conditional_authz_4` branch:
 
 ```bash
 cd .. # Go to the parent directory of this repository
@@ -171,26 +168,39 @@ git checkout conditional_authz_4
 cd ../kubernetes-cedar-authorizer
 ```
 
-Compile Kubernetes from source:
+Compile Kubernetes from source into the kind node image
+`kindest/node:luxas_conditional_authz_4_latest` (the Kubernetes checkout is
+expected in `../kubernetes`, override with `K8S_SRC=/path/to/kubernetes`):
 
 ```bash
-kind build node-image /path/to/kubernetes/source --image kindest/node:luxas_conditional_authz_4_latest
+make node-image
 ```
-
 
 Note: There is a thousand things that can fail when compiling Kubernetes from
 source. For example, if you're on a Mac, you most likely need to install gnu tar
 (`brew install gnu-tar`), and set your default shell to bash from homebrew
 (`brew install bash`, `sudo ln -s <bash install path> /usr/local/bin/bash`, and
 `chpass -s /usr/local/bin/bash`) in order for kubernetes to compile correctly.
+`kind build node-image` finds the version through `git describe`, so the
+checkout needs the Kubernetes tags (`git fetch --tags https://github.com/kubernetes/kubernetes`).
 
-Finally, we are ready to build the webhook image and start kind:
+Finally, we are ready to build the webhook image, start kind with it, and run
+the demo:
 
 ```bash
 make kind
+make demo
 ```
 
-For a quick demo using the provided schema and policy, you can run a few kubectl commands
+`make demo` runs the `kubectl` commands below, and fails if an outcome differs
+from the one described.
+
+`make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
+`tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
+Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
+
+For a quick demo using the provided schema and policy, you can also run the
+commands by hand:
 ```bash
 # Create a SelfSubjectAccessReview checking if alice can create a secret
 kubectl create --as alice -f - -o yaml << EOF
@@ -218,7 +228,7 @@ kubectl get secrets --as alice
 kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o yaml
 ```
 
-Then, follow the [getting started guide].
+Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
 
 ## Frequently Asked Questions
 
@@ -232,7 +242,7 @@ This project:
 - Allows read and write policies to be authorized in a uniform way.
 - Showcases how atomically applicable policies can be written and enforced by
   the Kubernetes core API server (as per Lucas'
-  [conditional_authz_2 Kubernetes branch]), instead of by twice by the webhook
+  [conditional_authz_4 Kubernetes branch]), instead of by twice by the webhook
   (both at authorization and admission time).
 - Is written in Rust; Cedar Access Control for Kubernetes is written in Go.
 - Is aimed to be donated and merged into the
@@ -262,8 +272,9 @@ This project:
 [Cedar OOPSLA paper]: https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization
 [SMT-LIB]: https://smt-lib.org/
 [Cedar IDE plugin]: https://github.com/cedar-policy/vscode-cedar/
-[conditional_authz_2 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_2
+[conditional_authz_4 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_4
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl
 [getting started guide]: ./docs/GETTING_STARTED.md
+[DEVELOPING.md]: ./DEVELOPING.md
