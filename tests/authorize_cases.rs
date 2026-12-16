@@ -83,6 +83,8 @@ fn kind_of(status: &SubjectAccessReviewStatus) -> Kind {
     {
         Kind::Conditional
     } else if status.allowed {
+        // No fixture produces Deny on the old core, so an answer that is both allowed and denied is a bug.
+        assert_ne!(status.denied, Some(true), "allowed and denied at once");
         Kind::Allow
     } else if status.denied == Some(true) {
         Kind::Deny
