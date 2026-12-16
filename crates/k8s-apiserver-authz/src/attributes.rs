@@ -42,7 +42,6 @@ pub enum Verb {
     DeleteCollection,
     Connect,
     Impersonate,
-    ConstrainedImpersonate,
     Custom(String),
 }
 
@@ -60,7 +59,6 @@ impl Display for Verb {
             Verb::DeleteCollection => "deletecollection",
             Verb::Connect => "connect",
             Verb::Impersonate => "impersonate",
-            Verb::ConstrainedImpersonate => "constrainedimpersonate",
             Verb::Custom(v) => v,
         })
     }
@@ -99,7 +97,6 @@ impl FromStr for Verb {
             "deletecollection" => Verb::DeleteCollection,
             "connect" => Verb::Connect,
             "impersonate" => Verb::Impersonate,
-            "constrainedimpersonate" => Verb::ConstrainedImpersonate,
             _ => Verb::Custom(s.to_ascii_lowercase()),
         })
     }

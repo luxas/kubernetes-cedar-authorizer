@@ -21,7 +21,7 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfi
 
 /// The number of cases that run in the files: `simple` 41, `conditional` 10, `demo` 15, `rbac` 14,
 /// `selectors` 3, `subresource` 4.
-const RUNNING_CASES: usize = 87;
+const RUNNING_CASES: usize = 84;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
