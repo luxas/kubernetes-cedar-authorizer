@@ -41,9 +41,9 @@ evaluation_error!(
     cedar_policy_core::tpe::err::TPEError,
     cedar_policy_core::tpe::err::EntitiesError,
     cedar_policy_core::ast::EntityAttrEvaluationError,
-    super::kube_invariants::EarlyEvaluationError,
-    super::kube_invariants::SchemaError,
-    super::cel::CedarToCelError,
+    crate::cedar_adapter::EarlyEvaluationError,
+    crate::cedar_adapter::SchemaError,
+    crate::cedar_adapter::cel::CedarToCelError,
     serde_json::Error,
     SymbolicEvaluationError,
 );

@@ -18,7 +18,7 @@ The end-to-end tests on kind are described in [tests/e2e/README.md](./tests/e2e/
 To check that a change does not change any answer, or to see which answers it changes, compare the build of this tree
 with the build of another commit: `make parity BASE=<commit>` ([tests/parity/README.md](./tests/parity/README.md)).
 
-The golden files under `crates/schema/testfiles` and `crates/core/src/cedar_authorizer/kube_invariants/testfiles`
+The golden files under `crates/schema/testfiles` and `crates/core/src/cedar_adapter/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 
 [cvc5]: https://github.com/cvc5/cvc5/releases/tag/cvc5-1.3.1
