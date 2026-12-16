@@ -101,9 +101,6 @@ pub fn residual_policy_set_to_conditions_chain(
 #[serde(transparent)]
 pub struct AuthorizationConditions(pub Vec<AuthorizationCELCondition>);
 
-pub const CONDITIONAL_AUTHORIZATION_CONDITIONS_ANNOTATION: &str =
-    "kubernetes.io/SubjectAccessReviewConditions";
-
 impl AuthorizationConditions {
     pub fn from_policy_set<M: cel::EntityToCelVariableMapper>(
         policy_set: &PolicySet,
