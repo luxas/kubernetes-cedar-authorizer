@@ -3,9 +3,9 @@
 //! `support/server.rs`).
 
 use crate::cvc5;
+use crate::support::sar::{SubjectAccessReview, API_VERSION, KIND};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
-use kubernetes_cedar_authorizer::k8s_authorizer::SubjectAccessReview;
 
 #[test]
 fn healthz_answers_200() {
@@ -31,53 +31,51 @@ fn a_body_that_is_not_json_is_a_bad_request() {
 fn a_review_gets_a_review_back() {
     cvc5::require_cvc5();
     let server = server::Server::start(&[]);
-    let review = SubjectAccessReview {
-        spec: SubjectAccessReviewSpec {
-            user: Some("superadmin".into()),
-            resource_attributes: Some(ResourceAttributes {
-                verb: Some("get".into()),
-                version: Some("v1".into()),
-                resource: Some("pods".into()),
-                ..Default::default()
-            }),
+    let spec = SubjectAccessReviewSpec {
+        user: Some("superadmin".into()),
+        resource_attributes: Some(ResourceAttributes {
+            verb: Some("get".into()),
+            version: Some("v1".into()),
+            resource: Some("pods".into()),
             ..Default::default()
-        },
+        }),
         ..Default::default()
     };
-    let (code, answer) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
-    assert_eq!(code, 200, "{answer}");
-    // the apiVersion and kind are part of the contract, but the typed answer does not keep them
-    let raw: serde_json::Value = serde_json::from_str(&answer).unwrap();
-    assert_eq!(raw["apiVersion"], "authorization.k8s.io/v1");
-    assert_eq!(raw["kind"], "SubjectAccessReview");
-    // the typed decode shares the server's serde code, so the wire names are checked on the raw JSON
-    assert!(raw["status"]["allowed"].is_boolean(), "{raw}");
-    let answer: SubjectAccessReview = serde_json::from_str(&answer).unwrap();
-    assert_eq!(answer.spec, review.spec, "the spec is echoed");
-    assert!(answer.status.is_some(), "the answer has a status");
+    let review = SubjectAccessReview::request(spec.clone());
+    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
+    assert_eq!(code, 200, "{body}");
+    let answer: SubjectAccessReview =
+        serde_json::from_str(&body).unwrap_or_else(|e| panic!("{e}: {body}"));
+    assert_eq!(answer.api_version, API_VERSION);
+    assert_eq!(answer.kind, KIND);
+    assert_eq!(answer.spec, spec, "the spec is echoed");
+    assert!(answer.status.is_some(), "the answer has a status: {body}");
 }
 
 #[test]
 fn a_conditional_answer_has_a_conditions_chain_array() {
     cvc5::require_cvc5();
     let server = server::Server::start(&[]);
-    let review = SubjectAccessReview {
-        spec: SubjectAccessReviewSpec {
-            user: Some("system:serviceaccount:foo:bar".into()),
-            resource_attributes: Some(ResourceAttributes {
-                verb: Some("create".into()),
-                version: Some("v1".into()),
-                resource: Some("pods".into()),
-                namespace: Some("foo".into()),
-                ..Default::default()
-            }),
+    let spec = SubjectAccessReviewSpec {
+        user: Some("system:serviceaccount:foo:bar".into()),
+        resource_attributes: Some(ResourceAttributes {
+            verb: Some("create".into()),
+            version: Some("v1".into()),
+            resource: Some("pods".into()),
+            namespace: Some("foo".into()),
             ..Default::default()
-        },
+        }),
         ..Default::default()
     };
-    let (code, answer) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
-    assert_eq!(code, 200, "{answer}");
-    let raw: serde_json::Value = serde_json::from_str(&answer).unwrap();
-    assert!(raw["status"]["allowed"].is_boolean(), "{raw}");
-    assert!(raw["status"]["conditionsChain"].is_array(), "{raw}");
+    let review = SubjectAccessReview::request(spec);
+    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
+    assert_eq!(code, 200, "{body}");
+    let answer: SubjectAccessReview =
+        serde_json::from_str(&body).unwrap_or_else(|e| panic!("{e}: {body}"));
+    let status = answer.status.unwrap_or_else(|| panic!("no status: {body}"));
+    assert!(!status.allowed, "{body}");
+    let chain = status
+        .conditions_chain
+        .unwrap_or_else(|| panic!("no conditionsChain: {body}"));
+    assert!(!chain.is_empty(), "{body}");
 }
