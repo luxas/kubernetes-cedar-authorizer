@@ -412,7 +412,6 @@ mod test {
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
         use std::collections::HashMap;
-        use std::io::Write;
         let (mut schema, _) = Fragment::from_cedarschema_str(
             include_str!("testfiles/rewrite-schema/before.cedarschema"),
             Extensions::all_available(),
@@ -431,16 +430,11 @@ mod test {
         .unwrap();
         let got_schema_str = schema.to_cedarschema().unwrap();
         println!("{got_schema_str}");
-        // assert test schema file is already formatted
-        if got_schema_str != include_str!("testfiles/rewrite-schema/after.cedarschema") {
-            let mut f = std::fs::File::create(
-                "src/cedar_authorizer/kube_invariants/testfiles/rewrite-schema/after.cedarschema",
-            )
-            .expect("open file works");
-            f.write_all(got_schema_str.as_bytes())
-                .expect("write to work");
-            assert_eq!("actual", "expected")
-        }
+        // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
+        crate::util::assert_golden(
+            "src/cedar_authorizer/kube_invariants/testfiles/rewrite-schema/after.cedarschema",
+            &got_schema_str,
+        );
     }
 
     // TODO: Reactivate test.
