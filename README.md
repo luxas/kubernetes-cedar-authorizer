@@ -230,6 +230,11 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 
 Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
 
+## Layout
+
+- `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
+- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`, with the authorization code.
+
 ## Frequently Asked Questions
 
 ### How does this project differ from the [Cedar Access Control for Kubernetes] project?

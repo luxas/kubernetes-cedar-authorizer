@@ -2,16 +2,6 @@ use std::collections::HashSet;
 
 use cedar_policy_core::tpe::entities::PartialEntity;
 
-pub fn title_case(name: &str) -> String {
-    name.chars()
-        .enumerate()
-        .map(|(i, c)| match i {
-            0 => c.to_ascii_uppercase(),
-            _ => c,
-        })
-        .collect()
-}
-
 pub(crate) fn debug_entity(entity: &PartialEntity) {
     match cedar_policy_core::ast::Entity::new(
         entity.uid.clone(),

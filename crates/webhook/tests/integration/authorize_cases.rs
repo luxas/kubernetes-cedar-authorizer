@@ -17,7 +17,7 @@ use kca_cases::case::{case_files, load_files, Case, PolicySet};
 use kca_cases::sar::{self, Answer};
 use kubernetes_cedar_authorizer::cvc5;
 
-const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
 /// The number of cases that run in the files: `simple` 36, `conditional` 10, `demo` 15, `rbac` 14,
 /// `subresource` 4 (no case is pending now; a pending case would run in no suite). A dropped case fails the tests.

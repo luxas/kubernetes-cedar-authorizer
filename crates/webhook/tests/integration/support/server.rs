@@ -13,13 +13,16 @@ use std::time::{Duration, Instant};
 /// The schema the case files use unless one sits beside them, and the fixture of the contract tests.
 pub const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/localdev/mount/e2e.cedarschema"
+    "/../../localdev/mount/e2e.cedarschema"
 );
 const SIMPLE_SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/testfiles/simple.cedarschema"
+    "/../../tests/testfiles/simple.cedarschema"
 );
-const SIMPLE_POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles/simple.cedar");
+const SIMPLE_POLICIES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/testfiles/simple.cedar"
+);
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 

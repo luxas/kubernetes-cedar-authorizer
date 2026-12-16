@@ -1,9 +1,9 @@
 # Test cases
 
-The cases of the integration tests (`tests/integration`, in process) and of the kind tests (`tests/e2e`) are the same
+The cases of the integration tests (`crates/webhook/tests/integration`, in process) and of the kind tests (`tests/e2e`) are the same
 files. A file `<name>.yaml` holds small cases and runs against the policy set `<name>.cedar` beside it, with the schema
 `<name>.cedarschema` if that exists beside it and else `localdev/mount/e2e.cedarschema`. The directory is the one
-the repository already calls `testfiles` (`src/schema/testfiles`), and the unit test `test_is_authorized` reads
+the repository already calls `testfiles` (`crates/schema/testfiles`), and the unit test `test_is_authorized` reads
 `simple.cedar` and `simple.cedarschema` from it.
 
 A case has an `id`, a `title`, one of two variants, and an `answer`:

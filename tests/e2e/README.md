@@ -10,7 +10,7 @@ make e2e                 # or: e2e/run.sh [--repeat 5] [--keep] [--cases GLOB] [
 ```
 
 Needs docker, kind v0.33.0, a Rust toolchain (the harness is the package in `tests/e2e/`, `kca-e2e`; it is not part of
-the root package, so `cargo test` at the repository root does not build it), and openssl. `cargo test` in `tests/e2e/`
+the workspace, so `cargo test` at the repository root does not build it), and openssl. `cargo test` in `tests/e2e/`
 runs its own unit tests; the case files are checked by `cargo test` in `tests/cases/` and by the integration tests, and
 `--list` validates them and prints the counts.
 
@@ -19,7 +19,7 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 - The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch
   sends an `AuthorizationConditionsReview` to `/authorize`, which the webhook does not handle, and CEL
   conditions are the form it can enforce. Conditions in Cedar form are covered by the integration tests
-  (`tests/integration/authorize_cases.rs`), which run the same cases.
+  (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
