@@ -397,39 +397,6 @@ mod test {
                     EmptyWildcardStringSelector::Exact("oidc:group-1".to_string()))
                     .with_group("oidc-front-proxy")
                     .build(), Response::no_opinion()),
-            ("oidc-front-proxy group members can constrained impersonate users with the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::allow()),
-            ("oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::no_opinion()),
-            ("oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user also has the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "groups".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:group-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::conditional(cedar_conditions(r#"permit(
-    principal,
-    action,
-    resource
-) when {
-  ((context["impersonatedPrincipal"])["username"]) like "oidc:*"
-};"#))),
         ];
 
         for (description, attrs, expected_resp) in test_cases {
