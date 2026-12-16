@@ -12,7 +12,7 @@ use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::api::{resource_path, Api};
+use crate::api::{send, Api, Reply};
 
 pub const NAMESPACE: &str = "e2e-ns";
 
@@ -59,15 +59,6 @@ pub enum Verb {
 }
 
 impl Verb {
-    fn method(self) -> &'static str {
-        match self {
-            Verb::Create => "POST",
-            Verb::Get | Verb::List | Verb::Watch => "GET",
-            Verb::Update => "PUT",
-            Verb::Patch => "PATCH",
-            Verb::Delete => "DELETE",
-        }
-    }
     fn as_str(self) -> String {
         format!("{self:?}").to_lowercase()
     }
@@ -196,51 +187,14 @@ async fn do_step(
     step: &Step,
     user: Option<&str>,
     default_groups: &[String],
-) -> Result<crate::api::Response> {
-    let ns = if step.cluster_scoped {
-        None
-    } else {
-        Some(step.namespace.as_deref().unwrap_or(NAMESPACE))
-    };
-    let mut path = resource_path(
-        &step.group,
-        &step.version,
-        &step.resource,
-        ns,
-        step.name.as_deref(),
-        step.subresource.as_deref(),
-    );
-    let mut query = form_urlencoded::Serializer::new(String::new());
-    if let Some(s) = step.label_selector.as_deref().filter(|s| !s.is_empty()) {
-        query.append_pair("labelSelector", s);
+) -> Result<Reply> {
+    match user {
+        Some(user) => {
+            let groups = step.groups.as_deref().unwrap_or(default_groups);
+            send(&a.impersonating(user, groups)?, step).await
+        }
+        None => send(a.admin(), step).await,
     }
-    if let Some(s) = step.field_selector.as_deref().filter(|s| !s.is_empty()) {
-        query.append_pair("fieldSelector", s);
-    }
-    if step.verb == Verb::Watch {
-        query
-            .append_pair("watch", "true")
-            .append_pair("timeoutSeconds", "1");
-    }
-    let query = query.finish();
-    if !query.is_empty() {
-        path = format!("{path}?{query}");
-    }
-    let ctype = if step.verb == Verb::Patch {
-        "application/merge-patch+json"
-    } else {
-        "application/json"
-    };
-    let groups = step.groups.as_deref().unwrap_or(default_groups);
-    a.request(
-        step.verb.method(),
-        &path,
-        step.body.as_ref(),
-        user,
-        groups,
-        ctype,
-    )
-    .await
 }
 
 async fn admin_step(a: &Api, step: &Step) -> Result<()> {
@@ -249,7 +203,7 @@ async fn admin_step(a: &Api, step: &Step) -> Result<()> {
         bail!(
             "admin step failed ({}): {step:?} -> {}",
             r.status,
-            r.message()
+            r.message
         );
     }
     Ok(())
@@ -287,7 +241,7 @@ async fn steps(a: &Api, c: &Case, user: &str, problems: &mut Vec<String>) -> Res
         let n = i + 1;
         let expect = s.expect.expect("validated").as_str();
         let r = do_step(a, s, Some(user), &c.groups).await?;
-        let msg = r.message();
+        let msg = r.message.clone();
         if r.outcome() != expect {
             problems.push(format!(
                 "step {n} ({} {}): expected {expect}, got {}: {}",
@@ -302,14 +256,7 @@ async fn steps(a: &Api, c: &Case, user: &str, problems: &mut Vec<String>) -> Res
                 head(&msg)
             ));
         } else if let (Some(want), Verb::List) = (&s.expect_items, s.verb) {
-            let mut names: Vec<String> = r.body["items"]
-                .as_array()
-                .map(|v| {
-                    v.iter()
-                        .filter_map(|x| x["metadata"]["name"].as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let mut names = r.names.clone();
             names.sort();
             let mut want = want.clone();
             want.sort();

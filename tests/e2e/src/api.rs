@@ -1,32 +1,27 @@
-//! A minimal Kubernetes API client that acts as the admin and impersonates users.
+//! The requests of the harness to the API server, with `kube`: the admin, and users that the admin impersonates.
 
 use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use http_body_util::BodyExt;
-use kube::client::Body;
+use futures::TryStreamExt;
+use kube::api::{
+    Api as KubeApi, DeleteParams, ListParams, Patch, PatchParams, PostParams, WatchParams,
+};
 use kube::config::{KubeConfigOptions, Kubeconfig};
-use kube::{Client, Config};
-use serde_json::Value;
+use kube::core::{ApiResource, DynamicObject};
+use kube::{Client, Config, Error};
 
-pub struct Response {
+use crate::cases::{Step, Verb, NAMESPACE};
+
+/// What a request got: the HTTP status, the message of an error and, for a list, the names of the items.
+pub struct Reply {
     pub status: u16,
-    pub body: Value,
+    pub message: String,
+    pub names: Vec<String>,
 }
 
-impl Response {
-    pub fn message(&self) -> String {
-        match &self.body {
-            Value::Object(o) => o
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            other => other.to_string(),
-        }
-    }
-
+impl Reply {
     /// `allowed` for 2xx, `forbidden` for 403, else `status-<code>`.
     pub fn outcome(&self) -> String {
         match self.status {
@@ -38,7 +33,8 @@ impl Response {
 }
 
 pub struct Api {
-    client: Client,
+    config: Config,
+    admin: Client,
 }
 
 impl Api {
@@ -51,80 +47,121 @@ impl Api {
             bail!("refusing a non-loopback API server {host}");
         }
         Ok(Api {
-            client: Client::try_from(config)?,
+            admin: Client::try_from(config.clone())?,
+            config,
         })
     }
 
-    /// Sends the request as `user` with `groups` (impersonation) or, without a user, as the admin.
-    pub async fn request(
-        &self,
-        method: &str,
-        path: &str,
-        body: Option<&Value>,
-        user: Option<&str>,
-        groups: &[String],
-        content_type: &str,
-    ) -> Result<Response> {
-        let mut req = http::Request::builder()
-            .method(method)
-            .uri(path)
-            .header("Accept", "application/json");
-        if let Some(user) = user {
-            req = req.header("Impersonate-User", user);
-        }
-        for g in groups {
-            req = req.header("Impersonate-Group", g);
-        }
-        let data = match body {
-            Some(b) => {
-                req = req.header("Content-Type", content_type);
-                serde_json::to_vec(b)?
-            }
-            None => Vec::new(),
-        };
-        let req = req.body(Body::from(data))?;
-        let (status, raw) = tokio::time::timeout(Duration::from_secs(60), async {
-            let resp = self.client.send(req).await?;
-            let status = resp.status().as_u16();
-            let raw = resp.into_body().collect().await?.to_bytes();
-            anyhow::Ok((status, raw))
-        })
-        .await
-        .context("the API server did not answer in 60s")??;
-        let body = if raw.is_empty() {
-            Value::Object(Default::default())
-        } else {
-            serde_json::from_slice(&raw)
-                .unwrap_or_else(|_| serde_json::json!({"message": String::from_utf8_lossy(&raw)}))
-        };
-        Ok(Response { status, body })
+    pub fn admin(&self) -> &Client {
+        &self.admin
+    }
+
+    /// A client of the admin that impersonates `user` with `groups`.
+    pub fn impersonating(&self, user: &str, groups: &[String]) -> Result<Client> {
+        let mut config = self.config.clone();
+        config.auth_info.impersonate = Some(user.to_string());
+        config.auth_info.impersonate_groups = Some(groups.to_vec());
+        Ok(Client::try_from(config)?)
     }
 }
 
-pub fn resource_path(
-    group: &str,
-    version: &str,
-    resource: &str,
-    namespace: Option<&str>,
-    name: Option<&str>,
-    subresource: Option<&str>,
-) -> String {
-    let mut p = if group.is_empty() {
-        format!("/api/{version}")
-    } else {
-        format!("/apis/{group}/{version}")
+/// Sends the step with `client`. An answer of the API server with an error status is a `Reply`, not an error.
+pub async fn send(client: &Client, step: &Step) -> Result<Reply> {
+    tokio::time::timeout(Duration::from_secs(60), send_step(client.clone(), step))
+        .await
+        .context("the API server did not answer in 60s")?
+}
+
+async fn send_step(client: Client, step: &Step) -> Result<Reply> {
+    let resource = ApiResource {
+        group: step.group.clone(),
+        version: step.version.clone(),
+        api_version: if step.group.is_empty() {
+            step.version.clone()
+        } else {
+            format!("{}/{}", step.group, step.version)
+        },
+        kind: String::new(), // the bodies carry their kind
+        plural: step.resource.clone(),
     };
-    for (prefix, part) in [
-        ("/namespaces/", namespace),
-        ("/", Some(resource)),
-        ("/", name),
-        ("/", subresource),
-    ] {
-        if let Some(part) = part.filter(|s| !s.is_empty()) {
-            p.push_str(prefix);
-            p.push_str(part);
-        }
+    let api: KubeApi<DynamicObject> = if step.cluster_scoped {
+        KubeApi::all_with(client, &resource)
+    } else {
+        let ns = step.namespace.as_deref().unwrap_or(NAMESPACE);
+        KubeApi::namespaced_with(client, ns, &resource)
+    };
+    let name = step.name.as_deref().unwrap_or_default();
+    let body = || step.body.clone().context("the step needs a body");
+    let object = || anyhow::Ok(serde_json::from_value::<DynamicObject>(body()?)?);
+    let mut names = vec![];
+    let result = match (step.verb, step.subresource.as_deref()) {
+        (Verb::Create, Some(sub)) => api
+            .create_subresource::<DynamicObject>(
+                sub,
+                name,
+                &PostParams::default(),
+                serde_json::to_vec(&body()?)?,
+            )
+            .await
+            .map(drop),
+        (Verb::Create, None) => api
+            .create(&PostParams::default(), &object()?)
+            .await
+            .map(drop),
+        (Verb::Get, None) => api.get(name).await.map(drop),
+        (Verb::List, None) => api.list(&list_params(step)).await.map(|list| {
+            names = list
+                .items
+                .iter()
+                .filter_map(|o| o.metadata.name.clone())
+                .collect();
+        }),
+        (Verb::Watch, None) => match api.watch(&watch_params(step), "0").await {
+            // an error status of the API server comes as the first item of the stream
+            Ok(events) => {
+                futures::pin_mut!(events);
+                events.try_next().await.map(drop)
+            }
+            Err(e) => Err(e),
+        },
+        (Verb::Update, None) => api
+            .replace(name, &PostParams::default(), &object()?)
+            .await
+            .map(drop),
+        (Verb::Patch, None) => api
+            .patch(name, &PatchParams::default(), &Patch::Merge(body()?))
+            .await
+            .map(drop),
+        (Verb::Delete, None) => api.delete(name, &DeleteParams::default()).await.map(drop),
+        (verb, Some(sub)) => bail!("the harness sends no {verb:?} to the subresource {sub}"),
+    };
+    match result {
+        Ok(()) => Ok(Reply {
+            status: 200,
+            message: String::new(),
+            names,
+        }),
+        Err(Error::Api(e)) => Ok(Reply {
+            status: e.code,
+            message: e.message,
+            names,
+        }),
+        Err(e) => Err(e.into()),
     }
+}
+
+fn list_params(step: &Step) -> ListParams {
+    let mut p = ListParams::default();
+    p.label_selector = step.label_selector.clone().filter(|s| !s.is_empty());
+    p.field_selector = step.field_selector.clone().filter(|s| !s.is_empty());
+    p
+}
+
+/// A watch of one second: the harness only needs to know whether the API server accepts it.
+fn watch_params(step: &Step) -> WatchParams {
+    let mut p = WatchParams::default().timeout(1);
+    p.label_selector = step.label_selector.clone().filter(|s| !s.is_empty());
+    p.field_selector = step.field_selector.clone().filter(|s| !s.is_empty());
     p
 }
 
@@ -133,22 +170,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn paths() {
-        assert_eq!(
-            resource_path("", "v1", "pods", Some("ns"), Some("p"), Some("log")),
-            "/api/v1/namespaces/ns/pods/p/log"
-        );
-        assert_eq!(
-            resource_path("apps", "v1", "deployments", None, None, None),
-            "/apis/apps/v1/deployments"
-        );
-    }
-
-    #[test]
     fn outcomes() {
-        let r = |status| Response {
+        let r = |status| Reply {
             status,
-            body: Value::Null,
+            message: String::new(),
+            names: vec![],
         };
         assert_eq!(r(201).outcome(), "allowed");
         assert_eq!(r(403).outcome(), "forbidden");

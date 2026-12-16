@@ -18,6 +18,9 @@ use std::time::Instant;
 
 use anyhow::Result;
 use clap::Parser;
+use k8s_openapi::api::core::v1::Namespace;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::PostParams;
 
 use cases::{load_cases, run_case, PolicySet, Status, NAMESPACE};
 
@@ -150,16 +153,17 @@ async fn execute(
     }
     println!("cluster up in {:.0}s", t0.elapsed().as_secs_f64());
     let a = api::Api::new(&cl.kubeconfig).await?;
-    let ns = serde_json::json!({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": NAMESPACE}});
-    a.request(
-        "POST",
-        "/api/v1/namespaces",
-        Some(&ns),
-        None,
-        &[],
-        "application/json",
-    )
-    .await?;
+    let ns = Namespace {
+        metadata: ObjectMeta {
+            name: Some(NAMESPACE.into()),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // an error here (409: the namespace exists, with --reuse) is not one: the first case fails if the namespace is missing
+    let _ = kube::Api::<Namespace>::all(a.admin().clone())
+        .create(&PostParams::default(), &ns)
+        .await;
     for set in sets {
         if set.runnable().next().is_none() {
             continue;
