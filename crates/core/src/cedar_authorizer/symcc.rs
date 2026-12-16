@@ -1,7 +1,7 @@
 use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::{
-    cedar_authorizer::kube_invariants,
+    cedar_adapter,
     k8s_authorizer::{self, Attributes, RequestType, StarWildcardStringSelector},
 };
 use cedar_policy_core::{ast, expr_builder::ExprBuilder};
@@ -36,13 +36,13 @@ pub trait SolverFactory<S: Solver> {
 
 pub struct SymbolicEvaluator<F: SolverFactory<S>, S: Solver> {
     symcc_factory: F,
-    schema: Arc<kube_invariants::Schema>,
+    schema: Arc<cedar_adapter::Schema>,
     _marker: PhantomData<S>,
 }
 
 impl<F: SolverFactory<S>, S: Solver> SymbolicEvaluator<F, S> {
     pub fn new(
-        schema: Arc<kube_invariants::Schema>,
+        schema: Arc<cedar_adapter::Schema>,
         symcc_factory: F,
     ) -> Result<Self, SolverFactoryError> {
         Ok(Self {
@@ -56,7 +56,7 @@ impl<F: SolverFactory<S>, S: Solver> SymbolicEvaluator<F, S> {
         &self,
         attrs: &Attributes,
         reqenv: &cedar_policy::RequestEnv,
-        is_authorized: kube_invariants::PolicySet,
+        is_authorized: cedar_adapter::PolicySet,
         unknown_jsonpaths_to_uid: HashMap<String, ast::EntityUID>,
         api_version: &StarWildcardStringSelector,
         namespace_scoped: bool,
@@ -134,7 +134,7 @@ impl<F: SolverFactory<S>, S: Solver> SymbolicEvaluator<F, S> {
             reqenv,
             cedar_public_api_schema_ref,
         )?;
-        // Convert the kube_invariants::PolicySet to a cedar_policy::PolicySet.
+        // Convert the cedar_adapter::PolicySet to a cedar_policy::PolicySet.
         let is_authorized: cedar_policy::PolicySet = is_authorized.try_into()?;
         let well_typed_is_authorized = cedar_policy_symcc::WellTypedPolicies::from_policies(
             &is_authorized,

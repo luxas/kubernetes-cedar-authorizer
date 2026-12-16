@@ -4,8 +4,7 @@
 
 use cedar_policy_core::ast::PolicyID;
 
-use super::kube_invariants::Conditions;
-use super::ConditionFormat;
+use crate::cedar_adapter::{ConditionFormat, Conditions};
 use crate::k8s_authorizer::{AuthorizerError, Response};
 
 pub enum Verdict {
@@ -177,7 +176,7 @@ mod tests {
     use cedar_policy_core::validator::json_schema::Fragment;
 
     use super::*;
-    use crate::cedar_authorizer::kube_invariants::{PolicySet, Schema};
+    use crate::cedar_adapter::{PolicySet, Schema};
     use crate::k8s_authorizer::{Decision, Reason};
 
     fn id(s: &str) -> PolicyID {

@@ -1695,7 +1695,6 @@ dependencies = [
 name = "kca-core"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "cedar-policy",
  "cedar-policy-core",
  "cedar-policy-symcc",
@@ -1748,7 +1747,6 @@ dependencies = [
  "axum",
  "axum-server",
  "cedar-policy",
- "cedar-policy-core",
  "cedar-policy-formatter",
  "cedar-policy-symcc",
  "k8s-openapi",
