@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CVC5_VERSION: 1.3.1
+  CVC5_SHA256: 1a1cda20d2df4938fa4944a69f33ddc9172e319ece0eed0aa09c4d7abede3ed1 # Linux-x86_64-static
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.89"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - name: Format
+        run: rustup component add rustfmt && cargo fmt --check
+      - name: Install cvc5 ${{ env.CVC5_VERSION }}
+        run: |
+          curl -fsSL -o /tmp/cvc5.zip "https://github.com/cvc5/cvc5/releases/download/cvc5-${CVC5_VERSION}/cvc5-Linux-x86_64-static.zip"
+          echo "${CVC5_SHA256}  /tmp/cvc5.zip" > /tmp/cvc5.sha256
+          sha256sum -c /tmp/cvc5.sha256
+          unzip -q /tmp/cvc5.zip -d /tmp/cvc5
+          echo "/tmp/cvc5/cvc5-Linux-x86_64-static/bin" >> "$GITHUB_PATH"
+      - run: cvc5 --version
+      - name: Every test target runs at least one test
+        run: make check-test-targets
+      - name: Test
+        run: cargo test --locked --all-targets -- --test-threads=1
+      - name: Tests leave the tree clean
+        run: test -z "$(git status --porcelain)"
