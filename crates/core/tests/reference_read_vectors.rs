@@ -1,7 +1,18 @@
-//! The read path of the authorizer against the read vectors of a reference model
-//! (`tests/data/reference_read_vectors.json`): the same schema, policies, builder and model oracle, the same
-//! decisions, with the model oracle and with the oracle that never answers, and `full` and the consistency of
-//! each object of the model.
+//! The read path of the authorizer against reference read vectors (`tests/data/reference_read_vectors.json`):
+//! decisions computed outside this repository by an independent model of the same rules, over the schema,
+//! policies and builder below. The file is fixed data, like `reference_vectors.json`. Do not edit it to make a
+//! test pass: a change of the rules needs the vectors to be computed again by an independent model, not by this
+//! code.
+//!
+//! In the model a Secret has a namespace and one of the tiers `a`, `b`, `restricted`, and a read selects by tier.
+//! Each entry of `reads` is a read and what the model decides for it:
+//!
+//! * `verb`, `namespace`: the request; `tiers`: the values of a selector `tier In [...]`, `null` for no selector.
+//! * `model`: the decision of the read when the solver questions are answered by enumerating the tiers the read
+//!   can return (`model_oracle` below).
+//! * `silent`: the decision when the solver never answers, which is also the decision with no solver at all.
+//! * `objects`: for each tier, `full` is the decision of the request on that object, and `consistent` whether
+//!   the object is one the read can return (it fits the request and the selector).
 
 use kca_core::authorizer::{
     full_decision, CedarConfiguration, EntityBuilder, OpenRead, QueryAnswer, ToPartial,
@@ -194,7 +205,7 @@ fn vectors() -> Value {
 }
 
 #[test]
-fn reads_agree_with_lean() {
+fn reads_agree_with_reference_vectors() {
     let configuration = configuration();
     let vectors = vectors();
     let mut by_decision = std::collections::BTreeMap::<(String, String), usize>::new();
