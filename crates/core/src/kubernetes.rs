@@ -257,6 +257,35 @@ impl KubernetesEntityBuilder {
                 .entity_shape(&resource_type.entity_type)
                 .and_then(|shape| schema_types.check_reachable(&shape).map(|()| shape))
                 .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?;
+            // the namespace object is in neither the SubjectAccessReview nor the AdmissionRequest: a type
+            // that declared it could not be filled, and a `has` guard on it would silently be false
+            if let Some(SchemaType::Entity(namespace_type)) = schema_types
+                .attribute_type(&resource_type.entity_type, "namespace")
+                .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?
+            {
+                let only_name = match schema_types.entity_shape(&namespace_type) {
+                    Ok(SchemaType::Record { attributes, .. }) => attributes
+                        .iter()
+                        .all(|(name, t, _)| name == "name" && *t == SchemaType::String),
+                    _ => false,
+                };
+                if !only_name {
+                    return Err(AdapterError(format!(
+                        "{}: the namespace type {namespace_type} may declare only name: String; the authorizer is not shown the namespace object",
+                        resource_type.entity_type
+                    )));
+                }
+            }
+            if schema_types
+                .attribute_type(&resource_type.entity_type, "namespaceMetadata")
+                .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?
+                .is_some()
+            {
+                return Err(AdapterError(format!(
+                    "{}: namespaceMetadata cannot be filled; the authorizer is not shown the namespace object",
+                    resource_type.entity_type
+                )));
+            }
             // `request` and `stored` must be optional: one of them is absent on every write
             // (see the table above), and a required one would be upgraded from `unknown` to `present`
             if let crate::object_converter::SchemaType::Record { attributes, .. } = shape {
@@ -293,6 +322,82 @@ impl KubernetesEntityBuilder {
         }
     }
 
+    /// Whether the entity type declares `attribute` as required.
+    fn requires(&self, entity_type: &str, attribute: &str) -> Result<bool, AdapterError> {
+        match self.schema_types.entity_shape(entity_type) {
+            Ok(SchemaType::Record { attributes, .. }) => Ok(attributes
+                .iter()
+                .any(|(name, _, required)| name == attribute && *required)),
+            Ok(_) => Ok(false),
+            Err(error) => Err(AdapterError(error.0)),
+        }
+    }
+
+    /// The attributes of the resource entity that come from the request line, each only if the entity
+    /// type declares it: `apiGroup`, `resource`, `subresource`, `resourceCombined` (`resource` or
+    /// `resource/subresource`, the generator's shape) and `namespace`. A `namespace` of an entity type
+    /// is that entity, with the namespace name as its id (so that a policy can name it, as in
+    /// `resource.namespace == k8s::Namespace::"kube-system"`), added to `entities`. Without a namespace a
+    /// required `namespace` is unknown in the partial request and missing in the concrete one, which
+    /// does not build.
+    #[allow(clippy::too_many_arguments)]
+    fn resource_attributes(
+        &self,
+        entity_type: &str,
+        api_group: &str,
+        resource: &str,
+        subresource: &str,
+        namespace: &str,
+        partial: bool,
+        entities: &mut Vec<Value>,
+    ) -> Result<Value, AdapterError> {
+        let mut fields = serde_json::Map::new();
+        if self.declares(entity_type, "apiGroup")? {
+            fields.insert("apiGroup".into(), json!(api_group));
+        }
+        if self.declares(entity_type, "resource")? {
+            fields.insert("resource".into(), json!(resource));
+        }
+        if !subresource.is_empty() && self.declares(entity_type, "subresource")? {
+            fields.insert("subresource".into(), json!(subresource));
+        }
+        if self.declares(entity_type, "resourceCombined")? {
+            let combined = if subresource.is_empty() {
+                resource.to_string()
+            } else {
+                format!("{resource}/{subresource}")
+            };
+            fields.insert("resourceCombined".into(), json!(combined));
+        }
+        let namespace_type = self
+            .schema_types
+            .attribute_type(entity_type, "namespace")
+            .map_err(|error| AdapterError(error.0))?;
+        if !namespace.is_empty() {
+            match namespace_type {
+                Some(SchemaType::Entity(namespace_type)) => {
+                    let mut attributes = serde_json::Map::new();
+                    if self.declares(&namespace_type, "name")? {
+                        attributes.insert("name".into(), json!(namespace));
+                    }
+                    let uid = Uid::new(&namespace_type, namespace);
+                    entities.push(entity(&uid, Value::Object(attributes)));
+                    fields.insert(
+                        "namespace".into(),
+                        json!({"__entity": {"type": namespace_type, "id": namespace}}),
+                    );
+                }
+                // a cluster-scoped type declares no namespace: the request does not build (a Deny)
+                _ => {
+                    fields.insert("namespace".into(), json!(namespace));
+                }
+            }
+        } else if partial && self.requires(entity_type, "namespace")? {
+            fields.insert("namespace".into(), partial_marker("unknown"));
+        }
+        Ok(Value::Object(fields))
+    }
+
     fn build_partial(
         &self,
         attributes: &Attributes,
@@ -308,23 +413,27 @@ impl KubernetesEntityBuilder {
             _ => !attributes.name.is_empty(),
         };
         let writes_object = matches!(verb, "create" | "update" | "patch");
-        let mut resource =
-            json!({"apiGroup": attributes.api_group, "resource": attributes.resource});
+        let mut entities = vec![];
+        let mut resource = self.resource_attributes(
+            entity_type,
+            &attributes.api_group,
+            &attributes.resource,
+            &attributes.subresource,
+            &attributes.namespace,
+            true,
+            &mut entities,
+        )?;
         let fields = resource.as_object_mut().expect("an object");
-        if !attributes.subresource.is_empty() {
-            fields.insert("subresource".into(), json!(attributes.subresource));
+        if self.declares(entity_type, "name")? {
+            fields.insert(
+                "name".into(),
+                if name_known {
+                    json!(attributes.name)
+                } else {
+                    partial_marker("unknown")
+                },
+            );
         }
-        if !attributes.namespace.is_empty() {
-            fields.insert("namespace".into(), json!(attributes.namespace));
-        }
-        fields.insert(
-            "name".into(),
-            if name_known {
-                json!(attributes.name)
-            } else {
-                partial_marker("unknown")
-            },
-        );
         if self.declares(entity_type, "request")? {
             fields.insert(
                 "request".into(),
@@ -342,16 +451,14 @@ impl KubernetesEntityBuilder {
             );
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
-        let entities = json!([
-            entity(&principal.uid, principal.attributes),
-            entity(&resource_uid, resource)
-        ]);
+        entities.push(entity(&principal.uid, principal.attributes));
+        entities.push(entity(&resource_uid, resource));
         PartialInput::new(
             &self.schema,
             &principal.uid,
             &Uid::new(ACTION_ENTITY_TYPE, verb),
             &resource_uid,
-            entities,
+            Value::Array(entities),
         )
     }
 
@@ -364,15 +471,17 @@ impl KubernetesEntityBuilder {
             )
             .ok_or_else(|| AdapterError("the resource is out of scope".into()))?;
         let principal = self.principal_of(&data.user_info)?;
-        let mut resource =
-            json!({"apiGroup": data.request_resource_group, "resource": data.request_resource});
+        let mut children = Vec::new();
+        let mut resource = self.resource_attributes(
+            entity_type,
+            &data.request_resource_group,
+            &data.request_resource,
+            &data.request_sub_resource,
+            &data.namespace,
+            false,
+            &mut children,
+        )?;
         let fields = resource.as_object_mut().expect("an object");
-        if !data.request_sub_resource.is_empty() {
-            fields.insert("subresource".into(), json!(data.request_sub_resource));
-        }
-        if !data.namespace.is_empty() {
-            fields.insert("namespace".into(), json!(data.namespace));
-        }
         // a create's name is unknown at authorization; at admission it is the object's (`create.go:152-154`
         // fills the request's from `metadata.name`; with `generateName` the request's name, and for a
         // Namespace its namespace, `create.go:155-157`, stay empty: the name is set at `store.go:619`)
@@ -388,7 +497,9 @@ impl KubernetesEntityBuilder {
         } else {
             data.name.as_str()
         };
-        if !name.is_empty() {
+        // a required `name` (the generator's shape) is `""` when the request has none, as the
+        // SubjectAccessReview shows it; an optional one is absent
+        if !name.is_empty() || self.requires(entity_type, "name")? {
             fields.insert("name".into(), json!(name));
         }
         // `object` and `oldObject` are in the request version (`requestKind`), not the storage version
@@ -397,7 +508,6 @@ impl KubernetesEntityBuilder {
         } else {
             format!("{}/{}", data.request_kind_group, data.request_kind_version)
         };
-        let mut children = Vec::new();
         for (object, attribute) in [(&data.object, "request"), (&data.old_object, "stored")] {
             if object.is_null() {
                 continue;
