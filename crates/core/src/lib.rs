@@ -6,13 +6,17 @@
 //! - [`decision`]: which policies decide a request, from the state of each policy after partial evaluation.
 //! - [`cedar_adapter`]: Cedar itself: the schema and the policies with their refusals, partial evaluation, the
 //!   state of each residual policy, and the conditions written as Cedar or CEL.
-//! - [`cedar_authorizer`]: the authorizer that decides with Cedar policies. It needs a solver for the requests
-//!   that are decided from their selectors; the caller provides the solver process.
+//! - [`partial_input`]: what the engine knows of a request, as data.
+//! - [`selector`]: the seam for the reads that are decided from their selectors; the caller provides the check.
+//! - [`cedar_authorizer`]: the authorizer that decides with Cedar policies. It names no Cedar type: it builds the
+//!   request as data and asks [`cedar_adapter`].
 
 pub mod cedar_adapter;
 pub mod cedar_authorizer;
 pub mod decision;
 pub mod k8s_authorizer;
 mod names;
+pub mod partial_input;
 pub mod review;
+pub mod selector;
 pub(crate) mod util;

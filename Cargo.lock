@@ -1526,11 +1526,8 @@ version = "0.1.0"
 dependencies = [
  "cedar-policy",
  "cedar-policy-core",
- "cedar-policy-symcc",
  "itertools 0.14.0",
  "k8s-apiserver-authz",
- "nonempty",
- "rand 0.9.2",
  "serde",
  "serde_json",
  "smol_str",
@@ -1558,15 +1555,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-symcc"
+version = "0.1.0"
+dependencies = [
+ "cedar-policy",
+ "cedar-policy-core",
+ "cedar-policy-symcc",
+ "itertools 0.14.0",
+ "kca-core",
+ "nonempty",
+ "smol_str",
+ "thiserror 2.0.16",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "kca-webhook"
 version = "0.1.0"
 dependencies = [
  "axum",
  "axum-server",
- "cedar-policy-symcc",
  "k8s-openapi",
  "kca-cases",
  "kca-core",
+ "kca-symcc",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",

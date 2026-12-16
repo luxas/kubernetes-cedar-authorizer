@@ -1,38 +1,22 @@
-use cedar_policy_core::entities::Schema;
-use cedar_policy_core::validator::json_schema::{CommonTypeId, NamespaceDefinition};
-use cedar_policy_core::validator::{json_schema, RawName, ValidatorSchema};
-use cedar_policy_symcc::solver::Solver;
-use smol_str::{SmolStr, ToSmolStr};
-use std::collections::HashSet;
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
-use cedar_policy_core::tpe::request::PartialRequest;
-
-use cedar_policy_core::ast::{self, Annotation, AnyId, InternalName, Name, UnreservedId};
-
-use crate::cedar_adapter;
-use crate::cedar_adapter::ConditionFormat;
-use crate::cedar_adapter::{ActionCapability, DetailedDecision};
-use crate::cedar_authorizer::entitybuilder::PartialValue;
-use crate::cedar_authorizer::symcc;
+use crate::cedar_adapter::{
+    self, ActionCapability, ConditionFormat, DetailedDecision, ObjectVersions, RequestKind,
+    ResourceType,
+};
+use crate::decision::PolicyId;
 use crate::k8s_authorizer::{
     Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer, Reason,
-    ResourceAttributes, Response, Verb,
+    Response, Verb,
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
 use crate::k8s_authorizer::{StarWildcardStringSelector, UserInfo};
 use crate::names::{
-    K8S_NONRESOURCE_NS, K8S_NS, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT,
-    PRINCIPAL_UNAUTHENTICATEDUSER, PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
+    ENTITY_OBJECTMETA, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT, PRINCIPAL_UNAUTHENTICATEDUSER,
+    PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
 };
-
-use super::entitybuilder::{
-    BuiltEntity, EntityBuilder, ObjectMeta, RecordBuilder, RecordBuilderImpl,
-};
-use crate::cedar_adapter::SchemaError;
-
-static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse().unwrap());
+use crate::partial_input::{Attr, EntityData, PartialInput};
+use crate::selector::{OpenRead, Selection, SelectorCheck};
 
 // TODO: When the k8s API server turns an update or patch into a create; it uses the authorizer to check whether the
 // create is allowed (unconditionally). It means that for a patch that is turned into a create:
@@ -55,47 +39,46 @@ static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse
 // TODO: Disallow usage of "is k8s::Resource", such that we do not need to do authorization requests separately for "untyped" and "typed" variants?
 //   If we make it such that (given you restrict the verb to some resource verb) you MUST keep the policy open to all typed variants, then
 //   we probably have an easier time analyzing as well who has access to some given resource, and we don't need rewrites from untyped -> typed worlds.
-pub struct CedarKubeAuthorizer<F: symcc::SolverFactory<C>, C: Solver> {
+pub struct CedarKubeAuthorizer<S: SelectorCheck> {
     policies: cedar_adapter::PolicySet,
-    symcc_evaluator: symcc::SymbolicEvaluator<F, C>,
+    selector_check: S,
     condition_format: ConditionFormat,
 }
 
-impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
+impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     // TODO: Add possibility to dynamically update the schema and policies later as well.
-    /// `condition_format` is the language of the conditions of a conditional answer.
+    /// `selector_check` decides the reads that are authorized by their selectors; `condition_format` is the
+    /// language of the conditions of a conditional answer.
     pub fn new(
         policies: cedar_adapter::PolicySet,
-        symcc_factory: F,
+        selector_check: S,
         condition_format: ConditionFormat,
-    ) -> Result<Self, SchemaError> {
-        Ok(Self {
-            symcc_evaluator: symcc::SymbolicEvaluator::new(policies.schema(), symcc_factory)?,
+    ) -> Self {
+        Self {
             policies,
+            selector_check,
             condition_format,
-        })
+        }
     }
 
-    fn construct_principal(user: &UserInfo) -> Result<BuiltEntity, AuthorizerError> {
+    fn construct_principal(user: &UserInfo) -> Result<EntityData, AuthorizerError> {
         // If the principal is any, it must match any user and use partial evaluation. Disregard any existing attributes.
         if UserInfo::is_any_username(&user.name) {
-            return Ok(EntityBuilder::new().build(PRINCIPAL_UNAUTHENTICATEDUSER.clone()));
+            return Ok(EntityData::unknown_attrs(PRINCIPAL_UNAUTHENTICATEDUSER));
         }
 
-        // Build the principal entity without the username attribute; username is added in finish_building_principal.
-        let mut entity_builder: EntityBuilder = EntityBuilder::new()
-            .with_attr("username", user.name.to_smolstr())
-            .with_attr(
-                "groups",
-                user.groups
-                    .iter()
-                    .map(|s| s.to_smolstr())
-                    .collect::<HashSet<_>>(),
-            )
-            .with_attr("uid", user.uid.as_ref())
-            .with_attr("extra", user.extra.clone());
-
-        let mut principal_type = PRINCIPAL_USER.clone();
+        let mut principal = EntityData::new(
+            PRINCIPAL_USER,
+            [
+                ("username", Attr::String(user.name.clone())),
+                (
+                    "groups",
+                    Attr::StringSet(user.groups.iter().cloned().collect::<BTreeSet<_>>()),
+                ),
+                ("extra", Attr::StringSetMap(user.extra.clone())),
+            ],
+        );
+        principal.set("uid", user.uid.clone().map(Attr::String));
 
         if let Some(sa_nsname_str) = user.name.strip_prefix("system:serviceaccount:") {
             let parts: Vec<&str> = sa_nsname_str.split(':').collect();
@@ -106,14 +89,17 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                 ));
             }
 
-            entity_builder.add_attr("serviceAccountNamespace", parts[0]);
-            entity_builder.add_attr("serviceAccountName", parts[1]);
+            principal.set(
+                "serviceAccountNamespace",
+                Attr::String(parts[0].to_string()),
+            );
+            principal.set("serviceAccountName", Attr::String(parts[1].to_string()));
 
             /*if let Some(node_name) = user.extra.get(SERVICEACCOUNT_NODE_NAME_USERINFO_EXTRA_KEY) {
                 entity_builder.add_attr("nodeName", node_name);
             }*/
 
-            principal_type = PRINCIPAL_SERVICEACCOUNT.clone();
+            principal.entity_type = PRINCIPAL_SERVICEACCOUNT.to_string();
         } else if let Some(nodename) = user.name.strip_prefix("system:node:") {
             if nodename.is_empty() {
                 return Err(AuthorizerError::InvalidPrincipal(
@@ -121,395 +107,170 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     "expected format: 'system:node:<name>'".to_string(),
                 ));
             }
-            principal_type = PRINCIPAL_NODE.clone();
+            principal.entity_type = PRINCIPAL_NODE.to_string();
             // TODO: Add some validation here
-            entity_builder.add_attr("nodeName", nodename);
+            principal.set("nodeName", Attr::String(nodename.to_string()));
         }
 
-        Ok(entity_builder.build(principal_type))
+        Ok(principal)
     }
 
+    /// The resource entity, and whether the resource is namespaced (none: not known).
     fn construct_resource(
         &self,
         request_type: &RequestType,
         action_capability: &ActionCapability,
-        action_entity_uid: &ast::EntityUID,
-    ) -> Result<(BuiltEntity, Option<bool>), AuthorizerError> {
-        match request_type {
-            RequestType::NonResource(nonresource_attrs) => Ok((
-                EntityBuilder::new()
-                    .with_attr(
-                        "path",
-                        match nonresource_attrs.path {
-                            StarWildcardStringSelector::Any => PartialValue::Unknown,
-                            _ => {
-                                PartialValue::Known(nonresource_attrs.path.to_string().to_smolstr())
-                            }
-                        },
-                    )
-                    .build(RESOURCE_NONRESOURCEURL.clone()),
-                None,
-            )),
-            RequestType::Resource(resource_attrs) => {
-                let mut resource_builder = EntityBuilder::new()
-                    .with_attr(
-                        "apiGroup",
-                        match resource_attrs.api_group {
-                            StarWildcardStringSelector::Any => PartialValue::Unknown,
-                            _ => PartialValue::Known(
-                                resource_attrs.api_group.to_string().to_smolstr(),
-                            ),
-                        },
-                    )
-                    .with_attr(
-                        "resourceCombined",
-                        match resource_attrs.resource {
-                            CombinedResource::Any => PartialValue::Unknown,
-                            _ => PartialValue::Known(
-                                resource_attrs.resource.to_string().to_smolstr(),
-                            ),
-                        },
-                    )
-                    .with_attr(
-                        "name",
-                        match resource_attrs.name {
-                            EmptyWildcardStringSelector::Any => PartialValue::Unknown,
-                            _ => PartialValue::Known(resource_attrs.name.to_string().to_smolstr()),
-                        },
-                    );
+        action: &str,
+    ) -> Result<(EntityData, Option<bool>), AuthorizerError> {
+        let resource_attrs = match request_type {
+            RequestType::NonResource(nonresource_attrs) => {
+                return Ok((
+                    EntityData::new(
+                        RESOURCE_NONRESOURCEURL,
+                        [(
+                            "path",
+                            Attr::string_or_unknown(match nonresource_attrs.path {
+                                StarWildcardStringSelector::Any => None,
+                                _ => Some(nonresource_attrs.path.to_string()),
+                            }),
+                        )],
+                    ),
+                    None,
+                ))
+            }
+            RequestType::Resource(resource_attrs) => resource_attrs,
+        };
+        let mut resource = EntityData::new(
+            RESOURCE_RESOURCE,
+            [
+                (
+                    "apiGroup",
+                    Attr::string_or_unknown(match resource_attrs.api_group {
+                        StarWildcardStringSelector::Any => None,
+                        _ => Some(resource_attrs.api_group.to_string()),
+                    }),
+                ),
+                (
+                    "resourceCombined",
+                    Attr::string_or_unknown(match resource_attrs.resource {
+                        CombinedResource::Any => None,
+                        _ => Some(resource_attrs.resource.to_string()),
+                    }),
+                ),
+                (
+                    "name",
+                    Attr::string_or_unknown(match resource_attrs.name {
+                        EmptyWildcardStringSelector::Any => None,
+                        _ => Some(resource_attrs.name.to_string()),
+                    }),
+                ),
+            ],
+        );
+        let namespace = Attr::string_or_unknown(match &resource_attrs.namespace {
+            EmptyWildcardStringSelector::Any => None,
+            EmptyWildcardStringSelector::Exact(ns_name) => Some(ns_name.clone()),
+        });
 
-                // A subresource has its own entity type in the schema, named resource_subresource
-                // (e.g. core::serviceaccounts_token). find_schema_entity_for_api_group_and_resource
-                // turns the "/" of "resource/subresource" into "_".
-                let typed_resource = match &resource_attrs.resource {
-                    CombinedResource::ResourceOnly { resource } => Some(resource.clone()),
-                    CombinedResource::ResourceSubresource {
-                        resource,
-                        subresource,
-                    } => Some(format!("{resource}/{subresource}")),
-                    _ => None,
-                };
-                match (&resource_attrs.api_group, &typed_resource) {
-                    (StarWildcardStringSelector::Exact(api_group), Some(resource)) => {
-                        match self
-                            .find_schema_entity_for_api_group_and_resource(api_group, resource)
-                            // A typed entity the action does not apply to (in the schema, get on pods/log is
-                            // connect, not get) is authorized as the untyped k8s::Resource.
-                            .filter(|(ns_name, _, id, entity_type)| {
-                                self.action_applies_to(action_entity_uid, ns_name, id)
-                                    && self.versions_are_entities(ns_name, entity_type)
-                            }) {
-                            Some((
-                                resource_type_namespace_name,
-                                _,
-                                typed_resource_entity_id,
-                                resource_type,
-                            )) => {
-                                let record = entity_to_record(resource_type)?;
+        // A subresource has its own entity type in the schema, named resource_subresource
+        // (e.g. core::serviceaccounts_token). typed_resource turns the "/" of "resource/subresource" into "_".
+        let typed_resource = match &resource_attrs.resource {
+            CombinedResource::ResourceOnly { resource } => Some(resource.clone()),
+            CombinedResource::ResourceSubresource {
+                resource,
+                subresource,
+            } => Some(format!("{resource}/{subresource}")),
+            _ => None,
+        };
+        let resource_type = match (&resource_attrs.api_group, &typed_resource) {
+            (StarWildcardStringSelector::Exact(api_group), Some(typed_resource)) => self
+                .policies
+                .schema_ref()
+                .typed_resource(action, api_group, typed_resource)?,
+            _ => None,
+        };
+        let Some(resource_type) = resource_type else {
+            // Untyped k8s::Resource case: the resource requested is not in the schema (discovery not being up to
+            // date, or the requested resource being "virtual"), or there are several possible type matches.
+            //
+            // Here we cannot distinguish between namespace being "any" or "unset". We assume that the namespace is "any",
+            // as we're arbitrarily selecting across a (possibly infinite) set of k8s resource types.
+            // However, in theory all matched resources could be cluster-scoped (imagine apiGroup="foo" and resource="*"),
+            // where all resources in apiGroup="foo" are cluster-scoped. If so, it would be better to make "resource has namespace"
+            // queries return "false", but this we cannot know, we lose a little bit of precision here.
+            // TODO: Create a Cedar issue to discuss whether "foo has bar" should be able to be unknown, which is what we want here.
+            resource.set("namespace", namespace);
+            // None here means that we don't know whether the resource is namespace-scoped or cluster-scoped.
+            return Ok((resource, None));
+        };
+        let ResourceType {
+            entity_type,
+            has_namespace,
+            has_namespace_metadata,
+            kind,
+            request,
+            stored,
+        } = resource_type;
+        resource.entity_type = entity_type;
 
-                                // Only populate the namespace field if there is such an attribute in the schema.
-                                // The namespace is never set for a cluster-scoped resource
-                                // If the SAR specifies some exact namespace for a cluster-scoped resource,
-                                // the SAR value is ignored. TODO: Check if this is the case also for k8s RBAC.
-                                if record.attributes.contains_key("namespace") {
-                                    resource_builder.add_attr(
-                                        "namespace",
-                                        match &resource_attrs.namespace {
-                                            EmptyWildcardStringSelector::Any => {
-                                                PartialValue::Unknown
-                                            }
-                                            EmptyWildcardStringSelector::Exact(ns_name) => {
-                                                PartialValue::Known(ns_name.to_smolstr())
-                                            }
-                                        },
-                                    );
-                                }
+        // Only populate the namespace field if there is such an attribute in the schema.
+        // The namespace is never set for a cluster-scoped resource
+        // If the SAR specifies some exact namespace for a cluster-scoped resource,
+        // the SAR value is ignored. TODO: Check if this is the case also for k8s RBAC.
+        if has_namespace {
+            resource.set("namespace", namespace);
+        }
 
-                                match &resource_attrs.api_version {
-                                    StarWildcardStringSelector::Exact(api_version) => {
-                                        let api_group_version: SmolStr = if api_group.is_empty() {
-                                            api_version.to_smolstr()
-                                        } else {
-                                            format!("{api_group}/{api_version}").into()
-                                        };
-
-                                        // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
-                                        // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
-                                        // then authorization would become state-dependent, and return varying results for the same SAR, depending on mutable etcd state.
-                                        // In practice, the Node authorizer is state-dependent, but that is a specialized use-case, and we need to be careful to expose such things
-                                        // to the policy author in a way that could be confusing. The general idea would be that authorization is stateless, and must return cacheable
-                                        // responses, but then the enforcement point (e.g. the API server) is able to allow/deny individual requests based on data in etcd.
-                                        // In the future, one could consider adding the ability to operate on namespace metadata for list, watch, deletecollection verbs as well,
-                                        // those cannot be supported before the API server is able to enforce conditions for such requests.
-                                        // It might also be unintuitive that the precondition on namespace metadata existing, is that the API version is an exact match.
-                                        // Given these specific circumstances when this field is available, it is hard to say whether it is more confusing than helpful.
-                                        if record.attributes.contains_key("namespaceMetadata")
-                                            && action_capability
-                                                .supports_conditional_decision(resource_attrs)
-                                        {
-                                            resource_builder
-                                                .add_attr::<&str, PartialValue<ObjectMeta>>(
-                                                    "namespaceMetadata",
-                                                    PartialValue::Unknown,
-                                                );
-                                        }
-
-                                        match (
-                                            record.attributes.contains_key("request"),
-                                            action_capability.has_request_object(),
-                                        ) {
-                                            (true, true) => {
-                                                let kind = get_kind_from_record(resource_type)?;
-                                                let (versioned_ns_name, versioned_record) = self
-                                                    .versioned_record(
-                                                        resource_type_namespace_name,
-                                                        record,
-                                                        "request",
-                                                    )?;
-                                                let specific_version_attr = versioned_record
-                                                    .attributes
-                                                    .get(api_version.as_str());
-
-                                                resource_builder.add_attr(
-                                                "request",
-                                                    RecordBuilderImpl::new()
-                                                    // TODO: Use partialvalue here and unknown/unset instead of this Option<Unknown> style
-                                                    // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), version_entity(specific_version_attr, &versioned_ns_name)?)
-                                                    .with_attr("apiVersion", Some(api_group_version.clone()))
-                                                    // TODO: Enforce all these invariants early on, instead of here (late).
-                                                    // In that case, we can guard against ever starting to consider a faulty schema and
-                                                    // thus failing all authz requests.
-                                                    .with_attr("kind", Some(kind))
-                                                    // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
-                                                    .with_attr::<&str, PartialValue<ObjectMeta>>("metadata", match specific_version_attr {
-                                                        // Connect options (PodExecOptions) have no metadata.
-                                                        Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
-                                                        _ => PartialValue::Unset,
-                                                    })
-                                                );
-                                            }
-                                            // For verbs that do not carry request data, make "resource has request" return false.
-                                            (true, false) => (),
-                                            // If the type does not have a request, ok, don't add anything.
-                                            (false, _) => (),
-                                        };
-
-                                        match (
-                                            record.attributes.contains_key("stored"),
-                                            action_capability.has_stored_object(),
-                                        ) {
-                                            (true, true) => {
-                                                let kind = get_kind_from_record(resource_type)?;
-                                                let (versioned_ns_name, versioned_record) = self
-                                                    .versioned_record(
-                                                        resource_type_namespace_name,
-                                                        record,
-                                                        "stored",
-                                                    )?;
-                                                let specific_version_attr = versioned_record
-                                                    .attributes
-                                                    .get(api_version.as_str());
-
-                                                resource_builder.add_attr(
-                                                "stored",
-                                                RecordBuilderImpl::new()
-                                                    // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), version_entity(specific_version_attr, &versioned_ns_name)?)
-                                                    .with_attr("apiVersion", Some(api_group_version.clone()))
-                                                    .with_attr("kind", Some(kind))
-                                                    // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
-                                                    .with_attr::<&str, PartialValue<ObjectMeta>>("metadata", match specific_version_attr {
-                                                        // Connect options (PodExecOptions) have no metadata.
-                                                        Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
-                                                        _ => PartialValue::Unset,
-                                                    })
-                                                );
-                                            }
-                                            // For verbs that do not have stored data, make "resource has stored" return false.
-                                            (true, false) => (),
-                                            // If the type does not have a stored object, ok, don't add anything.
-                                            (false, _) => (),
-                                        }
-                                    }
-                                    // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
-                                    // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
-                                    StarWildcardStringSelector::Any => (),
-                                }
-
-                                Ok((
-                                    resource_builder.build(
-                                        Name::unqualified_name(typed_resource_entity_id)
-                                            .qualify_with_name(
-                                                resource_type_namespace_name.as_ref(),
-                                            ),
-                                    ),
-                                    Some(record.attributes.contains_key("namespace")),
-                                ))
-                            }
-                            // Untyped k8s::Resource case, due to to the resource requested not being in the schema,
-                            // e.g. due to discovery not being up to date, or the requested resource begin "virtual".
-                            None => self
-                                .finish_building_untyped_resource(resource_builder, resource_attrs),
-                        }
+        match &resource_attrs.api_version {
+            StarWildcardStringSelector::Exact(api_version) => {
+                let api_group_version = match &resource_attrs.api_group {
+                    StarWildcardStringSelector::Exact(api_group) if !api_group.is_empty() => {
+                        format!("{api_group}/{api_version}")
                     }
-                    // Untyped k8s::Resource case, due to multiple possible resource type matches.
-                    _ => self.finish_building_untyped_resource(resource_builder, resource_attrs),
+                    _ => api_version.clone(),
+                };
+
+                // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
+                // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
+                // then authorization would become state-dependent, and return varying results for the same SAR, depending on mutable etcd state.
+                // In practice, the Node authorizer is state-dependent, but that is a specialized use-case, and we need to be careful to expose such things
+                // to the policy author in a way that could be confusing. The general idea would be that authorization is stateless, and must return cacheable
+                // responses, but then the enforcement point (e.g. the API server) is able to allow/deny individual requests based on data in etcd.
+                // In the future, one could consider adding the ability to operate on namespace metadata for list, watch, deletecollection verbs as well,
+                // those cannot be supported before the API server is able to enforce conditions for such requests.
+                // It might also be unintuitive that the precondition on namespace metadata existing, is that the API version is an exact match.
+                // Given these specific circumstances when this field is available, it is hard to say whether it is more confusing than helpful.
+                if has_namespace_metadata
+                    && action_capability.supports_conditional_decision(resource_attrs)
+                {
+                    resource.set(
+                        "namespaceMetadata",
+                        Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+                    );
+                }
+
+                // For verbs that do not carry request data, make "resource has request" return false. If the type
+                // does not have a request, ok, don't add anything.
+                if let (Some(request), true) = (&request, action_capability.has_request_object()) {
+                    resource.set(
+                        "request",
+                        object(request, api_version, &api_group_version, kind.as_deref())?,
+                    );
+                }
+                // For verbs that do not have stored data, make "resource has stored" return false. If the type does
+                // not have a stored object, ok, don't add anything.
+                if let (Some(stored), true) = (&stored, action_capability.has_stored_object()) {
+                    resource.set(
+                        "stored",
+                        object(stored, api_version, &api_group_version, kind.as_deref())?,
+                    );
                 }
             }
+            // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
+            // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
+            StarWildcardStringSelector::Any => (),
         }
-    }
 
-    fn finish_building_untyped_resource(
-        &self,
-        resource_builder: EntityBuilder,
-        resource_attrs: &ResourceAttributes,
-    ) -> Result<(BuiltEntity, Option<bool>), AuthorizerError> {
-        Ok((
-            resource_builder
-                .with_attr(
-                    "namespace",
-                    match &resource_attrs.namespace {
-                        // Here we cannot distinguish between namespace being "any" or "unset". We assume that the namespace is "any",
-                        // as we're arbitrarily selecting across a (possibly infinite) set of k8s resource types.
-                        // However, in theory all matched resources could be cluster-scoped (imagine apiGroup="foo" and resource="*"),
-                        // where all resources in apiGroup="foo" are cluster-scoped. If so, it would be better to make "resource has namespace"
-                        // queries return "false", but this we cannot know, we lose a little bit of precision here.
-                        // TODO: Create a Cedar issue to discuss whether "foo has bar" should be able to be unknown, which is what we want here.
-                        EmptyWildcardStringSelector::Any => PartialValue::Unknown,
-                        EmptyWildcardStringSelector::Exact(ns_name) => {
-                            PartialValue::Known(ns_name.to_smolstr())
-                        }
-                    },
-                )
-                // None here means that we don't know whether the resource is namespace-scoped or cluster-scoped.
-                .build(RESOURCE_RESOURCE.clone()),
-            None,
-        ))
-    }
-
-    /// The record type Versioned<Kind> that the attribute attr ("request" or "stored") of a resource entity
-    /// refers to, and the namespace it is in. A subresource can refer to a type in another namespace:
-    /// core::serviceaccounts_token has "request"?: io::k8s::authentication::VersionedTokenRequest.
-    fn versioned_record<'a>(
-        &'a self,
-        resource_ns_name: &Option<Name>,
-        record: &json_schema::RecordType<RawName>,
-        attr: &str,
-    ) -> Result<(Option<Name>, &'a json_schema::RecordType<RawName>), AuthorizerError> {
-        let err = || {
-            AuthorizerError::UnexpectedSchemaShape(format!(
-                "attribute {attr} of a resource entity should refer to a common type Versioned<Kind>"
-            ))
-        };
-        let name = referenced_name(
-            &record.attributes.get(attr).ok_or_else(err)?.ty,
-            resource_ns_name,
-        )
-        .ok_or_else(err)?;
-        let ns_name: Option<Name> = match name.namespace().as_str() {
-            "" => None,
-            ns => Some(ns.parse().map_err(|_| err())?),
-        };
-        let basename = UnreservedId::try_from(name.basename().clone()).map_err(|_| err())?;
-        let common_type = self
-            .policies
-            .schema_ref()
-            .get_fragment()
-            .0
-            .get(&ns_name)
-            .and_then(|ns| ns.common_types.get(&CommonTypeId::new(basename).ok()?))
-            .ok_or_else(err)?;
-        Ok((ns_name, type_to_record(&common_type.ty)?))
-    }
-
-    /// Whether the schema lets the action apply to the resource entity type ns_name::id.
-    fn action_applies_to(
-        &self,
-        action_entity_uid: &ast::EntityUID,
-        ns_name: &Option<Name>,
-        id: &UnreservedId,
-    ) -> bool {
-        let validator_schema: &ValidatorSchema = self.policies.schema_ref().as_ref();
-        let ty = ast::EntityType::from(
-            Name::unqualified_name(id.clone()).qualify_with_name(ns_name.as_ref()),
-        );
-        validator_schema
-            .get_action_id(action_entity_uid)
-            .is_some_and(|a| a.is_applicable_resource_type(&ty))
-    }
-
-    /// Whether each version of the request and stored types of a resource entity is an entity type,
-    /// so that it can be left unknown. It is not for connect options: "v1"?: V1PodExecOptions is a
-    /// record type. Such a resource is authorized as the untyped k8s::Resource.
-    fn versions_are_entities(
-        &self,
-        ns_name: &Option<Name>,
-        entity_type: &json_schema::EntityType<RawName>,
-    ) -> bool {
-        let Ok(record) = entity_to_record(entity_type) else {
-            return false;
-        };
-        ["request", "stored"]
-            .into_iter()
-            .filter(|attr| record.attributes.contains_key(*attr))
-            .all(|attr| {
-                let Ok((versioned_ns_name, versioned_record)) =
-                    self.versioned_record(ns_name, record, attr)
-                else {
-                    return false;
-                };
-                versioned_record
-                    .attributes
-                    .iter()
-                    .filter(|(name, _)| {
-                        !["apiVersion", "kind", "metadata"].contains(&name.as_str())
-                    })
-                    .all(|(_, version)| {
-                        referenced_name(&version.ty, &versioned_ns_name).is_some_and(|name| {
-                            let ns_name: Option<Name> = name.namespace().parse().ok();
-                            UnreservedId::try_from(name.basename().clone()).is_ok_and(|id| {
-                                self.policies
-                                    .schema_ref()
-                                    .get_fragment()
-                                    .0
-                                    .get(&ns_name)
-                                    .is_some_and(|ns| ns.entity_types.contains_key(&id))
-                            })
-                        })
-                    })
-            })
-    }
-
-    fn find_schema_entity_for_api_group_and_resource<'a>(
-        &'a self,
-        api_group: &str,
-        resource: &str,
-    ) -> Option<(
-        &'a Option<Name>,
-        &'a NamespaceDefinition<RawName>,
-        UnreservedId,
-        &'a json_schema::EntityType<RawName>,
-    )> {
-        let (ns_name, ns) =
-            self.policies
-                .schema_ref()
-                .get_fragment()
-                .0
-                .iter()
-                .find(
-                    |(_, entity)| match entity.annotations.0.get(&API_GROUP_ANNOTATION) {
-                        Some(Some(Annotation { val, .. })) => val.as_str() == api_group,
-                        _ => false,
-                    },
-                )?;
-
-        // TODO: If unwrap is used, at least replace them all with an expect.
-        let resource_cedar_compatible_name =
-            resource.replace("/", "_").parse::<UnreservedId>().unwrap();
-        ns.entity_types
-            .get(&resource_cedar_compatible_name)
-            .map(|entity_type| (ns_name, ns, resource_cedar_compatible_name, entity_type))
+        Ok((resource, Some(has_namespace)))
     }
 
     // INVARIANT: verb is validated to exist in the schema already.
@@ -517,75 +278,24 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
         &self,
         attrs: &Attributes,
         action: &str,
-        cedar_ns_name: &Option<Name>,
+        kind: RequestKind,
     ) -> Result<DetailedDecision, AuthorizerError> {
-        let action_capability = self
-            .policies
-            .schema_ref()
-            .get_action_capabilities(cedar_ns_name, action);
-        // TODO: Unit-test the construct_principal/resource functions.
-        let action_entity_uid: ast::EntityUID = match &attrs.request_type {
-            RequestType::Resource(_) => format!(r#"k8s::Action::"{action}""#).parse()?,
-            RequestType::NonResource(_) => {
-                format!(r#"k8s::nonresource::Action::"{action}""#).parse()?
-            }
+        let action_capability = self.policies.schema_ref().action_capabilities(kind, action);
+        let principal = Self::construct_principal(&attrs.user)?;
+        let (resource, namespace_scoped) =
+            self.construct_resource(&attrs.request_type, &action_capability, action)?;
+
+        let input = PartialInput {
+            principal,
+            action: action.to_string(),
+            resource,
         };
-        let principal_entity = Self::construct_principal(&attrs.user)?;
-        let (resource_entity, namespace_scoped) =
-            self.construct_resource(&attrs.request_type, &action_capability, &action_entity_uid)?;
-
-        let principal_entity_uid = principal_entity.uid().clone();
-        let resource_entity_uid = resource_entity.uid().clone();
-
-        let code_schema =
-            cedar_policy_core::validator::CoreSchema::new(self.policies.schema_ref().as_ref());
-        let action_entity = PartialEntity {
-            uid: action_entity_uid.clone(),
-            attrs: None,
-            ancestors: Some(
-                code_schema
-                    .action(&action_entity_uid)
-                    .expect("INVARIANT: action existence in the schema is checked in is_authorized")
-                    .ancestors()
-                    .cloned()
-                    .collect(),
-            ),
-            tags: None,
-        };
-
-        let req = PartialRequest::new(
-            principal_entity_uid.clone().into(),
-            action_entity_uid.clone(),
-            resource_entity_uid.clone().into(),
-            None, // TODO: Username might be populated here in the future.
-            self.policies.schema().as_ref().as_ref(),
-        )?;
-
-        let (principal_entities, principal_jsonpaths) = principal_entity.into_parts("principal");
-        let (resource_entities, resource_jsonpaths) = resource_entity.into_parts("resource");
-
-        // Note: There must be no duplicate UIDs in the entities, as we do not deduplicate them.
-        // As of writing, no such duplicate entities between principal and resource is known.
-        let entities = PartialEntities::from_entities(
-            principal_entities
-                .into_iter()
-                .chain(resource_entities.into_iter())
-                .chain(std::iter::once((action_entity_uid.clone(), action_entity)))
-                .map(|(uid, entity)| {
-                    crate::util::debug_entity(&entity);
-                    (uid, entity)
-                }),
-            self.policies.schema().as_ref().as_ref(),
-        )?;
-
-        let untyped_resp = self.policies.tpe(&req, &entities)?;
-
-        Ok(match untyped_resp.decision()? {
+        Ok(match self.policies.evaluate(&input, kind)? {
             DetailedDecision::Allow(permitted_policy_ids) => {
                 DetailedDecision::Allow(permitted_policy_ids)
             }
-            DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid) => {
-                //println!("conditional decision: {condition}");
+            DetailedDecision::Conditional(residuals) => {
+                //println!("conditional decision: {residuals}");
 
                 // Conditional Authorization is only supported for resource requests.
                 // Thus, fold any non-resource request residual into NoOpinion.
@@ -594,25 +304,12 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     RequestType::NonResource(_) => return Ok(DetailedDecision::NoOpinion),
                 };
 
-                // Union all the unknown jsonpaths.
-                let unknown_jsonpaths_to_uid = unknown_jsonpaths_to_uid
-                    .into_iter()
-                    .chain(principal_jsonpaths)
-                    .chain(resource_jsonpaths)
-                    .collect();
-
                 // For conditional authorization to be supported, apiGroup, apiVersion, and resource must be exact matches.
                 // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
                 // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
                 if action_capability.supports_conditional_decision(resource_attrs) {
-                    DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
+                    DetailedDecision::Conditional(residuals)
                 } else if action_capability.supports_selectors(resource_attrs) {
-                    let reqenv = cedar_policy::RequestEnv::new(
-                        principal_entity_uid.entity_type().clone().into(),
-                        action_entity_uid.into(),
-                        resource_entity_uid.entity_type().clone().into(),
-                    );
-
                     // Return the conditions as-is to a not-allowed SubjectAccessReview that did not populate the field selectors or label selectors,
                     // such that the caller can know what their permissions are through e.g. SelfSubjectAccessReview.
                     // By design, the condition and unknown_jsonpaths_to_uid are only cloned if this might be a possibility.
@@ -630,22 +327,26 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     };*/
 
                     match self
-                        .symcc_evaluator
-                        .selector_conditions_are_authorized(
-                            attrs,
-                            &reqenv,
-                            condition,
-                            unknown_jsonpaths_to_uid,
-                            &resource_attrs.api_version,
-                            namespace_scoped.unwrap_or(true),
+                        .selector_check
+                        .all_selected_authorized(
+                            self.policies.schema_ref(),
+                            OpenRead {
+                                residuals: *residuals,
+                                selection: Selection {
+                                    field_selector: resource_attrs.field_selector.as_ref(),
+                                    label_selector: resource_attrs.label_selector.as_ref(),
+                                    api_version: &resource_attrs.api_version,
+                                    namespace_scoped: namespace_scoped.unwrap_or(true),
+                                },
+                            },
                         )
                         .await?
                     {
                         // TODO: Fill in these, although we don't know exactly which allow policy fired.
                         // I guess we need an enum of e.g. "All" and "Some"
-                        true => DetailedDecision::Allow(Vec::from([ast::PolicyID::from_string(
+                        true => DetailedDecision::Allow(vec![PolicyId::from(
                             "conditional_authorization",
-                        )])),
+                        )]),
                         // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
                         // We would need to split SymCC execution into two parts through the following equalities:
                         // objectSelected(o) => isAuthorized(o)
@@ -681,9 +382,9 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                 DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
                             } else*/
                             {
-                                DetailedDecision::Deny(Vec::from([ast::PolicyID::from_string(
+                                DetailedDecision::Deny(vec![PolicyId::from(
                                     "conditional_authorization",
-                                )]))
+                                )])
                             }
                         }
                     }
@@ -699,18 +400,16 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     }
 }
 
-impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> KubernetesAuthorizer
-    for CedarKubeAuthorizer<F, C>
-{
+impl<S: SelectorCheck> KubernetesAuthorizer for CedarKubeAuthorizer<S> {
     async fn is_authorized(&self, mut attrs: Attributes) -> Result<Response, AuthorizerError> {
         let action_str = attrs.verb.to_string();
-        let cedar_ns_name = match &mut attrs.request_type {
+        let kind = match &mut attrs.request_type {
             RequestType::Resource(resource_attrs) => {
                 // Lookup the action capabilities for the resource request. An error is returned if the action is not supported.
                 let action_capability = self
                     .policies
                     .schema_ref()
-                    .get_action_capabilities(&K8S_NS, &action_str);
+                    .action_capabilities(RequestKind::Resource, &action_str);
                 if action_capability.supports_selectors(resource_attrs) {
                     // Populate the resource attributes from the field selectors, if present.
                     resource_attrs.default_from_selectors()?;
@@ -718,25 +417,17 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                     resource_attrs.field_selector = None;
                     resource_attrs.label_selector = None;
                 }
-                &K8S_NS
+                RequestKind::Resource
             }
             RequestType::NonResource(_) => {
                 // Lookup the action capabilities for the non-resource request. An error is returned if the action is not supported.
-                &K8S_NONRESOURCE_NS
+                RequestKind::NonResource
             }
         };
 
-        let cedar_ns = self
-            .policies
-            .schema_ref()
-            .get_namespace(cedar_ns_name)
-            .ok_or_else(|| {
-                AuthorizerError::UnexpectedSchemaShape(format!(
-                    "schema should have {cedar_ns_name:?} namespace registered"
-                ))
-            })?;
+        let actions = self.policies.schema_ref().actions(kind)?;
 
-        if !cedar_ns.actions.contains_key(action_str.as_str()) {
+        if !actions.contains(&action_str) {
             return Err(AuthorizerError::UnsupportedVerb(action_str));
         }
 
@@ -747,9 +438,9 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 let mut allowed_ids = HashSet::new();
                 // TODO: Check the * action first, then others.
                 // Deliberately shadow the action_str and action_schemadef variables so they aren't accidentally used.
-                for (action_str, _) in cedar_ns.actions.iter() {
+                for action_str in actions.iter() {
                     let resp = self
-                        .is_authorized_for_action(&attrs, action_str.as_str(), cedar_ns_name)
+                        .is_authorized_for_action(&attrs, action_str.as_str(), kind)
                         .await?;
                     // TODO: Propagate errors?
 
@@ -757,7 +448,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                         DetailedDecision::Allow(permitted_policy_ids) => {
                             allowed_ids.extend(permitted_policy_ids.into_iter())
                         }
-                        DetailedDecision::Conditional(conditions, _) => {
+                        DetailedDecision::Conditional(conditions) => {
                             return Ok(Response::no_opinion().with_errors(errors).with_reason(
                                 Reason::not_unconditionally_allowed(action_str, &conditions),
                             ))
@@ -797,7 +488,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
             // TODO: Maybe we want still to fold here too?
             _ => {
                 match self
-                    .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
+                    .is_authorized_for_action(&attrs, &action_str, kind)
                     .await?
                 {
                     // TODO: Propagate errors
@@ -811,12 +502,8 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                             &action_str,
                             &forbidden_policy_ids,
                         ))),
-                    DetailedDecision::Conditional(
-                        conditional_policies,
-                        unknown_jsonpaths_to_uid,
-                    ) => Ok(Response::conditional(
-                        self.condition_format
-                            .write(&conditional_policies, &unknown_jsonpaths_to_uid)?,
+                    DetailedDecision::Conditional(residuals) => Ok(Response::conditional(
+                        residuals.conditions(self.condition_format)?,
                     )),
                     DetailedDecision::NoOpinion => Ok(Response::no_opinion()
                         .with_reason(Reason::no_allow_policy_match(&action_str))),
@@ -826,526 +513,343 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
     }
 }
 
-// TODO: Translate to connect verbs
-
-/// The name a type reference in the schema points to, qualified with the namespace the reference is in.
-fn referenced_name(
-    ty: &json_schema::Type<RawName>,
-    ns_name: &Option<Name>,
-) -> Option<InternalName> {
-    match ty {
-        json_schema::Type::CommonTypeRef { type_name, .. }
-        | json_schema::Type::Type {
-            ty: json_schema::TypeVariant::EntityOrCommon { type_name },
-            ..
-        } => Some(type_name.clone().qualify_with_name(ns_name.as_ref())),
-        _ => None,
+/// The object of a write, or the stored object, in the version of the request. The authorizer does not see the
+/// object: the version and the metadata are unknown.
+fn object(
+    versions: &ObjectVersions,
+    api_version: &str,
+    api_group_version: &str,
+    kind: Option<&str>,
+) -> Result<Attr, AuthorizerError> {
+    // TODO: Enforce all these invariants early on, instead of here (late).
+    // In that case, we can guard against ever starting to consider a faulty schema and
+    // thus failing all authz requests.
+    let kind = kind.ok_or_else(|| {
+        AuthorizerError::UnexpectedSchemaShape(
+            "schema should have kind annotation registered at GVR resource entity".to_string(),
+        )
+    })?;
+    let version = versions.attributes.get(api_version);
+    let mut fields = BTreeMap::new();
+    if let Some(version) = version {
+        let entity_type = version
+            .clone()
+            .map_err(AuthorizerError::UnexpectedSchemaShape)?;
+        fields.insert(api_version.to_string(), Attr::UnknownEntity(entity_type));
     }
-}
-
-/// An unknown entity of the type that a Versioned<Kind> record declares for one version ("v1"?: V1Pod).
-fn version_entity(
-    version_attr: Option<&json_schema::TypeOfAttribute<RawName>>,
-    ns_name: &Option<Name>,
-) -> Result<Option<BuiltEntity>, AuthorizerError> {
-    version_attr
-        .map(|attr| {
-            referenced_name(&attr.ty, ns_name)
-                .and_then(|name| Name::try_from(name).ok())
-                .map(EntityBuilder::build_unknown)
-                .ok_or_else(|| {
-                    AuthorizerError::UnexpectedSchemaShape(format!(
-                        "a version of a Versioned<Kind> type should be an entity type, got {:?}",
-                        attr.ty
-                    ))
-                })
-        })
-        .transpose()
-}
-
-fn entity_to_record(
-    entity: &json_schema::EntityType<RawName>,
-) -> Result<&json_schema::RecordType<RawName>, AuthorizerError> {
-    match &entity.kind {
-        json_schema::EntityTypeKind::Standard(standard_type) => {
-            type_to_record(&standard_type.shape.0)
-        }
-        _ => Err(AuthorizerError::UnexpectedSchemaShape(format!(
-            "Expected record type, got {entity:?}"
-        ))),
+    fields.insert(
+        "apiVersion".to_string(),
+        Attr::String(api_group_version.to_string()),
+    );
+    fields.insert("kind".to_string(), Attr::String(kind.to_string()));
+    // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists
+    // in the schema. Connect options (PodExecOptions) have no metadata.
+    if version.is_some() && versions.has_metadata {
+        fields.insert(
+            "metadata".to_string(),
+            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+        );
     }
-}
-
-fn type_to_record(
-    ty: &json_schema::Type<RawName>,
-) -> Result<&json_schema::RecordType<RawName>, AuthorizerError> {
-    match ty {
-        json_schema::Type::Type { ty, .. } => match ty {
-            json_schema::TypeVariant::Record(record) => Ok(record),
-            _ => Err(AuthorizerError::UnexpectedSchemaShape(format!(
-                "Expected record type, got {ty:?}"
-            ))),
-        },
-        _ => Err(AuthorizerError::UnexpectedSchemaShape(format!(
-            "Expected record type, got {ty:?}"
-        ))),
-    }
-}
-
-fn get_kind_from_record(
-    record: &json_schema::EntityType<RawName>,
-) -> Result<SmolStr, AuthorizerError> {
-    record
-        .annotations
-        .0
-        .get(&"kind".parse().unwrap())
-        .into_iter()
-        .flatten()
-        .map(|a| a.val.clone())
-        .next()
-        .ok_or_else(|| {
-            AuthorizerError::UnexpectedSchemaShape(
-                "schema should have kind annotation registered at GVR resource entity".to_string(),
-            )
-        })
+    Ok(Attr::Record(fields))
 }
 
 #[cfg(test)]
-mod test {
-    use crate::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
-    use crate::k8s_authorizer::Decision;
-    use cedar_policy_symcc::solver::LocalSolver;
+mod builder_tests {
+    //! The request the engine builds, as data, on `tests/testfiles/simple.cedarschema`.
 
-    /// cvc5 (`$CVC5`, default `cvc5` on `PATH`) through the solver of cedar-policy-symcc. The webhook has its own,
-    /// which ends the process when the solver is dropped.
-    struct Cvc5;
+    use std::collections::{BTreeMap, HashSet};
+    use std::sync::Arc;
 
-    impl SolverFactory<LocalSolver> for Cvc5 {
-        fn new_solver(&self) -> Result<LocalSolver, SolverFactoryError> {
-            Ok(LocalSolver::cvc5()?)
+    use super::CedarKubeAuthorizer;
+    use crate::cedar_adapter::{self, ConditionFormat, RequestKind, Schema, SchemaFormat};
+    use crate::k8s_authorizer::{
+        AuthorizerError, CombinedResource, EmptyWildcardStringSelector, NonResourceAttributes,
+        RequestType, ResourceAttributes, StarWildcardStringSelector, UserInfo,
+    };
+    use crate::partial_input::{Attr, EntityData};
+    use crate::selector::{OpenRead, SelectorCheck};
+
+    /// The builder tests evaluate nothing.
+    struct NoSelectorCheck;
+
+    impl SelectorCheck for NoSelectorCheck {
+        async fn all_selected_authorized(
+            &self,
+            _schema: &Schema,
+            _open: OpenRead<'_>,
+        ) -> Result<bool, AuthorizerError> {
+            unreachable!("the builder tests do not evaluate")
         }
     }
 
-    /// The conditions are compared by effect and text: the ids of the expected policies are those of their own
-    /// policy set.
-    fn without_ids(decision: Decision) -> Decision {
-        match decision {
-            Decision::Conditional(conditions) => Decision::Conditional(
-                conditions
-                    .into_iter()
-                    .map(|c| crate::k8s_authorizer::SubjectAccessReviewCondition {
-                        id: String::new(),
-                        ..c
-                    })
-                    .collect(),
-            ),
-            other => other,
-        }
-    }
-
-    #[tokio::test]
-    async fn test_is_authorized() {
-        use crate::cedar_adapter;
-        use crate::k8s_authorizer::test_utils::{AttributesBuilder, SelectorBuilder};
-        use crate::k8s_authorizer::Selector;
-        use crate::k8s_authorizer::{
-            CombinedResource, EmptyWildcardStringSelector, KubernetesAuthorizer, Response,
-            StarWildcardStringSelector, Verb,
-        };
-        use cedar_policy::PolicySet;
-        use cedar_policy_core::extensions::Extensions;
-        use cedar_policy_core::validator::json_schema::Fragment;
-
-        use crate::cedar_adapter::ConditionFormat;
-        use std::collections::HashMap;
-        use std::str::FromStr;
-        use std::sync::Arc;
-
-        let policies =
-            PolicySet::from_str(include_str!("../../../../tests/testfiles/simple.cedar")).unwrap();
-        let (schema, _) = Fragment::from_cedarschema_str(
+    fn authorizer() -> CedarKubeAuthorizer<NoSelectorCheck> {
+        let schema = Schema::parse(
             include_str!("../../../../tests/testfiles/simple.cedarschema"),
-            Extensions::all_available(),
+            SchemaFormat::Cedar,
         )
         .unwrap();
+        let policies = cedar_adapter::PolicySet::from_str("", Arc::new(schema)).unwrap();
+        CedarKubeAuthorizer::new(policies, NoSelectorCheck, ConditionFormat::Cedar)
+    }
 
-        let schema = crate::cedar_adapter::Schema::new(schema).unwrap();
-        let policies =
-            crate::cedar_adapter::PolicySet::new(policies.as_ref(), Arc::new(schema.clone()))
-                .unwrap();
-
-        let authorizer =
-            super::CedarKubeAuthorizer::new(policies, Cvc5, ConditionFormat::Cedar).unwrap();
-        let cedar_conditions = |text: &str| {
-            ConditionFormat::Cedar
-                .write(
-                    &cedar_adapter::PolicySet::from_str(text, Arc::new(schema.clone())).unwrap(),
-                    &HashMap::new(),
-                )
-                .unwrap()
-        };
-
-        // TODO: Fix validation problem with nonresourceurl and any verb.
-        let test_cases = vec![
-            ("superadmin can do anything on any verb", 
-            AttributesBuilder::resource("superadmin", Verb::Any,
-                    StarWildcardStringSelector::Any,
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::Any,
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::allow()),
-            ("admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace",
-            AttributesBuilder::resource("admin", Verb::Any,
-                    StarWildcardStringSelector::Any,
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::Any,
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace",
-            AttributesBuilder::resource("admin", Verb::Get,
-                    StarWildcardStringSelector::Any,
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::Any,
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("serviceaccount can create pods in its own namespace, if the namespace has the label",
-            AttributesBuilder::resource("system:serviceaccount:foo:bar", Verb::Create,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Exact("foo".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::conditional(cedar_conditions(r#"permit(
-    principal,
-    action,
-    resource
-) when {
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162" has "labels") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).hasTag("serviceaccounts-allowed") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).getTag("serviceaccounts-allowed") == "true"
-};"#))),
-            ("serviceaccount cannot create pods in another namespace",
-            AttributesBuilder::resource("system:serviceaccount:foo:bar", Verb::Create,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Exact("notmatchingfoo".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("serviceaccount cannot create pods in the supersecret namespace",
-            AttributesBuilder::resource("system:serviceaccount:supersecret:bar", Verb::Create,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Exact("supersecret".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("anonymous user can get openapi v2",
-            AttributesBuilder::nonresource("system:anonymous", Verb::Get,
-                StarWildcardStringSelector::Exact("/openapi/v2".to_string()))
-                .build(), Response::allow()),
-            ("anonymous user can get openapi v3",
-            AttributesBuilder::nonresource("system:anonymous", Verb::Get,
-                StarWildcardStringSelector::Exact("/openapi/v3/apps.json".to_string()))
-                .build(), Response::allow()),
-            ("anonymous user cannot get other paths",
-            AttributesBuilder::nonresource("system:anonymous", Verb::Get,
-                StarWildcardStringSelector::Exact("/metrics".to_string()))
-                .build(), Response::no_opinion()),
-            ("anonymous user cannot get any path",
-            AttributesBuilder::nonresource("system:anonymous", Verb::Get,
-                StarWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("a node can only get its own node object",
-            AttributesBuilder::resource("system:node:node-1", Verb::Get,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "nodes".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("node-1".to_string()))
-                .build(), Response::allow()),
-            ("a node cannot get other nodes",
-            AttributesBuilder::resource("system:node:node-1", Verb::Get,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "nodes".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("node-2".to_string()))
-                .build(), Response::no_opinion()),
-            ("node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
-            AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    None,
-                    Some(vec![
-                        Selector::in_values("spec.nodeName", vec!["node-1".to_string()]),
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                .build(), Response::allow()),
-            ("node-1 cannot watch all pods cluster-wide",
-            AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    None,
-                    None)
-                    .build(), Response::no_opinion()),
-            ("node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
-            AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    None,
-                    Some(vec![
-                        Selector::in_values("spec.nodeName", vec!["node-1".to_string(), "node-2".to_string()]),
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                .build(), Response::no_opinion()),
-            ("lucas can get pods in the notinstorage namespace",
-            AttributesBuilder::resource("lucas", Verb::Get,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Exact("notinstorage".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                    .with_group("lucas")
-                .build(), Response::allow()),
-            ("lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)",
-            AttributesBuilder::resource("lucas", Verb::Get,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::Any,
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any)
-                    .with_group("lucas")
-                .build(), Response::no_opinion()),
-            ("user should not be able to get resource foo across all API groups when resource.apiGroup='*'",
-            AttributesBuilder::resource("explicitwildcardshouldfail", Verb::Get,
-                    StarWildcardStringSelector::Any,
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "foo".to_string() },
-                    // Note: There is one forbid policy which disallows access to the supersecret namespace, so hence this operates on a dedicated namespace, and not any.
-                    EmptyWildcardStringSelector::Exact("foo".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::no_opinion()),
-            ("user should be able to get resource foo across all API groups when resource.apiGroup is omitted",
-            AttributesBuilder::resource("omittedconditionok", Verb::Get,
-                    StarWildcardStringSelector::Any,
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "foo".to_string() },
-                    // Note: There is one forbid policy which disallows access to the supersecret namespace, so hence this operates on a dedicated namespace, and not any.
-                    EmptyWildcardStringSelector::Exact("foo".to_string()),
-                    EmptyWildcardStringSelector::Any)
-                .build(), Response::allow()),
-            ("singleitemwatch can watch pod bar in the foo namespace",
-            AttributesBuilder::resource_and_selectors("singleitemwatch", Verb::Watch,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    None,
-                    Some(vec![
-                        Selector::in_values("metadata.namespace", vec!["foo".to_string()]),
-                        Selector::in_values("metadata.name", vec!["bar".to_string()]),
-                    ])
-                )
-                .build(), Response::allow()),
-                ("singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb",
-                AttributesBuilder::resource_and_selectors("singleitemwatch", Verb::Get,
-                        StarWildcardStringSelector::Exact("".to_string()),
-                        StarWildcardStringSelector::Any,
-                        CombinedResource::ResourceOnly { resource: "pods".to_string() },
-                        EmptyWildcardStringSelector::Any,
-                        EmptyWildcardStringSelector::Any,
-                        None,
-                        Some(vec![
-                            Selector::in_values("metadata.namespace", vec!["foo".to_string()]),
-                            Selector::in_values("metadata.name", vec!["bar".to_string()]),
-                        ])
-                    )
-                    .build(), Response::no_opinion()),
-            ("contour cannot list secrets cluster-wide with only a NotIn on the clearance level: NotIn also selects the secrets without that label",
-            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
-                        Selector::not_in_values("clearancelevel", vec!["supersecret".to_string(), "confidential".to_string()]),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::no_opinion()),
-            ("contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels and a clearance level",
-            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
-                        Selector::exists("clearancelevel"),
-                        Selector::not_in_values("clearancelevel", vec!["supersecret".to_string(), "confidential".to_string()]),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::allow()),
-            ("contour cannot list istio's secrets cluster-wide, if the secret has the correct labels",
-            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string(), "istio".to_string()]),
-                        Selector::not_in_values("clearancelevel", vec!["supersecret".to_string(), "confidential".to_string()]),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::no_opinion()),
-            ("contour cannot list secrets cluster-wide, if confidential secrets could match the label selector",
-            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
-                        Selector::not_in_values("clearancelevel", vec!["supersecret".to_string()]),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::no_opinion()),
-            ("contour cannot list secrets cluster-wide, if confidential or supersecret secrets could match the label selector (whole clearancelevel label selector omitted)",
-            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::no_opinion()),
-            ("oidc:foo can watch public secrets cluster-wide, except in the supersecret namespace",
-            AttributesBuilder::resource_and_selectors("oidc:foo", Verb::Watch,
-                    StarWildcardStringSelector::Exact("".to_string()),
-                    // TODO: In the future, this _could_ work with any apiVersion, as there is no schema-specific field selector.
-                    // However, this is not yet implemented, as it means that the resource.stored.{apiVersion, and vX} fields
-                    // would need to be unknown (and thus we would need to rewrite resource.stored.apiVersion to UnknownString).
-                    StarWildcardStringSelector::Exact("v1".to_string()),
-                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Any,
-                    Some(vec![
-                        Selector::exists("public-access"),
-                    ]),
-                    Some(vec![
-                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
-                    ]))
-                    .build(), Response::allow()),
-            ("oidc-front-proxy group members can impersonate users with the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::Impersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::allow()),
-            ("oidc-front-proxy group members cannot impersonate users without the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::Impersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::no_opinion()),
-            ("oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user also has the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::Impersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "groups".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:group-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::no_opinion()),
-            ("oidc-front-proxy group members can constrained impersonate users with the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::allow()),
-            ("oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "users".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("user-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::no_opinion()),
-            ("oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user also has the oidc: prefix",
-            AttributesBuilder::resource("anything", Verb::ConstrainedImpersonate,
-                    StarWildcardStringSelector::Exact("authentication.k8s.io".to_string()),
-                    StarWildcardStringSelector::Any,
-                    CombinedResource::ResourceOnly { resource: "groups".to_string() },
-                    EmptyWildcardStringSelector::Any,
-                    EmptyWildcardStringSelector::Exact("oidc:group-1".to_string()))
-                    .with_group("oidc-front-proxy")
-                    .build(), Response::conditional(cedar_conditions(r#"permit(
-    principal,
-    action,
-    resource
-) when {
-  ((context["impersonatedPrincipal"])["username"]) like "oidc:*"
-};"#))),
-        ];
-
-        for (description, attrs, expected_resp) in test_cases {
-            println!("{description}");
-            let resp = authorizer.is_authorized_response(attrs).await;
-            // An error (for example a solver failure) is turned into NoOpinion by the conversion; it must not pass.
-            assert!(
-                resp.errors.is_empty(),
-                "got errors: {:?} (decision {})",
-                resp.errors,
-                resp.decision
-            );
-            assert_eq!(
-                without_ids(expected_resp.decision),
-                without_ids(resp.decision),
-                "{description}: reason: {}, errors: {:?}",
-                resp.reason,
-                resp.errors
-            );
+    fn user(name: &str) -> UserInfo {
+        UserInfo {
+            name: name.to_string(),
+            uid: None,
+            groups: HashSet::from(["system:authenticated".to_string()]),
+            extra: BTreeMap::new(),
         }
+    }
+
+    fn string(s: &str) -> Attr {
+        Attr::String(s.to_string())
+    }
+
+    fn unknown(entity_type: &str) -> Attr {
+        Attr::UnknownEntity(entity_type.to_string())
+    }
+
+    fn resource(
+        api_group: Option<&str>,
+        resource: CombinedResource,
+        namespace: Option<&str>,
+        name: Option<&str>,
+        api_version: Option<&str>,
+    ) -> RequestType {
+        let star = |v: Option<&str>| {
+            v.map_or(StarWildcardStringSelector::Any, |v| {
+                StarWildcardStringSelector::Exact(v.to_string())
+            })
+        };
+        let empty = |v: Option<&str>| {
+            v.map_or(EmptyWildcardStringSelector::Any, |v| {
+                EmptyWildcardStringSelector::Exact(v.to_string())
+            })
+        };
+        RequestType::Resource(ResourceAttributes {
+            namespace: empty(namespace),
+            resource,
+            name: empty(name),
+            api_group: star(api_group),
+            api_version: star(api_version),
+            field_selector: None,
+            label_selector: None,
+        })
+    }
+
+    fn pods() -> CombinedResource {
+        CombinedResource::ResourceOnly {
+            resource: "pods".to_string(),
+        }
+    }
+
+    /// The resource entity of `action` on the request, and whether it is namespaced.
+    fn build(action: &str, request_type: &RequestType) -> (EntityData, Option<bool>) {
+        let authorizer = authorizer();
+        let kind = match request_type {
+            RequestType::Resource(_) => RequestKind::Resource,
+            RequestType::NonResource(_) => RequestKind::NonResource,
+        };
+        let capability = authorizer
+            .policies
+            .schema_ref()
+            .action_capabilities(kind, action);
+        authorizer
+            .construct_resource(request_type, &capability, action)
+            .unwrap()
+    }
+
+    fn pod_object() -> Attr {
+        Attr::Record(BTreeMap::from([
+            ("v1".to_string(), unknown("core::V1Pod")),
+            ("apiVersion".to_string(), string("v1")),
+            ("kind".to_string(), string("Pod")),
+            ("metadata".to_string(), unknown("meta::V1ObjectMeta")),
+        ]))
+    }
+
+    #[test]
+    fn a_user_is_known_by_name_groups_extra_and_uid() {
+        let mut user = user("lucas");
+        user.uid = Some("u-1".to_string());
+        user.extra = BTreeMap::from([("scopes".to_string(), vec!["a".to_string()])]);
+        assert_eq!(
+            CedarKubeAuthorizer::<NoSelectorCheck>::construct_principal(&user).unwrap(),
+            EntityData::new(
+                "k8s::User",
+                [
+                    ("username", string("lucas")),
+                    (
+                        "groups",
+                        Attr::StringSet(["system:authenticated".to_string()].into()),
+                    ),
+                    (
+                        "extra",
+                        Attr::StringSetMap(BTreeMap::from([(
+                            "scopes".to_string(),
+                            vec!["a".to_string()]
+                        )]))
+                    ),
+                    ("uid", string("u-1")),
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn service_accounts_nodes_and_the_anonymous_user_are_principals_of_their_own() {
+        let principal =
+            |name: &str| CedarKubeAuthorizer::<NoSelectorCheck>::construct_principal(&user(name));
+        let sa = principal("system:serviceaccount:ns1:builder").unwrap();
+        assert_eq!(sa.entity_type, "k8s::ServiceAccount");
+        let attrs = sa.attrs.unwrap();
+        assert_eq!(attrs["serviceAccountNamespace"], string("ns1"));
+        assert_eq!(attrs["serviceAccountName"], string("builder"));
+        assert!(!attrs.contains_key("uid"));
+
+        let node = principal("system:node:node-1").unwrap();
+        assert_eq!(node.entity_type, "k8s::Node");
+        assert_eq!(node.attrs.unwrap()["nodeName"], string("node-1"));
+
+        assert_eq!(
+            principal("system:anonymous").unwrap(),
+            EntityData::unknown_attrs("k8s::UnauthenticatedUser")
+        );
+        assert!(matches!(
+            principal("system:serviceaccount:ns1"),
+            Err(AuthorizerError::InvalidPrincipal(_, _))
+        ));
+    }
+
+    #[test]
+    fn a_create_has_the_object_of_the_write_and_the_namespace_metadata() {
+        let (entity, namespaced) = build(
+            "create",
+            &resource(Some(""), pods(), Some("ns1"), None, Some("v1")),
+        );
+        assert_eq!(namespaced, Some(true));
+        assert_eq!(
+            entity,
+            EntityData::new(
+                "core::pods",
+                [
+                    ("apiGroup", string("")),
+                    ("resourceCombined", string("pods")),
+                    ("name", Attr::UnknownString),
+                    ("namespace", string("ns1")),
+                    ("namespaceMetadata", unknown("meta::V1ObjectMeta")),
+                    ("request", pod_object()),
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn a_get_has_no_object_and_a_list_has_the_stored_object() {
+        let (get, _) = build(
+            "get",
+            &resource(Some(""), pods(), Some("ns1"), Some("p1"), Some("v1")),
+        );
+        assert_eq!(
+            get,
+            EntityData::new(
+                "core::pods",
+                [
+                    ("apiGroup", string("")),
+                    ("resourceCombined", string("pods")),
+                    ("name", string("p1")),
+                    ("namespace", string("ns1")),
+                ]
+            )
+        );
+        // Cluster-wide: the namespace is unknown.
+        let (list, namespaced) = build("list", &resource(Some(""), pods(), None, None, Some("v1")));
+        assert_eq!(namespaced, Some(true));
+        let attrs = list.attrs.unwrap();
+        assert_eq!(attrs["namespace"], Attr::UnknownString);
+        assert_eq!(attrs["stored"], pod_object());
+        assert!(!attrs.contains_key("request"));
+        assert!(!attrs.contains_key("namespaceMetadata"));
+    }
+
+    #[test]
+    fn a_version_the_type_does_not_declare_has_no_object_nor_metadata() {
+        let (entity, _) = build(
+            "create",
+            &resource(Some(""), pods(), Some("ns1"), None, Some("v2")),
+        );
+        assert_eq!(
+            entity.attrs.unwrap()["request"],
+            Attr::Record(BTreeMap::from([
+                ("apiVersion".to_string(), string("v2")),
+                ("kind".to_string(), string("Pod")),
+            ]))
+        );
+    }
+
+    #[test]
+    fn a_subresource_has_its_own_type() {
+        let status = CombinedResource::ResourceSubresource {
+            resource: "pods".to_string(),
+            subresource: "status".to_string(),
+        };
+        let (entity, _) = build(
+            "create",
+            &resource(Some(""), status, Some("ns1"), Some("p1"), Some("v1")),
+        );
+        assert_eq!(entity.entity_type, "core::pods_status");
+        assert_eq!(
+            entity.attrs.unwrap()["resourceCombined"],
+            string("pods/status")
+        );
+    }
+
+    #[test]
+    fn a_resource_the_schema_does_not_know_is_untyped() {
+        let foos = CombinedResource::ResourceOnly {
+            resource: "foos".to_string(),
+        };
+        let (entity, namespaced) = build(
+            "get",
+            &resource(Some("example.com"), foos, None, Some("f1"), Some("v1")),
+        );
+        assert_eq!(namespaced, None);
+        assert_eq!(
+            entity,
+            EntityData::new(
+                "k8s::Resource",
+                [
+                    ("apiGroup", string("example.com")),
+                    ("resourceCombined", string("foos")),
+                    ("name", string("f1")),
+                    ("namespace", Attr::UnknownString),
+                ]
+            )
+        );
+        // Any group: untyped as well.
+        let (entity, _) = build("get", &resource(None, pods(), Some("ns1"), None, None));
+        assert_eq!(entity.entity_type, "k8s::Resource");
+        assert_eq!(entity.attrs.unwrap()["apiGroup"], Attr::UnknownString);
+    }
+
+    #[test]
+    fn a_non_resource_request_has_a_path() {
+        let request = |path: StarWildcardStringSelector| {
+            RequestType::NonResource(NonResourceAttributes { path })
+        };
+        let (entity, namespaced) = build(
+            "get",
+            &request(StarWildcardStringSelector::Exact("/healthz".to_string())),
+        );
+        assert_eq!(namespaced, None);
+        assert_eq!(
+            entity,
+            EntityData::new(
+                "k8s::nonresource::NonResourceURL",
+                [("path", string("/healthz"))]
+            )
+        );
+        let (entity, _) = build("get", &request(StarWildcardStringSelector::Any));
+        assert_eq!(entity.attrs.unwrap()["path"], Attr::UnknownString);
     }
 }

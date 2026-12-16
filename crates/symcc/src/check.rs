@@ -1,16 +1,17 @@
-use std::{collections::HashMap, marker::PhantomData, sync::Arc};
+use std::{collections::HashMap, marker::PhantomData};
 
-use crate::{
-    cedar_adapter,
-    k8s_authorizer::{self, Attributes, RequestType, StarWildcardStringSelector},
-};
 use cedar_policy_core::{ast, expr_builder::ExprBuilder};
 use cedar_policy_symcc::{err::SolverError, solver::Solver, CedarSymCompiler};
 use itertools::Itertools;
+use kca_core::{
+    cedar_adapter,
+    k8s_authorizer::{self, AuthorizerError, StarWildcardStringSelector},
+    selector::{OpenRead, SelectorCheck},
+};
 use nonempty::NonEmpty;
 use smol_str::{SmolStr, ToSmolStr};
 
-use super::err::SymbolicEvaluationError;
+use crate::err::SymbolicEvaluationError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SolverFactoryError {
@@ -34,34 +35,48 @@ pub trait SolverFactory<S: Solver> {
     }
 }
 
-pub struct SymbolicEvaluator<F: SolverFactory<S>, S: Solver> {
+/// Checks with a new solver from `F` for each read.
+pub struct SelectorChecker<F: SolverFactory<S>, S: Solver> {
     symcc_factory: F,
-    schema: Arc<cedar_adapter::Schema>,
     _marker: PhantomData<S>,
 }
 
-impl<F: SolverFactory<S>, S: Solver> SymbolicEvaluator<F, S> {
-    pub fn new(
-        schema: Arc<cedar_adapter::Schema>,
-        symcc_factory: F,
-    ) -> Result<Self, SolverFactoryError> {
-        Ok(Self {
-            schema,
+impl<F: SolverFactory<S> + Send + Sync, S: Solver + Send + Sync> SelectorCheck
+    for SelectorChecker<F, S>
+{
+    async fn all_selected_authorized(
+        &self,
+        schema: &cedar_adapter::Schema,
+        open: OpenRead<'_>,
+    ) -> Result<bool, AuthorizerError> {
+        self.selector_conditions_are_authorized(schema, open)
+            .await
+            .map_err(|e| AuthorizerError::Evaluation(e.to_string()))
+    }
+}
+
+impl<F: SolverFactory<S>, S: Solver> SelectorChecker<F, S> {
+    pub fn new(symcc_factory: F) -> Self {
+        Self {
             symcc_factory,
             _marker: PhantomData,
-        })
+        }
     }
 
-    pub async fn selector_conditions_are_authorized(
+    async fn selector_conditions_are_authorized(
         &self,
-        attrs: &Attributes,
-        reqenv: &cedar_policy::RequestEnv,
-        is_authorized: cedar_adapter::PolicySet,
-        unknown_jsonpaths_to_uid: HashMap<String, ast::EntityUID>,
-        api_version: &StarWildcardStringSelector,
-        namespace_scoped: bool,
+        schema: &cedar_adapter::Schema,
+        open: OpenRead<'_>,
     ) -> Result<bool, SymbolicEvaluationError> {
-        let cedar_public_api_schema_ref = self.schema.as_ref().as_ref();
+        let OpenRead {
+            residuals,
+            selection,
+        } = open;
+        let reqenv = &residuals.request_env();
+        let unknown_jsonpaths_to_uid: HashMap<String, ast::EntityUID> =
+            residuals.unknowns().clone();
+        let is_authorized = residuals.into_policies();
+        let cedar_public_api_schema_ref: &cedar_policy::Schema = schema.as_ref();
         let symenv = cedar_policy_symcc::SymEnv::new(cedar_public_api_schema_ref, reqenv)?;
 
         // TODO: Can we make registering unknowns type-safe by using an enum?
@@ -96,24 +111,19 @@ impl<F: SolverFactory<S>, S: Solver> SymbolicEvaluator<F, S> {
         // For non-resource requests:
         // - resource.path: "any" if unknown => no restrictions in object_selected
 
-        match &attrs.request_type {
-            RequestType::Resource(resource_attrs) => {
-                object_selected_expr = apply_field_selectors_to_expr(
-                    object_selected_expr,
-                    resource_attrs.field_selector.as_ref(),
-                    &unknown_jsonpaths_to_uid,
-                    api_version,
-                    namespace_scoped,
-                );
+        object_selected_expr = apply_field_selectors_to_expr(
+            object_selected_expr,
+            selection.field_selector,
+            &unknown_jsonpaths_to_uid,
+            selection.api_version,
+            selection.namespace_scoped,
+        );
 
-                object_selected_expr = apply_label_selectors_to_expr(
-                    object_selected_expr,
-                    resource_attrs.label_selector.as_ref(),
-                    &unknown_jsonpaths_to_uid,
-                );
-            }
-            RequestType::NonResource(_) => (),
-        }
+        object_selected_expr = apply_label_selectors_to_expr(
+            object_selected_expr,
+            selection.label_selector,
+            &unknown_jsonpaths_to_uid,
+        );
 
         //println!("jsonpaths_to_uid: {unknown_jsonpaths_to_uid:?}, api_version: {api_version}, namespace_scoped: {namespace_scoped}");
         //println!("object_selected_expr: {object_selected_expr}");
@@ -234,7 +244,7 @@ fn field_selector_to_expr(
                     .clone(),
             );
 
-            let field_exists = super::fork::construct_exprs_extended_has::<ast::ExprBuilder<()>>(
+            let field_exists = crate::fork::construct_exprs_extended_has::<ast::ExprBuilder<()>>(
                 object.clone(),
                 &NonEmpty::collect(key.split(".").map(|s| s.to_smolstr()))
                     .expect("str.split yields at least one item"),
@@ -411,8 +421,8 @@ mod test {
 
     #[test]
     fn test_field_selector_to_expr() {
-        use crate::k8s_authorizer;
-        use crate::k8s_authorizer::StarWildcardStringSelector;
+        use kca_core::k8s_authorizer;
+        use kca_core::k8s_authorizer::StarWildcardStringSelector;
         use std::collections::{HashMap, HashSet};
         let tests = vec![
             (
@@ -573,8 +583,8 @@ mod test {
 
     #[test]
     fn test_apply_label_selectors_to_expr() {
-        use crate::k8s_authorizer;
         use cedar_policy_core::ast;
+        use kca_core::k8s_authorizer;
         use std::collections::{HashMap, HashSet};
         let tests = vec![
             (

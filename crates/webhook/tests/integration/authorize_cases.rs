@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::support::server;
 use kca_cases::case::{case_files, load_files, Case, PolicySet};
 use kca_cases::sar::{self, Answer};
-use kubernetes_cedar_authorizer::cvc5;
+use kca_symcc::cvc5;
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
