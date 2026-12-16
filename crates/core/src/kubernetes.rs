@@ -25,12 +25,15 @@
 
 use crate::authorizer::{EntityBuilder, ToPartial};
 use crate::cedar_adapter::{AdapterError, ConcreteInput, PartialInput, Schema, Uid};
-use crate::object_converter::{convert_object, SchemaType, SchemaTypes};
+use crate::object_converter::{SchemaType, SchemaTypes};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 pub use crate::facade::KubernetesAuthorizer;
+
+/// The principal type of `system:anonymous`, if the schema declares it (the generator does).
+pub const UNAUTHENTICATED_USER: &str = "k8s::UnauthenticatedUser";
 
 /// The id of the resource entity of every request: one fixed reserved id per resource type, never a
 /// valid Kubernetes name. Policies cannot name it.
@@ -140,6 +143,8 @@ pub struct KubernetesEntityBuilder {
 struct Principal {
     uid: Uid,
     attributes: Value,
+    /// The child entities of the attributes: an `extra` map, a namespace.
+    entities: Vec<Value>,
 }
 
 impl KubernetesEntityBuilder {
@@ -155,22 +160,62 @@ impl KubernetesEntityBuilder {
         } else {
             user.uid.clone()
         };
-        let (entity_type, specific) =
-            if let Some(rest) = user.username.strip_prefix("system:serviceaccount:") {
-                let (namespace, name) = rest.split_once(':').unwrap_or(("", rest));
-                (
-                    "k8s::ServiceAccount",
-                    json!({"serviceAccountNamespace": namespace, "serviceAccountName": name}),
-                )
-            } else if let Some(node_name) = user.username.strip_prefix("system:node:") {
-                ("k8s::Node", json!({"nodeName": node_name}))
-            } else {
-                ("k8s::User", json!({}))
-            };
-        let mut attributes = json!({"username": user.username, "groups": user.groups});
-        let fields = attributes.as_object_mut().expect("an object");
+        let service_account = user
+            .username
+            .strip_prefix("system:serviceaccount:")
+            .map(|rest| rest.split_once(':').unwrap_or(("", rest)));
+        let node_name = user.username.strip_prefix("system:node:");
+        let entity_type = if service_account.is_some() {
+            "k8s::ServiceAccount"
+        } else if node_name.is_some() {
+            "k8s::Node"
+        } else if user.username == "system:anonymous"
+            && self.schema_types.entity_shape(UNAUTHENTICATED_USER).is_ok()
+        {
+            UNAUTHENTICATED_USER
+        } else {
+            "k8s::User"
+        };
+        let mut fields = serde_json::Map::new();
+        let mut entities = Vec::new();
+        let mut put = |name: &str, value: Value| -> Result<(), AdapterError> {
+            if self.declares(entity_type, name)? {
+                fields.insert(name.into(), value);
+            }
+            Ok(())
+        };
+        put("username", json!(user.username))?;
+        put("groups", json!(user.groups))?;
         if !user.uid.is_empty() {
-            fields.insert("uid".into(), json!(user.uid));
+            put("uid", json!(user.uid))?;
+        }
+        if let Some((namespace, name)) = service_account {
+            put("serviceAccountNamespace", json!(namespace))?;
+            put("serviceAccountName", json!(name))?;
+            put("name", json!(name))?;
+        }
+        if let Some(node_name) = node_name {
+            put("nodeName", json!(node_name))?;
+            put("name", json!(node_name))?;
+        }
+        if let Some((namespace, _)) = service_account {
+            // the generator's shape: the service account's namespace as a `k8s::Namespace` entity
+            match self
+                .schema_types
+                .attribute_type(entity_type, "namespace")
+                .map_err(|error| AdapterError(error.0))?
+            {
+                Some(SchemaType::Entity(namespace_type)) => {
+                    fields.insert(
+                        "namespace".into(),
+                        self.namespace_entity(&namespace_type, namespace, &mut entities)?,
+                    );
+                }
+                Some(_) => {
+                    fields.insert("namespace".into(), json!(namespace));
+                }
+                None => {}
+            }
         }
         let extra_type = self
             .schema_types
@@ -183,18 +228,44 @@ impl KubernetesEntityBuilder {
                 .map(|(key, values)| (key.clone(), json!(values)))
                 .collect();
             let mut dropped = Vec::new();
-            let converted =
-                convert_object(&extra_type, &Value::Object(extra), "extra", &mut dropped)
-                    .map_err(|error| AdapterError(error.0))?;
+            let converted = self
+                .schema_types
+                .convert_with_entities(
+                    &extra_type,
+                    &Value::Object(extra),
+                    "extra",
+                    &mut dropped,
+                    &mut entities,
+                )
+                .map_err(|error| AdapterError(error.0))?;
             if let Some(converted) = converted {
                 fields.insert("extra".into(), converted);
             }
         }
-        fields.extend(specific.as_object().expect("an object").clone());
         Ok(Principal {
             uid: Uid::new(entity_type, &id),
-            attributes,
+            attributes: Value::Object(fields),
+            entities,
         })
+    }
+
+    /// The entity of a namespace: its id is the namespace name, and its only attribute `name`.
+    fn namespace_entity(
+        &self,
+        namespace_type: &str,
+        namespace: &str,
+        entities: &mut Vec<Value>,
+    ) -> Result<Value, AdapterError> {
+        let mut attributes = serde_json::Map::new();
+        if self.declares(namespace_type, "name")? {
+            attributes.insert("name".into(), json!(namespace));
+        }
+        let uid = Uid::new(namespace_type, namespace);
+        let namespace_entity = entity(&uid, Value::Object(attributes));
+        if !entities.contains(&namespace_entity) {
+            entities.push(namespace_entity);
+        }
+        Ok(json!({"__entity": {"type": namespace_type, "id": namespace}}))
     }
 }
 
@@ -235,6 +306,27 @@ fn entity(uid: &Uid, attributes: Value) -> Value {
     json!({"uid": {"type": uid.entity_type, "id": uid.id}, "attrs": attributes, "parents": []})
 }
 
+/// A `namespace` of an entity type may declare only `name`: neither review carries the namespace object.
+fn check_namespace_type(schema_types: &SchemaTypes, entity_type: &str) -> Result<(), AdapterError> {
+    if let Some(SchemaType::Entity(namespace_type)) = schema_types
+        .attribute_type(entity_type, "namespace")
+        .map_err(|error| AdapterError(format!("{entity_type}: {error}")))?
+    {
+        let only_name = match schema_types.entity_shape(&namespace_type) {
+            Ok(SchemaType::Record { attributes, .. }) => attributes
+                .iter()
+                .all(|(name, t, _)| name == "name" && *t == SchemaType::String),
+            _ => false,
+        };
+        if !only_name {
+            return Err(AdapterError(format!(
+                "{entity_type}: the namespace type {namespace_type} may declare only name: String; the authorizer is not shown the namespace object"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn partial_marker(state: &str) -> Value {
     json!({"__extn": {"fn": "partial", "arg": state}})
 }
@@ -252,6 +344,20 @@ impl KubernetesEntityBuilder {
         resource_types: Vec<ResourceType>,
     ) -> Result<KubernetesEntityBuilder, AdapterError> {
         let schema_types = SchemaTypes::from_schema_json(&Schema::to_json(cedarschema_text)?);
+        // the principal types the builder fills: what they reach must be fillable, as for resources
+        for principal_type in [
+            "k8s::User",
+            "k8s::ServiceAccount",
+            "k8s::Node",
+            UNAUTHENTICATED_USER,
+        ] {
+            if let Ok(shape) = schema_types.entity_shape(principal_type) {
+                schema_types
+                    .check_reachable(&shape)
+                    .map_err(|error| AdapterError(format!("{principal_type}: {error}")))?;
+                check_namespace_type(&schema_types, principal_type)?;
+            }
+        }
         for resource_type in &resource_types {
             let shape = schema_types
                 .entity_shape(&resource_type.entity_type)
@@ -259,23 +365,7 @@ impl KubernetesEntityBuilder {
                 .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?;
             // the namespace object is in neither the SubjectAccessReview nor the AdmissionRequest: a type
             // that declared it could not be filled, and a `has` guard on it would silently be false
-            if let Some(SchemaType::Entity(namespace_type)) = schema_types
-                .attribute_type(&resource_type.entity_type, "namespace")
-                .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?
-            {
-                let only_name = match schema_types.entity_shape(&namespace_type) {
-                    Ok(SchemaType::Record { attributes, .. }) => attributes
-                        .iter()
-                        .all(|(name, t, _)| name == "name" && *t == SchemaType::String),
-                    _ => false,
-                };
-                if !only_name {
-                    return Err(AdapterError(format!(
-                        "{}: the namespace type {namespace_type} may declare only name: String; the authorizer is not shown the namespace object",
-                        resource_type.entity_type
-                    )));
-                }
-            }
+            check_namespace_type(&schema_types, &resource_type.entity_type)?;
             if schema_types
                 .attribute_type(&resource_type.entity_type, "namespaceMetadata")
                 .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?
@@ -376,15 +466,9 @@ impl KubernetesEntityBuilder {
         if !namespace.is_empty() {
             match namespace_type {
                 Some(SchemaType::Entity(namespace_type)) => {
-                    let mut attributes = serde_json::Map::new();
-                    if self.declares(&namespace_type, "name")? {
-                        attributes.insert("name".into(), json!(namespace));
-                    }
-                    let uid = Uid::new(&namespace_type, namespace);
-                    entities.push(entity(&uid, Value::Object(attributes)));
                     fields.insert(
                         "namespace".into(),
-                        json!({"__entity": {"type": namespace_type, "id": namespace}}),
+                        self.namespace_entity(&namespace_type, namespace, entities)?,
                     );
                 }
                 // a cluster-scoped type declares no namespace: the request does not build (a Deny)
@@ -451,6 +535,11 @@ impl KubernetesEntityBuilder {
             );
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
+        for child in principal.entities {
+            if !entities.contains(&child) {
+                entities.push(child);
+            }
+        }
         entities.push(entity(&principal.uid, principal.attributes));
         entities.push(entity(&resource_uid, resource));
         PartialInput::new(
@@ -590,7 +679,11 @@ impl KubernetesEntityBuilder {
             entity(&principal.uid, principal.attributes),
             entity(&resource_uid, resource),
         ];
-        entities.extend(children);
+        for child in children.into_iter().chain(principal.entities) {
+            if !entities.contains(&child) {
+                entities.push(child);
+            }
+        }
         ConcreteInput::new(
             &self.schema,
             &principal.uid,
