@@ -2,10 +2,10 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
-use crate::cvc5;
 use crate::support::sar::{SubjectAccessReview, API_VERSION, KIND};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
+use kubernetes_cedar_authorizer::cvc5;
 
 #[test]
 fn healthz_answers_200() {
