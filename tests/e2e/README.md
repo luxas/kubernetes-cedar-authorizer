@@ -11,7 +11,7 @@ make e2e                 # or: e2e/run.sh [--repeat 5] [--keep] [--cases GLOB] [
 
 Needs docker, kind v0.33.0, a Rust toolchain (the harness is the package in `tests/e2e/`, `kca-e2e`; it is not part of
 the root package, so `cargo test` at the repository root does not build it), and openssl. `cargo test` in `tests/e2e/`
-checks that the case files parse and that there are 37 cases.
+checks that the case files parse and that there are 38 cases.
 
 ## What runs
 

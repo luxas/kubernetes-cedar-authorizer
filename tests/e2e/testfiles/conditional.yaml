@@ -210,3 +210,68 @@ cases:
   user: w9
   groups:
   - writers
+- id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  title: a forbid condition that is true makes the webhook abstain, so an RBAC role
+    that grants the create allows it
+  steps:
+  - verb: create
+    resource: configmaps
+    expect: allowed
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-10
+      data:
+        danger: '1'
+  user: w10
+  groups:
+  - writers
+  setup:
+  - group: rbac.authorization.k8s.io
+    version: v1
+    verb: create
+    resource: roles
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: cond-fc10
+      rules:
+      - apiGroups:
+        - ''
+        resources:
+        - configmaps
+        verbs:
+        - create
+  - group: rbac.authorization.k8s.io
+    version: v1
+    verb: create
+    resource: rolebindings
+    body:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: cond-fc10
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: Role
+        name: cond-fc10
+      subjects:
+      - apiGroup: rbac.authorization.k8s.io
+        kind: User
+        name: e2e-w10
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: cs-10
+  - group: rbac.authorization.k8s.io
+    version: v1
+    verb: delete
+    resource: rolebindings
+    name: cond-fc10
+  - group: rbac.authorization.k8s.io
+    version: v1
+    verb: delete
+    resource: roles
+    name: cond-fc10
