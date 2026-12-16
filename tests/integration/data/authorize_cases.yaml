@@ -40,6 +40,18 @@ cases:
       namespace: ''
       name: ''
   expected: no_opinion
+- id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  description: a forbid that matches outright is NoOpinion (a later authorizer decides), and the
+    reason says so
+  spec:
+    user: admin
+    resourceAttributes:
+      verb: get
+      version: v1
+      resource: pods
+      namespace: supersecret
+  expected: no_opinion
+  reason_contains: a forbid policy matched
 - id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
   description: serviceaccount can create pods in its own namespace, if the namespace
     has the label

@@ -192,12 +192,12 @@ cases:
   status: pending
   reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with
     no policy at all'
-- id: rbac-forbid-beats-rbac-grant
-  title: a forbid denies although an RBAC role grants the same get
+- id: rbac-forbid-is-no-opinion-rbac-grant-allows
+  title: a forbid that matches is NoOpinion, so an RBAC role that grants the same get allows it
   steps:
   - verb: get
     resource: configmaps
-    expect: forbidden
+    expect: allowed
     name: cm-f
   user: denied
   setup:
@@ -255,10 +255,6 @@ cases:
     verb: delete
     resource: roles
     name: rbac-fc2
-  status: pending
-  reason: this core answers NoOpinion, not Deny, for a forbid (the reason says
-    "denied by policies" but status.denied is unset), so the RBAC grant still allows
-    the request; the HTTP table expects no_opinion for the same reason
 - id: rbac-rbac-grant-alone-allows
   title: the webhook abstains (no policy matches the user) and the RBAC grant allows
     the get

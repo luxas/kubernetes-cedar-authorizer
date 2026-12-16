@@ -29,7 +29,7 @@ permit(
     principal.username == "e2e-token-requester"
 };
 
-// A forbid (case rbac-forbid-beats-rbac-grant is pending: this core answers NoOpinion for a forbid).
+// A forbid. It is NoOpinion, not Deny: the RBAC authorizer after this one decides (case rbac-forbid-is-no-opinion-rbac-grant-allows).
 forbid(
     principal is k8s::User,
     action,

@@ -11,7 +11,7 @@ cargo test --locked --all-targets
 ```
 
 The integration tests under `tests/` start the real binary over TLS:
-`tests/integration/authorize_cases.rs` sends 33 SubjectAccessReviews from `tests/integration/data/authorize_cases.yaml`
+`tests/integration/authorize_cases.rs` sends 34 SubjectAccessReviews from `tests/integration/data/authorize_cases.yaml`
 and checks the answers, and `tests/integration/http_contract.rs` checks the probes and the request and response shape.
 The end-to-end tests on kind are described in [tests/e2e/README.md](./tests/e2e/README.md) (`make e2e`).
 

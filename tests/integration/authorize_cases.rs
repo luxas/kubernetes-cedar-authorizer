@@ -1,6 +1,6 @@
 //! Integration tests: the authorization decisions of the real binary, at the HTTP boundary.
 //!
-//! `tests/data/authorize_cases.yaml` holds 33 cases, each a SubjectAccessReview spec and the expected answer
+//! `tests/data/authorize_cases.yaml` holds 34 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional` or `no_opinion`), and 6 rows that check the form of a conditional answer for both
 //! values of `AUTHORIZATION_RESPONSE_TYPE` (the default is `cedar`). The server loads the fixture schema and
 //! policies in `src/cedar_authorizer/testfiles`. The requests and the answers are the
@@ -29,6 +29,8 @@ struct Case {
     id: String,
     spec: SubjectAccessReviewSpec,
     expected: Kind,
+    /// A text the `reason` of the answer must contain.
+    reason_contains: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -89,7 +91,14 @@ fn kind_of(status: &SubjectAccessReviewStatus) -> Kind {
 fn run_cases(server: &server::Server, data: &Data) -> usize {
     let mut failures = vec![];
     for case in &data.cases {
-        let got = kind_of(&status_of(server, &case.id, &case.spec));
+        let status = status_of(server, &case.id, &case.spec);
+        let got = kind_of(&status);
+        if let Some(text) = &case.reason_contains {
+            let reason = status.reason.as_deref().unwrap_or_default();
+            if !reason.contains(text.as_str()) {
+                failures.push(format!("{}: reason {reason:?} lacks {text:?}", case.id));
+            }
+        }
         if got != case.expected {
             failures.push(format!(
                 "{}: expected {:?}, got {got:?}",
@@ -159,7 +168,7 @@ fn cases_with_the_default_response_type() {
     let cases = run_cases(&server, &data);
     let rows = run_rows(&server, &data, "cedar");
     println!("cases run: {cases}; response-type rows (cedar): {rows}");
-    assert_eq!(cases, 33);
+    assert_eq!(cases, 34);
     assert_eq!(rows, 3);
 }
 
