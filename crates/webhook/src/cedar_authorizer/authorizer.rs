@@ -905,7 +905,7 @@ mod test {
     async fn test_is_authorized() {
         crate::cvc5::require_cvc5();
         use crate::cedar_authorizer::kube_invariants;
-        use crate::k8s_authorizer::test_utils::AttributesBuilder;
+        use crate::k8s_authorizer::test_utils::{AttributesBuilder, SelectorBuilder};
         use crate::k8s_authorizer::Selector;
         use crate::k8s_authorizer::{
             CombinedResource, EmptyWildcardStringSelector, KubernetesAuthorizer, Response,

@@ -4,7 +4,7 @@ use super::{
     StarWildcardStringSelector, UserInfo, Verb,
 };
 #[cfg(test)]
-use crate::k8s_authorizer::{NonResourceAttributes, RequestType, Selector};
+use crate::k8s_authorizer::{NonResourceAttributes, RequestType, Selector, SelectorPredicate};
 #[cfg(test)]
 use std::collections::{BTreeMap, HashSet};
 
@@ -93,5 +93,37 @@ impl AttributesBuilder {
 
     pub fn build(self) -> Attributes {
         self.attrs
+    }
+}
+
+/// Selectors for tests.
+#[cfg(test)]
+pub trait SelectorBuilder {
+    fn exists(key: &str) -> Self;
+    fn in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self;
+    fn not_in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self;
+}
+
+#[cfg(test)]
+impl SelectorBuilder for Selector {
+    fn exists(key: &str) -> Self {
+        Self {
+            key: key.to_string(),
+            op: SelectorPredicate::Exists,
+        }
+    }
+
+    fn in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            key: key.to_string(),
+            op: SelectorPredicate::In(values.into_iter().collect()),
+        }
+    }
+
+    fn not_in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            key: key.to_string(),
+            op: SelectorPredicate::NotIn(values.into_iter().collect()),
+        }
     }
 }

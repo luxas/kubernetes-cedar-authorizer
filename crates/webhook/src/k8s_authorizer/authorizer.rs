@@ -1,17 +1,11 @@
 use std::collections::HashMap;
 use std::fmt::Display;
 
-use crate::k8s_authorizer::{
-    NonResourceAttributes, RequestType, StarWildcardStringSelector, SubjectAccessReview,
-};
-
-use super::err::ParseError;
 use crate::cedar_authorizer::kube_invariants;
 
-use super::attributes::{Attributes, ResourceAttributes, UserInfo, Verb};
 use super::err::AuthorizerError;
-use super::selectors::Selector;
 use cedar_policy_core::ast::{self, EntityUID};
+use k8s_apiserver_authz::Attributes;
 
 pub trait KubernetesAuthorizer: Sync {
     /// Determines whether the request is authorized.
@@ -159,113 +153,6 @@ impl Display for Decision {
             ),
             Decision::Deny => write!(f, "Decision::Deny"),
             Decision::NoOpinion => write!(f, "Decision::NoOpinion"),
-        }
-    }
-}
-
-impl Attributes {
-    pub fn from_subject_access_review(value: &SubjectAccessReview) -> Result<Self, ParseError> {
-        Self::try_from(value.clone())
-    }
-}
-
-impl TryFrom<SubjectAccessReview> for Attributes {
-    type Error = ParseError;
-    fn try_from(value: SubjectAccessReview) -> Result<Self, Self::Error> {
-        let spec = value.spec;
-        let user = UserInfo {
-            name: spec.user.ok_or_else(|| {
-                ParseError::InvalidUsername("".to_string(), "cannot be empty".to_string())
-            })?,
-            uid: spec.uid,
-            groups: spec.groups.unwrap_or_default().into_iter().collect(),
-            extra: spec.extra.unwrap_or_default().into_iter().collect(),
-        };
-        match (spec.resource_attributes, spec.non_resource_attributes) {
-            (Some(resource_attrs), None) => {
-                let verb: Verb = resource_attrs.verb.unwrap_or_default().parse()?;
-
-                Ok(Attributes {
-                    user,
-                    verb: verb.clone(),
-                    request_type: RequestType::Resource(ResourceAttributes {
-                        namespace: resource_attrs.namespace.unwrap_or_default().parse()?,
-                        // The subresource is a separate field of the SubjectAccessReview; CombinedResource
-                        // parses "resource/subresource".
-                        resource: match resource_attrs.subresource.unwrap_or_default().as_str() {
-                            "" => resource_attrs.resource.unwrap_or_default().parse()?,
-                            subresource => format!(
-                                "{}/{subresource}",
-                                resource_attrs.resource.unwrap_or_default()
-                            )
-                            .parse()?,
-                        },
-                        name: resource_attrs.name.unwrap_or_default().parse()?,
-                        api_group: resource_attrs.group.unwrap_or_default().parse()?,
-                        api_version: match resource_attrs.version.unwrap_or_default().parse()? {
-                            StarWildcardStringSelector::Exact(s) => match s.as_str() {
-                                "" => StarWildcardStringSelector::Any, // Fold apiVersion="" into apiVersion="*"
-                                _ => StarWildcardStringSelector::Exact(s),
-                            },
-                            StarWildcardStringSelector::Any => StarWildcardStringSelector::Any,
-                        },
-                        field_selector: match resource_attrs.field_selector {
-                            Some(selector_params) => {
-                                match (selector_params.raw_selector, selector_params.requirements) {
-                                    (Some(_), _) => {
-                                        return Err(ParseError::InvalidFieldSelectorRequirement(
-                                            "raw_selector is not supported".to_string(),
-                                        ))
-                                    }
-                                    (None, Some(reqs)) => Some(
-                                        reqs.into_iter()
-                                            .map(|req| req.try_into())
-                                            .collect::<Result<Vec<Selector>, ParseError>>()?,
-                                    ),
-                                    (None, None) => None,
-                                }
-                            }
-                            None => None,
-                        },
-                        label_selector: match resource_attrs.label_selector {
-                            Some(selector_params) => {
-                                match (selector_params.raw_selector, selector_params.requirements) {
-                                    (Some(_), _) => {
-                                        return Err(ParseError::InvalidLabelSelectorRequirement(
-                                            "raw_selector is not supported".to_string(),
-                                        ))
-                                    }
-                                    (None, Some(reqs)) => Some(
-                                        reqs.into_iter()
-                                            .map(|req| req.try_into())
-                                            .collect::<Result<Vec<Selector>, ParseError>>()?,
-                                    ),
-                                    (None, None) => None,
-                                }
-                            }
-                            None => None,
-                        },
-                    }),
-                })
-            }
-            (None, Some(nonresource_attrs)) => Ok(Attributes {
-                user,
-                verb: nonresource_attrs.verb.unwrap_or_default().parse()?,
-                request_type: RequestType::NonResource(NonResourceAttributes {
-                    // If the path is not specified, we assume it means "any path".
-                    path: nonresource_attrs
-                        .path
-                        .map(|p| p.parse())
-                        .transpose()?
-                        .unwrap_or(StarWildcardStringSelector::Any),
-                }),
-            }),
-            (Some(_), Some(_)) => Err(ParseError::InvalidSubjectAccessReview(
-                "resource and non-resource attributes are mutually exclusive".to_string(),
-            )),
-            (None, None) => Err(ParseError::InvalidSubjectAccessReview(
-                "no resource or non-resource attributes".to_string(),
-            )),
         }
     }
 }
