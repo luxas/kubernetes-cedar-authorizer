@@ -71,6 +71,6 @@ pub struct ResourceType {
     pub api_group: String,
     pub resource: String,
     pub subresource: String,
-    /// Fully qualified entity type name, such as `core::ConfigMap`.
+    /// Fully qualified entity type name, such as `core::configmaps`.
     pub entity_type: String,
 }

@@ -11,18 +11,18 @@ namespace k8s {
   entity ServiceAccount = { username: String, groups: Set<String>, uid?: String, serviceAccountNamespace: String, serviceAccountName: String };
   entity Node = { username: String, groups: Set<String>, uid?: String, nodeName: String };
   action "create", "update", "delete" appliesTo {
-    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {}
+    principal: [User, ServiceAccount, Node], resource: [core::configmaps, core::configmaps_status], context: {}
   };
   action "patch" in ["update"] appliesTo {
-    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {}
+    principal: [User, ServiceAccount, Node], resource: [core::configmaps, core::configmaps_status], context: {}
   };
   action "deletecollection" in ["delete"] appliesTo {
-    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus], context: {}
+    principal: [User, ServiceAccount, Node], resource: [core::configmaps, core::configmaps_status], context: {}
   };
 }
 namespace core {
-  entity ConfigMap = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String };
-  entity ConfigMapStatus = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String };
+  entity configmaps = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String };
+  entity configmaps_status = { apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String };
 }
 "#;
 
@@ -32,13 +32,13 @@ fn configuration(policies: &[(&str, &str)]) -> KubernetesAuthorizer {
             api_group: "".into(),
             resource: "configmaps".into(),
             subresource: "".into(),
-            entity_type: "core::ConfigMap".into(),
+            entity_type: "core::configmaps".into(),
         },
         ResourceType {
             api_group: "".into(),
             resource: "configmaps".into(),
             subresource: "status".into(),
-            entity_type: "core::ConfigMapStatus".into(),
+            entity_type: "core::configmaps_status".into(),
         },
     ];
     KubernetesAuthorizer::new(SCHEMA, policies, resource_types, 128).expect("authorizer")
@@ -89,7 +89,7 @@ fn deny_and_allow(decision: &ConditionsAwareDecision) -> (Vec<String>, Vec<Strin
 fn the_name_of_a_create_is_unknown_even_if_the_request_has_one() {
     let configuration = configuration(&[(
         "name-a",
-        r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has name && resource.name == "a" };"#,
+        r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps) when { resource has name && resource.name == "a" };"#,
     )]);
     let issued = configuration.conditions_aware_authorize(&request("create", "", "a", alice()));
     assert_eq!(
@@ -107,7 +107,7 @@ fn the_name_of_a_create_is_unknown_even_if_the_request_has_one() {
 fn configuration_for_update() -> KubernetesAuthorizer {
     configuration(&[(
         "name-a",
-        r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has name && resource.name == "a" };"#,
+        r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has name && resource.name == "a" };"#,
     )])
 }
 
@@ -117,7 +117,7 @@ fn configuration_for_update() -> KubernetesAuthorizer {
 fn the_name_of_a_deletecollection_is_unknown_even_if_the_request_has_one() {
     let configuration = configuration(&[(
         "keep-x",
-        r#"forbid (principal, action == k8s::Action::"deletecollection", resource is core::ConfigMap) when { resource has name && resource.name == "x" };"#,
+        r#"forbid (principal, action == k8s::Action::"deletecollection", resource is core::configmaps) when { resource has name && resource.name == "x" };"#,
     )]);
     let issued =
         configuration.conditions_aware_authorize(&request("deletecollection", "", "x", alice()));
@@ -133,7 +133,7 @@ fn the_name_of_a_deletecollection_is_unknown_even_if_the_request_has_one() {
 fn the_subresource_is_known_at_authorization_time() {
     let configuration = configuration(&[(
         "status",
-        r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { resource has subresource && resource.subresource == "status" };"#,
+        r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps_status) when { resource has subresource && resource.subresource == "status" };"#,
     )]);
     assert_eq!(
         configuration.conditions_aware_authorize(&request("update", "status", "cm", alice())),
@@ -148,7 +148,7 @@ fn the_principal_id_is_the_uid_else_a_digest_of_the_username() {
     let policies = [
         (
             "anyone",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap);"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps);"#,
         ),
         (
             "by-uid",
@@ -253,7 +253,7 @@ fn service_account_and_node_principals_carry_groups_and_names() {
     let configuration = configuration(&[
         (
             "permit",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap);"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps);"#,
         ),
         (
             "forbid-service-account",

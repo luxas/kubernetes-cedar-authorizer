@@ -15,12 +15,12 @@ namespace k8s {{
   entity User = {{ username: String, groups: Set<String>, uid?: String }};
   entity ServiceAccount = {{ username: String, groups: Set<String>, uid?: String, serviceAccountNamespace: String, serviceAccountName: String }};
   entity Node = {{ username: String, groups: Set<String>, uid?: String, nodeName: String }};
-  action "create", "update", "delete" appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
-  action "patch" in ["update"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
-  action "deletecollection" in ["delete"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {{}} }};
+  action "create", "update", "delete" appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {{}} }};
+  action "patch" in ["update"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {{}} }};
+  action "deletecollection" in ["delete"] appliesTo {{ principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {{}} }};
 }}
 namespace core {{
-  entity ConfigMap = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request{request}: {{ x?: String }}, stored{stored}: {{ x?: String }} }};
+  entity configmaps = {{ apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String, request{request}: {{ x?: String }}, stored{stored}: {{ x?: String }} }};
 }}
 "#
     )
@@ -30,7 +30,7 @@ fn resource_types() -> Vec<ResourceType> {
         api_group: "".into(),
         resource: "configmaps".into(),
         subresource: "".into(),
-        entity_type: "core::ConfigMap".into(),
+        entity_type: "core::configmaps".into(),
     }]
 }
 
@@ -48,7 +48,7 @@ fn the_name_of_a_create_keeps_its_case() {
     let schema_text = schema("?", "?");
     let policies = [(
         "f",
-        r#"forbid (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { resource has name && resource.name == "Admin" };"#,
+        r#"forbid (principal, action == k8s::Action::"create", resource is core::configmaps) when { resource has name && resource.name == "Admin" };"#,
     )];
     let configuration = KubernetesAuthorizer::new(&schema_text, &policies, resource_types(), 128)
         .expect("authorizer");

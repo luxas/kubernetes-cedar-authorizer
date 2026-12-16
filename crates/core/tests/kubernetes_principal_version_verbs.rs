@@ -18,11 +18,11 @@ namespace k8s {
                             "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
   action "create", "update", "delete", "unsafe-delete-ignore-read-errors" appliesTo {
-    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {}
+    principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {}
   };
-  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [authentication::ImpersonatedUser], context: {} };
+  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [io::k8s::authentication::users], context: {} };
 }
 namespace core {
   type ConfigMapV1 = { "data"?: { "mode"?: String } };
@@ -30,12 +30,12 @@ namespace core {
   // `""` is a version key no API version has; it is here so that an empty `requestKind` version
   // could match a key, and only the guard against an empty version stops it
   type Versioned = { "v1"?: ConfigMapV1, "v2"?: ConfigMapV2, ""?: ConfigMapV1 };
-  entity ConfigMap = {
+  entity configmaps = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: Versioned, "stored"?: Versioned
   };
 }
-namespace authentication { entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String }; }
+namespace io::k8s::authentication { entity users = { "apiGroup": String, "resource": String, "name"?: String }; }
 "#;
 
 fn configuration(policies: &[(&str, &str)]) -> KubernetesAuthorizer {
@@ -49,12 +49,16 @@ fn configuration(policies: &[(&str, &str)]) -> KubernetesAuthorizer {
         SCHEMA,
         policies,
         vec![
-            resource_type("", "configmaps", "core::ConfigMap"),
+            resource_type("", "configmaps", "core::configmaps"),
             ResourceType {
                 subresource: "status".into(),
-                ..resource_type("", "configmaps", "core::ConfigMap")
+                ..resource_type("", "configmaps", "core::configmaps")
             },
-            resource_type("", "users", "authentication::ImpersonatedUser"),
+            resource_type(
+                "authentication.k8s.io",
+                "users",
+                "io::k8s::authentication::users",
+            ),
         ],
         128,
     )
@@ -109,7 +113,7 @@ fn username_uid_and_extra_are_principal_attributes_in_both_phases() {
     let configuration = configuration(&[
         (
             "allow",
-            r#"permit (principal, action == k8s::Action::"delete", resource is core::ConfigMap);"#,
+            r#"permit (principal, action == k8s::Action::"delete", resource is core::configmaps);"#,
         ),
         (
             "forbid-without-mfa",
@@ -149,11 +153,11 @@ fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
     let configuration = configuration(&[
         (
             "v1",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "a" };"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "a" };"#,
         ),
         (
             "v2",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v2 && resource.request.v2 has data && resource.request.v2.data has level && resource.request.v2.data.level == 3 };"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has request && resource.request has v2 && resource.request.v2 has data && resource.request.v2.data has level && resource.request.v2.data.level == 3 };"#,
         ),
     ]);
     let user = || user_with_extra(&[]);
@@ -188,11 +192,11 @@ fn a_version_the_schema_does_not_have_fails_closed() {
     let configuration = configuration(&[
         (
             "allow",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request };"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has request };"#,
         ),
         (
             "forbid",
-            r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data };"#,
+            r#"forbid (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has request && resource.request has v1 && resource.request.v1 has data };"#,
         ),
     ]);
     let user = || user_with_extra(&[]);
@@ -218,11 +222,11 @@ fn an_empty_request_kind_version_fails_closed() {
     let configuration = configuration(&[
         (
             "allow",
-            r#"permit (principal, action == k8s::Action::"update", resource is core::ConfigMap);"#,
+            r#"permit (principal, action == k8s::Action::"update", resource is core::configmaps);"#,
         ),
         (
             "forbid",
-            r#"forbid (principal, action == k8s::Action::"update", resource is core::ConfigMap) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "bad" };"#,
+            r#"forbid (principal, action == k8s::Action::"update", resource is core::configmaps) when { resource has request && resource.request has v1 && resource.request.v1 has data && resource.request.v1.data has mode && resource.request.v1.data.mode == "bad" };"#,
         ),
     ]);
     let user = || user_with_extra(&[]);
@@ -247,15 +251,15 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
     let configuration = configuration(&[
         (
             "unsafe",
-            r#"permit (principal, action == k8s::Action::"unsafe-delete-ignore-read-errors", resource is core::ConfigMap) when { resource has name && resource.name == "cm" };"#,
+            r#"permit (principal, action == k8s::Action::"unsafe-delete-ignore-read-errors", resource is core::configmaps) when { resource has name && resource.name == "cm" };"#,
         ),
         (
             "stored",
-            r#"permit (principal, action == k8s::Action::"delete", resource is core::ConfigMap) when { resource has stored && resource.stored has v1 };"#,
+            r#"permit (principal, action == k8s::Action::"delete", resource is core::configmaps) when { resource has stored && resource.stored has v1 };"#,
         ),
         (
             "impersonate",
-            r#"permit (principal, action == k8s::Action::"impersonate", resource is authentication::ImpersonatedUser) when { resource has name && resource.name like "oidc:*" };"#,
+            r#"permit (principal, action == k8s::Action::"impersonate", resource is io::k8s::authentication::users) when { resource has name && resource.name like "oidc:*" };"#,
         ),
     ]);
     let user = || user_with_extra(&[]);
@@ -279,7 +283,10 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
     assert!(!configuration
         .conditions_aware_authorize(&attributes(user(), "delete", "configmaps", "cm"))
         .is_unconditional());
-    let impersonate = |name: &str| attributes(user(), "impersonate", "users", name);
+    let impersonate = |name: &str| Attributes {
+        api_group: "authentication.k8s.io".into(),
+        ..attributes(user(), "impersonate", "users", name)
+    };
     assert_eq!(
         configuration.conditions_aware_authorize(&impersonate("oidc:bob")),
         ConditionsAwareDecision::Unconditional(Decision::Allow)
@@ -295,7 +302,7 @@ fn unsafe_delete_and_impersonate_are_decided_by_their_own_policies() {
 fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object() {
     let configuration = configuration(&[(
         "by-name",
-        r#"permit (principal, action in k8s::Action::"delete", resource is core::ConfigMap) when { resource has name && resource.name like "ok-*" };"#,
+        r#"permit (principal, action in k8s::Action::"delete", resource is core::configmaps) when { resource has name && resource.name like "ok-*" };"#,
     )]);
     let user = || user_with_extra(&[]);
     // deletecollection: the name is unknown at authorization, so the decision is conditional
@@ -331,7 +338,7 @@ fn the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object(
 fn the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource() {
     let configuration = configuration(&[(
         "by-name",
-        r#"permit (principal, action in k8s::Action::"delete", resource is core::ConfigMap) when { resource has name && resource.name like "ok-*" };"#,
+        r#"permit (principal, action in k8s::Action::"delete", resource is core::configmaps) when { resource has name && resource.name like "ok-*" };"#,
     )]);
     let user = || user_with_extra(&[]);
     let delete = |subresource: &str, operation: &str, name: &str| ConditionsData {
