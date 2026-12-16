@@ -89,7 +89,6 @@ impl Server {
     }
 
     /// Returns the HTTP status and the body.
-    #[allow(dead_code)] // not every test target makes GET requests
     pub fn get(&self, path: &str) -> (u16, String) {
         self.curl("GET", path, None).unwrap()
     }

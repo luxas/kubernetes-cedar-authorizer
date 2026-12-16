@@ -2,11 +2,8 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
-#[path = "../src/cvc5.rs"]
-mod cvc5;
-#[path = "support/server.rs"]
-mod server;
-
+use crate::cvc5;
+use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
 use kubernetes_cedar_authorizer::k8s_authorizer::SubjectAccessReview;
 
