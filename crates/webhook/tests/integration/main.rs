@@ -3,4 +3,5 @@
 
 mod authorize_cases;
 mod http_contract;
+mod selector_limits;
 mod support;

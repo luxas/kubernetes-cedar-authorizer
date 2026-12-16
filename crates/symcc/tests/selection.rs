@@ -362,3 +362,104 @@ fn namespace_all_keeps_the_forbid_on_a_namespace_open() {
         ReadPlan::Decided(kca_core::decision::Decision::Deny)
     ));
 }
+
+#[test]
+fn requirements_past_the_limits_only_broaden_the_selection() {
+    use kca_core::kubernetes::{MAX_REQUIREMENT_VALUES, MAX_SELECTOR_REQUIREMENTS};
+    let configuration = configuration_for_selection();
+    let objects = objects();
+    // the first requirements up to the limit select every object of the model; the ones past it would narrow
+    let label: Vec<SelectorRequirement> = std::iter::repeat_n(
+        requirement("tier", "NotIn", &["zzz"]),
+        MAX_SELECTOR_REQUIREMENTS,
+    )
+    .chain([
+        requirement("tier", "In", &["a"]),
+        requirement("restricted", "DoesNotExist", &[]),
+    ])
+    .collect();
+    let field: Vec<SelectorRequirement> = std::iter::repeat_n(
+        requirement("metadata.name", "NotIn", &[""]),
+        MAX_SELECTOR_REQUIREMENTS,
+    )
+    .chain([
+        requirement("metadata.name", "In", &["web"]),
+        requirement("metadata.namespace", "In", &["ns1"]),
+    ])
+    .collect();
+    // a requirement with one value more than the most: left out whole
+    let too_many = |key: &str, last: &str| {
+        let mut values: Vec<String> = (0..MAX_REQUIREMENT_VALUES)
+            .map(|i| format!("v{i}"))
+            .collect();
+        values.push(last.into());
+        SelectorRequirement {
+            values,
+            ..requirement(key, "In", &[])
+        }
+    };
+    let cases = vec![
+        (label.clone(), vec![]),
+        (vec![], field.clone()),
+        (label.clone(), field.clone()),
+        (vec![too_many("tier", "a")], vec![]),
+        (vec![], vec![too_many("metadata.name", "web")]),
+        (
+            vec![
+                too_many("tier", "a"),
+                requirement("restricted", "In", &["yes"]),
+            ],
+            vec![too_many("metadata.namespace", "ns1")],
+        ),
+        // at the limit everything is read
+        (
+            label[..MAX_SELECTOR_REQUIREMENTS - 1]
+                .iter()
+                .chain(&label[MAX_SELECTOR_REQUIREMENTS..][..1])
+                .cloned()
+                .collect(),
+            vec![],
+        ),
+    ];
+    let (mut narrower_than_all, mut equal_to_read) = (0, 0);
+    for (label, field) in &cases {
+        let policies = selection_of(
+            &configuration,
+            &attributes_with(label.clone(), field.clone(), "v1"),
+        );
+        // the requirements that are read: the first ones, each with no more than the most values
+        let read = |requirements: &[SelectorRequirement]| -> Vec<SelectorRequirement> {
+            requirements
+                .iter()
+                .take(MAX_SELECTOR_REQUIREMENTS)
+                .filter(|r| r.values.len() <= MAX_REQUIREMENT_VALUES)
+                .cloned()
+                .collect()
+        };
+        for object in &objects {
+            let got = selects(&configuration, &policies, object);
+            // never narrower than what the selectors match
+            if matches(object, label, field) {
+                assert!(
+                    got,
+                    "dropped requirements narrowed the selection: {object:?}"
+                );
+            } else if got {
+                narrower_than_all += 1;
+            }
+            // and exactly what the requirements that are read match
+            assert_eq!(
+                got,
+                matches(object, &read(label), &read(field)),
+                "{object:?}"
+            );
+            equal_to_read += 1;
+        }
+    }
+    // the dropped requirements did matter for some object, and the requirements at the limit narrowed: not vacuous
+    println!("{narrower_than_all} (selector, object) pairs selected only because requirements were left out; {equal_to_read} compared");
+    assert!(
+        narrower_than_all > 100 && equal_to_read > 0,
+        "vacuity guard"
+    );
+}

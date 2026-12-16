@@ -809,6 +809,11 @@ fn cedar_present(base: &str, path: &[&str]) -> String {
     clauses.join(" && ")
 }
 
+/// The most label requirements, and the most field requirements, that `selection_policy` reads.
+pub const MAX_SELECTOR_REQUIREMENTS: usize = 16;
+/// The most values a requirement may have for `selection_policy` to read it.
+pub const MAX_REQUIREMENT_VALUES: usize = 16;
+
 impl KubernetesEntityBuilder {
     /// The **selection policy** of a read: a Cedar policy whose `when` clause holds for exactly
     /// the objects the request can return, over the version of the request: the object is present, its metadata name
@@ -817,6 +822,15 @@ impl KubernetesEntityBuilder {
     /// A requirement the schema cannot express (an undeclared field, a label key the labels record does not
     /// declare, an operator Go drops) is left out: selectors only narrow, so the policy then holds for more
     /// objects, and the answer is the answer for the broader read.
+    ///
+    /// The size of the policy is bounded: at most [`MAX_SELECTOR_REQUIREMENTS`] label requirements and as many
+    /// field requirements are read (the first ones), and a requirement with more than
+    /// [`MAX_REQUIREMENT_VALUES`] values is left out whole. Leaving a requirement out can only broaden the
+    /// selection, because the selection is the conjunction of its clauses and a conjunction with a clause
+    /// removed holds for every object the original holds for. The read is allowed only if every object of the
+    /// selection is authorized and no forbid applies to any of them, so what holds for the broader selection
+    /// holds for the narrower one: dropping makes an allow harder, never easier. A value of a requirement is
+    /// never dropped alone, because `In` with fewer values would narrow the selection.
     pub fn selection_policy(&self, attributes: &Attributes, entity_type: &str) -> String {
         let resource = format!("{entity_type}::{}", cedar_string(RESERVED_RESOURCE_ID));
         // a type the schema gives no `stored` (a subresource, a review) has no object to select: the selection is everything
@@ -886,10 +900,15 @@ impl KubernetesEntityBuilder {
                 }) = declared(&["stored", version, "metadata", "labels"])
                 {
                     let labels = cedar_path(&metadata, &["labels"]);
-                    for requirement in &attributes.label_selector {
-                        if !label_keys
-                            .iter()
-                            .any(|(name, _, _)| name == &requirement.key)
+                    for requirement in attributes
+                        .label_selector
+                        .iter()
+                        .take(MAX_SELECTOR_REQUIREMENTS)
+                    {
+                        if requirement.values.len() > MAX_REQUIREMENT_VALUES
+                            || !label_keys
+                                .iter()
+                                .any(|(name, _, _)| name == &requirement.key)
                         {
                             continue;
                         }
@@ -916,11 +935,16 @@ impl KubernetesEntityBuilder {
             // field requirements: the field path below the object; the field of a missing object is "" (Go). The key is taken
             // to be the JSON path of the object, as the schema generator names attributes (a built-in whose field selector
             // key differs from its JSON path, such as Event `source`, is not expressed: no declared String at that path).
-            for requirement in &attributes.field_selector {
+            for requirement in attributes
+                .field_selector
+                .iter()
+                .take(MAX_SELECTOR_REQUIREMENTS)
+            {
                 let path: Vec<&str> = requirement.key.split('.').collect();
                 let mut full_path = vec!["stored", version];
                 full_path.extend(path.iter().copied());
-                if path.iter().any(|part| part.is_empty())
+                if requirement.values.len() > MAX_REQUIREMENT_VALUES
+                    || path.iter().any(|part| part.is_empty())
                     || !matches!(declared(&full_path), Some(SchemaType::String))
                 {
                     continue;
@@ -946,7 +970,20 @@ impl KubernetesEntityBuilder {
         }
         format!(
             "permit (principal, action, resource) when {{ {} }};",
-            clauses.join(" && ")
+            conjunction(&clauses)
         )
+    }
+}
+
+/// `a && b && ...` as a balanced tree, `((a && b) && (c && d))`: Cedar and SymCC recurse over the tree, and a
+/// chain as deep as the number of clauses overflows the stack of a thread long before the selector limits.
+fn conjunction(clauses: &[String]) -> String {
+    match clauses {
+        [] => "true".to_string(),
+        [clause] => clause.clone(),
+        _ => {
+            let (left, right) = clauses.split_at(clauses.len() / 2);
+            format!("({}) && ({})", conjunction(left), conjunction(right))
+        }
     }
 }
