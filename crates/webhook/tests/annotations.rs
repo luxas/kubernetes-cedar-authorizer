@@ -1,5 +1,5 @@
-//! The resource mapping comes from annotations of the schema: `@apiGroup` on a namespace, `@resource` and
-//! `@subresource` on an entity type.
+//! The resource mapping comes from the schema as the schema generator names it: `@apiGroup` on a
+//! namespace, and in it an entity type named `<resource>` or `<resource>_<subresource>`.
 
 use kca_core::kubernetes::ResourceType;
 use kubernetes_cedar_authorizer::config::resource_types_of_schema;
@@ -7,7 +7,8 @@ use kubernetes_cedar_authorizer::config::resource_types_of_schema;
 const PRINCIPALS: &str = r#"
 namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String };
-  action "create" appliesTo { principal: [User], resource: [core::ConfigMap], context: {} };
+  entity Resource = { "apiGroup": String, "resourceCombined": String };
+  action "create" appliesTo { principal: [User], resource: [core::configmaps], context: {} };
 }
 "#;
 
@@ -30,17 +31,23 @@ fn resource_type(
 }
 
 #[test]
-fn the_annotations_give_the_resource_types() {
+fn the_names_give_the_resource_types() {
     let text = schema(
         r#"@apiGroup("")
 namespace core {
-  @resource("configmaps") entity ConfigMap = { "apiGroup": String, "resource": String };
-  @resource("configmaps") @subresource("status") entity ConfigMapStatus = { "apiGroup": String, "resource": String };
-  entity NotAResource = { "x": String };
+  entity configmaps = { "apiGroup": String, "resourceCombined": String };
+  entity configmaps_status = { "apiGroup": String, "resourceCombined": String };
+  entity serviceaccounts_token = { "apiGroup": String, "resourceCombined": String };
+  entity V1ConfigMap = { "x": String };
+  entity StringToStringMap = { "keys": Set<String> } tags String;
 }
 @apiGroup("apps")
 namespace apps {
-  @resource("deployments") entity Deployment = { "apiGroup": String, "resource": String };
+  entity deployments = { "apiGroup": String, "resourceCombined": String };
+}
+@apiGroup("rbac.authorization.k8s.io")
+namespace io::k8s::authorization::rbac {
+  entity roles = { "apiGroup": String, "resourceCombined": String };
 }"#,
     );
     let mut got = resource_types_of_schema(&text).unwrap();
@@ -48,90 +55,108 @@ namespace apps {
     assert_eq!(
         got,
         [
-            resource_type("apps", "deployments", "", "apps::Deployment"),
-            resource_type("", "configmaps", "", "core::ConfigMap"),
-            resource_type("", "configmaps", "status", "core::ConfigMapStatus"),
+            resource_type("apps", "deployments", "", "apps::deployments"),
+            resource_type("", "configmaps", "", "core::configmaps"),
+            resource_type("", "configmaps", "status", "core::configmaps_status"),
+            resource_type(
+                "",
+                "serviceaccounts",
+                "token",
+                "core::serviceaccounts_token"
+            ),
+            resource_type(
+                "rbac.authorization.k8s.io",
+                "roles",
+                "",
+                "io::k8s::authorization::rbac::roles"
+            ),
         ]
     );
 }
 
+/// Names that are not `<resource>[_<subresource>]` of lower-case letters and digits are no resource
+/// types: a request never reaches them.
+#[test]
+fn other_names_are_no_resource_types() {
+    for name in [
+        "ConfigMap",
+        "config_maps_status",
+        "configmaps_",
+        "_status",
+        "configMaps",
+    ] {
+        let text = schema(&format!(
+            "@apiGroup(\"\")\nnamespace core {{\n  entity pods = {{ \"apiGroup\": String }};\n  entity {name} = {{ \"apiGroup\": String }};\n}}"
+        ));
+        let got = resource_types_of_schema(&text).unwrap();
+        assert_eq!(got, [resource_type("", "pods", "", "core::pods")], "{name}");
+    }
+}
+
+/// A leftover annotation of the earlier mapping is refused rather than ignored: it could disagree with
+/// the name.
+#[test]
+fn a_resource_annotation_stops_the_start() {
+    for annotation in [r#"@resource("configmaps")"#, r#"@subresource("status")"#] {
+        let text = schema(&format!(
+            "@apiGroup(\"\")\nnamespace core {{\n  {annotation} entity configmaps = {{ \"apiGroup\": String }};\n}}"
+        ));
+        let error = resource_types_of_schema(&text).unwrap_err();
+        assert!(
+            error.contains("core::configmaps") && error.contains("remove the annotation"),
+            "{error}"
+        );
+    }
+}
+
+/// An entity type with the attributes of a resource in a namespace without `@apiGroup` would validate
+/// policies that never apply: refused. The namespaces of the generator that have such types without a
+/// group (`k8s::Resource`) are allowed.
 #[test]
 fn a_resource_in_a_namespace_without_api_group_stops_the_start() {
     let text = schema(
-        r#"namespace core {
-  @resource("configmaps") entity ConfigMap = { "apiGroup": String, "resource": String };
+        r#"@apiGroup("")
+namespace core {
+  entity pods = { "apiGroup": String };
+}
+namespace com::example {
+  entity widgets = { "apiGroup": String, "resourceCombined": String };
 }"#,
     );
     let error = resource_types_of_schema(&text).unwrap_err();
     assert!(
-        error.contains("core::ConfigMap") && error.contains("@apiGroup"),
+        error.contains("com::example::widgets") && error.contains("@apiGroup"),
         "{error}"
     );
+    let without =
+        schema("@apiGroup(\"\")\nnamespace core {\n  entity pods = { \"apiGroup\": String };\n}");
+    assert!(resource_types_of_schema(&without).is_ok());
 }
 
 #[test]
-fn two_entity_types_for_one_resource_stop_the_start() {
+fn a_schema_without_resource_types_stops_the_start() {
     let text = schema(
-        r#"@apiGroup("")
-namespace core {
-  @resource("configmaps") entity ConfigMap = { "apiGroup": String, "resource": String };
-  @resource("configmaps") entity OtherConfigMap = { "apiGroup": String, "resource": String };
+        r#"namespace core {
+  entity configmaps = { "x": String };
 }"#,
     );
     let error = resource_types_of_schema(&text).unwrap_err();
-    assert!(error.contains("two entity types"), "{error}");
+    assert!(error.contains("no resource type"), "{error}");
 }
 
 #[test]
-fn a_schema_without_resource_annotations_stops_the_start() {
-    let text = schema(
-        r#"@apiGroup("")
-namespace core {
-  entity ConfigMap = { "apiGroup": String, "resource": String };
-}"#,
-    );
-    let error = resource_types_of_schema(&text).unwrap_err();
-    assert!(error.contains("no entity type has a @resource"), "{error}");
-}
-
-/// One schema with a single annotated entity type in the core group.
-fn with(group: &str, annotations: &str) -> Result<Vec<ResourceType>, String> {
-    resource_types_of_schema(&schema(&format!(
-        "{group}\nnamespace core {{\n  {annotations} entity ConfigMap = {{ \"apiGroup\": String, \"resource\": String }};\n}}"
-    )))
-}
-
-#[test]
-fn an_annotation_that_cannot_name_a_resource_stops_the_start() {
+fn an_api_group_that_cannot_be_one_stops_the_start() {
+    let with = |group: &str| {
+        resource_types_of_schema(&schema(&format!(
+            "{group}\nnamespace core {{\n  entity configmaps = {{ \"apiGroup\": String }};\n}}"
+        )))
+    };
     // the accepted forms: the core group written as "" or with no value, a group with dots
-    assert!(with(r#"@apiGroup("")"#, r#"@resource("configmaps")"#).is_ok());
-    assert!(with("@apiGroup", r#"@resource("configmaps")"#).is_ok());
-    assert!(with(
-        r#"@apiGroup("rbac.authorization.k8s.io")"#,
-        r#"@resource("roles") @subresource("status")"#
-    )
-    .is_ok());
-    for annotations in [
-        r#"@resource("")"#,
-        "@resource",
-        r#"@resource("ConfigMaps")"#,
-        r#"@resource("config/maps")"#,
-        r#"@resource("configmaps") @subresource("")"#,
-        r#"@resource("configmaps") @subresource("Status")"#,
-        // a typo of @resource leaves the entity type unmapped, and the @subresource names no resource
-        r#"@resources("configmaps") @subresource("status")"#,
-    ] {
-        // another entity type keeps the schema from having no resource at all
-        let text = schema(&format!(
-            "@apiGroup(\"\")\nnamespace core {{\n  @resource(\"pods\") entity Pod = {{ \"apiGroup\": String }};\n  {annotations} entity ConfigMap = {{ \"apiGroup\": String }};\n}}"
-        ));
-        assert!(
-            resource_types_of_schema(&text).is_err(),
-            "{annotations} must not load"
-        );
-    }
+    assert!(with(r#"@apiGroup("")"#).is_ok());
+    assert!(with("@apiGroup").is_ok());
+    assert!(with(r#"@apiGroup("rbac.authorization.k8s.io")"#).is_ok());
     for group in [r#"@apiGroup("apps/v1")"#, r#"@apiGroup("Apps")"#] {
-        let error = with(group, r#"@resource("configmaps")"#).unwrap_err();
+        let error = with(group).unwrap_err();
         assert!(error.contains("@apiGroup"), "{error}");
     }
 }

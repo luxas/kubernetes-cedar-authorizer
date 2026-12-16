@@ -10,8 +10,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-pub const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/integration/data/table.cedarschema");
-pub const POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/integration/data/table.cedar");
+pub const SCHEMA: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/integration/data/table.cedarschema"
+);
+pub const POLICIES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/integration/data/table.cedar"
+);
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 

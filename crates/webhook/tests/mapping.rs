@@ -16,21 +16,21 @@ namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
   entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
-  action "create", "update", "delete" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap, core::ConfigMapStatus, core::Namespace, apps::Deployment], context: {} };
+  action "create", "update", "delete" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps, core::configmaps_status, core::namespaces, apps::deployments], context: {} };
 }
 @apiGroup("")
 namespace core {
   type V = { "metadata"?: meta::ObjectMeta };
-  @resource("configmaps") entity ConfigMap = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+  entity configmaps = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
                        "request"?: { "v1"?: V }, "stored"?: { "v1"?: V } };
-  @resource("configmaps") @subresource("status") entity ConfigMapStatus = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+  entity configmaps_status = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
                              "request"?: { "v1"?: V, "v2"?: V }, "stored"?: { "v1"?: V, "v2"?: V } };
-  @resource("namespaces") entity Namespace = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+  entity namespaces = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
                        "request"?: { "v1"?: V }, "stored"?: { "v1"?: V } };
 }
 @apiGroup("apps")
 namespace apps {
-  @resource("deployments") entity Deployment = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+  entity deployments = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
                         "request"?: { "v1"?: core::V }, "stored"?: { "v1"?: core::V } };
 }
 "#;
@@ -38,7 +38,7 @@ namespace apps {
 /// `e2e-sar`: decided at authorization, one forbid per SubjectAccessReview field.
 /// `e2e-acr`: decided at admission, one forbid per AdmissionRequest field.
 const POLICIES: &str = r#"
-permit(principal is k8s::User, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-sar" };
+permit(principal is k8s::User, action == k8s::Action::"update", resource is core::configmaps_status) when { principal.username == "e2e-sar" };
 forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal has uid && principal.uid == "u-9" };
 forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal.groups.contains("g9") };
 forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { principal.extra has k && principal.extra.k.contains("v9") };
@@ -46,27 +46,27 @@ forbid(principal, action, resource) when { principal.username == "e2e-sar" } unl
 forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { resource has namespace && resource.namespace == "ns9" };
 forbid(principal, action, resource) when { principal.username == "e2e-sar" } unless { resource has subresource && resource.subresource == "status" };
 
-permit(principal is k8s::User, action == k8s::Action::"update", resource is core::ConfigMapStatus)
+permit(principal is k8s::User, action == k8s::Action::"update", resource is core::configmaps_status)
   when { principal.username == "e2e-acr" && resource has request && resource.request has v2 && resource.request.v2 has metadata
          && resource.request.v2.metadata has labels && resource.request.v2.metadata.labels has tier && resource.request.v2.metadata.labels.tier == "new9" };
-forbid(principal, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-acr" }
+forbid(principal, action == k8s::Action::"update", resource is core::configmaps_status) when { principal.username == "e2e-acr" }
   unless { resource has stored && resource.stored has v2 && resource.stored.v2 has metadata && resource.stored.v2.metadata has labels
            && resource.stored.v2.metadata.labels has tier && resource.stored.v2.metadata.labels.tier == "old9" };
-forbid(principal, action == k8s::Action::"update", resource is core::ConfigMapStatus) when { principal.username == "e2e-acr" }
+forbid(principal, action == k8s::Action::"update", resource is core::configmaps_status) when { principal.username == "e2e-acr" }
   unless { resource has name && resource.name == "n9" };
 forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal has uid && principal.uid == "u-9" };
 forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal.groups.contains("g9") };
 forbid(principal, action == k8s::Action::"update", resource) when { principal.username == "e2e-acr" } unless { principal.extra has k && principal.extra.k.contains("v9") };
 
-permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap)
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps)
   when { principal.username == "e2e-acr" && resource has name && resource.name == "obj9" };
 
-permit(principal is k8s::User, action == k8s::Action::"create", resource is core::Namespace)
+permit(principal is k8s::User, action == k8s::Action::"create", resource is core::namespaces)
   when { principal.username == "e2e-ns" && resource has name && resource.name like "team-*" };
-forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::Namespace)
+forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::namespaces)
   when { principal.username == "e2e-ns" && resource has namespace && resource.namespace == "team-locked" };
 
-permit(principal is k8s::User, action == k8s::Action::"create", resource is apps::Deployment)
+permit(principal is k8s::User, action == k8s::Action::"create", resource is apps::deployments)
   when { principal.username == "e2e-dep" && resource has request && resource.request has v1 && resource.request.v1 has metadata
          && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "d9" };
 "#;
@@ -116,7 +116,10 @@ fn decision_of_status(status: &Value) -> &'static str {
         "Conditional"
     } else if status["allowed"] == true {
         "Allow"
-    } else if status["denied"] == true {
+    } else if status["denied"] == true
+        || status["reason"] == "no allow policy matched, or a forbid policy matched"
+    {
+        // a Deny of the policies is answered NoOpinion with this reason
         "Deny"
     } else {
         "NoOpinion"
@@ -158,7 +161,7 @@ fn every_subject_access_review_field_reaches_the_principal_and_the_resource() {
             Box::new(|b| b["spec"]["resourceAttributes"]["namespace"] = json!("other")),
             "Deny",
         ),
-        // without the subresource the request is on core::ConfigMap, where no permit is
+        // without the subresource the request is on core::configmaps, where no permit is
         (
             "subresource",
             Box::new(|b| b["spec"]["resourceAttributes"]["subresource"] = json!("")),
@@ -251,11 +254,15 @@ fn every_admission_request_field_reaches_the_entities() {
         "every field as the policies want it"
     );
     let rows: Vec<(&str, Box<dyn Fn(&mut Value)>, &str)> = vec![
-        ("name", Box::new(|a| a["name"] = json!("other")), "Deny"),
+        (
+            "name",
+            Box::new(|a| a["name"] = json!("other")),
+            "NoOpinion",
+        ),
         (
             "oldObject",
             Box::new(|a| a["oldObject"] = labelled("v2", "other")),
-            "Deny",
+            "NoOpinion",
         ),
         (
             "object",
@@ -266,17 +273,17 @@ fn every_admission_request_field_reaches_the_entities() {
         (
             "requestKind",
             Box::new(|a| a["requestKind"]["version"] = json!("v1")),
-            "Deny",
+            "NoOpinion",
         ),
         (
             "requestResource",
             Box::new(|a| a["requestResource"]["resource"] = json!("secrets")),
-            "Deny",
+            "NoOpinion",
         ),
         (
             "requestSubResource",
             Box::new(|a| a["requestSubResource"] = json!("")),
-            "Deny",
+            "NoOpinion",
         ),
     ];
     for (field, change, expected) in rows {
@@ -356,7 +363,7 @@ fn the_groups_and_extra_of_the_admission_request_reach_the_principal() {
 /// username when there is no uid). At admission the principal is built from `userInfo`: the same user
 /// gives the same id. Another uid gives another entity id, so the principal the residual names is not
 /// in the entities; for this policy (`forbid ... unless { principal has uid && ... }`) the `has` is
-/// then false and the forbid denies. A forbid of the form `when { principal has uid && ... }` would
+/// then false and the forbid applies. A forbid of the form `when { principal has uid && ... }` would
 /// not apply in that case. Only a pair of reviews that disagree about the user reaches this; the API
 /// server sends the same user in both.
 #[test]
@@ -375,13 +382,13 @@ fn a_principal_left_open_at_authorization_is_rebuilt_from_the_user_info() {
         labelled("v2", "old9"),
     );
     same_user["userInfo"]["uid"] = json!("");
-    // the same user without a uid: the forbid on the uid applies
-    assert_eq!(evaluate(&service, &decision, &same_user), "Deny");
+    // the same user without a uid: the forbid on the uid applies (a forbid condition is NoOpinion)
+    assert_eq!(evaluate(&service, &decision, &same_user), "NoOpinion");
     let mut other_uid = same_user.clone();
     other_uid["userInfo"]["uid"] = json!("u-9");
     assert_eq!(
         evaluate(&service, &decision, &other_uid),
-        "Deny",
+        "NoOpinion",
         "another principal than the one authorized"
     );
 }
@@ -397,7 +404,7 @@ fn residual_policies_carry_no_principal_reference() {
     let issued = status(&service, &sar("e2e-acr", "update", "status", "", "ns9"));
     let map = &issued["conditionalDecision"]["conditionsMap"];
     let mut texts = 0;
-    for list in ["denyConditions", "allowConditions"] {
+    for list in ["denyConditions", "noOpinionConditions", "allowConditions"] {
         for condition in map[list].as_array().into_iter().flatten() {
             let text = condition["condition"].as_str().unwrap();
             texts += 1;
@@ -439,7 +446,7 @@ fn an_empty_namespace_at_authorization_is_read_from_the_admission_request() {
     assert_eq!(evaluate(&service, &decision, &with_namespace), "Allow");
     let mut without = with_namespace.clone();
     without["namespace"] = json!("");
-    assert_eq!(evaluate(&service, &decision, &without), "Deny");
+    assert_eq!(evaluate(&service, &decision, &without), "NoOpinion");
 }
 
 /// Creating a Namespace with `metadata.name`: the SubjectAccessReview has no namespace and no name
@@ -472,10 +479,10 @@ fn a_namespace_create_gets_its_namespace_from_the_admission_request() {
         a
     };
     assert_eq!(evaluate(&service, &decision, &create("team-a")), "Allow");
-    // the forbid reads the namespace the AdmissionRequest carries
+    // the forbid reads the namespace the AdmissionRequest carries (a forbid condition is NoOpinion)
     assert_eq!(
         evaluate(&service, &decision, &create("team-locked")),
-        "Deny"
+        "NoOpinion"
     );
     assert_eq!(evaluate(&service, &decision, &create("other")), "NoOpinion");
 }

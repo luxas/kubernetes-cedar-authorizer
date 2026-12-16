@@ -3,15 +3,17 @@
 //! the process with an error naming what is wrong, so `/readyz` never answers for a half-loaded
 //! authorizer.
 //!
-//! The resource mapping comes from annotations of the schema:
+//! The resource mapping comes from the schema, named as the schema generator (`crates/schema`) names it:
 //! - a namespace carries `@apiGroup("<group>")` (`""` for the core group);
-//! - an entity type that describes a resource carries `@resource("<plural>")` and, for a subresource,
-//!   `@subresource("<name>")`.
+//! - in such a namespace, an entity type named `<resource>` describes the resource, and one named
+//!   `<resource>_<subresource>` its subresource (`core::pods`, `core::pods_exec`,
+//!   `core::serviceaccounts_token`). Resource and subresource names are lower-case letters and digits;
+//!   an entity type whose name is not of that form (`V1Pod`, `StringToStringMap`) is no resource.
 //!
-//! An entity type with `@resource` in a namespace without `@apiGroup`, a `@resource` or `@subresource`
-//! that is empty or cannot be a resource name (lower-case letters, digits, `-` and `.`), an `@apiGroup`
-//! that cannot be an API group, a `@subresource` without `@resource`, and two entity types for the same
-//! `(group, resource, subresource)`, are start-up errors.
+//! Start-up errors: an `@apiGroup` that cannot be an API group; a `@resource` or `@subresource`
+//! annotation (the name carries the resource); an entity type that has the attributes of a resource
+//! (`apiGroup`) in a namespace without `@apiGroup` other than `k8s`, `k8s::nonresource` and `meta`, since
+//! no request would ever reach it; and a schema without any resource type.
 
 use kca_core::cedar_adapter::{split_policies, Policies, Schema};
 use kca_core::kubernetes::{KubernetesAuthorizer, ResourceType};
@@ -22,12 +24,16 @@ use std::path::Path;
 /// The greatest number of conditions of one `ConditionsMap` (`+k8s:maxItems=128`, `conditionsmap.go`).
 pub const CONDITION_LIMIT: usize = 128;
 
-/// The resource types the annotations of a schema (Cedar schema syntax) describe.
+/// The namespaces without `@apiGroup` that may declare entity types with resource attributes: the
+/// principals and the untyped resource of the generator, its non-resource URLs, and its object types.
+const NAMESPACES_WITHOUT_GROUP: [&str; 3] = ["k8s", "k8s::nonresource", "meta"];
+
+/// The resource types a schema (Cedar schema syntax) describes, read from `@apiGroup` and the entity type
+/// names.
 pub fn resource_types_of_schema(schema_text: &str) -> Result<Vec<ResourceType>, String> {
     let json = Schema::to_json(schema_text).map_err(|error| format!("schema: {error}"))?;
     let namespaces = json.as_object().ok_or("schema: not a JSON object")?;
     let mut resource_types = Vec::new();
-    let mut seen = BTreeSet::new();
     for (namespace, definition) in namespaces {
         let api_group = annotation(definition, "apiGroup");
         if let Some(group) = &api_group {
@@ -42,29 +48,27 @@ pub fn resource_types_of_schema(schema_text: &str) -> Result<Vec<ResourceType>, 
             } else {
                 format!("{namespace}::{name}")
             };
-            let Some(resource) = annotation(entity_type, "resource") else {
-                if annotation(entity_type, "subresource").is_some() {
+            for key in ["resource", "subresource"] {
+                if annotation(entity_type, key).is_some() {
                     return Err(format!(
-                        "schema: {entity_type_name} has @subresource, but no @resource"
+                        "schema: {entity_type_name} has @{key}: the entity type name carries the resource ({namespace}::<resource> or {namespace}::<resource>_<subresource>); remove the annotation"
+                    ));
+                }
+            }
+            let Some(api_group) = api_group.clone() else {
+                let resource_shaped = entity_type["shape"]["attributes"]
+                    .as_object()
+                    .is_some_and(|attributes| attributes.contains_key("apiGroup"));
+                if resource_shaped && !NAMESPACES_WITHOUT_GROUP.contains(&namespace.as_str()) {
+                    return Err(format!(
+                        "schema: {entity_type_name} has the attributes of a resource, but its namespace has no @apiGroup: no request would reach it"
                     ));
                 }
                 continue;
             };
-            check_name(&resource, "@resource", &entity_type_name, false)?;
-            let Some(api_group) = api_group.clone() else {
-                return Err(format!(
-                    "schema: {entity_type_name} has @resource, but its namespace has no @apiGroup"
-                ));
+            let Some((resource, subresource)) = resource_of_name(name) else {
+                continue;
             };
-            let subresource = annotation(entity_type, "subresource").unwrap_or_default();
-            if annotation(entity_type, "subresource").is_some() {
-                check_name(&subresource, "@subresource", &entity_type_name, false)?;
-            }
-            if !seen.insert((api_group.clone(), resource.clone(), subresource.clone())) {
-                return Err(format!(
-                    "schema: two entity types for group {api_group:?}, resource {resource:?}, subresource {subresource:?}"
-                ));
-            }
             resource_types.push(ResourceType {
                 api_group,
                 resource,
@@ -74,9 +78,23 @@ pub fn resource_types_of_schema(schema_text: &str) -> Result<Vec<ResourceType>, 
         }
     }
     if resource_types.is_empty() {
-        return Err("schema: no entity type has a @resource annotation".into());
+        return Err("schema: no resource type: no namespace with @apiGroup declares an entity type named <resource> or <resource>_<subresource>".into());
     }
     Ok(resource_types)
+}
+
+/// `<resource>` or `<resource>_<subresource>`, each lower-case letters and digits: the generator's name
+/// of the entity type of a resource (`resource.replace("/", "_")`).
+fn resource_of_name(name: &str) -> Option<(String, String)> {
+    let part = |value: &str| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    };
+    let (resource, subresource) = name.split_once('_').unwrap_or((name, ""));
+    let subresource_ok = subresource.is_empty() && !name.contains('_') || part(subresource);
+    (part(resource) && subresource_ok).then(|| (resource.to_string(), subresource.to_string()))
 }
 
 /// An error unless `value` can be the name of a resource, a subresource or (if `may_be_empty`) an API

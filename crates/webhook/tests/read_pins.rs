@@ -6,7 +6,7 @@ mod common;
 use serde_json::{json, Value};
 
 const POLICIES: &str = r#"
-permit(principal is k8s::User, action, resource is core::ConfigMap) when { principal.username == "e2e-reader" };
+permit(principal is k8s::User, action, resource is core::configmaps) when { principal.username == "e2e-reader" };
 "#;
 
 fn status(service: &kubernetes_cedar_authorizer::service::Service, spec: Value) -> Value {

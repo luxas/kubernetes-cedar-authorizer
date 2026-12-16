@@ -18,7 +18,6 @@ namespace io::k8s::authentication {
 
 namespace k8s {
   entity Namespace = {
-    "metadata": meta::V1ObjectMeta,
     "name": __cedar::String
   };
 
@@ -173,12 +172,12 @@ namespace meta {
 
   entity V1ObjectMeta = {
     "annotations": StringToStringMap,
-    "creationTimestamp": __cedar::String,
+    "creationTimestamp"?: __cedar::String,
     "deletionTimestamp"?: __cedar::String,
     "finalizers": Set<__cedar::String>,
     "generateName"?: __cedar::String,
     "labels": StringToStringMap,
-    "resourceVersion": __cedar::String,
+    "resourceVersion"?: __cedar::String,
     "uid"?: __cedar::String
   };
 }

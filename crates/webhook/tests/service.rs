@@ -41,10 +41,19 @@ fn unconditional_decisions_have_the_status_shape_of_their_type() {
         (json!(true), Value::Null),
         "{allow}"
     );
+    // a matching forbid: NoOpinion with the reason, `denied` unset, so a later authorizer still decides
     let deny = status_of(&service.authorize(&sar("e2e-deny", "delete", "cm", Some(&FIVE))));
     assert_eq!(
-        (deny["allowed"].clone(), deny["denied"].clone()),
-        (json!(false), json!(true)),
+        (
+            deny["allowed"].clone(),
+            deny["denied"].clone(),
+            deny["reason"].clone()
+        ),
+        (
+            json!(false),
+            Value::Null,
+            json!("no allow policy matched, or a forbid policy matched")
+        ),
         "{deny}"
     );
     let none = status_of(&service.authorize(&sar("someone-else", "delete", "cm", Some(&FIVE))));
@@ -72,7 +81,9 @@ fn a_conditional_decision_goes_only_to_a_client_that_handles_all_five_types() {
     let decision = &aware["conditionalDecision"];
     assert_eq!(decision["type"], "ConditionsMap");
     let allow = &decision["conditionsMap"]["allowConditions"][0];
-    let deny = &decision["conditionsMap"]["denyConditions"][0];
+    // the residual forbid goes out as a NoOpinion condition
+    assert!(decision["conditionsMap"]["denyConditions"].is_null());
+    let deny = &decision["conditionsMap"]["noOpinionConditions"][0];
     assert!(
         allow["id"]
             .as_str()
@@ -83,7 +94,8 @@ fn a_conditional_decision_goes_only_to_a_client_that_handles_all_five_types() {
     assert_eq!(allow["type"], "kubernetes.cedarpolicy.com/residual-policy");
     assert_eq!(allow["description"], "policy0");
     assert_eq!(deny["description"], "policy1");
-    // the same request, from a client that lacks Union, or has no options: the fold (Deny: there is a Deny condition)
+    // the same request, from a client that lacks Union, or has no options: the fold (Deny: there is a Deny
+    // condition), answered NoOpinion with the reason
     for handled in [
         Some(&FIVE[..4]),
         Some(&["Allow", "Deny", "NoOpinion"][..]),
@@ -92,8 +104,16 @@ fn a_conditional_decision_goes_only_to_a_client_that_handles_all_five_types() {
     ] {
         let folded = status_of(&service.authorize(&sar("e2e-a", "create", "", handled)));
         assert_eq!(
-            (folded["allowed"].clone(), folded["denied"].clone()),
-            (json!(false), json!(true)),
+            (
+                folded["allowed"].clone(),
+                folded["denied"].clone(),
+                folded["reason"].clone()
+            ),
+            (
+                json!(false),
+                Value::Null,
+                json!("no allow policy matched, or a forbid policy matched")
+            ),
             "{handled:?}: {folded}"
         );
         assert!(folded.get("conditionalDecision").is_none());
@@ -138,21 +158,23 @@ fn conditions_are_evaluated_on_the_object_and_the_uid_is_copied() {
         json!({"uid": "uid-1", "decision": {"type": "Allow", "allow": {}}})
     );
     let bad = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x", "labels": {"tier": "bad"}}});
-    let denied =
+    // the forbid holds: its condition is a NoOpinion condition, so the webhook abstains
+    let abstained =
         response_of(&service.conditions_review(&acr(map.clone(), "e2e-a", "uid-2", bad, "v1")));
     assert_eq!(
-        denied,
-        json!({"uid": "uid-2", "decision": {"type": "Deny", "deny": {}}})
+        abstained,
+        json!({"uid": "uid-2", "decision": {"type": "NoOpinion", "noOpinion": {}}})
     );
     let unnamed = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {}});
     let none =
         response_of(&service.conditions_review(&acr(map.clone(), "e2e-a", "uid-3", unnamed, "v1")));
     assert_eq!(none["decision"]["type"], "NoOpinion");
-    // the version the schema does not have: fail closed to Deny (a Deny condition is in the map)
+    // a version the schema does not have: the object has no typed version, so neither the permit nor the
+    // forbid on request.v1 applies (the version alone never denies)
     let v9 = json!({"apiVersion": "v9", "kind": "ConfigMap", "metadata": {"name": "x"}});
-    let closed =
+    let untyped =
         response_of(&service.conditions_review(&acr(map.clone(), "e2e-a", "uid-4", v9, "v9")));
-    assert_eq!(closed["decision"]["type"], "Deny");
+    assert_eq!(untyped["decision"]["type"], "NoOpinion");
     // the counters count requests per user
     let counters: Value = serde_json::from_slice(&service.counters().unwrap().body).unwrap();
     assert_eq!(counters, json!({"conditionsReviewsByUser": {"e2e-a": 4}}));
@@ -374,11 +396,11 @@ fn the_webhook_passes_the_condition_limit_to_the_core() {
     );
     let policies = |count: usize| {
         let mut text = String::from(
-            r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when { principal.username == "e2e-many" };"#,
+            r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps) when { principal.username == "e2e-many" };"#,
         );
         for n in 0..count {
             text.push_str(&format!(
-                r#"forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-many" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "n{n}" }};"#
+                r#"forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps) when {{ principal.username == "e2e-many" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "n{n}" }};"#
             ));
         }
         text
@@ -394,7 +416,11 @@ fn the_webhook_passes_the_condition_limit_to_the_core() {
     );
     let beyond = decide(128);
     assert!(beyond.get("conditionalDecision").is_none(), "{beyond}");
-    assert_eq!(beyond["denied"], true, "{beyond}");
+    assert_eq!(beyond["denied"], Value::Null, "{beyond}");
+    assert_eq!(
+        beyond["reason"], "no allow policy matched, or a forbid policy matched",
+        "{beyond}"
+    );
 }
 
 #[test]
@@ -415,17 +441,31 @@ fn a_map_the_api_server_would_refuse_is_folded_not_sent() {
             allow_conditions: allow,
         })
     };
-    // a valid map is sent as it is
-    let sent = aware_status(map(vec![condition("example.com/d", 10)], vec![]));
+    // a valid map is sent, its forbids as NoOpinion conditions
+    let sent = aware_status(map(
+        vec![condition("example.com/d", 10)],
+        vec![condition("example.com/a", 1)],
+    ));
     assert_eq!(sent["conditionalDecision"]["type"], "ConditionsMap");
-    // an oversized Deny condition: the fold is Deny
+    let sent_map = &sent["conditionalDecision"]["conditionsMap"];
+    assert!(sent_map["denyConditions"].is_null(), "{sent}");
+    assert_eq!(sent_map["noOpinionConditions"][0]["id"], "example.com/d");
+    assert_eq!(sent_map["allowConditions"][0]["id"], "example.com/a");
+    // only forbids: no condition could allow, so the answer is NoOpinion at once
+    let only_forbids = aware_status(map(vec![condition("example.com/d", 10)], vec![]));
+    assert_eq!(
+        only_forbids,
+        json!({"allowed": false, "reason": "no allow policy matched, or a forbid policy matched"})
+    );
+    // an oversized Deny condition: the fold is Deny, answered NoOpinion with the reason, as every Deny of the
+    // policies is
     let folded = aware_status(map(
         vec![condition("example.com/d", 10241)],
         vec![condition("example.com/a", 1)],
     ));
     assert_eq!(
         folded,
-        json!({"allowed": false, "denied": true, "reason": "denied by the Cedar policies"})
+        json!({"allowed": false, "reason": "no allow policy matched, or a forbid policy matched"})
     );
     // an oversized Allow condition and no Deny condition: the fold is NoOpinion
     let folded = aware_status(map(vec![], vec![condition("example.com/a", 10241)]));
@@ -476,15 +516,16 @@ fn an_oversized_residual_is_denied_through_authorize() {
     // a forbid whose residual is above 10240 bytes: a long literal compared with the object
     let long = "x".repeat(11000);
     let policies = format!(
-        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-big" && resource has request }};
-           forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when {{ principal.username == "e2e-big" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "{long}" }};"#
+        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps) when {{ principal.username == "e2e-big" && resource has request }};
+           forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps) when {{ principal.username == "e2e-big" && resource has request && resource.request has v1 && resource.request.v1 has metadata && resource.request.v1.metadata has name && resource.request.v1.metadata.name == "{long}" }};"#
     );
     let service = common::service_with(&policies, false);
     let status = status_of(&service.authorize(&sar("e2e-big", "create", "", Some(&FIVE))));
-    // the client handles conditions, but the forbid cannot be sent: Deny
+    // the client handles conditions, but the forbid cannot be sent: the fold is Deny, answered NoOpinion with
+    // the reason
     assert_eq!(
         status,
-        json!({"allowed": false, "denied": true, "reason": "denied by the Cedar policies"})
+        json!({"allowed": false, "reason": "no allow policy matched, or a forbid policy matched"})
     );
 }
 
@@ -502,7 +543,8 @@ fn a_panic_in_the_evaluation_fails_closed_on_both_endpoints() {
         );
     }
     let object = json!({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "x"}});
-    // the map has a Deny condition: its failure decision is Deny
+    // the map has a NoOpinion condition (the residual forbid) and an Allow condition: its failure decision
+    // is NoOpinion
     let reply = response_of(&panicking.conditions_review(&acr(
         map.clone(),
         "e2e-a",
@@ -510,13 +552,25 @@ fn a_panic_in_the_evaluation_fails_closed_on_both_endpoints() {
         object.clone(),
         "v1",
     )));
+    assert_eq!(reply["decision"]["type"], "NoOpinion");
+    // a map with a Deny condition (sent by another issuer): the failure decision is Deny
+    let mut with_deny = map.clone();
+    with_deny["conditionsMap"]["denyConditions"] =
+        with_deny["conditionsMap"]["noOpinionConditions"].clone();
+    let reply = response_of(&panicking.conditions_review(&acr(
+        with_deny,
+        "e2e-a",
+        "u",
+        object.clone(),
+        "v1",
+    )));
     assert_eq!(reply["decision"]["type"], "Deny");
-    // without a Deny condition the failure decision is NoOpinion
+    // without a Deny or NoOpinion condition the failure decision is NoOpinion
     let mut allow_only = map;
     allow_only["conditionsMap"]
         .as_object_mut()
         .unwrap()
-        .remove("denyConditions");
+        .remove("noOpinionConditions");
     let reply =
         response_of(&panicking.conditions_review(&acr(allow_only, "e2e-a", "u", object, "v1")));
     assert_eq!(reply["decision"]["type"], "NoOpinion");
@@ -534,8 +588,8 @@ fn a_policy_file_without_policies_stops_the_start() {
 fn a_policy_that_does_not_fit_the_schema_stops_the_start_and_is_named() {
     let error = config::load_texts(
         common::SCHEMA,
-        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap);
-           permit(principal is k8s::User, action == k8s::Action::"create", resource is core::ConfigMap) when { principal.nme == "x" };"#,
+        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps);
+           permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps) when { principal.nme == "x" };"#,
     )
     .err()
     .expect("must not load");

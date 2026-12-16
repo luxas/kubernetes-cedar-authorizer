@@ -8,6 +8,7 @@
 
 use crate::wire::*;
 use kca_core::conditions_aware_decision::ConditionsAwareDecision;
+use kca_core::conditions_map::ConditionsMap;
 use kca_core::decision::Decision;
 use kca_core::kubernetes::KubernetesAuthorizer;
 use serde_json::{json, Value};
@@ -97,7 +98,7 @@ impl Service {
                     if aware {
                         aware_status(self.authorizer.conditions_aware_authorize(&attributes))
                     } else {
-                        unconditional_status(self.authorizer.authorize(&attributes))
+                        policies_status(self.authorizer.authorize(&attributes))
                     }
                 }))
                 .unwrap_or_else(|_| unconditional_status(Decision::Deny))
@@ -173,11 +174,39 @@ impl Service {
 /// issues either today; this is the guard if it ever did.
 pub fn aware_status(decision: ConditionsAwareDecision) -> Value {
     match decision {
-        ConditionsAwareDecision::Unconditional(decision) => unconditional_status(decision),
+        ConditionsAwareDecision::Unconditional(decision) => policies_status(decision),
         ConditionsAwareDecision::ConditionsMap(map) if conditions_map_is_valid(&map) => {
-            conditional_status(&map)
+            let map = forbids_as_no_opinion(map);
+            if map.allow_conditions.is_empty() {
+                // only forbids could apply: no condition can allow, and a map needs an Allow or a Deny
+                // condition, so the answer is NoOpinion now
+                policies_status(Decision::Deny)
+            } else {
+                conditional_status(&map)
+            }
         }
-        other => unconditional_status(other.fold_down()),
+        other => policies_status(other.fold_down()),
+    }
+}
+
+/// A residual forbid goes out as a NoOpinion condition, as the earlier webhook sent it (`DenyNoOpinion`): if
+/// it is true the webhook abstains and a later authorizer such as RBAC decides. The order Deny > NoOpinion >
+/// Allow keeps it above every Allow condition.
+fn forbids_as_no_opinion(mut map: ConditionsMap) -> ConditionsMap {
+    let forbids = std::mem::take(&mut map.deny_conditions);
+    map.no_opinion_conditions.splice(0..0, forbids);
+    map
+}
+
+/// The `status` of an unconditional decision of the policies. A Deny of the policies, a forbid that matches
+/// outright, is answered NoOpinion with the reason (`status.denied` unset), as the earlier authorizer answered
+/// it: a later authorizer such as RBAC still decides.
+pub fn policies_status(decision: Decision) -> Value {
+    match decision {
+        Decision::Deny => {
+            json!({"allowed": false, "reason": "no allow policy matched, or a forbid policy matched"})
+        }
+        other => unconditional_status(other),
     }
 }
 

@@ -3,9 +3,10 @@
 //! `data/authorize_cases.yaml` holds 34 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional`, `deny` or `no_opinion`), and 2 rows that check the form of a conditional answer and of
 //! an allow. The reviews are sent as a v1.38 API server sends them: they say that the client handles all
-//! five decision types. The server loads `data/table.cedarschema` and `data/table.cedar`. Every answer is
-//! decoded into the hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs cvc5 and the tools of
-//! `support/server.rs`.
+//! five decision types. The server loads `data/table.cedarschema` and `data/table.cedar`: the schema and
+//! policies of the earlier authorizer's table, except that the namespace-label permit reads the label of the
+//! pod in the request, since the namespace object is not shown to policies. Every answer is decoded into the
+//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs cvc5 and the tools of `support/server.rs`.
 //!
 //! Each case has a status. `live`: the answer comes from the policies. `ignored`: an allow or a conditional
 //! answer that this version does not give, with the reason; it is not sent. `vacuous`: the expected

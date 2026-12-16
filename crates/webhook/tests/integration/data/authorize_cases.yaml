@@ -1,7 +1,8 @@
 # Each case is a SubjectAccessReview spec and the expected answer of the binary over HTTPS: allow,
-# conditional, deny or no_opinion. status: live (the answer comes from the policies), ignored (an allow
-# or a conditional answer this version does not give; reason says why), vacuous (the expected no_opinion
-# is given for the reason named, not because of the policies; the case runs and is counted).
+# conditional, deny or no_opinion. note: why an expected answer changed. status: live (the answer comes
+# from the policies), ignored (an allow or a conditional answer this version does not give; reason says
+# why), vacuous (the expected no_opinion is given for the reason named, not because of the policies; the
+# case runs and is counted).
 # detail_rows check the form of a conditional answer and of an allow.
 cases:
 - id: superadmin-can-do-anything-on-any-verb
@@ -102,8 +103,7 @@ cases:
       resource: pods
       namespace: supersecret
       name: ''
-  expected: deny
-  note: "was no_opinion: the earlier authorizer answered a matching forbid with NoOpinion; a forbid is Deny"
+  expected: no_opinion
 - id: anonymous-user-can-get-openapi-v2
   description: anonymous user can get openapi v2
   status: ignored

@@ -177,16 +177,11 @@ pub static PRINCIPAL_NODE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrap
 // TODO: Generate a random UID if the user UID is empty
 // TODO: Generate the entity ID for all resources non-deterministically, so users can't "abuse" it.
 
-// ID is .metadata.uid of Namespace. Or maybe just the name?
+// The id is the namespace name. The authorizer is shown neither review's namespace object, so the
+// entity has no metadata: an attribute it cannot fill would make a `has` guard silently false.
 pub static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "Namespace").unwrap(),
-    attrs: BTreeMap::from([
-        ("name".into(), TypeWrapper::String.required()),
-        (
-            "metadata".into(),
-            TypeWrapper::CommonRef(ENTITY_OBJECTMETA.name.full_name()).required(),
-        ),
-    ]),
+    attrs: BTreeMap::from([("name".into(), TypeWrapper::String.required())]),
     kind: TypeKind::EntityType {
         members_of_types: Vec::new(),
         apply_to_actions_as_principal: Vec::new(),
@@ -255,10 +250,11 @@ pub static ENTITY_OBJECTMETA: LazyLock<EntityWrapper> = LazyLock::new(|| EntityW
     name: CedarTypeName::new(META_NS.clone(), "V1ObjectMeta").unwrap(),
     attrs: BTreeMap::from([
         // TODO: Change these to be simpler with the bare minimal things needed.
-        // Required strings
+        // Strings
         ("uid".into(), TypeWrapper::String.optional()),
-        ("creationTimestamp".into(), TypeWrapper::String.required()), // TODO: timestamp
-        ("resourceVersion".into(), TypeWrapper::String.required()),
+        // the object of a create has neither yet
+        ("creationTimestamp".into(), TypeWrapper::String.optional()), // TODO: timestamp
+        ("resourceVersion".into(), TypeWrapper::String.optional()),
         // Required sets
         (
             "labels".into(),

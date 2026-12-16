@@ -228,7 +228,10 @@ The webhook speaks the conditional authorization API of Kubernetes v1.38:
 
 - `POST /authorize`: a `authorization.k8s.io/v1` SubjectAccessReview. A client that handles all five decision types
   (`spec.authorizationOptions.handledDecisionTypes`) can get a conditional answer in `status.conditionalDecision`; any
-  other client gets the fold of it (Deny if a Deny condition could apply, else NoOpinion).
+  other client gets the fold of it (Deny if a Deny condition could apply, else NoOpinion). A forbid that matches
+  outright is answered NoOpinion with the reason `no allow policy matched, or a forbid policy matched` (`status.denied`
+  is unset), as the earlier webhook answered it, so a later authorizer such as RBAC still decides; a forbid that may
+  apply is sent as a NoOpinion condition (`noOpinionConditions`), which makes the webhook abstain when it holds.
 - `POST /conditionsreview`: an `authorization.k8s.io/v1alpha1` AuthorizationConditionsReview, answered with a decision the
   conditions allow.
 - `GET /debug/counters`: conditions reviews per user, only with `CEDAR_DEBUG_COUNTERS=1` (404 otherwise).
@@ -238,11 +241,14 @@ It listens on `0.0.0.0:$PORT` (default 8443) with TLS (`TLS_CERT_PATH`, `TLS_KEY
 `CEDAR_POLICY_FILE` at start. Until client authentication lands, `/conditionsreview` trusts the residual policy in the
 request, so do not expose the port. A policy's `@id` annotation is its id; without one the id is `policy<n>`.
 
-The schema describes the principal (`username`, `groups`, `uid`, `extra`) and one entity type per resource and
-subresource, with `apiGroup`, `resource`, `subresource`, `namespace`, `name`, and `request` and `stored` holding the new
-and the old object under their API version. Annotations map the resources to the entity types: `@apiGroup("<group>")`
-on a namespace (`""` for the core group), `@resource("<plural>")` and, for a subresource, `@subresource("<name>")` on
-an entity type. See `crates/webhook/tests/data/table.cedarschema` for an example.
+The schema is the one the schema generator (`crates/schema`) writes: the principals, and one entity type per resource
+and subresource, with `apiGroup`, `resourceCombined`, `name`, `namespace` (a `k8s::Namespace` entity whose id is the
+namespace name), and `request` and `stored` holding the new and the old object, with its `apiVersion`, `kind` and
+`metadata`, under its API version (`resource.request.v1.type`). A namespace of the schema carries
+`@apiGroup("<group>")` (`""` for the core group), and in it the entity type `<resource>` describes a resource and
+`<resource>_<subresource>` its subresource: `core::pods`, `core::pods_exec`, `apps::deployments`. The builder fills
+every attribute an entity type declares, so a hand-written schema with `resource`, `subresource` and `namespace` as
+strings works too. See `localdev/mount/e2e.cedarschema` for the generated schema.
 
 This version decides writes (`create`, `update`, `patch`, `delete`, `deletecollection`, `impersonate`,
 `unsafe-delete-ignore-read-errors`). Reads (`get`, `list`, `watch`), the verb `*`, constrained impersonation and

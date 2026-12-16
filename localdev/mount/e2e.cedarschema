@@ -1,45 +1,6023 @@
-// The schema of the local development cluster (`make kind`), in the shape the webhook reads, with the
-// annotations that map the resources to the entity types. It describes only what localdev/mount/e2e.cedar
-// needs.
+@apiGroup("admissionregistration.k8s.io")
+namespace io::k8s::admissionregistration {
+  type VersionedMutatingAdmissionPolicy = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1MutatingAdmissionPolicy
+  };
 
-namespace meta {
-  type Labels = { "owner"?: String };
-  type ObjectMeta = { "name"?: String, "labels"?: Labels };
-  type Extra = {};
+  type VersionedMutatingAdmissionPolicyBinding = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1MutatingAdmissionPolicyBinding
+  };
+
+  type VersionedMutatingWebhookConfiguration = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1MutatingWebhookConfiguration
+  };
+
+  type VersionedValidatingAdmissionPolicy = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ValidatingAdmissionPolicy
+  };
+
+  type VersionedValidatingAdmissionPolicyBinding = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ValidatingAdmissionPolicyBinding
+  };
+
+  type VersionedValidatingAdmissionPolicyStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ValidatingAdmissionPolicyStatus
+  };
+
+  type VersionedValidatingWebhookConfiguration = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ValidatingWebhookConfiguration
+  };
+
+  entity V1ApplyConfiguration = {
+    "expression"?: __cedar::String
+  };
+
+  entity V1AuditAnnotation = {
+    "key": __cedar::String,
+    "valueExpression": __cedar::String
+  };
+
+  entity V1ExpressionWarning = {
+    "fieldRef": __cedar::String,
+    "warning": __cedar::String
+  };
+
+  entity V1JSONPatch = {
+    "expression"?: __cedar::String
+  };
+
+  entity V1MatchCondition = {
+    "expression": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1MatchResources = {
+    "excludeResourceRules"?: Set<V1NamedRuleWithOperations>,
+    "matchPolicy"?: __cedar::String,
+    "namespaceSelector"?: meta::V1LabelSelector,
+    "objectSelector"?: meta::V1LabelSelector,
+    "resourceRules"?: Set<V1NamedRuleWithOperations>
+  };
+
+  entity V1MutatingAdmissionPolicy = {
+    "spec"?: V1MutatingAdmissionPolicySpec
+  };
+
+  entity V1MutatingAdmissionPolicyBinding = {
+    "spec"?: V1MutatingAdmissionPolicyBindingSpec
+  };
+
+  entity V1MutatingAdmissionPolicyBindingSpec = {
+    "matchResources"?: V1MatchResources,
+    "paramRef"?: V1ParamRef,
+    "policyName"?: __cedar::String
+  };
+
+  entity V1MutatingAdmissionPolicySpec = {
+    "failurePolicy"?: __cedar::String,
+    "matchConditions"?: Set<V1MatchCondition>,
+    "matchConstraints"?: V1MatchResources,
+    "mutations"?: Set<V1Mutation>,
+    "paramKind"?: V1ParamKind,
+    "reinvocationPolicy"?: __cedar::String,
+    "variables"?: Set<V1Variable>
+  };
+
+  entity V1MutatingWebhook = {
+    "admissionReviewVersions": Set<__cedar::String>,
+    "clientConfig": V1WebhookClientConfig,
+    "failurePolicy"?: __cedar::String,
+    "matchConditions"?: Set<V1MatchCondition>,
+    "matchPolicy"?: __cedar::String,
+    "name": __cedar::String,
+    "namespaceSelector"?: meta::V1LabelSelector,
+    "objectSelector"?: meta::V1LabelSelector,
+    "reinvocationPolicy"?: __cedar::String,
+    "rules"?: Set<V1RuleWithOperations>,
+    "sideEffects": __cedar::String,
+    "timeoutSeconds"?: __cedar::Long
+  };
+
+  entity V1MutatingWebhookConfiguration = {
+    "webhooks"?: Set<V1MutatingWebhook>
+  };
+
+  entity V1Mutation = {
+    "applyConfiguration"?: V1ApplyConfiguration,
+    "jsonPatch"?: V1JSONPatch,
+    "patchType": __cedar::String
+  };
+
+  entity V1NamedRuleWithOperations = {
+    "apiGroups"?: Set<__cedar::String>,
+    "apiVersions"?: Set<__cedar::String>,
+    "operations"?: Set<__cedar::String>,
+    "resourceNames"?: Set<__cedar::String>,
+    "resources"?: Set<__cedar::String>,
+    "scope"?: __cedar::String
+  };
+
+  entity V1ParamKind = {
+    "apiVersion"?: __cedar::String,
+    "kind"?: __cedar::String
+  };
+
+  entity V1ParamRef = {
+    "name"?: __cedar::String,
+    "namespace"?: __cedar::String,
+    "parameterNotFoundAction": __cedar::String,
+    "selector"?: meta::V1LabelSelector
+  };
+
+  entity V1RuleWithOperations = {
+    "apiGroups"?: Set<__cedar::String>,
+    "apiVersions"?: Set<__cedar::String>,
+    "operations"?: Set<__cedar::String>,
+    "resources"?: Set<__cedar::String>,
+    "scope"?: __cedar::String
+  };
+
+  entity V1ServiceReference = {
+    "name": __cedar::String,
+    "namespace": __cedar::String,
+    "path"?: __cedar::String,
+    "port"?: __cedar::Long
+  };
+
+  entity V1TypeChecking = {
+    "expressionWarnings"?: Set<V1ExpressionWarning>
+  };
+
+  entity V1ValidatingAdmissionPolicy = {
+    "spec"?: V1ValidatingAdmissionPolicySpec,
+    "status"?: V1ValidatingAdmissionPolicyStatus
+  };
+
+  entity V1ValidatingAdmissionPolicyBinding = {
+    "spec": V1ValidatingAdmissionPolicyBindingSpec
+  };
+
+  entity V1ValidatingAdmissionPolicyBindingSpec = {
+    "matchResources"?: V1MatchResources,
+    "paramRef"?: V1ParamRef,
+    "policyName": __cedar::String,
+    "validationActions": Set<__cedar::String>
+  };
+
+  entity V1ValidatingAdmissionPolicySpec = {
+    "auditAnnotations"?: Set<V1AuditAnnotation>,
+    "failurePolicy"?: __cedar::String,
+    "matchConditions"?: Set<V1MatchCondition>,
+    "matchConstraints"?: V1MatchResources,
+    "paramKind"?: V1ParamKind,
+    "validations"?: Set<V1Validation>,
+    "variables"?: Set<V1Variable>
+  };
+
+  entity V1ValidatingAdmissionPolicyStatus = {
+    "conditions"?: Set<meta::V1Condition>,
+    "observedGeneration"?: __cedar::Long,
+    "typeChecking"?: V1TypeChecking
+  };
+
+  entity V1ValidatingWebhook = {
+    "admissionReviewVersions": Set<__cedar::String>,
+    "clientConfig": V1WebhookClientConfig,
+    "failurePolicy"?: __cedar::String,
+    "matchConditions"?: Set<V1MatchCondition>,
+    "matchPolicy"?: __cedar::String,
+    "name": __cedar::String,
+    "namespaceSelector"?: meta::V1LabelSelector,
+    "objectSelector"?: meta::V1LabelSelector,
+    "rules"?: Set<V1RuleWithOperations>,
+    "sideEffects": __cedar::String,
+    "timeoutSeconds"?: __cedar::Long
+  };
+
+  entity V1ValidatingWebhookConfiguration = {
+    "webhooks"?: Set<V1ValidatingWebhook>
+  };
+
+  entity V1Validation = {
+    "expression": __cedar::String,
+    "message"?: __cedar::String,
+    "messageExpression"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  entity V1Variable = {
+    "expression": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1WebhookClientConfig = {
+    "caBundle"?: __cedar::String,
+    "service"?: V1ServiceReference,
+    "url"?: __cedar::String
+  };
+
+  @kind("MutatingAdmissionPolicy")
+  entity mutatingadmissionpolicies = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedMutatingAdmissionPolicy,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedMutatingAdmissionPolicy
+  };
+
+  @kind("MutatingAdmissionPolicyBinding")
+  entity mutatingadmissionpolicybindings = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedMutatingAdmissionPolicyBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedMutatingAdmissionPolicyBinding
+  };
+
+  @kind("MutatingWebhookConfiguration")
+  entity mutatingwebhookconfigurations = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedMutatingWebhookConfiguration,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedMutatingWebhookConfiguration
+  };
+
+  @kind("ValidatingAdmissionPolicy")
+  entity validatingadmissionpolicies = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedValidatingAdmissionPolicy,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedValidatingAdmissionPolicy
+  };
+
+  @kind("ValidatingAdmissionPolicy")
+  entity validatingadmissionpolicies_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedValidatingAdmissionPolicyStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedValidatingAdmissionPolicyStatus
+  };
+
+  @kind("ValidatingAdmissionPolicyBinding")
+  entity validatingadmissionpolicybindings = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedValidatingAdmissionPolicyBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedValidatingAdmissionPolicyBinding
+  };
+
+  @kind("ValidatingWebhookConfiguration")
+  entity validatingwebhookconfigurations = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedValidatingWebhookConfiguration,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedValidatingWebhookConfiguration
+  };
 }
 
-namespace k8s {
-  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
-  entity ServiceAccount = {
-    "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra,
-    "serviceAccountNamespace": String, "serviceAccountName": String
+@apiGroup("apiextensions.k8s.io")
+namespace io::k8s::apiextensions {
+  type VersionedCustomResourceDefinition = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CustomResourceDefinition
   };
-  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
 
-  action "create", "update", "delete", "get", "list", "watch" appliesTo {
-    principal: [User, ServiceAccount, Node],
-    resource: [core::Secret, core::ConfigMap],
-    context: {}
+  type VersionedCustomResourceDefinitionStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CustomResourceDefinitionStatus
   };
-  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::Secret, core::ConfigMap], context: {} };
-  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::Secret, core::ConfigMap], context: {} };
+
+  entity V1CustomResourceColumnDefinition = {
+    "description"?: __cedar::String,
+    "format"?: __cedar::String,
+    "jsonPath": __cedar::String,
+    "name": __cedar::String,
+    "priority"?: __cedar::Long,
+    "type": __cedar::String
+  };
+
+  entity V1CustomResourceConversion = {
+    "strategy": __cedar::String,
+    "webhook"?: V1WebhookConversion
+  };
+
+  entity V1CustomResourceDefinition = {
+    "spec": V1CustomResourceDefinitionSpec,
+    "status"?: V1CustomResourceDefinitionStatus
+  };
+
+  entity V1CustomResourceDefinitionCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1CustomResourceDefinitionNames = {
+    "categories"?: Set<__cedar::String>,
+    "kind": __cedar::String,
+    "listKind"?: __cedar::String,
+    "plural": __cedar::String,
+    "shortNames"?: Set<__cedar::String>,
+    "singular"?: __cedar::String
+  };
+
+  entity V1CustomResourceDefinitionSpec = {
+    "conversion"?: V1CustomResourceConversion,
+    "group": __cedar::String,
+    "names": V1CustomResourceDefinitionNames,
+    "preserveUnknownFields"?: __cedar::Bool,
+    "scope": __cedar::String,
+    "versions": Set<V1CustomResourceDefinitionVersion>
+  };
+
+  entity V1CustomResourceDefinitionStatus = {
+    "acceptedNames"?: V1CustomResourceDefinitionNames,
+    "conditions"?: Set<V1CustomResourceDefinitionCondition>,
+    "observedGeneration"?: __cedar::Long,
+    "storedVersions"?: Set<__cedar::String>
+  };
+
+  entity V1CustomResourceDefinitionVersion = {
+    "additionalPrinterColumns"?: Set<V1CustomResourceColumnDefinition>,
+    "deprecated"?: __cedar::Bool,
+    "deprecationWarning"?: __cedar::String,
+    "name": __cedar::String,
+    "schema"?: V1CustomResourceValidation,
+    "selectableFields"?: Set<V1SelectableField>,
+    "served": __cedar::Bool,
+    "storage": __cedar::Bool,
+    "subresources"?: V1CustomResourceSubresources
+  };
+
+  entity V1CustomResourceSubresourceScale = {
+    "labelSelectorPath"?: __cedar::String,
+    "specReplicasPath": __cedar::String,
+    "statusReplicasPath": __cedar::String
+  };
+
+  entity V1CustomResourceSubresourceStatus;
+
+  entity V1CustomResourceSubresources = {
+    "scale"?: V1CustomResourceSubresourceScale,
+    "status"?: V1CustomResourceSubresourceStatus
+  };
+
+  entity V1CustomResourceValidation = {
+    "openAPIV3Schema"?: V1JSONSchemaProps
+  };
+
+  entity V1ExternalDocumentation = {
+    "description"?: __cedar::String,
+    "url"?: __cedar::String
+  };
+
+  entity V1JSON;
+
+  entity V1JSONSchemaProps;
+
+  entity V1JSONSchemaPropsOrArray;
+
+  entity V1JSONSchemaPropsOrBool;
+
+  entity V1JSONSchemaPropsOrStringArray;
+
+  entity V1SelectableField = {
+    "jsonPath": __cedar::String
+  };
+
+  entity V1ServiceReference = {
+    "name": __cedar::String,
+    "namespace": __cedar::String,
+    "path"?: __cedar::String,
+    "port"?: __cedar::Long
+  };
+
+  entity V1ValidationRule = {
+    "fieldPath"?: __cedar::String,
+    "message"?: __cedar::String,
+    "messageExpression"?: __cedar::String,
+    "optionalOldSelf"?: __cedar::Bool,
+    "reason"?: __cedar::String,
+    "rule": __cedar::String
+  };
+
+  entity V1WebhookClientConfig = {
+    "caBundle"?: __cedar::String,
+    "service"?: V1ServiceReference,
+    "url"?: __cedar::String
+  };
+
+  entity V1WebhookConversion = {
+    "clientConfig"?: V1WebhookClientConfig,
+    "conversionReviewVersions": Set<__cedar::String>
+  };
+
+  @kind("CustomResourceDefinition")
+  entity customresourcedefinitions = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCustomResourceDefinition,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCustomResourceDefinition
+  };
+
+  @kind("CustomResourceDefinition")
+  entity customresourcedefinitions_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCustomResourceDefinitionStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCustomResourceDefinitionStatus
+  };
+}
+
+@apiGroup("apiregistration.k8s.io")
+namespace io::k8s::apiregistration {
+  type VersionedAPIService = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1APIService
+  };
+
+  type VersionedAPIServiceStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1APIServiceStatus
+  };
+
+  entity V1APIService = {
+    "spec"?: V1APIServiceSpec,
+    "status"?: V1APIServiceStatus
+  };
+
+  entity V1APIServiceCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1APIServiceSpec = {
+    "caBundle"?: __cedar::String,
+    "group"?: __cedar::String,
+    "groupPriorityMinimum": __cedar::Long,
+    "insecureSkipTLSVerify"?: __cedar::Bool,
+    "service"?: V1ServiceReference,
+    "version"?: __cedar::String,
+    "versionPriority": __cedar::Long
+  };
+
+  entity V1APIServiceStatus = {
+    "conditions"?: Set<V1APIServiceCondition>
+  };
+
+  entity V1ServiceReference = {
+    "name"?: __cedar::String,
+    "namespace"?: __cedar::String,
+    "port"?: __cedar::Long
+  };
+
+  @kind("APIService")
+  entity apiservices = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedAPIService,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedAPIService
+  };
+
+  @kind("APIService")
+  entity apiservices_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedAPIServiceStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedAPIServiceStatus
+  };
+}
+
+@apiGroup("apps")
+namespace apps {
+  type VersionedControllerRevision = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ControllerRevision
+  };
+
+  type VersionedDaemonSet = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DaemonSet
+  };
+
+  type VersionedDaemonSetStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DaemonSetStatus
+  };
+
+  type VersionedDeployment = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Deployment
+  };
+
+  type VersionedDeploymentStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DeploymentStatus
+  };
+
+  type VersionedReplicaSet = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ReplicaSet
+  };
+
+  type VersionedReplicaSetStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ReplicaSetStatus
+  };
+
+  type VersionedStatefulSet = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1StatefulSet
+  };
+
+  type VersionedStatefulSetStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1StatefulSetStatus
+  };
+
+  entity V1ControllerRevision = {
+    "data": meta::V1RawExtension,
+    "revision"?: __cedar::Long
+  };
+
+  entity V1DaemonSet = {
+    "spec": V1DaemonSetSpec,
+    "status"?: V1DaemonSetStatus
+  };
+
+  entity V1DaemonSetCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1DaemonSetSpec = {
+    "minReadySeconds"?: __cedar::Long,
+    "revisionHistoryLimit"?: __cedar::Long,
+    "selector": meta::V1LabelSelector,
+    "template": core::V1PodTemplateSpec,
+    "updateStrategy"?: V1DaemonSetUpdateStrategy
+  };
+
+  entity V1DaemonSetStatus = {
+    "collisionCount"?: __cedar::Long,
+    "conditions"?: Set<V1DaemonSetCondition>,
+    "currentNumberScheduled": __cedar::Long,
+    "desiredNumberScheduled": __cedar::Long,
+    "numberAvailable"?: __cedar::Long,
+    "numberMisscheduled": __cedar::Long,
+    "numberReady": __cedar::Long,
+    "numberUnavailable"?: __cedar::Long,
+    "observedGeneration"?: __cedar::Long,
+    "updatedNumberScheduled"?: __cedar::Long
+  };
+
+  entity V1DaemonSetUpdateStrategy = {
+    "rollingUpdate"?: V1RollingUpdateDaemonSet,
+    "type"?: __cedar::String
+  };
+
+  entity V1Deployment = {
+    "spec": V1DeploymentSpec,
+    "status"?: V1DeploymentStatus
+  };
+
+  entity V1DeploymentCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "lastUpdateTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1DeploymentSchedulingConfiguration = {
+    "disruptionMode"?: io::k8s::scheduling::V1WorkloadPodGroupDisruptionMode,
+    "resourceClaims"?: Set<io::k8s::scheduling::V1WorkloadPodGroupResourceClaim>,
+    "schedulingConstraints"?: io::k8s::scheduling::V1WorkloadPodGroupSchedulingConstraints,
+    "schedulingPolicy"?: io::k8s::scheduling::V1WorkloadPodGroupSchedulingPolicy
+  };
+
+  entity V1DeploymentSpec = {
+    "minReadySeconds"?: __cedar::Long,
+    "paused"?: __cedar::Bool,
+    "progressDeadlineSeconds"?: __cedar::Long,
+    "replicas"?: __cedar::Long,
+    "revisionHistoryLimit"?: __cedar::Long,
+    "scheduling"?: V1DeploymentSchedulingConfiguration,
+    "selector": meta::V1LabelSelector,
+    "strategy"?: V1DeploymentStrategy,
+    "template": core::V1PodTemplateSpec
+  };
+
+  entity V1DeploymentStatus = {
+    "availableReplicas"?: __cedar::Long,
+    "collisionCount"?: __cedar::Long,
+    "conditions"?: Set<V1DeploymentCondition>,
+    "observedGeneration"?: __cedar::Long,
+    "readyReplicas"?: __cedar::Long,
+    "replicas"?: __cedar::Long,
+    "terminatingReplicas"?: __cedar::Long,
+    "unavailableReplicas"?: __cedar::Long,
+    "updatedReplicas"?: __cedar::Long
+  };
+
+  entity V1DeploymentStrategy = {
+    "rollingUpdate"?: V1RollingUpdateDeployment,
+    "type"?: __cedar::String
+  };
+
+  entity V1ReplicaSet = {
+    "spec": V1ReplicaSetSpec,
+    "status"?: V1ReplicaSetStatus
+  };
+
+  entity V1ReplicaSetCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1ReplicaSetSpec = {
+    "minReadySeconds"?: __cedar::Long,
+    "replicas"?: __cedar::Long,
+    "selector": meta::V1LabelSelector,
+    "template"?: core::V1PodTemplateSpec
+  };
+
+  entity V1ReplicaSetStatus = {
+    "availableReplicas"?: __cedar::Long,
+    "conditions"?: Set<V1ReplicaSetCondition>,
+    "fullyLabeledReplicas"?: __cedar::Long,
+    "observedGeneration"?: __cedar::Long,
+    "readyReplicas"?: __cedar::Long,
+    "replicas": __cedar::Long,
+    "terminatingReplicas"?: __cedar::Long
+  };
+
+  entity V1RollingUpdateDaemonSet = {
+    "maxSurge"?: meta::V1IntOrString,
+    "maxUnavailable"?: meta::V1IntOrString
+  };
+
+  entity V1RollingUpdateDeployment = {
+    "maxSurge"?: meta::V1IntOrString,
+    "maxUnavailable"?: meta::V1IntOrString
+  };
+
+  entity V1RollingUpdateStatefulSetStrategy = {
+    "maxUnavailable"?: meta::V1IntOrString,
+    "partition"?: __cedar::Long
+  };
+
+  entity V1StatefulSet = {
+    "spec": V1StatefulSetSpec,
+    "status"?: V1StatefulSetStatus
+  };
+
+  entity V1StatefulSetCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1StatefulSetOrdinals = {
+    "start"?: __cedar::Long
+  };
+
+  entity V1StatefulSetPersistentVolumeClaimRetentionPolicy = {
+    "whenDeleted"?: __cedar::String,
+    "whenScaled"?: __cedar::String
+  };
+
+  entity V1StatefulSetSpec = {
+    "minReadySeconds"?: __cedar::Long,
+    "ordinals"?: V1StatefulSetOrdinals,
+    "persistentVolumeClaimRetentionPolicy"?: V1StatefulSetPersistentVolumeClaimRetentionPolicy,
+    "podManagementPolicy"?: __cedar::String,
+    "replicas"?: __cedar::Long,
+    "revisionHistoryLimit"?: __cedar::Long,
+    "selector": meta::V1LabelSelector,
+    "serviceName"?: __cedar::String,
+    "template": core::V1PodTemplateSpec,
+    "updateStrategy"?: V1StatefulSetUpdateStrategy,
+    "volumeClaimTemplates"?: Set<core::V1PersistentVolumeClaim>
+  };
+
+  entity V1StatefulSetStatus = {
+    "availableReplicas"?: __cedar::Long,
+    "collisionCount"?: __cedar::Long,
+    "conditions"?: Set<V1StatefulSetCondition>,
+    "currentReplicas"?: __cedar::Long,
+    "currentRevision"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "readyReplicas"?: __cedar::Long,
+    "replicas": __cedar::Long,
+    "updateRevision"?: __cedar::String,
+    "updatedReplicas"?: __cedar::Long
+  };
+
+  entity V1StatefulSetUpdateStrategy = {
+    "rollingUpdate"?: V1RollingUpdateStatefulSetStrategy,
+    "type"?: __cedar::String
+  };
+
+  @kind("ControllerRevision")
+  entity controllerrevisions = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedControllerRevision,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedControllerRevision
+  };
+
+  @kind("DaemonSet")
+  entity daemonsets = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedDaemonSet,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDaemonSet
+  };
+
+  @kind("DaemonSet")
+  entity daemonsets_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedDaemonSetStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDaemonSetStatus
+  };
+
+  @kind("Deployment")
+  entity deployments = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedDeployment,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDeployment
+  };
+
+  @kind("Scale")
+  entity deployments_scale = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: autoscaling::VersionedScale,
+    "resourceCombined": __cedar::String,
+    "stored"?: autoscaling::VersionedScale
+  };
+
+  @kind("Deployment")
+  entity deployments_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedDeploymentStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDeploymentStatus
+  };
+
+  @kind("ReplicaSet")
+  entity replicasets = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedReplicaSet,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedReplicaSet
+  };
+
+  @kind("Scale")
+  entity replicasets_scale = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: autoscaling::VersionedScale,
+    "resourceCombined": __cedar::String,
+    "stored"?: autoscaling::VersionedScale
+  };
+
+  @kind("ReplicaSet")
+  entity replicasets_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedReplicaSetStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedReplicaSetStatus
+  };
+
+  @kind("StatefulSet")
+  entity statefulsets = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedStatefulSet,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedStatefulSet
+  };
+
+  @kind("Scale")
+  entity statefulsets_scale = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: autoscaling::VersionedScale,
+    "resourceCombined": __cedar::String,
+    "stored"?: autoscaling::VersionedScale
+  };
+
+  @kind("StatefulSet")
+  entity statefulsets_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedStatefulSetStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedStatefulSetStatus
+  };
+}
+
+@apiGroup("authentication.k8s.io")
+namespace io::k8s::authentication {
+  type VersionedSelfSubjectReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1SelfSubjectReview
+  };
+
+  type VersionedTokenRequest = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1TokenRequest
+  };
+
+  type VersionedTokenReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1TokenReview
+  };
+
+  entity V1BoundObjectReference = {
+    "apiVersion"?: __cedar::String,
+    "kind"?: __cedar::String,
+    "name"?: __cedar::String,
+    "uid"?: __cedar::String
+  };
+
+  entity V1SelfSubjectReview = {
+    "status"?: V1SelfSubjectReviewStatus
+  };
+
+  entity V1SelfSubjectReviewStatus = {
+    "userInfo"?: V1UserInfo
+  };
+
+  entity V1TokenRequest = {
+    "spec"?: V1TokenRequestSpec,
+    "status"?: V1TokenRequestStatus
+  };
+
+  entity V1TokenRequestSpec = {
+    "attestations"?: meta::StringToStringSetMap,
+    "audiences"?: Set<__cedar::String>,
+    "boundObjectRef"?: V1BoundObjectReference,
+    "expirationSeconds"?: __cedar::Long
+  };
+
+  entity V1TokenRequestStatus = {
+    "expirationTimestamp"?: meta::V1Time,
+    "token"?: __cedar::String
+  };
+
+  entity V1TokenReview = {
+    "spec": V1TokenReviewSpec,
+    "status"?: V1TokenReviewStatus
+  };
+
+  entity V1TokenReviewSpec = {
+    "audiences"?: Set<__cedar::String>,
+    "token": __cedar::String
+  };
+
+  entity V1TokenReviewStatus = {
+    "audiences"?: Set<__cedar::String>,
+    "authenticated"?: __cedar::Bool,
+    "error"?: __cedar::String,
+    "user"?: V1UserInfo
+  };
+
+  entity V1UserInfo = {
+    "extra"?: meta::StringToStringSetMap,
+    "groups"?: Set<__cedar::String>,
+    "uid"?: __cedar::String,
+    "username"?: __cedar::String
+  };
+
+  entity groups;
+
+  @kind("SelfSubjectReview")
+  entity selfsubjectreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedSelfSubjectReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedSelfSubjectReview
+  };
+
+  entity serviceaccounts = {
+    "name": __cedar::String,
+    "namespace": __cedar::String
+  };
+
+  @kind("TokenReview")
+  entity tokenreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedTokenReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedTokenReview
+  };
+
+  entity uids;
+
+  entity userextras = {
+    "key": __cedar::String,
+    "value": __cedar::String
+  };
+
+  entity users;
+}
+
+@apiGroup("authorization.k8s.io")
+namespace io::k8s::authorization {
+  type VersionedLocalSubjectAccessReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1LocalSubjectAccessReview
+  };
+
+  type VersionedSelfSubjectAccessReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1SelfSubjectAccessReview
+  };
+
+  type VersionedSelfSubjectRulesReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1SelfSubjectRulesReview
+  };
+
+  type VersionedSubjectAccessReview = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1SubjectAccessReview
+  };
+
+  entity V1AuthorizationOptions = {
+    "handledDecisionTypes": Set<__cedar::String>
+  };
+
+  entity V1Condition = {
+    "condition"?: __cedar::String,
+    "description"?: __cedar::String,
+    "id": __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1ConditionsAwareDecision = {
+    "allow"?: V1UnconditionalDecision,
+    "conditionsMap"?: V1ConditionsMap,
+    "deny"?: V1UnconditionalDecision,
+    "noOpinion"?: V1UnconditionalDecision,
+    "type": __cedar::String,
+    "union"?: Set<V1NamedConditionsAwareDecision>
+  };
+
+  entity V1ConditionsMap = {
+    "allowConditions"?: Set<V1Condition>,
+    "denyConditions"?: Set<V1Condition>,
+    "noOpinionConditions"?: Set<V1Condition>
+  };
+
+  entity V1FieldSelectorAttributes = {
+    "rawSelector"?: __cedar::String,
+    "requirements"?: Set<meta::V1FieldSelectorRequirement>
+  };
+
+  entity V1LabelSelectorAttributes = {
+    "rawSelector"?: __cedar::String,
+    "requirements"?: Set<meta::V1LabelSelectorRequirement>
+  };
+
+  entity V1LocalSubjectAccessReview = {
+    "spec": V1SubjectAccessReviewSpec,
+    "status"?: V1SubjectAccessReviewStatus
+  };
+
+  entity V1NamedConditionsAwareDecision = {
+    "authorizerName": __cedar::String,
+    "decision": V1ConditionsAwareDecision
+  };
+
+  entity V1NonResourceAttributes = {
+    "path"?: __cedar::String,
+    "verb"?: __cedar::String
+  };
+
+  entity V1NonResourceRule = {
+    "nonResourceURLs"?: Set<__cedar::String>,
+    "verbs"?: Set<__cedar::String>
+  };
+
+  entity V1ResourceAttributes = {
+    "fieldSelector"?: V1FieldSelectorAttributes,
+    "group"?: __cedar::String,
+    "labelSelector"?: V1LabelSelectorAttributes,
+    "name"?: __cedar::String,
+    "namespace"?: __cedar::String,
+    "resource"?: __cedar::String,
+    "subresource"?: __cedar::String,
+    "verb"?: __cedar::String,
+    "version"?: __cedar::String
+  };
+
+  entity V1ResourceRule = {
+    "apiGroups"?: Set<__cedar::String>,
+    "resourceNames"?: Set<__cedar::String>,
+    "resources"?: Set<__cedar::String>,
+    "verbs"?: Set<__cedar::String>
+  };
+
+  entity V1SelfSubjectAccessReview = {
+    "spec": V1SelfSubjectAccessReviewSpec,
+    "status"?: V1SubjectAccessReviewStatus
+  };
+
+  entity V1SelfSubjectAccessReviewSpec = {
+    "authorizationOptions"?: V1AuthorizationOptions,
+    "nonResourceAttributes"?: V1NonResourceAttributes,
+    "resourceAttributes"?: V1ResourceAttributes
+  };
+
+  entity V1SelfSubjectRulesReview = {
+    "spec": V1SelfSubjectRulesReviewSpec,
+    "status"?: V1SubjectRulesReviewStatus
+  };
+
+  entity V1SelfSubjectRulesReviewSpec = {
+    "namespace": __cedar::String
+  };
+
+  entity V1SubjectAccessReview = {
+    "spec": V1SubjectAccessReviewSpec,
+    "status"?: V1SubjectAccessReviewStatus
+  };
+
+  entity V1SubjectAccessReviewSpec = {
+    "authorizationOptions"?: V1AuthorizationOptions,
+    "extra"?: meta::StringToStringSetMap,
+    "groups"?: Set<__cedar::String>,
+    "nonResourceAttributes"?: V1NonResourceAttributes,
+    "resourceAttributes"?: V1ResourceAttributes,
+    "uid"?: __cedar::String,
+    "user"?: __cedar::String
+  };
+
+  entity V1SubjectAccessReviewStatus = {
+    "allowed"?: __cedar::Bool,
+    "conditionalDecision"?: V1ConditionsAwareDecision,
+    "denied"?: __cedar::Bool,
+    "evaluationError"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  entity V1SubjectRulesReviewStatus = {
+    "evaluationError"?: __cedar::String,
+    "incomplete"?: __cedar::Bool,
+    "nonResourceRules"?: Set<V1NonResourceRule>,
+    "resourceRules"?: Set<V1ResourceRule>
+  };
+
+  entity V1UnconditionalDecision = {
+    "evaluationError"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  @kind("LocalSubjectAccessReview")
+  entity localsubjectaccessreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedLocalSubjectAccessReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedLocalSubjectAccessReview
+  };
+
+  @kind("SelfSubjectAccessReview")
+  entity selfsubjectaccessreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedSelfSubjectAccessReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedSelfSubjectAccessReview
+  };
+
+  @kind("SelfSubjectRulesReview")
+  entity selfsubjectrulesreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedSelfSubjectRulesReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedSelfSubjectRulesReview
+  };
+
+  @kind("SubjectAccessReview")
+  entity subjectaccessreviews = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedSubjectAccessReview,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedSubjectAccessReview
+  };
+}
+
+@apiGroup("autoscaling")
+namespace autoscaling {
+  type VersionedHorizontalPodAutoscaler = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1HorizontalPodAutoscaler,
+    "v2"?: V2HorizontalPodAutoscaler
+  };
+
+  type VersionedHorizontalPodAutoscalerStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1HorizontalPodAutoscalerStatus,
+    "v2"?: V2HorizontalPodAutoscalerStatus
+  };
+
+  type VersionedScale = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Scale
+  };
+
+  entity V1CrossVersionObjectReference = {
+    "apiVersion"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1HorizontalPodAutoscaler = {
+    "spec": V1HorizontalPodAutoscalerSpec,
+    "status"?: V1HorizontalPodAutoscalerStatus
+  };
+
+  entity V1HorizontalPodAutoscalerSpec = {
+    "maxReplicas": __cedar::Long,
+    "minReplicas"?: __cedar::Long,
+    "scaleTargetRef": V1CrossVersionObjectReference,
+    "targetCPUUtilizationPercentage"?: __cedar::Long
+  };
+
+  entity V1HorizontalPodAutoscalerStatus = {
+    "currentCPUUtilizationPercentage"?: __cedar::Long,
+    "currentReplicas"?: __cedar::Long,
+    "desiredReplicas"?: __cedar::Long,
+    "lastScaleTime"?: meta::V1Time,
+    "observedGeneration"?: __cedar::Long
+  };
+
+  entity V1Scale = {
+    "spec"?: V1ScaleSpec,
+    "status"?: V1ScaleStatus
+  };
+
+  entity V1ScaleSpec = {
+    "replicas"?: __cedar::Long
+  };
+
+  entity V1ScaleStatus = {
+    "replicas": __cedar::Long,
+    "selector"?: __cedar::String
+  };
+
+  entity V2ContainerResourceMetricSource = {
+    "container": __cedar::String,
+    "name": __cedar::String,
+    "target": V2MetricTarget
+  };
+
+  entity V2ContainerResourceMetricStatus = {
+    "container"?: __cedar::String,
+    "current"?: V2MetricValueStatus,
+    "name"?: __cedar::String
+  };
+
+  entity V2CrossVersionObjectReference = {
+    "apiVersion"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V2ExternalMetricSource = {
+    "metric": V2MetricIdentifier,
+    "target": V2MetricTarget
+  };
+
+  entity V2ExternalMetricStatus = {
+    "current"?: V2MetricValueStatus,
+    "metric"?: V2MetricIdentifier
+  };
+
+  entity V2HPAScalingPolicy = {
+    "periodSeconds": __cedar::Long,
+    "type": __cedar::String,
+    "value": __cedar::Long
+  };
+
+  entity V2HPAScalingRules = {
+    "policies"?: Set<V2HPAScalingPolicy>,
+    "selectPolicy"?: __cedar::String,
+    "stabilizationWindowSeconds"?: __cedar::Long,
+    "tolerance"?: meta::V1Quantity
+  };
+
+  entity V2HorizontalPodAutoscaler = {
+    "spec": V2HorizontalPodAutoscalerSpec,
+    "status"?: V2HorizontalPodAutoscalerStatus
+  };
+
+  entity V2HorizontalPodAutoscalerBehavior = {
+    "scaleDown"?: V2HPAScalingRules,
+    "scaleUp"?: V2HPAScalingRules
+  };
+
+  entity V2HorizontalPodAutoscalerCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V2HorizontalPodAutoscalerSpec = {
+    "behavior"?: V2HorizontalPodAutoscalerBehavior,
+    "maxReplicas": __cedar::Long,
+    "metrics"?: Set<V2MetricSpec>,
+    "minReplicas"?: __cedar::Long,
+    "scaleTargetRef": V2CrossVersionObjectReference
+  };
+
+  entity V2HorizontalPodAutoscalerStatus = {
+    "conditions"?: Set<V2HorizontalPodAutoscalerCondition>,
+    "currentMetrics"?: Set<V2MetricStatus>,
+    "currentReplicas"?: __cedar::Long,
+    "desiredReplicas"?: __cedar::Long,
+    "lastScaleTime"?: meta::V1Time,
+    "observedGeneration"?: __cedar::Long
+  };
+
+  entity V2MetricIdentifier = {
+    "name": __cedar::String,
+    "selector"?: meta::V1LabelSelector
+  };
+
+  entity V2MetricSpec = {
+    "containerResource"?: V2ContainerResourceMetricSource,
+    "external"?: V2ExternalMetricSource,
+    "object"?: V2ObjectMetricSource,
+    "pods"?: V2PodsMetricSource,
+    "resource"?: V2ResourceMetricSource,
+    "type": __cedar::String
+  };
+
+  entity V2MetricStatus = {
+    "containerResource"?: V2ContainerResourceMetricStatus,
+    "external"?: V2ExternalMetricStatus,
+    "object"?: V2ObjectMetricStatus,
+    "pods"?: V2PodsMetricStatus,
+    "resource"?: V2ResourceMetricStatus,
+    "type"?: __cedar::String
+  };
+
+  entity V2MetricTarget = {
+    "averageUtilization"?: __cedar::Long,
+    "averageValue"?: meta::V1Quantity,
+    "type": __cedar::String,
+    "value"?: meta::V1Quantity
+  };
+
+  entity V2MetricValueStatus = {
+    "averageUtilization"?: __cedar::Long,
+    "averageValue"?: meta::V1Quantity,
+    "value"?: meta::V1Quantity
+  };
+
+  entity V2ObjectMetricSource = {
+    "describedObject": V2CrossVersionObjectReference,
+    "metric": V2MetricIdentifier,
+    "target": V2MetricTarget
+  };
+
+  entity V2ObjectMetricStatus = {
+    "current"?: V2MetricValueStatus,
+    "describedObject"?: V2CrossVersionObjectReference,
+    "metric"?: V2MetricIdentifier
+  };
+
+  entity V2PodsMetricSource = {
+    "metric": V2MetricIdentifier,
+    "target": V2MetricTarget
+  };
+
+  entity V2PodsMetricStatus = {
+    "current"?: V2MetricValueStatus,
+    "metric"?: V2MetricIdentifier
+  };
+
+  entity V2ResourceMetricSource = {
+    "name": __cedar::String,
+    "target": V2MetricTarget
+  };
+
+  entity V2ResourceMetricStatus = {
+    "current"?: V2MetricValueStatus,
+    "name"?: __cedar::String
+  };
+
+  @kind("HorizontalPodAutoscaler")
+  entity horizontalpodautoscalers = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedHorizontalPodAutoscaler,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedHorizontalPodAutoscaler
+  };
+
+  @kind("HorizontalPodAutoscaler")
+  entity horizontalpodautoscalers_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedHorizontalPodAutoscalerStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedHorizontalPodAutoscalerStatus
+  };
+}
+
+@apiGroup("batch")
+namespace batch {
+  type VersionedCronJob = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CronJob
+  };
+
+  type VersionedCronJobStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CronJobStatus
+  };
+
+  type VersionedJob = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Job
+  };
+
+  type VersionedJobStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1JobStatus
+  };
+
+  entity V1CronJob = {
+    "spec": V1CronJobSpec,
+    "status"?: V1CronJobStatus
+  };
+
+  entity V1CronJobSpec = {
+    "concurrencyPolicy"?: __cedar::String,
+    "failedJobsHistoryLimit"?: __cedar::Long,
+    "jobTemplate": V1JobTemplateSpec,
+    "schedule": __cedar::String,
+    "startingDeadlineSeconds"?: __cedar::Long,
+    "successfulJobsHistoryLimit"?: __cedar::Long,
+    "suspend"?: __cedar::Bool,
+    "timeZone"?: __cedar::String
+  };
+
+  entity V1CronJobStatus = {
+    "active"?: Set<core::V1ObjectReference>,
+    "lastScheduleTime"?: meta::V1Time,
+    "lastSuccessfulTime"?: meta::V1Time
+  };
+
+  entity V1Job = {
+    "spec": V1JobSpec,
+    "status"?: V1JobStatus
+  };
+
+  entity V1JobCondition = {
+    "lastProbeTime"?: meta::V1Time,
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1JobSchedulingConfiguration = {
+    "disruptionMode"?: io::k8s::scheduling::V1WorkloadPodGroupDisruptionMode,
+    "resourceClaims"?: Set<io::k8s::scheduling::V1WorkloadPodGroupResourceClaim>,
+    "schedulingConstraints"?: io::k8s::scheduling::V1WorkloadPodGroupSchedulingConstraints,
+    "schedulingPolicy"?: io::k8s::scheduling::V1WorkloadPodGroupSchedulingPolicy
+  };
+
+  entity V1JobSpec = {
+    "activeDeadlineSeconds"?: __cedar::Long,
+    "backoffLimit"?: __cedar::Long,
+    "backoffLimitPerIndex"?: __cedar::Long,
+    "completionMode"?: __cedar::String,
+    "completions"?: __cedar::Long,
+    "managedBy"?: __cedar::String,
+    "manualSelector"?: __cedar::Bool,
+    "maxFailedIndexes"?: __cedar::Long,
+    "parallelism"?: __cedar::Long,
+    "podFailurePolicy"?: V1PodFailurePolicy,
+    "podReplacementPolicy"?: __cedar::String,
+    "scheduling"?: V1JobSchedulingConfiguration,
+    "selector"?: meta::V1LabelSelector,
+    "successPolicy"?: V1SuccessPolicy,
+    "suspend"?: __cedar::Bool,
+    "template": core::V1PodTemplateSpec,
+    "ttlSecondsAfterFinished"?: __cedar::Long
+  };
+
+  entity V1JobStatus = {
+    "active"?: __cedar::Long,
+    "completedIndexes"?: __cedar::String,
+    "completionTime"?: meta::V1Time,
+    "conditions"?: Set<V1JobCondition>,
+    "failed"?: __cedar::Long,
+    "failedIndexes"?: __cedar::String,
+    "ready"?: __cedar::Long,
+    "startTime"?: meta::V1Time,
+    "succeeded"?: __cedar::Long,
+    "terminating"?: __cedar::Long,
+    "uncountedTerminatedPods"?: V1UncountedTerminatedPods
+  };
+
+  entity V1JobTemplateSpec = {
+    "metadata"?: meta::V1ObjectMeta,
+    "spec": V1JobSpec
+  };
+
+  entity V1PodFailurePolicy = {
+    "rules"?: Set<V1PodFailurePolicyRule>
+  };
+
+  entity V1PodFailurePolicyOnExitCodesRequirement = {
+    "containerName"?: __cedar::String,
+    "operator": __cedar::String,
+    "values": Set<__cedar::Long>
+  };
+
+  entity V1PodFailurePolicyOnPodConditionsPattern = {
+    "status"?: __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1PodFailurePolicyRule = {
+    "action": __cedar::String,
+    "name"?: __cedar::String,
+    "onExitCodes"?: V1PodFailurePolicyOnExitCodesRequirement,
+    "onPodConditions"?: Set<V1PodFailurePolicyOnPodConditionsPattern>
+  };
+
+  entity V1SuccessPolicy = {
+    "rules": Set<V1SuccessPolicyRule>
+  };
+
+  entity V1SuccessPolicyRule = {
+    "succeededCount"?: __cedar::Long,
+    "succeededIndexes"?: __cedar::String
+  };
+
+  entity V1UncountedTerminatedPods = {
+    "failed"?: Set<__cedar::String>,
+    "succeeded"?: Set<__cedar::String>
+  };
+
+  @kind("CronJob")
+  entity cronjobs = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedCronJob,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCronJob
+  };
+
+  @kind("CronJob")
+  entity cronjobs_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedCronJobStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCronJobStatus
+  };
+
+  @kind("Job")
+  entity jobs = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedJob,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedJob
+  };
+
+  @kind("Job")
+  entity jobs_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedJobStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedJobStatus
+  };
+}
+
+@apiGroup("certificates.k8s.io")
+namespace io::k8s::certificates {
+  type VersionedCertificateSigningRequest = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CertificateSigningRequest
+  };
+
+  type VersionedCertificateSigningRequestStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CertificateSigningRequestStatus
+  };
+
+  type VersionedClusterTrustBundle = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ClusterTrustBundle
+  };
+
+  type VersionedPodCertificateRequest = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodCertificateRequest
+  };
+
+  type VersionedPodCertificateRequestStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodCertificateRequestStatus
+  };
+
+  entity V1CertificateSigningRequest = {
+    "spec": V1CertificateSigningRequestSpec,
+    "status"?: V1CertificateSigningRequestStatus
+  };
+
+  entity V1CertificateSigningRequestCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "lastUpdateTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1CertificateSigningRequestSpec = {
+    "expirationSeconds"?: __cedar::Long,
+    "extra"?: meta::StringToStringSetMap,
+    "groups"?: Set<__cedar::String>,
+    "request": __cedar::String,
+    "signerName": __cedar::String,
+    "uid"?: __cedar::String,
+    "usages": Set<__cedar::String>,
+    "username"?: __cedar::String
+  };
+
+  entity V1CertificateSigningRequestStatus = {
+    "certificate"?: __cedar::String,
+    "conditions"?: Set<V1CertificateSigningRequestCondition>
+  };
+
+  entity V1ClusterTrustBundle = {
+    "spec": V1ClusterTrustBundleSpec
+  };
+
+  entity V1ClusterTrustBundleSpec = {
+    "signerName"?: __cedar::String,
+    "trustBundle": __cedar::String
+  };
+
+  entity V1PodCertificateRequest = {
+    "spec": V1PodCertificateRequestSpec,
+    "status"?: V1PodCertificateRequestStatus
+  };
+
+  entity V1PodCertificateRequestSpec = {
+    "maxExpirationSeconds"?: __cedar::Long,
+    "nodeName": __cedar::String,
+    "nodeUID": __cedar::String,
+    "podName": __cedar::String,
+    "podUID": __cedar::String,
+    "serviceAccountName": __cedar::String,
+    "serviceAccountUID": __cedar::String,
+    "signerName": __cedar::String,
+    "stubPKCS10Request": __cedar::String,
+    "unverifiedUserAnnotations"?: meta::StringToStringMap
+  };
+
+  entity V1PodCertificateRequestStatus = {
+    "beginRefreshAt"?: meta::V1Time,
+    "certificateChain"?: __cedar::String,
+    "conditions"?: Set<meta::V1Condition>,
+    "notAfter"?: meta::V1Time,
+    "notBefore"?: meta::V1Time
+  };
+
+  @kind("CertificateSigningRequest")
+  entity certificatesigningrequests = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCertificateSigningRequest,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCertificateSigningRequest
+  };
+
+  @kind("CertificateSigningRequest")
+  entity certificatesigningrequests_approval = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCertificateSigningRequest,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCertificateSigningRequest
+  };
+
+  @kind("CertificateSigningRequest")
+  entity certificatesigningrequests_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCertificateSigningRequestStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCertificateSigningRequestStatus
+  };
+
+  @kind("ClusterTrustBundle")
+  entity clustertrustbundles = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedClusterTrustBundle,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedClusterTrustBundle
+  };
+
+  @kind("PodCertificateRequest")
+  entity podcertificaterequests = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodCertificateRequest,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodCertificateRequest
+  };
+
+  @kind("PodCertificateRequest")
+  entity podcertificaterequests_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodCertificateRequestStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodCertificateRequestStatus
+  };
+}
+
+@apiGroup("coordination.k8s.io")
+namespace io::k8s::coordination {
+  type VersionedLease = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Lease
+  };
+
+  entity V1Lease = {
+    "spec"?: V1LeaseSpec
+  };
+
+  entity V1LeaseSpec = {
+    "acquireTime"?: meta::V1MicroTime,
+    "holderIdentity"?: __cedar::String,
+    "leaseDurationSeconds"?: __cedar::Long,
+    "leaseTransitions"?: __cedar::Long,
+    "preferredHolder"?: __cedar::String,
+    "renewTime"?: meta::V1MicroTime,
+    "strategy"?: __cedar::String
+  };
+
+  @kind("Lease")
+  entity leases = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedLease,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedLease
+  };
 }
 
 @apiGroup("")
 namespace core {
-  type SecretV1 = { "metadata"?: meta::ObjectMeta, "type"?: String };
-  type VersionedSecret = { "v1"?: SecretV1 };
-  @resource("secrets")
-  entity Secret = {
-    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
-    "request"?: VersionedSecret, "stored"?: VersionedSecret
+  type V1NodeProxyOptions = {
+    "path": Set<__cedar::String>
   };
 
-  type ConfigMapV1 = { "metadata"?: meta::ObjectMeta };
-  type VersionedConfigMap = { "v1"?: ConfigMapV1 };
-  @resource("configmaps")
-  entity ConfigMap = {
-    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
-    "request"?: VersionedConfigMap, "stored"?: VersionedConfigMap
+  type V1PodAttachOptions = {
+    "container": Set<__cedar::String>,
+    "stderr": Set<__cedar::Bool>,
+    "stdin": Set<__cedar::Bool>,
+    "stdout": Set<__cedar::Bool>,
+    "tty": Set<__cedar::Bool>
+  };
+
+  type V1PodExecOptions = {
+    "command": Set<__cedar::String>,
+    "container": Set<__cedar::String>,
+    "stderr": Set<__cedar::Bool>,
+    "stdin": Set<__cedar::Bool>,
+    "stdout": Set<__cedar::Bool>,
+    "tty": Set<__cedar::Bool>
+  };
+
+  type V1PodLogOptions = {
+    "container": Set<__cedar::String>,
+    "follow": Set<__cedar::Bool>,
+    "insecureSkipTLSVerifyBackend": Set<__cedar::Bool>,
+    "limitBytes": Set<__cedar::Long>,
+    "pretty": Set<__cedar::String>,
+    "previous": Set<__cedar::Bool>,
+    "sinceSeconds": Set<__cedar::Long>,
+    "stream": Set<__cedar::String>,
+    "tailLines": Set<__cedar::Long>,
+    "timestamps": Set<__cedar::Bool>
+  };
+
+  type V1PodPortForwardOptions = {
+    "ports": Set<__cedar::Long>
+  };
+
+  type V1PodProxyOptions = {
+    "path": Set<__cedar::String>
+  };
+
+  type V1ServiceProxyOptions = {
+    "path": Set<__cedar::String>
+  };
+
+  type VersionedBinding = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Binding
+  };
+
+  type VersionedComponentStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ComponentStatus
+  };
+
+  type VersionedConfigMap = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ConfigMap
+  };
+
+  type VersionedEndpoints = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Endpoints
+  };
+
+  type VersionedEvent = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Event
+  };
+
+  type VersionedLimitRange = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1LimitRange
+  };
+
+  type VersionedNamespace = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Namespace
+  };
+
+  type VersionedNamespaceStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1NamespaceStatus
+  };
+
+  type VersionedNode = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Node
+  };
+
+  type VersionedNodeProxyOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1NodeProxyOptions
+  };
+
+  type VersionedNodeStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1NodeStatus
+  };
+
+  type VersionedPersistentVolume = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PersistentVolume
+  };
+
+  type VersionedPersistentVolumeClaim = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PersistentVolumeClaim
+  };
+
+  type VersionedPersistentVolumeClaimStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PersistentVolumeClaimStatus
+  };
+
+  type VersionedPersistentVolumeStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PersistentVolumeStatus
+  };
+
+  type VersionedPod = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Pod
+  };
+
+  type VersionedPodAttachOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1PodAttachOptions
+  };
+
+  type VersionedPodExecOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1PodExecOptions
+  };
+
+  type VersionedPodLogOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1PodLogOptions
+  };
+
+  type VersionedPodPortForwardOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1PodPortForwardOptions
+  };
+
+  type VersionedPodProxyOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1PodProxyOptions
+  };
+
+  type VersionedPodStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodStatus
+  };
+
+  type VersionedPodTemplate = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodTemplate
+  };
+
+  type VersionedReplicationController = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ReplicationController
+  };
+
+  type VersionedReplicationControllerStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ReplicationControllerStatus
+  };
+
+  type VersionedResourceQuota = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceQuota
+  };
+
+  type VersionedResourceQuotaStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceQuotaStatus
+  };
+
+  type VersionedSecret = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Secret
+  };
+
+  type VersionedService = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Service
+  };
+
+  type VersionedServiceAccount = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ServiceAccount
+  };
+
+  type VersionedServiceProxyOptions = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1ServiceProxyOptions
+  };
+
+  type VersionedServiceStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ServiceStatus
+  };
+
+  entity V1AWSElasticBlockStoreVolumeSource = {
+    "fsType"?: __cedar::String,
+    "partition"?: __cedar::Long,
+    "readOnly"?: __cedar::Bool,
+    "volumeID": __cedar::String
+  };
+
+  entity V1Affinity = {
+    "nodeAffinity"?: V1NodeAffinity,
+    "podAffinity"?: V1PodAffinity,
+    "podAntiAffinity"?: V1PodAntiAffinity
+  };
+
+  entity V1AppArmorProfile = {
+    "localhostProfile"?: __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1AttachedVolume = {
+    "devicePath": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1AzureDiskVolumeSource = {
+    "cachingMode"?: __cedar::String,
+    "diskName": __cedar::String,
+    "diskURI": __cedar::String,
+    "fsType"?: __cedar::String,
+    "kind"?: __cedar::String,
+    "readOnly"?: __cedar::Bool
+  };
+
+  entity V1AzureFilePersistentVolumeSource = {
+    "readOnly"?: __cedar::Bool,
+    "secretName": __cedar::String,
+    "secretNamespace"?: __cedar::String,
+    "shareName": __cedar::String
+  };
+
+  entity V1AzureFileVolumeSource = {
+    "readOnly"?: __cedar::Bool,
+    "secretName": __cedar::String,
+    "shareName": __cedar::String
+  };
+
+  entity V1Binding = {
+    "target": V1ObjectReference
+  };
+
+  entity V1CSIPersistentVolumeSource = {
+    "controllerExpandSecretRef"?: V1SecretReference,
+    "controllerPublishSecretRef"?: V1SecretReference,
+    "driver": __cedar::String,
+    "fsType"?: __cedar::String,
+    "nodeExpandSecretRef"?: V1SecretReference,
+    "nodePublishSecretRef"?: V1SecretReference,
+    "nodeStageSecretRef"?: V1SecretReference,
+    "readOnly"?: __cedar::Bool,
+    "volumeAttributes"?: meta::StringToStringMap,
+    "volumeHandle": __cedar::String
+  };
+
+  entity V1CSIVolumeSource = {
+    "driver": __cedar::String,
+    "fsType"?: __cedar::String,
+    "nodePublishSecretRef"?: V1LocalObjectReference,
+    "readOnly"?: __cedar::Bool,
+    "volumeAttributes"?: meta::StringToStringMap
+  };
+
+  entity V1Capabilities = {
+    "add"?: Set<__cedar::String>,
+    "drop"?: Set<__cedar::String>
+  };
+
+  entity V1CephFSPersistentVolumeSource = {
+    "monitors": Set<__cedar::String>,
+    "path"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretFile"?: __cedar::String,
+    "secretRef"?: V1SecretReference,
+    "user"?: __cedar::String
+  };
+
+  entity V1CephFSVolumeSource = {
+    "monitors": Set<__cedar::String>,
+    "path"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretFile"?: __cedar::String,
+    "secretRef"?: V1LocalObjectReference,
+    "user"?: __cedar::String
+  };
+
+  entity V1CgroupOptions = {
+    "mountMode"?: __cedar::String
+  };
+
+  entity V1CinderPersistentVolumeSource = {
+    "fsType"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1SecretReference,
+    "volumeID": __cedar::String
+  };
+
+  entity V1CinderVolumeSource = {
+    "fsType"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference,
+    "volumeID": __cedar::String
+  };
+
+  entity V1ClientIPConfig = {
+    "timeoutSeconds"?: __cedar::Long
+  };
+
+  entity V1ClusterTrustBundleProjection = {
+    "labelSelector"?: meta::V1LabelSelector,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool,
+    "path": __cedar::String,
+    "signerName"?: __cedar::String,
+    "user"?: __cedar::Long
+  };
+
+  entity V1ComponentCondition = {
+    "error"?: __cedar::String,
+    "message"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1ComponentStatus = {
+    "conditions"?: Set<V1ComponentCondition>
+  };
+
+  entity V1ConfigMap = {
+    "binaryData"?: meta::StringToStringMap,
+    "data"?: meta::StringToStringMap,
+    "immutable"?: __cedar::Bool
+  };
+
+  entity V1ConfigMapEnvSource = {
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1ConfigMapKeySelector = {
+    "key": __cedar::String,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1ConfigMapNodeConfigSource = {
+    "kubeletConfigKey": __cedar::String,
+    "name": __cedar::String,
+    "namespace": __cedar::String,
+    "resourceVersion"?: __cedar::String,
+    "uid"?: __cedar::String
+  };
+
+  entity V1ConfigMapProjection = {
+    "items"?: Set<V1KeyToPath>,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1ConfigMapVolumeSource = {
+    "defaultMode"?: __cedar::Long,
+    "defaultUser"?: __cedar::Long,
+    "items"?: Set<V1KeyToPath>,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1Container = {
+    "args"?: Set<__cedar::String>,
+    "command"?: Set<__cedar::String>,
+    "env"?: Set<V1EnvVar>,
+    "envFrom"?: Set<V1EnvFromSource>,
+    "hostCgroupNamespace"?: __cedar::Bool,
+    "image"?: __cedar::String,
+    "imagePullPolicy"?: __cedar::String,
+    "lifecycle"?: V1Lifecycle,
+    "livenessProbe"?: V1Probe,
+    "name": __cedar::String,
+    "ports"?: Set<V1ContainerPort>,
+    "readinessProbe"?: V1Probe,
+    "resizePolicy"?: Set<V1ContainerResizePolicy>,
+    "resources"?: V1ResourceRequirements,
+    "restartPolicy"?: __cedar::String,
+    "restartPolicyRules"?: Set<V1ContainerRestartRule>,
+    "securityContext"?: V1SecurityContext,
+    "startupProbe"?: V1Probe,
+    "stdin"?: __cedar::Bool,
+    "stdinOnce"?: __cedar::Bool,
+    "terminationMessagePath"?: __cedar::String,
+    "terminationMessagePolicy"?: __cedar::String,
+    "tty"?: __cedar::Bool,
+    "volumeDevices"?: Set<V1VolumeDevice>,
+    "volumeMounts"?: Set<V1VolumeMount>,
+    "workingDir"?: __cedar::String
+  };
+
+  entity V1ContainerExtendedResourceRequest = {
+    "containerName": __cedar::String,
+    "requestName": __cedar::String,
+    "resourceName": __cedar::String
+  };
+
+  entity V1ContainerImage = {
+    "names"?: Set<__cedar::String>,
+    "sizeBytes"?: __cedar::Long
+  };
+
+  entity V1ContainerPort = {
+    "containerPort": __cedar::Long,
+    "hostIP"?: __cedar::String,
+    "hostPort"?: __cedar::Long,
+    "name"?: __cedar::String,
+    "protocol"?: __cedar::String
+  };
+
+  entity V1ContainerResizePolicy = {
+    "resourceName": __cedar::String,
+    "restartPolicy": __cedar::String
+  };
+
+  entity V1ContainerRestartRule = {
+    "action": __cedar::String,
+    "exitCodes"?: V1ContainerRestartRuleOnExitCodes
+  };
+
+  entity V1ContainerRestartRuleOnExitCodes = {
+    "operator": __cedar::String,
+    "values"?: Set<__cedar::Long>
+  };
+
+  entity V1ContainerState = {
+    "running"?: V1ContainerStateRunning,
+    "terminated"?: V1ContainerStateTerminated,
+    "waiting"?: V1ContainerStateWaiting
+  };
+
+  entity V1ContainerStateRunning = {
+    "startedAt"?: meta::V1Time
+  };
+
+  entity V1ContainerStateTerminated = {
+    "containerID"?: __cedar::String,
+    "exitCode": __cedar::Long,
+    "finishedAt"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "signal"?: __cedar::Long,
+    "startedAt"?: meta::V1Time
+  };
+
+  entity V1ContainerStateWaiting = {
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  entity V1ContainerStatus = {
+    "allocatedResources"?: meta::StringToV1QuantityMap,
+    "allocatedResourcesStatus"?: Set<V1ResourceStatus>,
+    "containerID"?: __cedar::String,
+    "image": __cedar::String,
+    "imageID": __cedar::String,
+    "lastState"?: V1ContainerState,
+    "name": __cedar::String,
+    "ready": __cedar::Bool,
+    "resources"?: V1ResourceRequirements,
+    "restartCount": __cedar::Long,
+    "started"?: __cedar::Bool,
+    "state"?: V1ContainerState,
+    "stopSignal"?: __cedar::String,
+    "user"?: V1ContainerUser,
+    "volumeMounts"?: Set<V1VolumeMountStatus>
+  };
+
+  entity V1ContainerUser = {
+    "linux"?: V1LinuxContainerUser
+  };
+
+  entity V1DaemonEndpoint = {
+    "Port": __cedar::Long
+  };
+
+  entity V1DownwardAPIProjection = {
+    "items"?: Set<V1DownwardAPIVolumeFile>
+  };
+
+  entity V1DownwardAPIVolumeFile = {
+    "fieldRef"?: V1ObjectFieldSelector,
+    "mode"?: __cedar::Long,
+    "path": __cedar::String,
+    "resourceFieldRef"?: V1ResourceFieldSelector,
+    "user"?: __cedar::Long
+  };
+
+  entity V1DownwardAPIVolumeSource = {
+    "defaultMode"?: __cedar::Long,
+    "defaultUser"?: __cedar::Long,
+    "items"?: Set<V1DownwardAPIVolumeFile>
+  };
+
+  entity V1EmptyDirVolumeSource = {
+    "medium"?: __cedar::String,
+    "mode"?: __cedar::Long,
+    "sizeLimit"?: meta::V1Quantity
+  };
+
+  entity V1EndpointAddress = {
+    "hostname"?: __cedar::String,
+    "ip": __cedar::String,
+    "nodeName"?: __cedar::String,
+    "targetRef"?: V1ObjectReference
+  };
+
+  entity V1EndpointPort = {
+    "appProtocol"?: __cedar::String,
+    "name"?: __cedar::String,
+    "port": __cedar::Long,
+    "protocol"?: __cedar::String
+  };
+
+  entity V1EndpointSubset = {
+    "addresses"?: Set<V1EndpointAddress>,
+    "notReadyAddresses"?: Set<V1EndpointAddress>,
+    "ports"?: Set<V1EndpointPort>
+  };
+
+  entity V1Endpoints = {
+    "subsets"?: Set<V1EndpointSubset>
+  };
+
+  entity V1EnvFromSource = {
+    "configMapRef"?: V1ConfigMapEnvSource,
+    "prefix"?: __cedar::String,
+    "secretRef"?: V1SecretEnvSource
+  };
+
+  entity V1EnvVar = {
+    "name": __cedar::String,
+    "value"?: __cedar::String,
+    "valueFrom"?: V1EnvVarSource
+  };
+
+  entity V1EnvVarSource = {
+    "configMapKeyRef"?: V1ConfigMapKeySelector,
+    "fieldRef"?: V1ObjectFieldSelector,
+    "fileKeyRef"?: V1FileKeySelector,
+    "resourceFieldRef"?: V1ResourceFieldSelector,
+    "secretKeyRef"?: V1SecretKeySelector
+  };
+
+  entity V1EphemeralContainer = {
+    "args"?: Set<__cedar::String>,
+    "command"?: Set<__cedar::String>,
+    "env"?: Set<V1EnvVar>,
+    "envFrom"?: Set<V1EnvFromSource>,
+    "hostCgroupNamespace"?: __cedar::Bool,
+    "image"?: __cedar::String,
+    "imagePullPolicy"?: __cedar::String,
+    "lifecycle"?: V1Lifecycle,
+    "livenessProbe"?: V1Probe,
+    "name": __cedar::String,
+    "ports"?: Set<V1ContainerPort>,
+    "readinessProbe"?: V1Probe,
+    "resizePolicy"?: Set<V1ContainerResizePolicy>,
+    "resources"?: V1ResourceRequirements,
+    "restartPolicy"?: __cedar::String,
+    "restartPolicyRules"?: Set<V1ContainerRestartRule>,
+    "securityContext"?: V1SecurityContext,
+    "startupProbe"?: V1Probe,
+    "stdin"?: __cedar::Bool,
+    "stdinOnce"?: __cedar::Bool,
+    "targetContainerName"?: __cedar::String,
+    "terminationMessagePath"?: __cedar::String,
+    "terminationMessagePolicy"?: __cedar::String,
+    "tty"?: __cedar::Bool,
+    "volumeDevices"?: Set<V1VolumeDevice>,
+    "volumeMounts"?: Set<V1VolumeMount>,
+    "workingDir"?: __cedar::String
+  };
+
+  entity V1EphemeralVolumeSource = {
+    "volumeClaimTemplate": V1PersistentVolumeClaimTemplate
+  };
+
+  entity V1Event = {
+    "action"?: __cedar::String,
+    "count"?: __cedar::Long,
+    "eventTime"?: meta::V1MicroTime,
+    "firstTimestamp"?: meta::V1Time,
+    "involvedObject": V1ObjectReference,
+    "lastTimestamp"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "related"?: V1ObjectReference,
+    "reportingComponent"?: __cedar::String,
+    "reportingInstance"?: __cedar::String,
+    "series"?: V1EventSeries,
+    "source"?: V1EventSource,
+    "type"?: __cedar::String
+  };
+
+  entity V1EventSeries = {
+    "count"?: __cedar::Long,
+    "lastObservedTime"?: meta::V1MicroTime
+  };
+
+  entity V1EventSource = {
+    "component"?: __cedar::String,
+    "host"?: __cedar::String
+  };
+
+  entity V1EvictionResponder = {
+    "name": __cedar::String,
+    "priority": __cedar::Long
+  };
+
+  entity V1ExecAction = {
+    "command"?: Set<__cedar::String>
+  };
+
+  entity V1ExtraNodeAllocatableResource = {
+    "containerName": __cedar::String,
+    "limits": meta::StringToV1QuantityMap,
+    "requests"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1FCVolumeSource = {
+    "fsType"?: __cedar::String,
+    "lun"?: __cedar::Long,
+    "readOnly"?: __cedar::Bool,
+    "targetWWNs"?: Set<__cedar::String>,
+    "wwids"?: Set<__cedar::String>
+  };
+
+  entity V1FileKeySelector = {
+    "key": __cedar::String,
+    "optional"?: __cedar::Bool,
+    "path": __cedar::String,
+    "volumeName": __cedar::String
+  };
+
+  entity V1FlexPersistentVolumeSource = {
+    "driver": __cedar::String,
+    "fsType"?: __cedar::String,
+    "options"?: meta::StringToStringMap,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1SecretReference
+  };
+
+  entity V1FlexVolumeSource = {
+    "driver": __cedar::String,
+    "fsType"?: __cedar::String,
+    "options"?: meta::StringToStringMap,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference
+  };
+
+  entity V1FlockerVolumeSource = {
+    "datasetName"?: __cedar::String,
+    "datasetUUID"?: __cedar::String
+  };
+
+  entity V1GCEPersistentDiskVolumeSource = {
+    "fsType"?: __cedar::String,
+    "partition"?: __cedar::Long,
+    "pdName": __cedar::String,
+    "readOnly"?: __cedar::Bool
+  };
+
+  entity V1GRPCAction = {
+    "mode"?: __cedar::String,
+    "port": __cedar::Long,
+    "service"?: __cedar::String
+  };
+
+  entity V1GitRepoVolumeSource = {
+    "directory"?: __cedar::String,
+    "repository": __cedar::String,
+    "revision"?: __cedar::String
+  };
+
+  entity V1GlusterfsPersistentVolumeSource = {
+    "endpoints": __cedar::String,
+    "endpointsNamespace"?: __cedar::String,
+    "path": __cedar::String,
+    "readOnly"?: __cedar::Bool
+  };
+
+  entity V1GlusterfsVolumeSource = {
+    "endpoints": __cedar::String,
+    "path": __cedar::String,
+    "readOnly"?: __cedar::Bool
+  };
+
+  entity V1HTTPGetAction = {
+    "host"?: __cedar::String,
+    "httpHeaders"?: Set<V1HTTPHeader>,
+    "path"?: __cedar::String,
+    "port": meta::V1IntOrString,
+    "protocol"?: __cedar::String,
+    "scheme"?: __cedar::String
+  };
+
+  entity V1HTTPHeader = {
+    "name": __cedar::String,
+    "value": __cedar::String
+  };
+
+  entity V1HostAlias = {
+    "hostnames"?: Set<__cedar::String>,
+    "ip": __cedar::String
+  };
+
+  entity V1HostIP = {
+    "ip": __cedar::String
+  };
+
+  entity V1HostPathVolumeSource = {
+    "path": __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1ISCSIPersistentVolumeSource = {
+    "chapAuthDiscovery"?: __cedar::Bool,
+    "chapAuthSession"?: __cedar::Bool,
+    "fsType"?: __cedar::String,
+    "initiatorName"?: __cedar::String,
+    "iqn": __cedar::String,
+    "iscsiInterface"?: __cedar::String,
+    "lun"?: __cedar::Long,
+    "portals"?: Set<__cedar::String>,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1SecretReference,
+    "targetPortal": __cedar::String
+  };
+
+  entity V1ISCSIVolumeSource = {
+    "chapAuthDiscovery"?: __cedar::Bool,
+    "chapAuthSession"?: __cedar::Bool,
+    "fsType"?: __cedar::String,
+    "initiatorName"?: __cedar::String,
+    "iqn": __cedar::String,
+    "iscsiInterface"?: __cedar::String,
+    "lun"?: __cedar::Long,
+    "portals"?: Set<__cedar::String>,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference,
+    "targetPortal": __cedar::String
+  };
+
+  entity V1ImageVolumeSource = {
+    "pullPolicy"?: __cedar::String,
+    "reference"?: __cedar::String
+  };
+
+  entity V1ImageVolumeStatus = {
+    "imageRef": __cedar::String
+  };
+
+  entity V1KeyToPath = {
+    "key": __cedar::String,
+    "mode"?: __cedar::Long,
+    "path": __cedar::String,
+    "user"?: __cedar::Long
+  };
+
+  entity V1Lifecycle = {
+    "postStart"?: V1LifecycleHandler,
+    "preStop"?: V1LifecycleHandler,
+    "stopSignal"?: __cedar::String
+  };
+
+  entity V1LifecycleHandler = {
+    "exec"?: V1ExecAction,
+    "httpGet"?: V1HTTPGetAction,
+    "sleep"?: V1SleepAction,
+    "tcpSocket"?: V1TCPSocketAction
+  };
+
+  entity V1LimitRange = {
+    "spec"?: V1LimitRangeSpec
+  };
+
+  entity V1LimitRangeItem = {
+    "default"?: meta::StringToV1QuantityMap,
+    "defaultRequest"?: meta::StringToV1QuantityMap,
+    "max"?: meta::StringToV1QuantityMap,
+    "maxLimitRequestRatio"?: meta::StringToV1QuantityMap,
+    "min"?: meta::StringToV1QuantityMap,
+    "type": __cedar::String
+  };
+
+  entity V1LimitRangeSpec = {
+    "limits": Set<V1LimitRangeItem>
+  };
+
+  entity V1LinuxContainerUser = {
+    "gid": __cedar::Long,
+    "supplementalGroups"?: Set<__cedar::Long>,
+    "uid": __cedar::Long
+  };
+
+  entity V1LoadBalancerIngress = {
+    "hostname"?: __cedar::String,
+    "ip"?: __cedar::String,
+    "ipMode"?: __cedar::String,
+    "ports"?: Set<V1PortStatus>
+  };
+
+  entity V1LoadBalancerStatus = {
+    "ingress"?: Set<V1LoadBalancerIngress>
+  };
+
+  entity V1LocalObjectReference = {
+    "name"?: __cedar::String
+  };
+
+  entity V1LocalVolumeSource = {
+    "fsType"?: __cedar::String,
+    "path": __cedar::String
+  };
+
+  entity V1ModifyVolumeStatus = {
+    "status"?: __cedar::String,
+    "targetVolumeAttributesClassName"?: __cedar::String
+  };
+
+  entity V1NFSVolumeSource = {
+    "path": __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "server": __cedar::String
+  };
+
+  entity V1Namespace = {
+    "spec"?: V1NamespaceSpec,
+    "status"?: V1NamespaceStatus
+  };
+
+  entity V1NamespaceCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1NamespaceSpec = {
+    "finalizers"?: Set<__cedar::String>
+  };
+
+  entity V1NamespaceStatus = {
+    "conditions"?: Set<V1NamespaceCondition>,
+    "phase"?: __cedar::String
+  };
+
+  entity V1Node = {
+    "spec"?: V1NodeSpec,
+    "status"?: V1NodeStatus
+  };
+
+  entity V1NodeAddress = {
+    "address": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1NodeAffinity = {
+    "preferredDuringSchedulingIgnoredDuringExecution"?: Set<V1PreferredSchedulingTerm>,
+    "requiredDuringSchedulingIgnoredDuringExecution"?: V1NodeSelector
+  };
+
+  entity V1NodeCondition = {
+    "lastHeartbeatTime"?: meta::V1Time,
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1NodeConfigSource = {
+    "configMap"?: V1ConfigMapNodeConfigSource
+  };
+
+  entity V1NodeConfigStatus = {
+    "active"?: V1NodeConfigSource,
+    "assigned"?: V1NodeConfigSource,
+    "error"?: __cedar::String,
+    "lastKnownGood"?: V1NodeConfigSource
+  };
+
+  entity V1NodeDaemonEndpoints = {
+    "kubeletEndpoint"?: V1DaemonEndpoint
+  };
+
+  entity V1NodeFeatures = {
+    "supplementalGroupsPolicy"?: __cedar::Bool
+  };
+
+  entity V1NodePodPreemptionPolicy = {
+    "disableResizePreemption"?: Set<__cedar::String>
+  };
+
+  entity V1NodeRuntimeHandler = {
+    "features"?: V1NodeRuntimeHandlerFeatures,
+    "name"?: __cedar::String
+  };
+
+  entity V1NodeRuntimeHandlerFeatures = {
+    "cgroupNamespaces"?: __cedar::Bool,
+    "recursiveReadOnlyMounts"?: __cedar::Bool,
+    "userNamespaces"?: __cedar::Bool
+  };
+
+  entity V1NodeSelector = {
+    "nodeSelectorTerms": Set<V1NodeSelectorTerm>
+  };
+
+  entity V1NodeSelectorRequirement = {
+    "key": __cedar::String,
+    "operator": __cedar::String,
+    "values"?: Set<__cedar::String>
+  };
+
+  entity V1NodeSelectorTerm = {
+    "matchExpressions"?: Set<V1NodeSelectorRequirement>,
+    "matchFields"?: Set<V1NodeSelectorRequirement>
+  };
+
+  entity V1NodeSpec = {
+    "configSource"?: V1NodeConfigSource,
+    "externalID"?: __cedar::String,
+    "podCIDR"?: __cedar::String,
+    "podCIDRs"?: Set<__cedar::String>,
+    "podPreemptionPolicy"?: V1NodePodPreemptionPolicy,
+    "providerID"?: __cedar::String,
+    "taints"?: Set<V1Taint>,
+    "unschedulable"?: __cedar::Bool
+  };
+
+  entity V1NodeStatus = {
+    "addresses"?: Set<V1NodeAddress>,
+    "allocatable"?: meta::StringToV1QuantityMap,
+    "capacity"?: meta::StringToV1QuantityMap,
+    "conditions"?: Set<V1NodeCondition>,
+    "config"?: V1NodeConfigStatus,
+    "daemonEndpoints"?: V1NodeDaemonEndpoints,
+    "declaredFeatures"?: Set<__cedar::String>,
+    "features"?: V1NodeFeatures,
+    "images"?: Set<V1ContainerImage>,
+    "nodeInfo"?: V1NodeSystemInfo,
+    "phase"?: __cedar::String,
+    "runtimeHandlers"?: Set<V1NodeRuntimeHandler>,
+    "volumesAttached"?: Set<V1AttachedVolume>,
+    "volumesInUse"?: Set<__cedar::String>
+  };
+
+  entity V1NodeSwapStatus = {
+    "capacity"?: __cedar::Long
+  };
+
+  entity V1NodeSystemInfo = {
+    "architecture": __cedar::String,
+    "bootID": __cedar::String,
+    "containerRuntimeVersion": __cedar::String,
+    "kernelVersion": __cedar::String,
+    "kubeProxyVersion": __cedar::String,
+    "kubeletVersion": __cedar::String,
+    "machineID": __cedar::String,
+    "operatingSystem": __cedar::String,
+    "osImage": __cedar::String,
+    "runningInUserNamespace"?: __cedar::Bool,
+    "swap"?: V1NodeSwapStatus,
+    "systemUUID": __cedar::String
+  };
+
+  entity V1ObjectFieldSelector = {
+    "apiVersion"?: __cedar::String,
+    "fieldPath": __cedar::String
+  };
+
+  entity V1ObjectReference = {
+    "apiVersion"?: __cedar::String,
+    "fieldPath"?: __cedar::String,
+    "kind"?: __cedar::String,
+    "name"?: __cedar::String,
+    "namespace"?: __cedar::String,
+    "resourceVersion"?: __cedar::String,
+    "uid"?: __cedar::String
+  };
+
+  entity V1PersistentVolume = {
+    "spec"?: V1PersistentVolumeSpec,
+    "status"?: V1PersistentVolumeStatus
+  };
+
+  entity V1PersistentVolumeClaim = {
+    "spec"?: V1PersistentVolumeClaimSpec,
+    "status"?: V1PersistentVolumeClaimStatus
+  };
+
+  entity V1PersistentVolumeClaimCondition = {
+    "lastProbeTime"?: meta::V1Time,
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1PersistentVolumeClaimSpec = {
+    "accessModes"?: Set<__cedar::String>,
+    "dataSource"?: V1TypedLocalObjectReference,
+    "dataSourceRef"?: V1TypedObjectReference,
+    "resources"?: V1VolumeResourceRequirements,
+    "selector"?: meta::V1LabelSelector,
+    "storageClassName"?: __cedar::String,
+    "volumeAttributesClassName"?: __cedar::String,
+    "volumeMode"?: __cedar::String,
+    "volumeName"?: __cedar::String
+  };
+
+  entity V1PersistentVolumeClaimStatus = {
+    "accessModes"?: Set<__cedar::String>,
+    "allocatedResourceStatuses"?: meta::StringToStringMap,
+    "allocatedResources"?: meta::StringToV1QuantityMap,
+    "capacity"?: meta::StringToV1QuantityMap,
+    "conditions"?: Set<V1PersistentVolumeClaimCondition>,
+    "currentVolumeAttributesClassName"?: __cedar::String,
+    "healthStatus"?: V1VolumeHealthStatus,
+    "modifyVolumeStatus"?: V1ModifyVolumeStatus,
+    "phase"?: __cedar::String
+  };
+
+  entity V1PersistentVolumeClaimTemplate = {
+    "metadata"?: meta::V1ObjectMeta,
+    "spec": V1PersistentVolumeClaimSpec
+  };
+
+  entity V1PersistentVolumeClaimVolumeSource = {
+    "claimName": __cedar::String,
+    "readOnly"?: __cedar::Bool
+  };
+
+  entity V1PersistentVolumeSpec = {
+    "accessModes"?: Set<__cedar::String>,
+    "awsElasticBlockStore"?: V1AWSElasticBlockStoreVolumeSource,
+    "azureDisk"?: V1AzureDiskVolumeSource,
+    "azureFile"?: V1AzureFilePersistentVolumeSource,
+    "capacity"?: meta::StringToV1QuantityMap,
+    "cephfs"?: V1CephFSPersistentVolumeSource,
+    "cinder"?: V1CinderPersistentVolumeSource,
+    "claimRef"?: V1ObjectReference,
+    "csi"?: V1CSIPersistentVolumeSource,
+    "fc"?: V1FCVolumeSource,
+    "flexVolume"?: V1FlexPersistentVolumeSource,
+    "flocker"?: V1FlockerVolumeSource,
+    "gcePersistentDisk"?: V1GCEPersistentDiskVolumeSource,
+    "glusterfs"?: V1GlusterfsPersistentVolumeSource,
+    "hostPath"?: V1HostPathVolumeSource,
+    "iscsi"?: V1ISCSIPersistentVolumeSource,
+    "local"?: V1LocalVolumeSource,
+    "mountOptions"?: Set<__cedar::String>,
+    "nfs"?: V1NFSVolumeSource,
+    "nodeAffinity"?: V1VolumeNodeAffinity,
+    "persistentVolumeReclaimPolicy"?: __cedar::String,
+    "photonPersistentDisk"?: V1PhotonPersistentDiskVolumeSource,
+    "portworxVolume"?: V1PortworxVolumeSource,
+    "quobyte"?: V1QuobyteVolumeSource,
+    "rbd"?: V1RBDPersistentVolumeSource,
+    "scaleIO"?: V1ScaleIOPersistentVolumeSource,
+    "storageClassName"?: __cedar::String,
+    "storageos"?: V1StorageOSPersistentVolumeSource,
+    "volumeAttributesClassName"?: __cedar::String,
+    "volumeMode"?: __cedar::String,
+    "vsphereVolume"?: V1VsphereVirtualDiskVolumeSource
+  };
+
+  entity V1PersistentVolumeStatus = {
+    "lastPhaseTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "phase"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  entity V1PhotonPersistentDiskVolumeSource = {
+    "fsType"?: __cedar::String,
+    "pdID": __cedar::String
+  };
+
+  entity V1Pod = {
+    "spec"?: V1PodSpec,
+    "status"?: V1PodStatus
+  };
+
+  entity V1PodAffinity = {
+    "preferredDuringSchedulingIgnoredDuringExecution"?: Set<V1WeightedPodAffinityTerm>,
+    "requiredDuringSchedulingIgnoredDuringExecution"?: Set<V1PodAffinityTerm>
+  };
+
+  entity V1PodAffinityTerm = {
+    "labelSelector"?: meta::V1LabelSelector,
+    "matchLabelKeys"?: Set<__cedar::String>,
+    "mismatchLabelKeys"?: Set<__cedar::String>,
+    "namespaceSelector"?: meta::V1LabelSelector,
+    "namespaces"?: Set<__cedar::String>,
+    "topologyKey": __cedar::String
+  };
+
+  entity V1PodAntiAffinity = {
+    "preferredDuringSchedulingIgnoredDuringExecution"?: Set<V1WeightedPodAffinityTerm>,
+    "requiredDuringSchedulingIgnoredDuringExecution"?: Set<V1PodAffinityTerm>
+  };
+
+  entity V1PodCertificateProjection = {
+    "certificateChainPath"?: __cedar::String,
+    "credentialBundlePath"?: __cedar::String,
+    "keyPath"?: __cedar::String,
+    "keyType": __cedar::String,
+    "maxExpirationSeconds"?: __cedar::Long,
+    "signerName": __cedar::String,
+    "user"?: __cedar::Long,
+    "userAnnotations"?: meta::StringToStringMap
+  };
+
+  entity V1PodCondition = {
+    "lastProbeTime"?: meta::V1Time,
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1PodDNSConfig = {
+    "nameservers"?: Set<__cedar::String>,
+    "options"?: Set<V1PodDNSConfigOption>,
+    "searches"?: Set<__cedar::String>
+  };
+
+  entity V1PodDNSConfigOption = {
+    "name"?: __cedar::String,
+    "value"?: __cedar::String
+  };
+
+  entity V1PodExtendedResourceClaimStatus = {
+    "requestMappings": Set<V1ContainerExtendedResourceRequest>,
+    "resourceClaimName": __cedar::String
+  };
+
+  entity V1PodIP = {
+    "ip": __cedar::String
+  };
+
+  entity V1PodOS = {
+    "name": __cedar::String
+  };
+
+  entity V1PodReadinessGate = {
+    "conditionType": __cedar::String
+  };
+
+  entity V1PodResourceClaim = {
+    "name": __cedar::String,
+    "resourceClaimName"?: __cedar::String,
+    "resourceClaimTemplateName"?: __cedar::String
+  };
+
+  entity V1PodResourceClaimStatus = {
+    "name": __cedar::String,
+    "resourceClaimName"?: __cedar::String
+  };
+
+  entity V1PodSchedulingGate = {
+    "name": __cedar::String
+  };
+
+  entity V1PodSchedulingGroup = {
+    "podGroupName"?: __cedar::String
+  };
+
+  entity V1PodSecurityContext = {
+    "appArmorProfile"?: V1AppArmorProfile,
+    "fsGroup"?: __cedar::Long,
+    "fsGroupChangePolicy"?: __cedar::String,
+    "runAsGroup"?: __cedar::Long,
+    "runAsNonRoot"?: __cedar::Bool,
+    "runAsUser"?: __cedar::Long,
+    "seLinuxChangePolicy"?: __cedar::String,
+    "seLinuxOptions"?: V1SELinuxOptions,
+    "seccompProfile"?: V1SeccompProfile,
+    "supplementalGroups"?: Set<__cedar::Long>,
+    "supplementalGroupsPolicy"?: __cedar::String,
+    "sysctls"?: Set<V1Sysctl>,
+    "windowsOptions"?: V1WindowsSecurityContextOptions
+  };
+
+  entity V1PodSpec = {
+    "activeDeadlineSeconds"?: __cedar::Long,
+    "affinity"?: V1Affinity,
+    "automountServiceAccountToken"?: __cedar::Bool,
+    "containers": Set<V1Container>,
+    "dnsConfig"?: V1PodDNSConfig,
+    "dnsPolicy"?: __cedar::String,
+    "enableServiceLinks"?: __cedar::Bool,
+    "ephemeralContainers"?: Set<V1EphemeralContainer>,
+    "evictionResponders"?: Set<V1EvictionResponder>,
+    "hostAliases"?: Set<V1HostAlias>,
+    "hostIPC"?: __cedar::Bool,
+    "hostNetwork"?: __cedar::Bool,
+    "hostPID"?: __cedar::Bool,
+    "hostUsers"?: __cedar::Bool,
+    "hostname"?: __cedar::String,
+    "hostnameOverride"?: __cedar::String,
+    "imagePullSecrets"?: Set<V1LocalObjectReference>,
+    "initContainers"?: Set<V1Container>,
+    "nodeName"?: __cedar::String,
+    "nodeSelector"?: meta::StringToStringMap,
+    "os"?: V1PodOS,
+    "overhead"?: meta::StringToV1QuantityMap,
+    "podNetwork"?: __cedar::String,
+    "preemptionPolicy"?: __cedar::String,
+    "priority"?: __cedar::Long,
+    "priorityClassName"?: __cedar::String,
+    "readinessGates"?: Set<V1PodReadinessGate>,
+    "resourceClaims"?: Set<V1PodResourceClaim>,
+    "resources"?: V1ResourceRequirements,
+    "restartPolicy"?: __cedar::String,
+    "runtimeClassName"?: __cedar::String,
+    "schedulerName"?: __cedar::String,
+    "schedulingGates"?: Set<V1PodSchedulingGate>,
+    "schedulingGroup"?: V1PodSchedulingGroup,
+    "securityContext"?: V1PodSecurityContext,
+    "serviceAccount"?: __cedar::String,
+    "serviceAccountName"?: __cedar::String,
+    "setHostnameAsFQDN"?: __cedar::Bool,
+    "shareProcessNamespace"?: __cedar::Bool,
+    "subdomain"?: __cedar::String,
+    "terminationGracePeriodSeconds"?: __cedar::Long,
+    "tolerations"?: Set<V1Toleration>,
+    "topologySpreadConstraints"?: Set<V1TopologySpreadConstraint>,
+    "volumes"?: Set<V1Volume>
+  };
+
+  entity V1PodStatus = {
+    "allocatedResources"?: meta::StringToV1QuantityMap,
+    "conditions"?: Set<V1PodCondition>,
+    "containerStatuses"?: Set<V1ContainerStatus>,
+    "ephemeralContainerStatuses"?: Set<V1ContainerStatus>,
+    "extendedResourceClaimStatus"?: V1PodExtendedResourceClaimStatus,
+    "extraNodeAllocatableResources"?: Set<V1ExtraNodeAllocatableResource>,
+    "hostIP"?: __cedar::String,
+    "hostIPs"?: Set<V1HostIP>,
+    "initContainerStatuses"?: Set<V1ContainerStatus>,
+    "message"?: __cedar::String,
+    "nominatedNodeName"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "phase"?: __cedar::String,
+    "podIP"?: __cedar::String,
+    "podIPs"?: Set<V1PodIP>,
+    "qosClass"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "resize"?: __cedar::String,
+    "resourceClaimStatuses"?: Set<V1PodResourceClaimStatus>,
+    "resources"?: V1ResourceRequirements,
+    "startTime"?: meta::V1Time,
+    "volumeStatuses"?: Set<V1PodVolumeStatus>
+  };
+
+  entity V1PodTemplate = {
+    "template"?: V1PodTemplateSpec
+  };
+
+  entity V1PodTemplateSpec = {
+    "metadata"?: meta::V1ObjectMeta,
+    "spec"?: V1PodSpec
+  };
+
+  entity V1PodVolumeStatus = {
+    "healthStatus"?: V1VolumeHealthStatus,
+    "hostPhase"?: __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1PortStatus = {
+    "error"?: __cedar::String,
+    "port": __cedar::Long,
+    "protocol": __cedar::String
+  };
+
+  entity V1PortworxVolumeSource = {
+    "fsType"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "volumeID": __cedar::String
+  };
+
+  entity V1PreferredSchedulingTerm = {
+    "preference": V1NodeSelectorTerm,
+    "weight": __cedar::Long
+  };
+
+  entity V1Probe = {
+    "exec"?: V1ExecAction,
+    "failureThreshold"?: __cedar::Long,
+    "grpc"?: V1GRPCAction,
+    "httpGet"?: V1HTTPGetAction,
+    "initialDelaySeconds"?: __cedar::Long,
+    "periodSeconds"?: __cedar::Long,
+    "successThreshold"?: __cedar::Long,
+    "tcpSocket"?: V1TCPSocketAction,
+    "terminationGracePeriodSeconds"?: __cedar::Long,
+    "timeoutSeconds"?: __cedar::Long
+  };
+
+  entity V1ProjectedVolumeSource = {
+    "defaultMode"?: __cedar::Long,
+    "defaultUser"?: __cedar::Long,
+    "sources"?: Set<V1VolumeProjection>
+  };
+
+  entity V1QuobyteVolumeSource = {
+    "group"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "registry": __cedar::String,
+    "tenant"?: __cedar::String,
+    "user"?: __cedar::String,
+    "volume": __cedar::String
+  };
+
+  entity V1RBDPersistentVolumeSource = {
+    "fsType"?: __cedar::String,
+    "image": __cedar::String,
+    "keyring"?: __cedar::String,
+    "monitors": Set<__cedar::String>,
+    "pool"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1SecretReference,
+    "user"?: __cedar::String
+  };
+
+  entity V1RBDVolumeSource = {
+    "fsType"?: __cedar::String,
+    "image": __cedar::String,
+    "keyring"?: __cedar::String,
+    "monitors": Set<__cedar::String>,
+    "pool"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference,
+    "user"?: __cedar::String
+  };
+
+  entity V1ReplicationController = {
+    "spec"?: V1ReplicationControllerSpec,
+    "status"?: V1ReplicationControllerStatus
+  };
+
+  entity V1ReplicationControllerCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1ReplicationControllerSpec = {
+    "minReadySeconds"?: __cedar::Long,
+    "replicas"?: __cedar::Long,
+    "selector"?: meta::StringToStringMap,
+    "template"?: V1PodTemplateSpec
+  };
+
+  entity V1ReplicationControllerStatus = {
+    "availableReplicas"?: __cedar::Long,
+    "conditions"?: Set<V1ReplicationControllerCondition>,
+    "fullyLabeledReplicas"?: __cedar::Long,
+    "observedGeneration"?: __cedar::Long,
+    "readyReplicas"?: __cedar::Long,
+    "replicas": __cedar::Long
+  };
+
+  entity V1ResourceClaim = {
+    "name": __cedar::String,
+    "request"?: __cedar::String
+  };
+
+  entity V1ResourceFieldSelector = {
+    "containerName"?: __cedar::String,
+    "divisor"?: meta::V1Quantity,
+    "resource": __cedar::String
+  };
+
+  entity V1ResourceHealth = {
+    "health"?: __cedar::String,
+    "message"?: __cedar::String,
+    "resourceID": __cedar::String
+  };
+
+  entity V1ResourceQuota = {
+    "spec"?: V1ResourceQuotaSpec,
+    "status"?: V1ResourceQuotaStatus
+  };
+
+  entity V1ResourceQuotaSpec = {
+    "hard"?: meta::StringToV1QuantityMap,
+    "scopeSelector"?: V1ScopeSelector,
+    "scopes"?: Set<__cedar::String>
+  };
+
+  entity V1ResourceQuotaStatus = {
+    "hard"?: meta::StringToV1QuantityMap,
+    "used"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1ResourceRequirements = {
+    "claims"?: Set<V1ResourceClaim>,
+    "limits"?: meta::StringToV1QuantityMap,
+    "requests"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1ResourceStatus = {
+    "name": __cedar::String,
+    "resources"?: Set<V1ResourceHealth>
+  };
+
+  entity V1SELinuxOptions = {
+    "level"?: __cedar::String,
+    "role"?: __cedar::String,
+    "type"?: __cedar::String,
+    "user"?: __cedar::String
+  };
+
+  entity V1ScaleIOPersistentVolumeSource = {
+    "fsType"?: __cedar::String,
+    "gateway": __cedar::String,
+    "protectionDomain"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1SecretReference,
+    "sslEnabled"?: __cedar::Bool,
+    "storageMode"?: __cedar::String,
+    "storagePool"?: __cedar::String,
+    "system": __cedar::String,
+    "volumeName": __cedar::String
+  };
+
+  entity V1ScaleIOVolumeSource = {
+    "fsType"?: __cedar::String,
+    "gateway": __cedar::String,
+    "protectionDomain"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference,
+    "sslEnabled"?: __cedar::Bool,
+    "storageMode"?: __cedar::String,
+    "storagePool"?: __cedar::String,
+    "system": __cedar::String,
+    "volumeName": __cedar::String
+  };
+
+  entity V1ScopeSelector = {
+    "matchExpressions"?: Set<V1ScopedResourceSelectorRequirement>
+  };
+
+  entity V1ScopedResourceSelectorRequirement = {
+    "operator": __cedar::String,
+    "scopeName": __cedar::String,
+    "values"?: Set<__cedar::String>
+  };
+
+  entity V1SeccompProfile = {
+    "localhostProfile"?: __cedar::String,
+    "oci"?: V1SecurityProfileOCI,
+    "type": __cedar::String
+  };
+
+  entity V1Secret = {
+    "data"?: meta::StringToStringMap,
+    "immutable"?: __cedar::Bool,
+    "stringData"?: meta::StringToStringMap,
+    "type"?: __cedar::String
+  };
+
+  entity V1SecretEnvSource = {
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1SecretKeySelector = {
+    "key": __cedar::String,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1SecretProjection = {
+    "items"?: Set<V1KeyToPath>,
+    "name"?: __cedar::String,
+    "optional"?: __cedar::Bool
+  };
+
+  entity V1SecretReference = {
+    "name"?: __cedar::String,
+    "namespace"?: __cedar::String
+  };
+
+  entity V1SecretVolumeSource = {
+    "defaultMode"?: __cedar::Long,
+    "defaultUser"?: __cedar::Long,
+    "items"?: Set<V1KeyToPath>,
+    "optional"?: __cedar::Bool,
+    "secretName"?: __cedar::String
+  };
+
+  entity V1SecurityContext = {
+    "allowPrivilegeEscalation"?: __cedar::Bool,
+    "appArmorProfile"?: V1AppArmorProfile,
+    "capabilities"?: V1Capabilities,
+    "cgroupOptions"?: V1CgroupOptions,
+    "privileged"?: __cedar::Bool,
+    "procMount"?: __cedar::String,
+    "readOnlyRootFilesystem"?: __cedar::Bool,
+    "runAsGroup"?: __cedar::Long,
+    "runAsNonRoot"?: __cedar::Bool,
+    "runAsUser"?: __cedar::Long,
+    "seLinuxOptions"?: V1SELinuxOptions,
+    "seccompProfile"?: V1SeccompProfile,
+    "windowsOptions"?: V1WindowsSecurityContextOptions
+  };
+
+  entity V1SecurityProfileOCI = {
+    "baseProfile"?: V1SecurityProfileOCIBase,
+    "ref": __cedar::String
+  };
+
+  entity V1SecurityProfileOCIBase = {
+    "localhostProfile"?: __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1Service = {
+    "spec"?: V1ServiceSpec,
+    "status"?: V1ServiceStatus
+  };
+
+  entity V1ServiceAccount = {
+    "automountServiceAccountToken"?: __cedar::Bool,
+    "imagePullSecrets"?: Set<V1LocalObjectReference>,
+    "secrets"?: Set<V1ObjectReference>
+  };
+
+  entity V1ServiceAccountTokenProjection = {
+    "audience"?: __cedar::String,
+    "expirationSeconds"?: __cedar::Long,
+    "path": __cedar::String,
+    "user"?: __cedar::Long
+  };
+
+  entity V1ServicePort = {
+    "appProtocol"?: __cedar::String,
+    "name"?: __cedar::String,
+    "nodePort"?: __cedar::Long,
+    "port": __cedar::Long,
+    "protocol"?: __cedar::String,
+    "targetPort"?: meta::V1IntOrString
+  };
+
+  entity V1ServiceSpec = {
+    "allocateLoadBalancerNodePorts"?: __cedar::Bool,
+    "clusterIP"?: __cedar::String,
+    "clusterIPs"?: Set<__cedar::String>,
+    "externalIPs"?: Set<__cedar::String>,
+    "externalName"?: __cedar::String,
+    "externalTrafficPolicy"?: __cedar::String,
+    "healthCheckNodePort"?: __cedar::Long,
+    "internalTrafficPolicy"?: __cedar::String,
+    "ipFamilies"?: Set<__cedar::String>,
+    "ipFamilyPolicy"?: __cedar::String,
+    "loadBalancerClass"?: __cedar::String,
+    "loadBalancerIP"?: __cedar::String,
+    "loadBalancerSourceRanges"?: Set<__cedar::String>,
+    "ports"?: Set<V1ServicePort>,
+    "publishNotReadyAddresses"?: __cedar::Bool,
+    "selector"?: meta::StringToStringMap,
+    "sessionAffinity"?: __cedar::String,
+    "sessionAffinityConfig"?: V1SessionAffinityConfig,
+    "trafficDistribution"?: __cedar::String,
+    "type"?: __cedar::String
+  };
+
+  entity V1ServiceStatus = {
+    "conditions"?: Set<meta::V1Condition>,
+    "loadBalancer"?: V1LoadBalancerStatus
+  };
+
+  entity V1SessionAffinityConfig = {
+    "clientIP"?: V1ClientIPConfig
+  };
+
+  entity V1SleepAction = {
+    "seconds": __cedar::Long
+  };
+
+  entity V1StorageOSPersistentVolumeSource = {
+    "fsType"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1ObjectReference,
+    "volumeName": __cedar::String,
+    "volumeNamespace"?: __cedar::String
+  };
+
+  entity V1StorageOSVolumeSource = {
+    "fsType"?: __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "secretRef"?: V1LocalObjectReference,
+    "volumeName": __cedar::String,
+    "volumeNamespace"?: __cedar::String
+  };
+
+  entity V1Sysctl = {
+    "name": __cedar::String,
+    "value": __cedar::String
+  };
+
+  entity V1TCPSocketAction = {
+    "host"?: __cedar::String,
+    "port": meta::V1IntOrString
+  };
+
+  entity V1Taint = {
+    "effect": __cedar::String,
+    "key": __cedar::String,
+    "timeAdded"?: meta::V1Time,
+    "value"?: __cedar::String
+  };
+
+  entity V1Toleration = {
+    "effect"?: __cedar::String,
+    "key"?: __cedar::String,
+    "operator"?: __cedar::String,
+    "tolerationSeconds"?: __cedar::Long,
+    "value"?: __cedar::String
+  };
+
+  entity V1TopologySelectorLabelRequirement = {
+    "key": __cedar::String,
+    "values": Set<__cedar::String>
+  };
+
+  entity V1TopologySelectorTerm = {
+    "matchLabelExpressions"?: Set<V1TopologySelectorLabelRequirement>
+  };
+
+  entity V1TopologySpreadConstraint = {
+    "labelSelector"?: meta::V1LabelSelector,
+    "matchLabelKeys"?: Set<__cedar::String>,
+    "maxSkew": __cedar::Long,
+    "minDomains"?: __cedar::Long,
+    "nodeAffinityPolicy"?: __cedar::String,
+    "nodeTaintsPolicy"?: __cedar::String,
+    "topologyKey": __cedar::String,
+    "whenUnsatisfiable": __cedar::String
+  };
+
+  entity V1TypedLocalObjectReference = {
+    "apiGroup"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1TypedObjectReference = {
+    "apiGroup"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String,
+    "namespace"?: __cedar::String
+  };
+
+  entity V1Volume = {
+    "awsElasticBlockStore"?: V1AWSElasticBlockStoreVolumeSource,
+    "azureDisk"?: V1AzureDiskVolumeSource,
+    "azureFile"?: V1AzureFileVolumeSource,
+    "cephfs"?: V1CephFSVolumeSource,
+    "cinder"?: V1CinderVolumeSource,
+    "configMap"?: V1ConfigMapVolumeSource,
+    "csi"?: V1CSIVolumeSource,
+    "downwardAPI"?: V1DownwardAPIVolumeSource,
+    "emptyDir"?: V1EmptyDirVolumeSource,
+    "ephemeral"?: V1EphemeralVolumeSource,
+    "fc"?: V1FCVolumeSource,
+    "flexVolume"?: V1FlexVolumeSource,
+    "flocker"?: V1FlockerVolumeSource,
+    "gcePersistentDisk"?: V1GCEPersistentDiskVolumeSource,
+    "gitRepo"?: V1GitRepoVolumeSource,
+    "glusterfs"?: V1GlusterfsVolumeSource,
+    "hostPath"?: V1HostPathVolumeSource,
+    "image"?: V1ImageVolumeSource,
+    "iscsi"?: V1ISCSIVolumeSource,
+    "name": __cedar::String,
+    "nfs"?: V1NFSVolumeSource,
+    "persistentVolumeClaim"?: V1PersistentVolumeClaimVolumeSource,
+    "photonPersistentDisk"?: V1PhotonPersistentDiskVolumeSource,
+    "portworxVolume"?: V1PortworxVolumeSource,
+    "projected"?: V1ProjectedVolumeSource,
+    "quobyte"?: V1QuobyteVolumeSource,
+    "rbd"?: V1RBDVolumeSource,
+    "scaleIO"?: V1ScaleIOVolumeSource,
+    "secret"?: V1SecretVolumeSource,
+    "storageos"?: V1StorageOSVolumeSource,
+    "vsphereVolume"?: V1VsphereVirtualDiskVolumeSource
+  };
+
+  entity V1VolumeDevice = {
+    "devicePath": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1VolumeHealthCondition = {
+    "message"?: __cedar::String,
+    "reason": __cedar::String,
+    "status": __cedar::String
+  };
+
+  entity V1VolumeHealthStatus = {
+    "healthConditions"?: Set<V1VolumeHealthCondition>,
+    "lastTransitionTime"?: meta::V1Time
+  };
+
+  entity V1VolumeMount = {
+    "bindMountOptions"?: Set<__cedar::String>,
+    "mountPath": __cedar::String,
+    "mountPropagation"?: __cedar::String,
+    "name": __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "recursiveReadOnly"?: __cedar::String,
+    "subPath"?: __cedar::String,
+    "subPathExpr"?: __cedar::String
+  };
+
+  entity V1VolumeMountStatus = {
+    "mountPath": __cedar::String,
+    "name": __cedar::String,
+    "readOnly"?: __cedar::Bool,
+    "recursiveReadOnly"?: __cedar::String,
+    "volumeStatus"?: V1VolumeStatus
+  };
+
+  entity V1VolumeNodeAffinity = {
+    "required": V1NodeSelector
+  };
+
+  entity V1VolumeProjection = {
+    "clusterTrustBundle"?: V1ClusterTrustBundleProjection,
+    "configMap"?: V1ConfigMapProjection,
+    "downwardAPI"?: V1DownwardAPIProjection,
+    "podCertificate"?: V1PodCertificateProjection,
+    "secret"?: V1SecretProjection,
+    "serviceAccountToken"?: V1ServiceAccountTokenProjection
+  };
+
+  entity V1VolumeResourceRequirements = {
+    "limits"?: meta::StringToV1QuantityMap,
+    "requests"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1VolumeStatus = {
+    "image"?: V1ImageVolumeStatus
+  };
+
+  entity V1VsphereVirtualDiskVolumeSource = {
+    "fsType"?: __cedar::String,
+    "storagePolicyID"?: __cedar::String,
+    "storagePolicyName"?: __cedar::String,
+    "volumePath": __cedar::String
+  };
+
+  entity V1WeightedPodAffinityTerm = {
+    "podAffinityTerm": V1PodAffinityTerm,
+    "weight": __cedar::Long
+  };
+
+  entity V1WindowsSecurityContextOptions = {
+    "gmsaCredentialSpec"?: __cedar::String,
+    "gmsaCredentialSpecName"?: __cedar::String,
+    "hostProcess"?: __cedar::Bool,
+    "runAsUserName"?: __cedar::String
+  };
+
+  @kind("Binding")
+  entity bindings = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedBinding
+  };
+
+  @kind("ComponentStatus")
+  entity componentstatuses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedComponentStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedComponentStatus
+  };
+
+  @kind("ConfigMap")
+  entity configmaps = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedConfigMap,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedConfigMap
+  };
+
+  @kind("Endpoints")
+  entity endpoints = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedEndpoints,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedEndpoints
+  };
+
+  @kind("Event")
+  entity events = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedEvent,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedEvent
+  };
+
+  @kind("LimitRange")
+  entity limitranges = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedLimitRange,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedLimitRange
+  };
+
+  @kind("Namespace")
+  entity namespaces = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNamespace,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNamespace
+  };
+
+  @kind("Namespace")
+  entity namespaces_finalize = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNamespace,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNamespace
+  };
+
+  @kind("Namespace")
+  entity namespaces_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNamespaceStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNamespaceStatus
+  };
+
+  @kind("Node")
+  entity nodes = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNode,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNode
+  };
+
+  @kind("NodeProxyOptions")
+  entity nodes_proxy = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNodeProxyOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNodeProxyOptions
+  };
+
+  @kind("Node")
+  entity nodes_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNodeStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNodeStatus
+  };
+
+  @kind("PersistentVolumeClaim")
+  entity persistentvolumeclaims = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPersistentVolumeClaim,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPersistentVolumeClaim
+  };
+
+  @kind("PersistentVolumeClaim")
+  entity persistentvolumeclaims_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPersistentVolumeClaimStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPersistentVolumeClaimStatus
+  };
+
+  @kind("PersistentVolume")
+  entity persistentvolumes = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedPersistentVolume,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPersistentVolume
+  };
+
+  @kind("PersistentVolume")
+  entity persistentvolumes_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedPersistentVolumeStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPersistentVolumeStatus
+  };
+
+  @kind("Pod")
+  entity pods = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPod,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPod
+  };
+
+  @kind("PodAttachOptions")
+  entity pods_attach = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodAttachOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodAttachOptions
+  };
+
+  @kind("Binding")
+  entity pods_binding = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedBinding
+  };
+
+  @kind("Pod")
+  entity pods_ephemeralcontainers = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPod,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPod
+  };
+
+  @kind("Eviction")
+  entity pods_eviction = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: policy::VersionedEviction,
+    "resourceCombined": __cedar::String,
+    "stored"?: policy::VersionedEviction
+  };
+
+  @kind("PodExecOptions")
+  entity pods_exec = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodExecOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodExecOptions
+  };
+
+  @kind("PodLogOptions")
+  entity pods_log = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodLogOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodLogOptions
+  };
+
+  @kind("PodPortForwardOptions")
+  entity pods_portforward = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodPortForwardOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodPortForwardOptions
+  };
+
+  @kind("PodProxyOptions")
+  entity pods_proxy = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodProxyOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodProxyOptions
+  };
+
+  @kind("Pod")
+  entity pods_resize = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPod,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPod
+  };
+
+  @kind("Pod")
+  entity pods_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodStatus
+  };
+
+  @kind("PodTemplate")
+  entity podtemplates = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodTemplate,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodTemplate
+  };
+
+  @kind("ReplicationController")
+  entity replicationcontrollers = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedReplicationController,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedReplicationController
+  };
+
+  @kind("Scale")
+  entity replicationcontrollers_scale = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: autoscaling::VersionedScale,
+    "resourceCombined": __cedar::String,
+    "stored"?: autoscaling::VersionedScale
+  };
+
+  @kind("ReplicationController")
+  entity replicationcontrollers_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedReplicationControllerStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedReplicationControllerStatus
+  };
+
+  @kind("ResourceQuota")
+  entity resourcequotas = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedResourceQuota,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceQuota
+  };
+
+  @kind("ResourceQuota")
+  entity resourcequotas_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedResourceQuotaStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceQuotaStatus
+  };
+
+  @kind("Secret")
+  entity secrets = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedSecret,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedSecret
+  };
+
+  @kind("ServiceAccount")
+  entity serviceaccounts = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedServiceAccount,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedServiceAccount
+  };
+
+  @kind("TokenRequest")
+  entity serviceaccounts_token = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: io::k8s::authentication::VersionedTokenRequest,
+    "resourceCombined": __cedar::String,
+    "stored"?: io::k8s::authentication::VersionedTokenRequest
+  };
+
+  @kind("Service")
+  entity services = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedService,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedService
+  };
+
+  @kind("ServiceProxyOptions")
+  entity services_proxy = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedServiceProxyOptions,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedServiceProxyOptions
+  };
+
+  @kind("Service")
+  entity services_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedServiceStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedServiceStatus
   };
 }
+
+@apiGroup("discovery.k8s.io")
+namespace io::k8s::discovery {
+  type VersionedEndpointSlice = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1EndpointSlice
+  };
+
+  entity V1Endpoint = {
+    "addresses": Set<__cedar::String>,
+    "conditions"?: V1EndpointConditions,
+    "deprecatedTopology"?: meta::StringToStringMap,
+    "hints"?: V1EndpointHints,
+    "hostname"?: __cedar::String,
+    "nodeName"?: __cedar::String,
+    "targetRef"?: core::V1ObjectReference,
+    "zone"?: __cedar::String
+  };
+
+  entity V1EndpointConditions = {
+    "ready"?: __cedar::Bool,
+    "serving"?: __cedar::Bool,
+    "terminating"?: __cedar::Bool
+  };
+
+  entity V1EndpointHints = {
+    "forNodes"?: Set<V1ForNode>,
+    "forZones"?: Set<V1ForZone>
+  };
+
+  entity V1EndpointPort = {
+    "appProtocol"?: __cedar::String,
+    "name"?: __cedar::String,
+    "port"?: __cedar::Long,
+    "protocol"?: __cedar::String
+  };
+
+  entity V1EndpointSlice = {
+    "addressType": __cedar::String,
+    "endpoints"?: Set<V1Endpoint>,
+    "ports"?: Set<V1EndpointPort>
+  };
+
+  entity V1ForNode = {
+    "name": __cedar::String
+  };
+
+  entity V1ForZone = {
+    "name": __cedar::String
+  };
+
+  @kind("EndpointSlice")
+  entity endpointslices = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedEndpointSlice,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedEndpointSlice
+  };
+}
+
+@apiGroup("events.k8s.io")
+namespace io::k8s::events {
+  type VersionedEvent = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Event
+  };
+
+  entity V1Event = {
+    "action": __cedar::String,
+    "deprecatedCount"?: __cedar::Long,
+    "deprecatedFirstTimestamp"?: meta::V1Time,
+    "deprecatedLastTimestamp"?: meta::V1Time,
+    "deprecatedSource"?: core::V1EventSource,
+    "eventTime": meta::V1MicroTime,
+    "note"?: __cedar::String,
+    "reason": __cedar::String,
+    "regarding"?: core::V1ObjectReference,
+    "related"?: core::V1ObjectReference,
+    "reportingController": __cedar::String,
+    "reportingInstance": __cedar::String,
+    "series"?: V1EventSeries,
+    "type": __cedar::String
+  };
+
+  entity V1EventSeries = {
+    "count": __cedar::Long,
+    "lastObservedTime": meta::V1MicroTime
+  };
+
+  @kind("Event")
+  entity events = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedEvent,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedEvent
+  };
+}
+
+@apiGroup("flowcontrol.apiserver.k8s.io")
+namespace io::k8s::apiserver::flowcontrol {
+  type VersionedFlowSchema = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1FlowSchema
+  };
+
+  type VersionedFlowSchemaStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1FlowSchemaStatus
+  };
+
+  type VersionedPriorityLevelConfiguration = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PriorityLevelConfiguration
+  };
+
+  type VersionedPriorityLevelConfigurationStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PriorityLevelConfigurationStatus
+  };
+
+  entity V1ExemptPriorityLevelConfiguration = {
+    "lendablePercent"?: __cedar::Long,
+    "nominalConcurrencyShares"?: __cedar::Long
+  };
+
+  entity V1FlowDistinguisherMethod = {
+    "type": __cedar::String
+  };
+
+  entity V1FlowSchema = {
+    "spec": V1FlowSchemaSpec,
+    "status"?: V1FlowSchemaStatus
+  };
+
+  entity V1FlowSchemaCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1FlowSchemaSpec = {
+    "distinguisherMethod"?: V1FlowDistinguisherMethod,
+    "matchingPrecedence"?: __cedar::Long,
+    "priorityLevelConfiguration": V1PriorityLevelConfigurationReference,
+    "rules"?: Set<V1PolicyRulesWithSubjects>
+  };
+
+  entity V1FlowSchemaStatus = {
+    "conditions"?: Set<V1FlowSchemaCondition>
+  };
+
+  entity V1GroupSubject = {
+    "name": __cedar::String
+  };
+
+  entity V1LimitResponse = {
+    "queuing"?: V1QueuingConfiguration,
+    "type": __cedar::String
+  };
+
+  entity V1LimitedPriorityLevelConfiguration = {
+    "borrowingLimitPercent"?: __cedar::Long,
+    "lendablePercent"?: __cedar::Long,
+    "limitResponse": V1LimitResponse,
+    "nominalConcurrencyShares"?: __cedar::Long
+  };
+
+  entity V1NonResourcePolicyRule = {
+    "nonResourceURLs": Set<__cedar::String>,
+    "verbs": Set<__cedar::String>
+  };
+
+  entity V1PolicyRulesWithSubjects = {
+    "nonResourceRules"?: Set<V1NonResourcePolicyRule>,
+    "resourceRules"?: Set<V1ResourcePolicyRule>,
+    "subjects": Set<V1Subject>
+  };
+
+  entity V1PriorityLevelConfiguration = {
+    "spec": V1PriorityLevelConfigurationSpec,
+    "status"?: V1PriorityLevelConfigurationStatus
+  };
+
+  entity V1PriorityLevelConfigurationCondition = {
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1PriorityLevelConfigurationReference = {
+    "name": __cedar::String
+  };
+
+  entity V1PriorityLevelConfigurationSpec = {
+    "exempt"?: V1ExemptPriorityLevelConfiguration,
+    "limited"?: V1LimitedPriorityLevelConfiguration,
+    "type": __cedar::String
+  };
+
+  entity V1PriorityLevelConfigurationStatus = {
+    "conditions"?: Set<V1PriorityLevelConfigurationCondition>
+  };
+
+  entity V1QueuingConfiguration = {
+    "handSize"?: __cedar::Long,
+    "queueLengthLimit"?: __cedar::Long,
+    "queues"?: __cedar::Long
+  };
+
+  entity V1ResourcePolicyRule = {
+    "apiGroups": Set<__cedar::String>,
+    "clusterScope"?: __cedar::Bool,
+    "namespaces"?: Set<__cedar::String>,
+    "resources": Set<__cedar::String>,
+    "verbs": Set<__cedar::String>
+  };
+
+  entity V1ServiceAccountSubject = {
+    "name": __cedar::String,
+    "namespace": __cedar::String
+  };
+
+  entity V1Subject = {
+    "group"?: V1GroupSubject,
+    "kind": __cedar::String,
+    "serviceAccount"?: V1ServiceAccountSubject,
+    "user"?: V1UserSubject
+  };
+
+  entity V1UserSubject = {
+    "name": __cedar::String
+  };
+
+  @kind("FlowSchema")
+  entity flowschemas = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedFlowSchema,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedFlowSchema
+  };
+
+  @kind("FlowSchema")
+  entity flowschemas_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedFlowSchemaStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedFlowSchemaStatus
+  };
+
+  @kind("PriorityLevelConfiguration")
+  entity prioritylevelconfigurations = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedPriorityLevelConfiguration,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPriorityLevelConfiguration
+  };
+
+  @kind("PriorityLevelConfiguration")
+  entity prioritylevelconfigurations_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedPriorityLevelConfigurationStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPriorityLevelConfigurationStatus
+  };
+}
+
+namespace k8s {
+  entity Namespace = {
+    "name": __cedar::String
+  };
+
+  entity Node = {
+    "extra": meta::StringToStringSetMap,
+    "groups": Set<__cedar::String>,
+    "name": __cedar::String,
+    "uid"?: __cedar::String,
+    "username": __cedar::String
+  };
+
+  entity Resource = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace"?: k8s::Namespace,
+    "resourceCombined": __cedar::String
+  };
+
+  entity ServiceAccount = {
+    "extra": meta::StringToStringSetMap,
+    "groups": Set<__cedar::String>,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "uid"?: __cedar::String,
+    "username": __cedar::String
+  };
+
+  entity UnauthenticatedUser;
+
+  entity User = {
+    "extra": meta::StringToStringSetMap,
+    "groups": Set<__cedar::String>,
+    "uid"?: __cedar::String,
+    "username": __cedar::String
+  };
+
+  action "*" appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "approve" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "attest" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "bind" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "connect" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::pods_attach, core::pods_exec, core::pods_log, core::pods_portforward, core::pods_proxy, core::services_proxy, core::nodes_proxy],
+    context: {}
+  };
+
+  action "create" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::bindings, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::nodes_proxy, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::pods_attach, core::pods_binding, core::pods_eviction, core::pods_exec, core::pods_portforward, core::pods_proxy, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::serviceaccounts_token, core::services, core::services_proxy, io::k8s::authentication::selfsubjectreviews, io::k8s::authentication::tokenreviews, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::apiregistration::apiservices, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, autoscaling::horizontalpodautoscalers, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::node::runtimeclasses, io::k8s::authorization::localsubjectaccessreviews, io::k8s::authorization::selfsubjectaccessreviews, io::k8s::authorization::selfsubjectrulesreviews, io::k8s::authorization::subjectaccessreviews, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, policy::poddisruptionbudgets, batch::cronjobs, batch::jobs, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "delete" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::services, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::apiregistration::apiservices, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, autoscaling::horizontalpodautoscalers, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, policy::poddisruptionbudgets, batch::cronjobs, batch::jobs, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "deletecollection" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::configmaps, core::endpoints, core::events, core::limitranges, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::services, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::apiregistration::apiservices, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, autoscaling::horizontalpodautoscalers, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, policy::poddisruptionbudgets, batch::cronjobs, batch::jobs, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "escalate" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "get" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::componentstatuses, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::namespaces_status, core::nodes, core::nodes_status, core::persistentvolumeclaims, core::persistentvolumeclaims_status, core::persistentvolumes, core::persistentvolumes_status, core::pods, core::pods_ephemeralcontainers, core::pods_resize, core::pods_status, core::podtemplates, core::replicationcontrollers, core::replicationcontrollers_scale, core::replicationcontrollers_status, core::resourcequotas, core::resourcequotas_status, core::secrets, core::serviceaccounts, core::services, core::services_status, apps::controllerrevisions, apps::daemonsets, apps::daemonsets_status, apps::deployments, apps::deployments_scale, apps::deployments_status, apps::replicasets, apps::replicasets_scale, apps::replicasets_status, apps::statefulsets, apps::statefulsets_scale, apps::statefulsets_status, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ingresses_status, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::networking::servicecidrs_status, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::certificatesigningrequests_approval, io::k8s::certificates::certificatesigningrequests_status, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::certificates::podcertificaterequests_status, io::k8s::apiregistration::apiservices, io::k8s::apiregistration::apiservices_status, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csinodes_status, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattachments_status, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, io::k8s::apiextensions::customresourcedefinitions_status, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::flowschemas_status, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations_status, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::devicetaintrules_status, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaims_status, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::storagemigration::storageversionmigrations_status, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, policy::poddisruptionbudgets, policy::poddisruptionbudgets_status, batch::cronjobs, batch::cronjobs_status, batch::jobs, batch::jobs_status, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicies_status, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "impersonate" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [io::k8s::authentication::users, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
+    context: {}
+  };
+
+  action "list" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::componentstatuses, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::services, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::apiregistration::apiservices, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, autoscaling::horizontalpodautoscalers, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, policy::poddisruptionbudgets, batch::cronjobs, batch::jobs, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "patch" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::namespaces_status, core::nodes, core::nodes_status, core::persistentvolumeclaims, core::persistentvolumeclaims_status, core::persistentvolumes, core::persistentvolumes_status, core::pods, core::pods_ephemeralcontainers, core::pods_resize, core::pods_status, core::podtemplates, core::replicationcontrollers, core::replicationcontrollers_scale, core::replicationcontrollers_status, core::resourcequotas, core::resourcequotas_status, core::secrets, core::serviceaccounts, core::services, core::services_status, apps::controllerrevisions, apps::daemonsets, apps::daemonsets_status, apps::deployments, apps::deployments_scale, apps::deployments_status, apps::replicasets, apps::replicasets_scale, apps::replicasets_status, apps::statefulsets, apps::statefulsets_scale, apps::statefulsets_status, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ingresses_status, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::networking::servicecidrs_status, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::certificatesigningrequests_approval, io::k8s::certificates::certificatesigningrequests_status, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::certificates::podcertificaterequests_status, io::k8s::apiregistration::apiservices, io::k8s::apiregistration::apiservices_status, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csinodes_status, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattachments_status, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, io::k8s::apiextensions::customresourcedefinitions_status, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::flowschemas_status, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations_status, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::devicetaintrules_status, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaims_status, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::storagemigration::storageversionmigrations_status, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, policy::poddisruptionbudgets, policy::poddisruptionbudgets_status, batch::cronjobs, batch::cronjobs_status, batch::jobs, batch::jobs_status, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicies_status, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "sign" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "update" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::namespaces_finalize, core::namespaces_status, core::nodes, core::nodes_proxy, core::nodes_status, core::persistentvolumeclaims, core::persistentvolumeclaims_status, core::persistentvolumes, core::persistentvolumes_status, core::pods, core::pods_ephemeralcontainers, core::pods_proxy, core::pods_resize, core::pods_status, core::podtemplates, core::replicationcontrollers, core::replicationcontrollers_scale, core::replicationcontrollers_status, core::resourcequotas, core::resourcequotas_status, core::secrets, core::serviceaccounts, core::services, core::services_proxy, core::services_status, apps::controllerrevisions, apps::daemonsets, apps::daemonsets_status, apps::deployments, apps::deployments_scale, apps::deployments_status, apps::replicasets, apps::replicasets_scale, apps::replicasets_status, apps::statefulsets, apps::statefulsets_scale, apps::statefulsets_status, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ingresses_status, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::networking::servicecidrs_status, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::certificatesigningrequests_approval, io::k8s::certificates::certificatesigningrequests_status, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::certificates::podcertificaterequests_status, io::k8s::apiregistration::apiservices, io::k8s::apiregistration::apiservices_status, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csinodes_status, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattachments_status, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, io::k8s::apiextensions::customresourcedefinitions_status, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::flowschemas_status, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations_status, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::devicetaintrules_status, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaims_status, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::storagemigration::storageversionmigrations_status, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, autoscaling::horizontalpodautoscalers_status, policy::poddisruptionbudgets, policy::poddisruptionbudgets_status, batch::cronjobs, batch::cronjobs_status, batch::jobs, batch::jobs_status, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicies_status, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+
+  action "use" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource],
+    context: {}
+  };
+
+  action "watch" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::services, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::certificates::certificatesigningrequests, io::k8s::certificates::clustertrustbundles, io::k8s::certificates::podcertificaterequests, io::k8s::apiregistration::apiservices, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::events::events, io::k8s::apiextensions::customresourcedefinitions, autoscaling::horizontalpodautoscalers, io::k8s::coordination::leases, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::resource::deviceclasses, io::k8s::resource::devicetaintrules, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, io::k8s::storagemigration::storageversionmigrations, io::k8s::node::runtimeclasses, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, autoscaling::horizontalpodautoscalers, policy::poddisruptionbudgets, batch::cronjobs, batch::jobs, io::k8s::admissionregistration::mutatingadmissionpolicies, io::k8s::admissionregistration::mutatingadmissionpolicybindings, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, io::k8s::scheduling::priorityclasses],
+    context: {}
+  };
+}
+
+namespace meta {
+  type V1IntOrString = __cedar::String;
+
+  type V1MicroTime = __cedar::String;
+
+  type V1Quantity = __cedar::String;
+
+  type V1Time = __cedar::String;
+
+  entity StringToStringMap = {
+    "keys": Set<__cedar::String>
+  } tags __cedar::String;
+
+  entity StringToStringSetMap = {
+    "keys": Set<__cedar::String>
+  } tags Set<__cedar::String>;
+
+  entity StringToV1QuantityMap = {
+    "keys": Set<__cedar::String>
+  } tags meta::V1Quantity;
+
+  entity StringToV1TimeMap = {
+    "keys": Set<__cedar::String>
+  } tags meta::V1Time;
+
+  entity UnknownString = {
+    "value"?: __cedar::String
+  };
+
+  entity V1APIResource = {
+    "categories"?: Set<__cedar::String>,
+    "group"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String,
+    "namespaced": __cedar::Bool,
+    "shortNames"?: Set<__cedar::String>,
+    "singularName": __cedar::String,
+    "storageVersionHash"?: __cedar::String,
+    "verbs": Set<__cedar::String>,
+    "version"?: __cedar::String
+  };
+
+  entity V1APIResourceList = {
+    "groupVersion": __cedar::String,
+    "resources": Set<V1APIResource>
+  };
+
+  entity V1Condition = {
+    "lastTransitionTime": V1Time,
+    "message"?: __cedar::String,
+    "observedGeneration"?: __cedar::Long,
+    "reason": __cedar::String,
+    "status": __cedar::String,
+    "type": __cedar::String
+  };
+
+  entity V1DeleteOptions = {
+    "dryRun"?: Set<__cedar::String>,
+    "gracePeriodSeconds"?: __cedar::Long,
+    "ignoreStoreReadErrorWithClusterBreakingPotential"?: __cedar::Bool,
+    "orphanDependents"?: __cedar::Bool,
+    "preconditions"?: V1Preconditions,
+    "propagationPolicy"?: __cedar::String
+  };
+
+  entity V1FieldSelectorRequirement = {
+    "key": __cedar::String,
+    "operator": __cedar::String,
+    "values"?: Set<__cedar::String>
+  };
+
+  entity V1FieldsV1;
+
+  entity V1GroupResource = {
+    "group": __cedar::String,
+    "resource": __cedar::String
+  };
+
+  entity V1LabelSelector = {
+    "matchExpressions"?: Set<V1LabelSelectorRequirement>,
+    "matchLabels"?: StringToStringMap
+  };
+
+  entity V1LabelSelectorRequirement = {
+    "key": __cedar::String,
+    "operator": __cedar::String,
+    "values"?: Set<__cedar::String>
+  };
+
+  entity V1ListMeta = {
+    "continue"?: __cedar::String,
+    "remainingItemCount"?: __cedar::Long,
+    "resourceVersion"?: __cedar::String,
+    "selfLink"?: __cedar::String,
+    "shardInfo"?: V1ShardInfo
+  };
+
+  entity V1ManagedFieldsEntry = {
+    "apiVersion"?: __cedar::String,
+    "fieldsType"?: __cedar::String,
+    "fieldsV1"?: V1FieldsV1,
+    "manager"?: __cedar::String,
+    "operation"?: __cedar::String,
+    "subresource"?: __cedar::String,
+    "time"?: V1Time
+  };
+
+  entity V1ObjectMeta = {
+    "annotations": StringToStringMap,
+    "creationTimestamp"?: __cedar::String,
+    "deletionTimestamp"?: __cedar::String,
+    "finalizers": Set<__cedar::String>,
+    "generateName"?: __cedar::String,
+    "labels": StringToStringMap,
+    "resourceVersion"?: __cedar::String,
+    "uid"?: __cedar::String
+  };
+
+  entity V1OwnerReference = {
+    "apiVersion": __cedar::String,
+    "blockOwnerDeletion"?: __cedar::Bool,
+    "controller"?: __cedar::Bool,
+    "kind": __cedar::String,
+    "name": __cedar::String,
+    "uid": __cedar::String
+  };
+
+  entity V1Patch;
+
+  entity V1Preconditions = {
+    "resourceVersion"?: __cedar::String,
+    "uid"?: __cedar::String
+  };
+
+  entity V1RawExtension;
+
+  entity V1ShardInfo = {
+    "selector": __cedar::String
+  };
+
+  entity V1Status = {
+    "code"?: __cedar::Long,
+    "details"?: V1StatusDetails,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String,
+    "status"?: __cedar::String
+  };
+
+  entity V1StatusCause = {
+    "field"?: __cedar::String,
+    "message"?: __cedar::String,
+    "reason"?: __cedar::String
+  };
+
+  entity V1StatusDetails = {
+    "causes"?: Set<V1StatusCause>,
+    "group"?: __cedar::String,
+    "kind"?: __cedar::String,
+    "name"?: __cedar::String,
+    "retryAfterSeconds"?: __cedar::Long,
+    "uid"?: __cedar::String
+  };
+
+  entity V1WatchEvent = {
+    "object": V1RawExtension,
+    "type": __cedar::String
+  };
+}
+
+@apiGroup("networking.k8s.io")
+namespace io::k8s::networking {
+  type VersionedIPAddress = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1IPAddress
+  };
+
+  type VersionedIngress = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Ingress
+  };
+
+  type VersionedIngressClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1IngressClass
+  };
+
+  type VersionedIngressStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1IngressStatus
+  };
+
+  type VersionedNetworkPolicy = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1NetworkPolicy
+  };
+
+  type VersionedServiceCIDR = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ServiceCIDR
+  };
+
+  type VersionedServiceCIDRStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ServiceCIDRStatus
+  };
+
+  entity V1HTTPIngressPath = {
+    "backend": V1IngressBackend,
+    "path"?: __cedar::String,
+    "pathType": __cedar::String
+  };
+
+  entity V1HTTPIngressRuleValue = {
+    "paths": Set<V1HTTPIngressPath>
+  };
+
+  entity V1IPAddress = {
+    "spec": V1IPAddressSpec
+  };
+
+  entity V1IPAddressSpec = {
+    "parentRef": V1ParentReference
+  };
+
+  entity V1IPBlock = {
+    "cidr": __cedar::String,
+    "except"?: Set<__cedar::String>
+  };
+
+  entity V1Ingress = {
+    "spec"?: V1IngressSpec,
+    "status"?: V1IngressStatus
+  };
+
+  entity V1IngressBackend = {
+    "resource"?: core::V1TypedLocalObjectReference,
+    "service"?: V1IngressServiceBackend
+  };
+
+  entity V1IngressClass = {
+    "spec": V1IngressClassSpec
+  };
+
+  entity V1IngressClassParametersReference = {
+    "apiGroup"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String,
+    "namespace"?: __cedar::String,
+    "scope"?: __cedar::String
+  };
+
+  entity V1IngressClassSpec = {
+    "controller": __cedar::String,
+    "parameters"?: V1IngressClassParametersReference
+  };
+
+  entity V1IngressLoadBalancerIngress = {
+    "hostname"?: __cedar::String,
+    "ip"?: __cedar::String,
+    "ports"?: Set<V1IngressPortStatus>
+  };
+
+  entity V1IngressLoadBalancerStatus = {
+    "ingress"?: Set<V1IngressLoadBalancerIngress>
+  };
+
+  entity V1IngressPortStatus = {
+    "error"?: __cedar::String,
+    "port"?: __cedar::Long,
+    "protocol"?: __cedar::String
+  };
+
+  entity V1IngressRule = {
+    "host"?: __cedar::String,
+    "http"?: V1HTTPIngressRuleValue
+  };
+
+  entity V1IngressServiceBackend = {
+    "name": __cedar::String,
+    "port"?: V1ServiceBackendPort
+  };
+
+  entity V1IngressSpec = {
+    "defaultBackend"?: V1IngressBackend,
+    "ingressClassName"?: __cedar::String,
+    "rules"?: Set<V1IngressRule>,
+    "tls"?: Set<V1IngressTLS>
+  };
+
+  entity V1IngressStatus = {
+    "loadBalancer"?: V1IngressLoadBalancerStatus
+  };
+
+  entity V1IngressTLS = {
+    "hosts"?: Set<__cedar::String>,
+    "secretName"?: __cedar::String
+  };
+
+  entity V1NetworkPolicy = {
+    "spec"?: V1NetworkPolicySpec
+  };
+
+  entity V1NetworkPolicyEgressRule = {
+    "ports"?: Set<V1NetworkPolicyPort>,
+    "to"?: Set<V1NetworkPolicyPeer>
+  };
+
+  entity V1NetworkPolicyIngressRule = {
+    "from"?: Set<V1NetworkPolicyPeer>,
+    "ports"?: Set<V1NetworkPolicyPort>
+  };
+
+  entity V1NetworkPolicyPeer = {
+    "ipBlock"?: V1IPBlock,
+    "namespaceSelector"?: meta::V1LabelSelector,
+    "podSelector"?: meta::V1LabelSelector
+  };
+
+  entity V1NetworkPolicyPort = {
+    "endPort"?: __cedar::Long,
+    "port"?: meta::V1IntOrString,
+    "protocol"?: __cedar::String
+  };
+
+  entity V1NetworkPolicySpec = {
+    "egress"?: Set<V1NetworkPolicyEgressRule>,
+    "ingress"?: Set<V1NetworkPolicyIngressRule>,
+    "podSelector"?: meta::V1LabelSelector,
+    "policyTypes"?: Set<__cedar::String>
+  };
+
+  entity V1ParentReference = {
+    "group"?: __cedar::String,
+    "name": __cedar::String,
+    "namespace"?: __cedar::String,
+    "resource": __cedar::String
+  };
+
+  entity V1ServiceBackendPort = {
+    "name"?: __cedar::String,
+    "number"?: __cedar::Long
+  };
+
+  entity V1ServiceCIDR = {
+    "spec"?: V1ServiceCIDRSpec,
+    "status"?: V1ServiceCIDRStatus
+  };
+
+  entity V1ServiceCIDRSpec = {
+    "cidrs"?: Set<__cedar::String>
+  };
+
+  entity V1ServiceCIDRStatus = {
+    "conditions"?: Set<meta::V1Condition>
+  };
+
+  @kind("IngressClass")
+  entity ingressclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedIngressClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedIngressClass
+  };
+
+  @kind("Ingress")
+  entity ingresses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedIngress,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedIngress
+  };
+
+  @kind("Ingress")
+  entity ingresses_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedIngressStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedIngressStatus
+  };
+
+  @kind("IPAddress")
+  entity ipaddresses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedIPAddress,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedIPAddress
+  };
+
+  @kind("NetworkPolicy")
+  entity networkpolicies = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedNetworkPolicy,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedNetworkPolicy
+  };
+
+  @kind("ServiceCIDR")
+  entity servicecidrs = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedServiceCIDR,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedServiceCIDR
+  };
+
+  @kind("ServiceCIDR")
+  entity servicecidrs_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedServiceCIDRStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedServiceCIDRStatus
+  };
+}
+
+@apiGroup("node.k8s.io")
+namespace io::k8s::node {
+  type VersionedRuntimeClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1RuntimeClass
+  };
+
+  entity V1Overhead = {
+    "podFixed"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1RuntimeClass = {
+    "handler": __cedar::String,
+    "overhead"?: V1Overhead,
+    "scheduling"?: V1Scheduling
+  };
+
+  entity V1Scheduling = {
+    "nodeSelector"?: meta::StringToStringMap,
+    "tolerations"?: Set<core::V1Toleration>
+  };
+
+  @kind("RuntimeClass")
+  entity runtimeclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedRuntimeClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedRuntimeClass
+  };
+}
+
+namespace k8s::nonresource {
+  entity NonResourceURL = {
+    "path": __cedar::String
+  };
+
+  action "*" appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "delete" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "get" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "head" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "options" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "patch" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "post" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+
+  action "put" in [k8s::nonresource::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::nonresource::NonResourceURL],
+    context: {}
+  };
+}
+
+@apiGroup("policy")
+namespace policy {
+  type VersionedEviction = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Eviction
+  };
+
+  type VersionedPodDisruptionBudget = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodDisruptionBudget
+  };
+
+  type VersionedPodDisruptionBudgetStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PodDisruptionBudgetStatus
+  };
+
+  entity V1Eviction = {
+    "deleteOptions"?: meta::V1DeleteOptions
+  };
+
+  entity V1PodDisruptionBudget = {
+    "spec"?: V1PodDisruptionBudgetSpec,
+    "status"?: V1PodDisruptionBudgetStatus
+  };
+
+  entity V1PodDisruptionBudgetSpec = {
+    "maxUnavailable"?: meta::V1IntOrString,
+    "minAvailable"?: meta::V1IntOrString,
+    "selector"?: meta::V1LabelSelector,
+    "unhealthyPodEvictionPolicy"?: __cedar::String
+  };
+
+  entity V1PodDisruptionBudgetStatus = {
+    "conditions"?: Set<meta::V1Condition>,
+    "currentHealthy"?: __cedar::Long,
+    "desiredHealthy"?: __cedar::Long,
+    "disruptedPods"?: meta::StringToV1TimeMap,
+    "disruptionsAllowed"?: __cedar::Long,
+    "expectedPods"?: __cedar::Long,
+    "observedGeneration"?: __cedar::Long
+  };
+
+  @kind("PodDisruptionBudget")
+  entity poddisruptionbudgets = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodDisruptionBudget,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodDisruptionBudget
+  };
+
+  @kind("PodDisruptionBudget")
+  entity poddisruptionbudgets_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedPodDisruptionBudgetStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPodDisruptionBudgetStatus
+  };
+}
+
+@apiGroup("rbac.authorization.k8s.io")
+namespace io::k8s::authorization::rbac {
+  type VersionedClusterRole = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ClusterRole
+  };
+
+  type VersionedClusterRoleBinding = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ClusterRoleBinding
+  };
+
+  type VersionedRole = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1Role
+  };
+
+  type VersionedRoleBinding = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1RoleBinding
+  };
+
+  entity V1AggregationRule = {
+    "clusterRoleSelectors"?: Set<meta::V1LabelSelector>
+  };
+
+  entity V1ClusterRole = {
+    "aggregationRule"?: V1AggregationRule,
+    "rules"?: Set<V1PolicyRule>
+  };
+
+  entity V1ClusterRoleBinding = {
+    "roleRef": V1RoleRef,
+    "subjects"?: Set<V1Subject>
+  };
+
+  entity V1PolicyRule = {
+    "apiGroups"?: Set<__cedar::String>,
+    "nonResourceURLs"?: Set<__cedar::String>,
+    "resourceNames"?: Set<__cedar::String>,
+    "resources"?: Set<__cedar::String>,
+    "verbs": Set<__cedar::String>
+  };
+
+  entity V1Role = {
+    "rules"?: Set<V1PolicyRule>
+  };
+
+  entity V1RoleBinding = {
+    "roleRef": V1RoleRef,
+    "subjects"?: Set<V1Subject>
+  };
+
+  entity V1RoleRef = {
+    "apiGroup"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1Subject = {
+    "apiGroup"?: __cedar::String,
+    "kind": __cedar::String,
+    "name": __cedar::String,
+    "namespace"?: __cedar::String
+  };
+
+  @kind("ClusterRoleBinding")
+  entity clusterrolebindings = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedClusterRoleBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedClusterRoleBinding
+  };
+
+  @kind("ClusterRole")
+  entity clusterroles = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedClusterRole,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedClusterRole
+  };
+
+  @kind("RoleBinding")
+  entity rolebindings = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedRoleBinding,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedRoleBinding
+  };
+
+  @kind("Role")
+  entity roles = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedRole,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedRole
+  };
+}
+
+@apiGroup("resource.k8s.io")
+namespace io::k8s::resource {
+  type VersionedDeviceClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DeviceClass
+  };
+
+  type VersionedDeviceTaintRule = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DeviceTaintRule
+  };
+
+  type VersionedDeviceTaintRuleStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1DeviceTaintRuleStatus
+  };
+
+  type VersionedResourceClaim = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceClaim
+  };
+
+  type VersionedResourceClaimStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceClaimStatus
+  };
+
+  type VersionedResourceClaimTemplate = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceClaimTemplate
+  };
+
+  type VersionedResourceSlice = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1ResourceSlice
+  };
+
+  entity StringToV1CounterMap = {
+    "keys": Set<__cedar::String>
+  } tags V1Counter;
+
+  entity StringToV1CounterRequirementMap = {
+    "keys": Set<__cedar::String>
+  } tags V1CounterRequirement;
+
+  entity StringToV1DeviceAttributeMap = {
+    "keys": Set<__cedar::String>
+  } tags V1DeviceAttribute;
+
+  entity StringToV1DeviceCapacityMap = {
+    "keys": Set<__cedar::String>
+  } tags V1DeviceCapacity;
+
+  entity StringToV1NodeAllocatableResourceMap = {
+    "keys": Set<__cedar::String>
+  } tags V1NodeAllocatableResource;
+
+  entity V1AllocatedDeviceStatus = {
+    "conditions"?: Set<meta::V1Condition>,
+    "data"?: meta::V1RawExtension,
+    "device": __cedar::String,
+    "driver": __cedar::String,
+    "networkData"?: V1NetworkDeviceData,
+    "pool": __cedar::String,
+    "shareID"?: __cedar::String
+  };
+
+  entity V1AllocationResult = {
+    "allocationTimestamp"?: meta::V1Time,
+    "devices"?: V1DeviceAllocationResult,
+    "nodeSelector"?: core::V1NodeSelector
+  };
+
+  entity V1CELDeviceSelector = {
+    "expression": __cedar::String
+  };
+
+  entity V1CapacityRequestPolicy = {
+    "default"?: meta::V1Quantity,
+    "validRange"?: V1CapacityRequestPolicyRange,
+    "validValues"?: Set<meta::V1Quantity>
+  };
+
+  entity V1CapacityRequestPolicyRange = {
+    "max"?: meta::V1Quantity,
+    "min": meta::V1Quantity,
+    "step"?: meta::V1Quantity
+  };
+
+  entity V1CapacityRequirements = {
+    "requests"?: meta::StringToV1QuantityMap
+  };
+
+  entity V1Counter = {
+    "consumptionPolicy"?: V1CapacityRequestPolicy,
+    "value": meta::V1Quantity
+  };
+
+  entity V1CounterRequirement = {
+    "value"?: meta::V1Quantity,
+    "valueFrom"?: V1CounterValueFrom
+  };
+
+  entity V1CounterSet = {
+    "counters": StringToV1CounterMap,
+    "name": __cedar::String
+  };
+
+  entity V1CounterSetConsumption = {
+    "counterSet": __cedar::String,
+    "counters": meta::StringToV1QuantityMap
+  };
+
+  entity V1CounterValueFrom = {
+    "capacityName": __cedar::String
+  };
+
+  entity V1Device = {
+    "allNodes"?: __cedar::Bool,
+    "allowMultipleAllocations"?: __cedar::Bool,
+    "attributes"?: StringToV1DeviceAttributeMap,
+    "bindingConditions"?: Set<__cedar::String>,
+    "bindingFailureConditions"?: Set<__cedar::String>,
+    "bindsToNode"?: __cedar::Bool,
+    "capacity"?: StringToV1DeviceCapacityMap,
+    "consumesCounters"?: Set<V1DeviceCounterConsumption>,
+    "name": __cedar::String,
+    "nodeAllocatableResources"?: StringToV1NodeAllocatableResourceMap,
+    "nodeName"?: __cedar::String,
+    "nodeSelector"?: core::V1NodeSelector,
+    "taints"?: Set<V1DeviceTaint>
+  };
+
+  entity V1DeviceAllocationConfiguration = {
+    "opaque"?: V1OpaqueDeviceConfiguration,
+    "requests"?: Set<__cedar::String>,
+    "source": __cedar::String
+  };
+
+  entity V1DeviceAllocationResult = {
+    "config"?: Set<V1DeviceAllocationConfiguration>,
+    "results"?: Set<V1DeviceRequestAllocationResult>
+  };
+
+  entity V1DeviceAttribute = {
+    "bool"?: __cedar::Bool,
+    "bools"?: Set<__cedar::Bool>,
+    "int"?: __cedar::Long,
+    "ints"?: Set<__cedar::Long>,
+    "string"?: __cedar::String,
+    "strings"?: Set<__cedar::String>,
+    "version"?: __cedar::String,
+    "versions"?: Set<__cedar::String>
+  };
+
+  entity V1DeviceCapacity = {
+    "requestPolicy"?: V1CapacityRequestPolicy,
+    "value": meta::V1Quantity
+  };
+
+  entity V1DeviceClaim = {
+    "config"?: Set<V1DeviceClaimConfiguration>,
+    "constraints"?: Set<V1DeviceConstraint>,
+    "requests"?: Set<V1DeviceRequest>
+  };
+
+  entity V1DeviceClaimConfiguration = {
+    "opaque"?: V1OpaqueDeviceConfiguration,
+    "requests"?: Set<__cedar::String>
+  };
+
+  entity V1DeviceClass = {
+    "spec"?: V1DeviceClassSpec
+  };
+
+  entity V1DeviceClassConfiguration = {
+    "opaque"?: V1OpaqueDeviceConfiguration
+  };
+
+  entity V1DeviceClassSpec = {
+    "config"?: Set<V1DeviceClassConfiguration>,
+    "extendedResourceName"?: __cedar::String,
+    "extendedResourceRequest"?: V1ExtendedResourceRequest,
+    "selectors"?: Set<V1DeviceSelector>
+  };
+
+  entity V1DeviceConstraint = {
+    "distinctAttribute"?: __cedar::String,
+    "matchAttribute"?: __cedar::String,
+    "requests"?: Set<__cedar::String>
+  };
+
+  entity V1DeviceCounterConsumption = {
+    "compatibilityGroups"?: Set<__cedar::String>,
+    "counterSet": __cedar::String,
+    "counters": StringToV1CounterRequirementMap
+  };
+
+  entity V1DeviceDerivedAttribute = {
+    "expression": __cedar::String,
+    "name": __cedar::String
+  };
+
+  entity V1DeviceRequest = {
+    "exactly"?: V1ExactDeviceRequest,
+    "firstAvailable"?: Set<V1DeviceSubRequest>,
+    "name": __cedar::String
+  };
+
+  entity V1DeviceRequestAllocationResult = {
+    "adminAccess"?: __cedar::Bool,
+    "bindingConditions"?: Set<__cedar::String>,
+    "bindingFailureConditions"?: Set<__cedar::String>,
+    "consumedCapacity"?: meta::StringToV1QuantityMap,
+    "consumedCounters"?: Set<V1CounterSetConsumption>,
+    "device": __cedar::String,
+    "driver": __cedar::String,
+    "pool": __cedar::String,
+    "request": __cedar::String,
+    "shareID"?: __cedar::String,
+    "skipNodeOperations"?: Set<__cedar::String>,
+    "tolerations"?: Set<V1DeviceToleration>
+  };
+
+  entity V1DeviceSelector = {
+    "cel"?: V1CELDeviceSelector
+  };
+
+  entity V1DeviceSubRequest = {
+    "allocationMode"?: __cedar::String,
+    "capacity"?: V1CapacityRequirements,
+    "count"?: __cedar::Long,
+    "derivedAttributes"?: Set<V1DeviceDerivedAttribute>,
+    "deviceClassName": __cedar::String,
+    "name": __cedar::String,
+    "selectors"?: Set<V1DeviceSelector>,
+    "tolerations"?: Set<V1DeviceToleration>
+  };
+
+  entity V1DeviceTaint = {
+    "effect": __cedar::String,
+    "key": __cedar::String,
+    "timeAdded"?: meta::V1Time,
+    "value"?: __cedar::String
+  };
+
+  entity V1DeviceTaintRule = {
+    "spec": V1DeviceTaintRuleSpec,
+    "status"?: V1DeviceTaintRuleStatus
+  };
+
+  entity V1DeviceTaintRuleSpec = {
+    "deviceSelector"?: V1DeviceTaintSelector,
+    "taint": V1DeviceTaint
+  };
+
+  entity V1DeviceTaintRuleStatus = {
+    "conditions"?: Set<meta::V1Condition>
+  };
+
+  entity V1DeviceTaintSelector = {
+    "all"?: __cedar::Bool,
+    "device"?: __cedar::String,
+    "driver"?: __cedar::String,
+    "pool"?: __cedar::String
+  };
+
+  entity V1DeviceToleration = {
+    "effect"?: __cedar::String,
+    "key"?: __cedar::String,
+    "operator"?: __cedar::String,
+    "tolerationSeconds"?: __cedar::Long,
+    "value"?: __cedar::String
+  };
+
+  entity V1ExactDeviceRequest = {
+    "adminAccess"?: __cedar::Bool,
+    "allocationMode"?: __cedar::String,
+    "capacity"?: V1CapacityRequirements,
+    "count"?: __cedar::Long,
+    "derivedAttributes"?: Set<V1DeviceDerivedAttribute>,
+    "deviceClassName": __cedar::String,
+    "selectors"?: Set<V1DeviceSelector>,
+    "tolerations"?: Set<V1DeviceToleration>
+  };
+
+  entity V1ExtendedResourceRequest = {
+    "capacity"?: V1CapacityRequirements
+  };
+
+  entity V1NetworkDeviceData = {
+    "hardwareAddress"?: __cedar::String,
+    "interfaceName"?: __cedar::String,
+    "ips"?: Set<__cedar::String>
+  };
+
+  entity V1NodeAllocatableMapping = {
+    "capacityKey"?: __cedar::String,
+    "capacityMultiplier"?: meta::V1Quantity,
+    "deviceMultiplier"?: meta::V1Quantity
+  };
+
+  entity V1NodeAllocatableOverhead = {
+    "perContainer"?: meta::V1Quantity,
+    "perPod"?: meta::V1Quantity
+  };
+
+  entity V1NodeAllocatableResource = {
+    "mapping"?: V1NodeAllocatableMapping,
+    "overhead"?: V1NodeAllocatableOverhead
+  };
+
+  entity V1OpaqueDeviceConfiguration = {
+    "driver": __cedar::String,
+    "parameters": meta::V1RawExtension
+  };
+
+  entity V1ResourceClaim = {
+    "spec"?: V1ResourceClaimSpec,
+    "status"?: V1ResourceClaimStatus
+  };
+
+  entity V1ResourceClaimConsumerReference = {
+    "apiGroup"?: __cedar::String,
+    "name": __cedar::String,
+    "resource": __cedar::String,
+    "uid": __cedar::String
+  };
+
+  entity V1ResourceClaimSpec = {
+    "devices"?: V1DeviceClaim
+  };
+
+  entity V1ResourceClaimStatus = {
+    "allocation"?: V1AllocationResult,
+    "devices"?: Set<V1AllocatedDeviceStatus>,
+    "reservedFor"?: Set<V1ResourceClaimConsumerReference>
+  };
+
+  entity V1ResourceClaimTemplate = {
+    "spec"?: V1ResourceClaimTemplateSpec
+  };
+
+  entity V1ResourceClaimTemplateSpec = {
+    "metadata"?: meta::V1ObjectMeta,
+    "spec"?: V1ResourceClaimSpec
+  };
+
+  entity V1ResourcePool = {
+    "generation": __cedar::Long,
+    "name": __cedar::String,
+    "resourceSliceCount": __cedar::Long
+  };
+
+  entity V1ResourceSlice = {
+    "spec": V1ResourceSliceSpec
+  };
+
+  entity V1ResourceSliceSpec = {
+    "allNodes"?: __cedar::Bool,
+    "devices"?: Set<V1Device>,
+    "driver": __cedar::String,
+    "nodeName"?: __cedar::String,
+    "nodeSelector"?: core::V1NodeSelector,
+    "partitionTypeAttribute"?: __cedar::String,
+    "perDeviceNodeSelection"?: __cedar::Bool,
+    "pool": V1ResourcePool,
+    "sharedCounters"?: Set<V1CounterSet>,
+    "skipNodeOperations"?: Set<__cedar::String>
+  };
+
+  @kind("DeviceClass")
+  entity deviceclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedDeviceClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDeviceClass
+  };
+
+  @kind("DeviceTaintRule")
+  entity devicetaintrules = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedDeviceTaintRule,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDeviceTaintRule
+  };
+
+  @kind("DeviceTaintRule")
+  entity devicetaintrules_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedDeviceTaintRuleStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedDeviceTaintRuleStatus
+  };
+
+  @kind("ResourceClaim")
+  entity resourceclaims = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedResourceClaim,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceClaim
+  };
+
+  @kind("ResourceClaim")
+  entity resourceclaims_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedResourceClaimStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceClaimStatus
+  };
+
+  @kind("ResourceClaimTemplate")
+  entity resourceclaimtemplates = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedResourceClaimTemplate,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceClaimTemplate
+  };
+
+  @kind("ResourceSlice")
+  entity resourceslices = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedResourceSlice,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedResourceSlice
+  };
+}
+
+@apiGroup("scheduling.k8s.io")
+namespace io::k8s::scheduling {
+  type VersionedPriorityClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1PriorityClass
+  };
+
+  entity V1PriorityClass = {
+    "description"?: __cedar::String,
+    "globalDefault"?: __cedar::Bool,
+    "preemptionPolicy"?: __cedar::String,
+    "value"?: __cedar::Long
+  };
+
+  entity V1WorkloadPodGroupAllDisruptionMode;
+
+  entity V1WorkloadPodGroupBasicSchedulingPolicy;
+
+  entity V1WorkloadPodGroupDisruptionMode = {
+    "all"?: V1WorkloadPodGroupAllDisruptionMode,
+    "single"?: V1WorkloadPodGroupSingleDisruptionMode
+  };
+
+  entity V1WorkloadPodGroupGangSchedulingPolicy = {
+    "minCount"?: __cedar::Long
+  };
+
+  entity V1WorkloadPodGroupResourceClaim = {
+    "name": __cedar::String,
+    "resourceClaimName"?: __cedar::String,
+    "resourceClaimTemplateName"?: __cedar::String
+  };
+
+  entity V1WorkloadPodGroupSchedulingConstraints = {
+    "topology"?: Set<V1WorkloadTopologyConstraint>
+  };
+
+  entity V1WorkloadPodGroupSchedulingPolicy = {
+    "basic"?: V1WorkloadPodGroupBasicSchedulingPolicy,
+    "gang"?: V1WorkloadPodGroupGangSchedulingPolicy
+  };
+
+  entity V1WorkloadPodGroupSingleDisruptionMode;
+
+  entity V1WorkloadTopologyConstraint = {
+    "key": __cedar::String
+  };
+
+  @kind("PriorityClass")
+  entity priorityclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedPriorityClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedPriorityClass
+  };
+}
+
+@apiGroup("storage.k8s.io")
+namespace io::k8s::storage {
+  type VersionedCSIDriver = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CSIDriver
+  };
+
+  type VersionedCSINode = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CSINode
+  };
+
+  type VersionedCSINodeStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CSINodeStatus
+  };
+
+  type VersionedCSIStorageCapacity = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1CSIStorageCapacity
+  };
+
+  type VersionedStorageClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1StorageClass
+  };
+
+  type VersionedVolumeAttachment = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1VolumeAttachment
+  };
+
+  type VersionedVolumeAttachmentStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1VolumeAttachmentStatus
+  };
+
+  type VersionedVolumeAttributesClass = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1VolumeAttributesClass
+  };
+
+  entity V1CSIDriver = {
+    "spec"?: V1CSIDriverSpec
+  };
+
+  entity V1CSIDriverSpec = {
+    "attachRequired"?: __cedar::Bool,
+    "fsGroupPolicy"?: __cedar::String,
+    "nodeAllocatableUpdatePeriodSeconds"?: __cedar::Long,
+    "podInfoOnMount"?: __cedar::Bool,
+    "preventPodSchedulingIfMissing"?: __cedar::Bool,
+    "requiresRepublish"?: __cedar::Bool,
+    "seLinuxMount"?: __cedar::Bool,
+    "serviceAccountTokenInSecrets"?: __cedar::Bool,
+    "storageCapacity"?: __cedar::Bool,
+    "tokenRequests"?: Set<V1TokenRequest>,
+    "volumeLifecycleModes"?: Set<__cedar::String>
+  };
+
+  entity V1CSINode = {
+    "spec"?: V1CSINodeSpec,
+    "status"?: V1CSINodeStatus
+  };
+
+  entity V1CSINodeDriver = {
+    "allocatable"?: V1VolumeNodeResources,
+    "name": __cedar::String,
+    "nodeID": __cedar::String,
+    "topologyKeys"?: Set<__cedar::String>
+  };
+
+  entity V1CSINodeDriverRegistration = {
+    "name": __cedar::String,
+    "nodeID": __cedar::String
+  };
+
+  entity V1CSINodeSpec = {
+    "driverRegistrations"?: Set<V1CSINodeDriverRegistration>,
+    "drivers"?: Set<V1CSINodeDriver>
+  };
+
+  entity V1CSINodeStatus = {
+    "storageHealth"?: Set<V1StorageHealth>
+  };
+
+  entity V1CSIStorageCapacity = {
+    "capacity"?: meta::V1Quantity,
+    "maximumVolumeSize"?: meta::V1Quantity,
+    "nodeTopology"?: meta::V1LabelSelector,
+    "storageClassName": __cedar::String
+  };
+
+  entity V1StorageClass = {
+    "allowVolumeExpansion"?: __cedar::Bool,
+    "allowedTopologies"?: Set<core::V1TopologySelectorTerm>,
+    "mountOptions"?: Set<__cedar::String>,
+    "parameters"?: meta::StringToStringMap,
+    "provisioner": __cedar::String,
+    "reclaimPolicy"?: __cedar::String,
+    "volumeBindingMode"?: __cedar::String
+  };
+
+  entity V1StorageHealth = {
+    "healthConditions"?: Set<V1StorageHealthCondition>,
+    "name": __cedar::String
+  };
+
+  entity V1StorageHealthCondition = {
+    "accessMode"?: __cedar::String,
+    "lastTransitionTime"?: meta::V1Time,
+    "message"?: __cedar::String,
+    "reason": __cedar::String,
+    "status": __cedar::String,
+    "volumeMode"?: __cedar::String
+  };
+
+  entity V1TokenRequest = {
+    "audience"?: __cedar::String,
+    "expirationSeconds"?: __cedar::Long
+  };
+
+  entity V1VolumeAttachment = {
+    "spec": V1VolumeAttachmentSpec,
+    "status"?: V1VolumeAttachmentStatus
+  };
+
+  entity V1VolumeAttachmentSource = {
+    "inlineVolumeSpec"?: core::V1PersistentVolumeSpec,
+    "persistentVolumeName"?: __cedar::String
+  };
+
+  entity V1VolumeAttachmentSpec = {
+    "attacher": __cedar::String,
+    "nodeName": __cedar::String,
+    "source": V1VolumeAttachmentSource
+  };
+
+  entity V1VolumeAttachmentStatus = {
+    "attachError"?: V1VolumeError,
+    "attached"?: __cedar::Bool,
+    "attachmentMetadata"?: meta::StringToStringMap,
+    "detachError"?: V1VolumeError
+  };
+
+  entity V1VolumeAttributesClass = {
+    "driverName": __cedar::String,
+    "parameters": meta::StringToStringMap
+  };
+
+  entity V1VolumeError = {
+    "errorCode"?: __cedar::Long,
+    "message"?: __cedar::String,
+    "time"?: meta::V1Time
+  };
+
+  entity V1VolumeNodeResources = {
+    "count"?: __cedar::Long
+  };
+
+  @kind("CSIDriver")
+  entity csidrivers = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCSIDriver,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCSIDriver
+  };
+
+  @kind("CSINode")
+  entity csinodes = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCSINode,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCSINode
+  };
+
+  @kind("CSINode")
+  entity csinodes_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedCSINodeStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCSINodeStatus
+  };
+
+  @kind("CSIStorageCapacity")
+  entity csistoragecapacities = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": k8s::Namespace,
+    "request"?: VersionedCSIStorageCapacity,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedCSIStorageCapacity
+  };
+
+  @kind("StorageClass")
+  entity storageclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedStorageClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedStorageClass
+  };
+
+  @kind("VolumeAttachment")
+  entity volumeattachments = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedVolumeAttachment,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedVolumeAttachment
+  };
+
+  @kind("VolumeAttachment")
+  entity volumeattachments_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedVolumeAttachmentStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedVolumeAttachmentStatus
+  };
+
+  @kind("VolumeAttributesClass")
+  entity volumeattributesclasses = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedVolumeAttributesClass,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedVolumeAttributesClass
+  };
+}
+
+@apiGroup("storagemigration.k8s.io")
+namespace io::k8s::storagemigration {
+  type VersionedStorageVersionMigration = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1StorageVersionMigration
+  };
+
+  type VersionedStorageVersionMigrationStatus = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata": meta::V1ObjectMeta,
+    "v1"?: V1StorageVersionMigrationStatus
+  };
+
+  entity V1StorageVersionMigration = {
+    "spec": V1StorageVersionMigrationSpec,
+    "status"?: V1StorageVersionMigrationStatus
+  };
+
+  entity V1StorageVersionMigrationSpec = {
+    "resource": meta::V1GroupResource
+  };
+
+  entity V1StorageVersionMigrationStatus = {
+    "conditions"?: Set<meta::V1Condition>,
+    "resourceVersion"?: __cedar::String
+  };
+
+  @kind("StorageVersionMigration")
+  entity storageversionmigrations = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedStorageVersionMigration,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedStorageVersionMigration
+  };
+
+  @kind("StorageVersionMigration")
+  entity storageversionmigrations_status = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedStorageVersionMigrationStatus,
+    "resourceCombined": __cedar::String,
+    "stored"?: VersionedStorageVersionMigrationStatus
+  };
+}
+
