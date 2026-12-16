@@ -260,9 +260,10 @@ fn field_selector_to_expr(
         }
     };
 
-    // A field selector reads a field that is not set as the empty string (the API server compares the values of
-    // `ToSelectableFields`, where an unset field is ""). So an object without the field is selected by `In` if
-    // the empty string is one of the values, and by `NotIn` if it is not.
+    // A field selector reads a string field that is not set as the empty string (the API server compares the values
+    // of `ToSelectableFields`, where an unset string field is ""). So an object without the field is selected by `In`
+    // if the empty string is one of the values, and by `NotIn` if it is not. A field of another type is formatted
+    // from its Go zero value there (`spec.hostNetwork` is "false"); such a field is not compared here.
     let selects_unset =
         |values: &std::collections::HashSet<String>| values.iter().any(|value| value.is_empty());
     match &field_selector.op {
@@ -536,6 +537,8 @@ mod test {
                 Some(r#"((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) && (!([""].contains((core::V1Node::"foo"["spec"])["nodeName"])))"#.to_string()),
             ),
             (
+                // The authorizer never puts the namespace of a cluster-scoped resource in the unknowns today; this guards
+                // the rule for when it does.
                 "metadata.namespace with NotIn selects every object of a cluster-scoped resource",
                 k8s_authorizer::Selector{
                     key: "metadata.namespace".to_string(),
