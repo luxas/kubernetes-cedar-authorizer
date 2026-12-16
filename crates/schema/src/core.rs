@@ -19,10 +19,10 @@ pub static K8S_NONRESOURCE_NS: LazyLock<Option<Name>> =
     LazyLock::new(|| Some(Name::from_str("k8s::nonresource").unwrap()));
 
 // TODO: Make it an error to try to use this manually, e.g. through k8s RBAC.
-pub static RESOURCE_ACTION_ANY: LazyLock<ActionUID> =
+pub(crate) static RESOURCE_ACTION_ANY: LazyLock<ActionUID> =
     LazyLock::new(|| ActionUID(K8S_NS.clone(), "*".to_string()));
 
-pub static NONRESOURCE_ACTION_ANY: LazyLock<ActionUID> =
+pub(crate) static NONRESOURCE_ACTION_ANY: LazyLock<ActionUID> =
     LazyLock::new(|| ActionUID(K8S_NONRESOURCE_NS.clone(), "*".to_string()));
 
 // For resource-requests only
@@ -64,7 +64,7 @@ static NONRESOURCE_ACTIONS: LazyLock<[ActionUID; 8]> = LazyLock::new(|| {
     ]
 });
 
-pub static PRINCIPALS: [&LazyLock<EntityWrapper>; 3] =
+pub(crate) static PRINCIPALS: [&LazyLock<EntityWrapper>; 3] =
     [&PRINCIPAL_USER, &PRINCIPAL_SERVICEACCOUNT, &PRINCIPAL_NODE];
 
 // Entity ID is user UID, or a random UUID
@@ -178,7 +178,7 @@ pub static PRINCIPAL_NODE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrap
 // TODO: Generate the entity ID for all resources non-deterministically, so users can't "abuse" it.
 
 // ID is .metadata.uid of Namespace. Or maybe just the name?
-pub static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
+pub(crate) static ENTITY_NAMESPACE: LazyLock<EntityWrapper> = LazyLock::new(|| EntityWrapper {
     name: CedarTypeName::new(K8S_NS.clone(), "Namespace").unwrap(),
     attrs: BTreeMap::from([
         ("name".into(), TypeWrapper::String.required()),
