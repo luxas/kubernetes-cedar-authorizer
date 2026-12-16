@@ -86,6 +86,44 @@ cases:
           ) when {
             true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("serviceaccounts-allowed"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("serviceaccounts-allowed")) == "true"))))
           };
+- id: serviceaccount-cannot-create-pods-status-by-the-pods-policy
+  title: the subresource is part of the request, so a policy on resourceCombined == "pods" does
+    not match a create on pods/status
+  sar:
+    user: system:serviceaccount:foo:bar
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: foo
+      name: ''
+  answer: no_opinion
+- id: node-cannot-watch-pods-status-by-a-policy-on-core-pods
+  title: a subresource has its own entity type (core::pods_status), so a policy on core::pods
+    does not match a watch on pods/status (the same watch on pods is allowed)
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      subresource: status
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
 - id: serviceaccount-cannot-create-pods-in-another-namespace
   title: serviceaccount cannot create pods in another namespace
   sar:

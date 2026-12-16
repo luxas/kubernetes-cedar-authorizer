@@ -19,9 +19,9 @@ use kubernetes_cedar_authorizer::cvc5;
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
-/// The number of cases that run in the files: `simple` 34, `conditional` 10, `demo` 15, `rbac` 12 (a file has
+/// The number of cases that run in the files: `simple` 36, `conditional` 10, `demo` 15, `rbac` 12 (a file has
 /// pending cases too, which no suite runs). A dropped case fails the tests.
-const RUNNING_CASES: usize = 71;
+const RUNNING_CASES: usize = 73;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]

@@ -172,15 +172,19 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                         },
                     );
 
-                match (&resource_attrs.api_group, &resource_attrs.resource) {
-                    (
-                        StarWildcardStringSelector::Exact(api_group),
-                        CombinedResource::ResourceOnly { resource },
-                    )
-                    | (
-                        StarWildcardStringSelector::Exact(api_group),
-                        CombinedResource::ResourceSubresource { resource, .. },
-                    ) => match self
+                // A subresource has its own entity type in the schema, named resource_subresource
+                // (e.g. core::serviceaccounts_token). find_schema_entity_for_api_group_and_resource
+                // turns the "/" of "resource/subresource" into "_".
+                let typed_resource = match &resource_attrs.resource {
+                    CombinedResource::ResourceOnly { resource } => Some(resource.clone()),
+                    CombinedResource::ResourceSubresource {
+                        resource,
+                        subresource,
+                    } => Some(format!("{resource}/{subresource}")),
+                    _ => None,
+                };
+                match (&resource_attrs.api_group, &typed_resource) {
+                    (StarWildcardStringSelector::Exact(api_group), Some(resource)) => match self
                         .find_schema_entity_for_api_group_and_resource(api_group, resource)
                     {
                         Some((
