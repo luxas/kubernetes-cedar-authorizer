@@ -1502,6 +1502,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-cases"
+version = "0.1.0"
+dependencies = [
+ "k8s-openapi",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+]
+
+[[package]]
 name = "keccak"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1619,6 +1629,7 @@ dependencies = [
  "http",
  "itertools 0.14.0",
  "k8s-openapi",
+ "kca-cases",
  "kube",
  "nonempty",
  "opentelemetry",

@@ -2,9 +2,9 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
-use crate::support::sar::{SubjectAccessReview, API_VERSION, KIND};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
+use kca_cases::sar::{self, Answer};
 use kubernetes_cedar_authorizer::cvc5;
 
 #[test]
@@ -41,15 +41,12 @@ fn a_review_gets_a_review_back() {
         }),
         ..Default::default()
     };
-    let review = SubjectAccessReview::request(spec.clone());
+    let review = sar::request(spec.clone());
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     assert_eq!(code, 200, "{body}");
-    let answer: SubjectAccessReview =
-        serde_json::from_str(&body).unwrap_or_else(|e| panic!("{e}: {body}"));
-    assert_eq!(answer.api_version, API_VERSION);
-    assert_eq!(answer.kind, KIND);
-    assert_eq!(answer.spec, spec, "the spec is echoed");
-    assert!(answer.status.is_some(), "the answer has a status: {body}");
+    // the official type decodes only `apiVersion: authorization.k8s.io/v1` and `kind: SubjectAccessReview`
+    let answer = Answer::decode(&body).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer.review.spec, spec, "the spec is echoed");
 }
 
 #[test]
@@ -67,14 +64,12 @@ fn a_conditional_answer_has_a_conditions_chain_array() {
         }),
         ..Default::default()
     };
-    let review = SubjectAccessReview::request(spec);
+    let review = sar::request(spec);
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     assert_eq!(code, 200, "{body}");
-    let answer: SubjectAccessReview =
-        serde_json::from_str(&body).unwrap_or_else(|e| panic!("{e}: {body}"));
-    let status = answer.status.unwrap_or_else(|| panic!("no status: {body}"));
-    assert!(!status.allowed, "{body}");
-    let chain = status
+    let answer = Answer::decode(&body).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!answer.review.status.as_ref().unwrap().allowed, "{body}");
+    let chain = answer
         .conditions_chain
         .unwrap_or_else(|| panic!("no conditionsChain: {body}"));
     assert!(!chain.is_empty(), "{body}");
