@@ -27,30 +27,6 @@ impl Selector {
             _ => None,
         }
     }
-
-    #[cfg(test)]
-    pub fn exists(key: &str) -> Self {
-        Self {
-            key: key.to_string(),
-            op: SelectorPredicate::Exists,
-        }
-    }
-
-    #[cfg(test)]
-    pub fn in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self {
-        Self {
-            key: key.to_string(),
-            op: SelectorPredicate::In(values.into_iter().collect()),
-        }
-    }
-
-    #[cfg(test)]
-    pub fn not_in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self {
-        Self {
-            key: key.to_string(),
-            op: SelectorPredicate::NotIn(values.into_iter().collect()),
-        }
-    }
 }
 
 #[derive(Debug)]
