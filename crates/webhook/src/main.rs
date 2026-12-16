@@ -25,6 +25,8 @@ use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Registry};
 
+mod conditions_review;
+
 #[tokio::main]
 async fn main() {
     let filter = EnvFilter::from_default_env();
@@ -138,6 +140,10 @@ async fn run() -> Result<(), SetupError> {
     // Create our application router
     let app = Router::new()
         .route("/authorize", post(authorize_handler))
+        .route(
+            "/conditionsreview",
+            post(conditions_review::conditions_review_handler),
+        )
         .route(
             // TODO: Add readyz endpoint to say that the initial schema, policies, etc. are loaded
             "/healthz",

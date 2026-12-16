@@ -13,9 +13,8 @@ cases:
           namespace: e2e-ns
       cedar:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               permit(
@@ -27,13 +26,12 @@ cases:
               };
       cel:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
-            type: k8s.io/authorization-cel
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
+            type: authorizer.kubernetes.io/cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels) ? (''owner'' in object.metadata.labels)
-              : false) ? (object.metadata.labels[''owner''] == ''e2e-alice'') : false) : false) : false) : false) : false)
-              : false) : false)'
+              : false) ? (object.metadata.labels[''owner''] == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
+              : false)'
       allowed:
       - name: owner-label-allowed
         body:

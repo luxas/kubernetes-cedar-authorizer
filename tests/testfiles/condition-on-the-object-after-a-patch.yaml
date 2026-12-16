@@ -17,9 +17,8 @@ cases:
           name: cm-11
       cedar:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               permit(
@@ -31,10 +30,9 @@ cases:
               };
       cel:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
-            type: k8s.io/authorization-cel
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
+            type: authorizer.kubernetes.io/cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
               ? (object.data[''team''] == ''e2e-w11'') : false) : false) : false) : false) : false) : false) : false)'
       allowed:
@@ -96,9 +94,8 @@ cases:
           name: cm-12
       cedar:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               permit(
@@ -110,10 +107,9 @@ cases:
               };
       cel:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
-            type: k8s.io/authorization-cel
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
+            type: authorizer.kubernetes.io/cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
               ? (object.data[''team''] == ''e2e-w12'') : false) : false) : false) : false) : false) : false) : false)'
       allowed:

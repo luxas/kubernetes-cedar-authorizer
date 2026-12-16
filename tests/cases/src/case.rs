@@ -884,7 +884,7 @@ mod tests {
     fn each_body_is_sent_on_its_own() {
         let r = run(
             "request: {user: u, verb: create, resource: {version: v1, resource: secrets, namespace: ns}}\n\
-             cedar: {conditional: [{allowed: true}]}\n\
+             cedar: {conditional: {allow: [{id: a, type: t, condition: c}]}}\n\
              allowed:\n\
              - name: a\n\
              \x20 setup: [{verb: create, version: v1, resource: configmaps, body: {metadata: {name: c}}}]\n\
@@ -1166,7 +1166,7 @@ mod tests {
         for cedar in [
             "{allow: {reason: r}}",
             "{no_opinion: {}}",
-            "{conditional: [{allowed: true}]}",
+            "{conditional: {allow: [{id: a, type: t, condition: c}]}}",
         ] {
             let want: Decision = serde_saphyr::from_str(cedar).unwrap();
             for cel in ["", "cel: null\n", "cel: ~\n"] {
@@ -1176,7 +1176,7 @@ mod tests {
         }
         // a stated cel is kept
         let r = run(&format!(
-            "{request}cedar: {{conditional: [{{allowed: true}}]}}\ncel: {{conditional: [{{denied: true}}]}}\n"
+            "{request}cedar: {{conditional: {{allow: [{{id: a, type: t, condition: c}}]}}}}\ncel: {{conditional: {{allow: [{{id: b, type: t, condition: c}}]}}}}\n"
         ))
         .unwrap();
         assert_ne!(r.cel, r.cedar);
@@ -1197,7 +1197,7 @@ mod tests {
             .map(|_| ())
         };
         let allow = "{allow: {}}";
-        let conditional = "{conditional: [{allowed: true}]}";
+        let conditional = "{conditional: {allow: [{id: a, type: t, condition: c}]}}";
         for (decision, ok) in [
             (allow, [true, false, false]),
             ("{deny: {}}", [false, true, false]),

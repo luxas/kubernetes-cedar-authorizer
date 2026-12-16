@@ -8,21 +8,16 @@ DOCKER ?= docker
 # The same default as in kubectl.sh; keep the two identical.
 KIND_CLUSTER ?= kubernetes-cedar-authorizer
 export KIND_CLUSTER
-# The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes.
-NODE_IMAGE ?= kindest/node:luxas_conditional_authz_4_latest
+# The kind node image of Kubernetes v1.38.0 (demo/versions.env), built from the release tarball.
+NODE_IMAGE ?= kindest/node:v1.38.0-conditional-authorization
 export NODE_IMAGE
-# Checkout of that branch, used by `make node-image`
-K8S_SRC ?= ../kubernetes
 
 # The cluster tool (tests/e2e/src/main.rs): `start` and `stop` are the only way to create and delete the kind cluster.
 CLUSTER_TOOL = cargo run --locked --quiet -p e2e --
 
 .PHONY: node-image
 node-image:
-	@if [[ ! -d "${K8S_SRC}/.git" && ! -f "${K8S_SRC}/.git" ]]; then \
-		echo "K8S_SRC=${K8S_SRC} is not a git checkout. Clone https://github.com/luxas/kubernetes, check out conditional_authz_4 and pass K8S_SRC=<path>" >&2; exit 1; \
-	fi
-	kind build node-image "${K8S_SRC}" --image "${NODE_IMAGE}"
+	NODE_IMAGE=${NODE_IMAGE} ./demo/build-node-image.sh
 
 .PHONY: image-build
 image-build:

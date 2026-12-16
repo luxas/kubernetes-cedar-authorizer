@@ -5,7 +5,7 @@ cluster whose API server asks the Cedar webhook, and runs the end-to-end cases a
 way to create that cluster: `make kind`, `make kind-delete` and `make e2e` run it.
 
 ```sh
-make node-image          # once: the kind node image kindest/node:luxas_conditional_authz_4_latest
+make node-image          # once: the kind node image kindest/node:v1.38.0-conditional-authorization
 make kind                # builds the webhook image, then: cargo run -p e2e -- start --webhook-image <image>
 make kind-delete         # cargo run -p e2e -- stop
 ./kubectl.sh get pods -A  # kubectl with .e2e/<cluster>/kubeconfig.yaml (CLUSTER=<name>)
@@ -50,9 +50,10 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 - It starts a fresh cluster of its own (`kubernetes-cedar-authorizer-e2e`, credentials in
   `<workdir>/kubernetes-cedar-authorizer-e2e/kubeconfig.yaml`; a cluster of that name is deleted first unless
   `--reuse`) with
-  `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch sends an `AuthorizationConditionsReview` to
-  `/authorize`, which the webhook does not handle, and CEL conditions are the form it can enforce. Conditions in
-  Cedar form are covered by the integration tests (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
+  `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server evaluates CEL conditions itself. It sends the conditions of
+  other types in an `AuthorizationConditionsReview` to `/conditionsreview`, which answers the decision they fail
+  closed to for now. Conditions in Cedar form are covered by the integration tests
+  (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its
@@ -61,8 +62,9 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
   `principal-types`, whose users are nodes and service accounts) or another schema runs only in the integration tests;
   the harness lists it with the reason and does not run it.
 - Every case sends its SubjectAccessReview to the API server and must get the case's decision (`cel`), or `on_kind`
-  where an authorizer behind the webhook (RBAC) decides. A conditional decision is checked in a
-  SelfSubjectAccessReview as the user, because only that shows `conditionsChain`. A case with bodies runs once
+  where an authorizer behind the webhook (RBAC) decides. A conditional decision shows there as no opinion, and is
+  checked in the same review sent with `spec.authorizationOptions`, whose `status.conditionalDecision` has the
+  `ConditionsMap` of the webhook. A case with bodies runs once
   with each, the `allowed` ones and then the `denied` ones, after the body's setup steps: it sends the
   SubjectAccessReview, then the request as the user with the body, and checks the real outcome (2xx or 403), so the
   SubjectAccessReview and the request must agree. After each body the harness deletes, newest first, the objects
