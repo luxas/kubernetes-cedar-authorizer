@@ -319,9 +319,6 @@ cases:
 - id: cond-forbid-request-body
   title: a forbid on the request body (data key danger) denies a create the permit
     allows
-  status: pending
-  reason: the CEL translation of hasTag is has(map['key']), which is not valid CEL ("invalid argument to has()
-    macro"), so the API server refuses the create whatever the forbid says
   user: e2e-w8
   groups:
   - writers
@@ -395,9 +392,6 @@ cases:
           };
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
-  status: pending
-  reason: the CEL translation of hasTag is has(map['key']), which is not valid CEL ("invalid argument to has()
-    macro"), so the API server never allows the create
   user: e2e-w9
   groups:
   - writers
@@ -474,8 +468,7 @@ cases:
     that grants the create allows it
   status: pending
   reason: a forbid that is still a condition is sent with the effect DenyRequest, so the API server denies the
-    create without asking RBAC; the conditions also use hasTag, which is not valid CEL yet (see
-    cond-forbid-request-body)
+    create without asking RBAC
   user: e2e-w10
   groups:
   - writers

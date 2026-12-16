@@ -70,7 +70,7 @@ cases:
         effect: Allow
         type: k8s.io/authorization-cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels)
-          ? has(resource.namespaceMetadata.labels[''serviceaccounts-allowed'']) : false)
+          ? (''serviceaccounts-allowed'' in resource.namespaceMetadata.labels) : false)
           ? (resource.namespaceMetadata.labels[''serviceaccounts-allowed''] == ''true'')
           : false) : false) : false) : false) : false) : false) : false)'
     cedar:

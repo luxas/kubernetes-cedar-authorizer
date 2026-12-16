@@ -363,8 +363,8 @@ mod tests {
         };
         // (cases, cases that run, has a schema of its own)
         assert_eq!(count("simple"), (36, 34, true));
-        assert_eq!(count("conditional"), (10, 7, false));
-        assert_eq!(count("demo"), (15, 14, false));
+        assert_eq!(count("conditional"), (10, 9, false));
+        assert_eq!(count("demo"), (15, 15, false));
         assert_eq!(count("rbac"), (14, 12, false));
         assert_eq!(count("subresource"), (4, 1, false));
         assert_eq!(sets.len(), 5);
