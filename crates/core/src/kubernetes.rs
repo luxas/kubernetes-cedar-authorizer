@@ -59,6 +59,11 @@ pub const WRITE_VERBS: [&str; 7] = [
     "impersonate",
 ];
 
+/// The verbs of a read: `get`, `list`, `watch`. The authorization filter does not classify them conditional
+/// (`conditionalRequestClassifier`, `config.go:299-326`): they are authorized with `Authorize`, and no
+/// enforcement point evaluates conditions for them, so their decision is unconditional.
+pub const READ_VERBS: [&str; 3] = ["get", "list", "watch"];
+
 /// One requirement of a field or label selector, as the SubjectAccessReview carries it
 /// (`metav1.FieldSelectorRequirement`, `metav1.LabelSelectorRequirement`): the operator is `In`, `NotIn`,
 /// `Exists` or `DoesNotExist`.
@@ -439,6 +444,7 @@ impl KubernetesEntityBuilder {
         subresource: &str,
         namespace: &str,
         partial: bool,
+        read: bool,
         entities: &mut Vec<Value>,
     ) -> Result<Value, AdapterError> {
         let mut fields = serde_json::Map::new();
@@ -476,7 +482,15 @@ impl KubernetesEntityBuilder {
                     fields.insert("namespace".into(), json!(namespace));
                 }
             }
-        } else if partial && self.requires(entity_type, "namespace")? {
+        } else if partial
+            && (self.requires(entity_type, "namespace")?
+                || (read && self.declares(entity_type, "namespace")?))
+        {
+            // for a read, namespace "" means ALL namespaces (SubjectAccessReview `namespace`): unknown, not absent. At the
+            // pinned Cedar rev a missing optional attribute of a partial entity is kept open by partial evaluation anyway
+            // (crates/symcc/tests/selection.rs pins that); the marker states the meaning and does not depend on it.
+            // A type the schema gives no `namespace` is cluster-scoped: its namespace is absent. A request that names a
+            // namespace for such a type does not build (the schema refuses the attribute), which is a Deny.
             fields.insert("namespace".into(), partial_marker("unknown"));
         }
         Ok(Value::Object(fields))
@@ -505,6 +519,7 @@ impl KubernetesEntityBuilder {
             &attributes.subresource,
             &attributes.namespace,
             true,
+            READ_VERBS.contains(&verb),
             &mut entities,
         )?;
         let fields = resource.as_object_mut().expect("an object");
@@ -567,6 +582,7 @@ impl KubernetesEntityBuilder {
             &data.request_resource,
             &data.request_sub_resource,
             &data.namespace,
+            false,
             false,
             &mut children,
         )?;
@@ -699,7 +715,9 @@ impl EntityBuilder for KubernetesEntityBuilder {
 
     /// Out of scope: a verb that is no write, or a resource the schema does not describe.
     fn to_partial(&self, attributes: &Attributes) -> ToPartial {
-        if !WRITE_VERBS.contains(&attributes.verb.as_str()) {
+        if !WRITE_VERBS.contains(&attributes.verb.as_str())
+            && !READ_VERBS.contains(&attributes.verb.as_str())
+        {
             return ToPartial::OutOfScope;
         }
         let Some(entity_type) = self.entity_type_of(
@@ -709,6 +727,15 @@ impl EntityBuilder for KubernetesEntityBuilder {
         ) else {
             return ToPartial::OutOfScope;
         };
+        // a read whose action the schema does not declare is out of scope (no opinion), not an error: a schema
+        // written for writes only keeps answering reads as before
+        if READ_VERBS.contains(&attributes.verb.as_str())
+            && !self
+                .schema
+                .declares_action(&Uid::new(ACTION_ENTITY_TYPE, &attributes.verb))
+        {
+            return ToPartial::OutOfScope;
+        }
         match self.build_partial(attributes, entity_type) {
             Ok(partial_input) => ToPartial::Built(partial_input),
             Err(error) => ToPartial::Failed(error.0),
@@ -717,5 +744,209 @@ impl EntityBuilder for KubernetesEntityBuilder {
 
     fn to_concrete(&self, conditions_data: &ConditionsData) -> Option<ConcreteInput> {
         self.build_concrete(conditions_data).ok()
+    }
+
+    fn is_read(&self, attributes: &Attributes) -> bool {
+        READ_VERBS.contains(&attributes.verb.as_str())
+    }
+
+    fn selection(&self, attributes: &Attributes) -> Option<String> {
+        let entity_type = self.entity_type_of(
+            &attributes.api_group,
+            &attributes.resource,
+            &attributes.subresource,
+        )?;
+        Some(self.selection_policy(attributes, entity_type))
+    }
+}
+
+/// A Cedar string literal. Cedar has no `\b`, `\f` or `\uXXXX`: control characters are `\u{..}`.
+fn cedar_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                out.push_str(&format!("\\u{{{:x}}}", c as u32))
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn cedar_set(values: &[String]) -> String {
+    format!(
+        "[{}]",
+        values
+            .iter()
+            .map(|value| cedar_string(value))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// `base["a"]["b"]`.
+fn cedar_path(base: &str, path: &[&str]) -> String {
+    path.iter().fold(base.to_string(), |expression, name| {
+        format!("{expression}[{}]", cedar_string(name))
+    })
+}
+
+/// `base has "a" && base["a"] has "b" && ...`: every step of the path present.
+fn cedar_present(base: &str, path: &[&str]) -> String {
+    let mut clauses = Vec::new();
+    let mut current = base.to_string();
+    for name in path {
+        clauses.push(format!("{current} has {}", cedar_string(name)));
+        current = format!("{current}[{}]", cedar_string(name));
+    }
+    clauses.join(" && ")
+}
+
+impl KubernetesEntityBuilder {
+    /// The **selection policy** of a read: a Cedar policy whose `when` clause holds for exactly
+    /// the objects the request can return, over the version of the request: the object is present, its metadata name
+    /// and namespace are those of the request (known) or of the resource (unknown, which is what ties a policy about
+    /// `resource.namespace` to the object), and every requirement of the selectors that the schema can express holds.
+    /// A requirement the schema cannot express (an undeclared field, a label key the labels record does not
+    /// declare, an operator Go drops) is left out: selectors only narrow, so the policy then holds for more
+    /// objects, and the answer is the answer for the broader read.
+    pub fn selection_policy(&self, attributes: &Attributes, entity_type: &str) -> String {
+        let resource = format!("{entity_type}::{}", cedar_string(RESERVED_RESOURCE_ID));
+        // a type the schema gives no `stored` (a subresource, a review) has no object to select: the selection is everything
+        // of that type. Requiring `has "stored"` there would make it empty and every question about it vacuously true.
+        if !matches!(
+            self.schema_types.path_type(entity_type, &["stored"]),
+            Some(SchemaType::Record { .. })
+        ) {
+            return "permit (principal, action, resource) when { true };".to_string();
+        }
+        let mut clauses: Vec<String> = vec![format!("{resource} has \"stored\"")];
+        let version = attributes.api_version.as_str();
+        let declared = |path: &[&str]| self.schema_types.path_type(entity_type, path);
+        let version_ok = !version.is_empty()
+            && version != "*"
+            && matches!(
+                declared(&["stored", version]),
+                Some(SchemaType::Record { .. })
+            );
+        if version_ok {
+            let object = cedar_path(&resource, &["stored", version]);
+            clauses.push(format!(
+                "{resource}[\"stored\"] has {}",
+                cedar_string(version)
+            ));
+            let metadata_declared = matches!(
+                declared(&["stored", version, "metadata"]),
+                Some(SchemaType::Record { .. })
+            );
+            if metadata_declared {
+                clauses.push(format!("{object} has \"metadata\""));
+                let metadata = cedar_path(&object, &["metadata"]);
+                // name and namespace of the object are those of the request: a policy about `resource.name` or
+                // `resource.namespace` is a policy about the object
+                for (attribute, known) in [
+                    ("name", &attributes.name),
+                    ("namespace", &attributes.namespace),
+                ] {
+                    if !matches!(
+                        declared(&["stored", version, "metadata", attribute]),
+                        Some(SchemaType::String)
+                    ) {
+                        continue;
+                    }
+                    let object_has = format!("{metadata} has {}", cedar_string(attribute));
+                    let object_value = format!("{metadata}[{}]", cedar_string(attribute));
+                    let resource_has = format!("{resource} has {}", cedar_string(attribute));
+                    let resource_value = format!("{resource}[{}]", cedar_string(attribute));
+                    if known.is_empty()
+                        && (attribute == "namespace"
+                            || READ_VERBS.contains(&attributes.verb.as_str()))
+                    {
+                        clauses.push(format!(
+                            "(({resource_has} && {object_has} && {resource_value} == {object_value}) || (!({resource_has}) && !({object_has})))"
+                        ));
+                    } else if !known.is_empty() {
+                        clauses.push(format!(
+                            "{object_has} && {object_value} == {}",
+                            cedar_string(known)
+                        ));
+                    }
+                }
+                // label requirements, over a labels record with declared keys
+                if let Some(SchemaType::Record {
+                    attributes: label_keys,
+                    ..
+                }) = declared(&["stored", version, "metadata", "labels"])
+                {
+                    let labels = cedar_path(&metadata, &["labels"]);
+                    for requirement in &attributes.label_selector {
+                        if !label_keys
+                            .iter()
+                            .any(|(name, _, _)| name == &requirement.key)
+                        {
+                            continue;
+                        }
+                        let has = format!(
+                            "{metadata} has \"labels\" && {labels} has {}",
+                            cedar_string(&requirement.key)
+                        );
+                        let value = format!("{labels}[{}]", cedar_string(&requirement.key));
+                        let values = cedar_set(&requirement.values);
+                        match requirement.operator.as_str() {
+                            "In" if !requirement.values.is_empty() => {
+                                clauses.push(format!("({has} && {values}.contains({value}))"))
+                            }
+                            "NotIn" if !requirement.values.is_empty() => clauses.push(format!(
+                                "(({has} && !({values}.contains({value}))) || !({has}))"
+                            )),
+                            "Exists" => clauses.push(format!("({has})")),
+                            "DoesNotExist" => clauses.push(format!("(!({has}))")),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            // field requirements: the field path below the object; the field of a missing object is "" (Go). The key is taken
+            // to be the JSON path of the object, as the schema generator names attributes (a built-in whose field selector
+            // key differs from its JSON path, such as Event `source`, is not expressed: no declared String at that path).
+            for requirement in &attributes.field_selector {
+                let path: Vec<&str> = requirement.key.split('.').collect();
+                let mut full_path = vec!["stored", version];
+                full_path.extend(path.iter().copied());
+                if path.iter().any(|part| part.is_empty())
+                    || !matches!(declared(&full_path), Some(SchemaType::String))
+                {
+                    continue;
+                }
+                let has = cedar_present(&object, &path);
+                let value = cedar_path(&object, &path);
+                let values = cedar_set(&requirement.values);
+                let empty_listed = requirement.values.iter().any(|value| value.is_empty());
+                match requirement.operator.as_str() {
+                    "In" if !requirement.values.is_empty() => clauses.push(if empty_listed {
+                        format!("(({has} && {values}.contains({value})) || !({has}))")
+                    } else {
+                        format!("({has} && {values}.contains({value}))")
+                    }),
+                    "NotIn" if !requirement.values.is_empty() => clauses.push(if empty_listed {
+                        format!("({has} && !({values}.contains({value})))")
+                    } else {
+                        format!("(({has} && !({values}.contains({value}))) || !({has}))")
+                    }),
+                    _ => {}
+                }
+            }
+        }
+        format!(
+            "permit (principal, action, resource) when {{ {} }};",
+            clauses.join(" && ")
+        )
     }
 }

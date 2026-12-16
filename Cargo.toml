@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/schema", "crates/core", "crates/webhook"]
+members = ["crates/schema", "crates/core", "crates/symcc", "crates/webhook"]
 exclude = ["tests/e2e"]
 
 [workspace.package]

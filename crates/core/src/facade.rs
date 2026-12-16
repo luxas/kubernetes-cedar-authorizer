@@ -1,7 +1,8 @@
-//! The interface of the Kubernetes authorizer: the Cedar authorizer for writes over the Kubernetes entity
-//! builder.
+//! The interface of the Kubernetes authorizer: the Cedar authorizer over the Kubernetes entity builder. Writes
+//! can get conditions; a read (`get`, `list`, `watch`) gets an unconditional decision, with what partial
+//! evaluation leaves open answered by a solver outside this crate.
 
-use crate::authorizer::CedarConfiguration;
+use crate::authorizer::{CedarConfiguration, OpenRead, QueryAnswer, ReadPlan};
 use crate::cedar_adapter::{Policies, Schema};
 use crate::conditions_aware_decision::ConditionsAwareDecision;
 use crate::decision::Decision;
@@ -41,6 +42,26 @@ impl KubernetesAuthorizer {
     /// The decision of an authorizer that can issue conditions.
     pub fn conditions_aware_authorize(&self, attributes: &Attributes) -> ConditionsAwareDecision {
         self.configuration.conditions_aware_authorize(attributes)
+    }
+
+    /// Whether the request is a read: it gets no conditions.
+    pub fn is_read(&self, attributes: &Attributes) -> bool {
+        self.configuration.builder_is_read(attributes)
+    }
+
+    /// The plan for a read: what partial evaluation decided, or the open read to hand to the solver.
+    pub fn plan_read(&self, attributes: &Attributes) -> ReadPlan {
+        self.configuration.plan_read(attributes)
+    }
+
+    /// The decision of an open read from the solver's answers to its two queries.
+    pub fn finish_read(open: &OpenRead, forbid: QueryAnswer, permit: QueryAnswer) -> Decision {
+        CedarConfiguration::<KubernetesEntityBuilder>::finish_read(open, forbid, permit)
+    }
+
+    /// The schema the policies are validated against, for the solver of the reads.
+    pub fn schema(&self) -> &Schema {
+        &self.configuration.schema
     }
 
     /// Evaluates the conditions of a decision on the data of the request. Fails closed.

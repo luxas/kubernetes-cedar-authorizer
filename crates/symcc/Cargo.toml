@@ -1,0 +1,14 @@
+[package]
+name = "kca-symcc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+# The solver side of reads: answers the two questions about the objects a read can return with SymCC and
+# the solver pool of `cedar-policy-symcc`. Asynchronous; kca-core does not depend on it.
+[dependencies]
+kca-core = { path = "../core" }
+cedar-policy = { workspace = true }
+cedar-policy-symcc = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
