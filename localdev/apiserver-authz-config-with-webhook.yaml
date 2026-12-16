@@ -8,7 +8,8 @@ authorizers:
   webhook:
     authorizedTTL: 10s
     unauthorizedTTL: 10s
-    timeout: 3s
+    # a read asks the solver up to twice (CEDAR_READ_SOLVER_TIMEOUT_MS, 2 s by default) plus half a second
+    timeout: 10s
     subjectAccessReviewVersion: v1
     matchConditionSubjectAccessReviewVersion: v1
     failurePolicy: Deny

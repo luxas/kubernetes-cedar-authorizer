@@ -9,7 +9,7 @@ permit (
     resource.request.v1.type == "kubernetes.io/basic-auth"
 };
 
-// Reads are answered NoOpinion by this version of the webhook, so this policy has no effect yet.
+// alice can list and watch the basic-auth secrets: a read is allowed only if every secret it can return is
 @id("demo-secret-read")
 permit (
     principal is k8s::User,

@@ -22,8 +22,6 @@ cases:
   - verb: delete
     resource: configmaps
     name: cm-a
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-group-get-secret-forbidden
   title: a member of cm-readers cannot get a secret
   steps:
@@ -79,8 +77,6 @@ cases:
   user: reader3
   groups:
   - cm-readers
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-group-create-forbidden
   title: a member of cm-readers cannot create a configmap
   steps:
@@ -115,8 +111,6 @@ cases:
   - verb: delete
     resource: configmaps
     name: cm-d
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-prefix-other-user-get-forbidden
   title: 'prefix matching: e2e-dev-bot cannot get a configmap'
   steps:
@@ -254,8 +248,6 @@ cases:
     verb: delete
     resource: roles
     name: rbac-fc2
-  status: pending
-  reason: "the forbid is on a get, and reads (get, list, watch) are answered NoOpinion until reads are supported, so the RBAC grant allows the get"
 - id: rbac-rbac-grant-alone-allows
   title: the webhook abstains (no policy matches the user) and the RBAC grant allows
     the get

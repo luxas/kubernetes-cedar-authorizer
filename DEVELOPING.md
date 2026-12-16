@@ -11,9 +11,9 @@ cargo test --workspace --locked --all-targets
 ```
 
 Two of the integration tests under `crates/webhook/tests/` start the real binary over TLS (they need `openssl` and `curl`):
-`authorize_cases.rs` sends 33 SubjectAccessReviews from `data/authorize_cases.yaml`
+`authorize_cases.rs` sends 34 SubjectAccessReviews from `data/authorize_cases.yaml`
 and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
-The integration tests `mapping.rs`, `service.rs`, `annotations.rs` and `read_pins.rs` run the webhook's service in process.
+The integration tests `mapping.rs`, `service.rs`, `annotations.rs`, `no_opinion_pins.rs` and `reads.rs` run the webhook's service in process.
 The end-to-end tests on kind are described in [e2e/README.md](./e2e/README.md) (`make e2e`).
 
 The golden files under `crates/schema/testfiles` are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.

@@ -1,16 +1,18 @@
 //! The authorization decisions of the real binary, at the HTTP boundary.
 //!
-//! `tests/data/authorize_cases.yaml` holds 33 cases, each a SubjectAccessReview spec and the expected answer
+//! `tests/data/authorize_cases.yaml` holds 34 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional`, `deny` or `no_opinion`), and 2 rows that check the form of a conditional answer and of
 //! an allow. The reviews are sent as a v1.38 API server sends them: they say that the client handles all
 //! five decision types. The server loads `tests/data/table.cedarschema` and `tests/data/table.cedar`. Needs
-//! the tools of `support/server.rs`.
+//! cvc5 (the server answers reads with it) and the tools of `support/server.rs`.
 //!
 //! Each case has a status. `live`: the answer comes from the policies. `ignored`: an allow or a conditional
 //! answer that this version does not give, with the reason; it is not sent. `vacuous`: the expected
 //! `no_opinion` is given for the reason named, not because of the policies; the case runs and is counted
 //! apart. The test prints the three counts.
 
+#[path = "support/cvc5.rs"]
+mod cvc5;
 #[path = "support/server.rs"]
 mod server;
 
@@ -155,6 +157,7 @@ fn run_rows(server: &server::Server, data: &Value) -> usize {
 
 #[test]
 fn the_case_table() {
+    cvc5::require_cvc5();
     let data = data();
     let server = server::Server::start(&[]);
     let counts = run_cases(&server, &data);
@@ -166,9 +169,9 @@ fn the_case_table() {
     assert_eq!(
         counts,
         Counts {
-            live: 6,
-            ignored: 12,
-            vacuous: 15
+            live: 19,
+            ignored: 7,
+            vacuous: 8,
         }
     );
     assert_eq!(rows, 2);

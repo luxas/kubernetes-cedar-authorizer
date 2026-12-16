@@ -1478,6 +1478,7 @@ dependencies = [
  "hyper-util",
  "k8s-openapi",
  "kca-core",
+ "kca-symcc",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",

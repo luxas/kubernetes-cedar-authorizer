@@ -2,8 +2,8 @@
 // the resources to the entity types. It describes only what the policy sets under policies/old need.
 
 namespace meta {
-  type Labels = { "owner"?: String };
-  type ObjectMeta = { "name"?: String, "labels"?: Labels };
+  type Labels = { "owner"?: String, "tier"?: String, "restricted"?: String };
+  type ObjectMeta = { "name"?: String, "namespace"?: String, "labels"?: Labels };
   type Extra = {};
 }
 

@@ -91,8 +91,6 @@ cases:
     expect: allowed
     field_selector: type=kubernetes.io/basic-auth
   user: alice
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: demo-secret-list-other-field-selector-forbidden
   title: alice cannot list secrets with another type
   steps:
@@ -109,8 +107,6 @@ cases:
     expect: allowed
     field_selector: type=kubernetes.io/basic-auth
   user: alice
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: demo-secret-watch-unconstrained-forbidden
   title: alice cannot watch secrets without a selector
   steps:
@@ -170,8 +166,6 @@ cases:
     expect: allowed
     label_selector: owner=e2e-alice
   user: alice
-  status: pending
-  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: demo-configmap-list-unconstrained-forbidden
   title: alice cannot list configmaps without a selector
   steps:
