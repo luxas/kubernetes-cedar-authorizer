@@ -72,9 +72,12 @@ impl PolicySet {
         })
     }
 
-    pub fn from_str(s: &str, schema: Arc<super::Schema>) -> Result<Self, anyhow::Error> {
-        let policies: cedar_policy::PolicySet = s.parse()?;
-        Ok(Self::new(policies.as_ref(), schema)?)
+    /// Parses the policies in Cedar syntax, and refuses them as [`PolicySet::new`] does.
+    pub fn from_str(s: &str, schema: Arc<super::Schema>) -> Result<Self, SchemaError> {
+        let policies: cedar_policy::PolicySet = s
+            .parse()
+            .map_err(|e: cedar_policy::ParseErrors| SchemaError::Parse(e.to_string()))?;
+        Self::new(policies.as_ref(), schema)
     }
 
     pub fn schema(&self) -> Arc<super::Schema> {
@@ -333,7 +336,7 @@ mod test {
         use std::sync::Arc;
 
         let (fragment, _warnings) = Fragment::from_cedarschema_str(
-            include_str!("../../../../../tests/testfiles/simple.cedarschema"),
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();

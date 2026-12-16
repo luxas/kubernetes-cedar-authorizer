@@ -4,19 +4,17 @@ use axum::{
     Router,
 };
 use kca_core::{
-    cedar_authorizer::{self, ConditionFormat},
+    cedar_adapter::{self, ConditionFormat, SchemaFormat},
+    cedar_authorizer,
     k8s_authorizer::{AuthorizerError, SubjectAccessReview},
 };
 use kubernetes_cedar_authorizer::solver::{LocalSolver, LocalSolverFactory};
 
 use axum_server::tls_rustls::RustlsConfig;
-use cedar_policy::PolicySet;
 // use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewStatus};
 use std::sync::Arc;
 
 use axum::extract::State;
-use cedar_policy::SchemaWarning;
-use cedar_policy_core::{extensions::Extensions, validator::json_schema::Fragment};
 use std::net::SocketAddr;
 use tracing::{error, instrument};
 
@@ -103,39 +101,21 @@ async fn run() -> Result<(), SetupError> {
     // Load schema for validation; TODO: make dynamic
     let schema_path =
         std::env::var("CEDAR_SCHEMA_FILE").unwrap_or_else(|_| "k8s.cedarschema".to_string());
-    let is_cedarschema = schema_path.ends_with(".cedarschema");
-    let schema_file = std::fs::read_to_string(schema_path).map_err(SetupError::todo)?;
-
-    // IF filename ends in .cedarschema, use from_cedarschema_str, otherwise use from_json_str
-    let (schema, _warnings) = if is_cedarschema {
-        let (schema, warnings) =
-            Fragment::from_cedarschema_str(&schema_file, Extensions::all_available())
-                .map_err(SetupError::todo)?;
-        (
-            schema,
-            Box::new(warnings) as Box<dyn Iterator<Item = SchemaWarning> + '_>,
-        )
+    let schema_format = if schema_path.ends_with(".cedarschema") {
+        SchemaFormat::Cedar
     } else {
-        (
-            Fragment::from_json_str(&schema_file).map_err(SetupError::todo)?,
-            Box::new(std::iter::empty::<SchemaWarning>())
-                as Box<dyn Iterator<Item = SchemaWarning>>,
-        )
+        SchemaFormat::Json
     };
+    let schema_file = std::fs::read_to_string(schema_path).map_err(SetupError::todo)?;
+    let schema =
+        cedar_adapter::Schema::parse(&schema_file, schema_format).map_err(SetupError::todo)?;
 
     // TODO: Source policies from many different stores that update over time
     let policy_file =
         std::env::var("CEDAR_POLICY_FILE").unwrap_or_else(|_| "policies.cedar".to_string());
     let policy_file = std::fs::read_to_string(policy_file).map_err(SetupError::todo)?;
-    let policies = policy_file.parse::<PolicySet>().map_err(SetupError::todo)?;
-
-    let schema =
-        cedar_authorizer::kube_invariants::Schema::new(schema).map_err(SetupError::todo)?;
-    let policies = cedar_authorizer::kube_invariants::PolicySet::new(
-        policies.as_ref(),
-        Arc::new(schema.clone()),
-    )
-    .map_err(SetupError::todo)?;
+    let policies = cedar_adapter::PolicySet::from_str(&policy_file, Arc::new(schema))
+        .map_err(SetupError::todo)?;
 
     // The language of the conditions of a conditional answer: `cel`, or `cedar` (the default and any other value).
     let condition_format = match std::env::var("AUTHORIZATION_RESPONSE_TYPE")

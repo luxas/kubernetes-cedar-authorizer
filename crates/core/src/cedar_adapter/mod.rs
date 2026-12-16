@@ -39,16 +39,20 @@
       any non-rewritten resource types for now.
 */
 
+pub mod cel;
+mod conditions;
 mod err;
 mod policyset;
 mod residual;
 mod schema;
 
+pub use conditions::ConditionFormat;
+
 pub use err::*;
 pub use policyset::PolicySet;
 pub use residual::{DetailedDecision, PartialResponseNew};
 pub use schema::ActionCapability;
-pub use schema::Schema;
+pub use schema::{Schema, SchemaFormat};
 
 use crate::k8s_authorizer::{SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect};
 use cedar_policy_core::ast;
@@ -60,7 +64,7 @@ pub const CEDAR_CONDITION_TYPE: &str = "cedarpolicy.com/authorization-cedar";
 /// Convert a policy set to a conditions chain without converting to CEL expressions.
 /// Returns serialized Cedar policies as conditions.
 pub fn residual_policy_set_to_conditions_chain(
-    policy_set: &super::kube_invariants::PolicySet,
+    policy_set: &PolicySet,
 ) -> Option<Vec<SubjectAccessReviewCondition>> {
     if policy_set.is_empty() {
         return None;
@@ -101,10 +105,10 @@ pub const CONDITIONAL_AUTHORIZATION_CONDITIONS_ANNOTATION: &str =
     "kubernetes.io/SubjectAccessReviewConditions";
 
 impl AuthorizationConditions {
-    pub fn from_policy_set<M: super::cel::EntityToCelVariableMapper>(
-        policy_set: &super::kube_invariants::PolicySet,
+    pub fn from_policy_set<M: cel::EntityToCelVariableMapper>(
+        policy_set: &PolicySet,
         entity_uid_mapper: &mut M,
-    ) -> Result<Self, super::cel::CedarToCelError> {
+    ) -> Result<Self, cel::CedarToCelError> {
         let cel_conditions = policy_set
             .as_ref()
             .policies()
@@ -133,10 +137,7 @@ impl AuthorizationConditions {
             .collect()
     }
 
-    pub fn map_cel_exprs<F: Fn(&super::cel::CELExpression) -> super::cel::CELExpression>(
-        &self,
-        f: F,
-    ) -> Self {
+    pub fn map_cel_exprs<F: Fn(&cel::CELExpression) -> cel::CELExpression>(&self, f: F) -> Self {
         Self(self.0.iter().map(|c| c.map_cel_expr(&f)).collect())
     }
 }
@@ -144,16 +145,12 @@ impl AuthorizationConditions {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthorizationCELCondition {
     pub id: ast::PolicyID,
-    pub condition: super::cel::CELExpression,
+    pub condition: cel::CELExpression,
     pub effect: AuthorizationCELConditionEffect,
 }
 
 impl AuthorizationCELCondition {
-    pub fn new(
-        id: ast::PolicyID,
-        condition: super::cel::CELExpression,
-        effect: ast::Effect,
-    ) -> Self {
+    pub fn new(id: ast::PolicyID, condition: cel::CELExpression, effect: ast::Effect) -> Self {
         Self {
             id,
             condition,
@@ -163,20 +160,17 @@ impl AuthorizationCELCondition {
             },
         }
     }
-    pub fn new_from_policy<M: super::cel::EntityToCelVariableMapper>(
+    pub fn new_from_policy<M: cel::EntityToCelVariableMapper>(
         policy: &ast::Policy,
         entity_uid_mapper: &mut M,
-    ) -> Result<Self, super::cel::CedarToCelError> {
+    ) -> Result<Self, cel::CedarToCelError> {
         Ok(Self::new(
             policy.id().clone(),
-            super::cel::cedar_to_cel(&policy.condition(), entity_uid_mapper)?,
+            cel::cedar_to_cel(&policy.condition(), entity_uid_mapper)?,
             policy.effect(),
         ))
     }
-    pub fn map_cel_expr<F: Fn(&super::cel::CELExpression) -> super::cel::CELExpression>(
-        &self,
-        f: F,
-    ) -> Self {
+    pub fn map_cel_expr<F: Fn(&cel::CELExpression) -> cel::CELExpression>(&self, f: F) -> Self {
         Self {
             id: self.id.clone(),
             condition: f(&self.condition),
@@ -193,8 +187,8 @@ pub enum AuthorizationCELConditionEffect {
 
 #[cfg(test)]
 mod effect_tests {
+    use super::cel::DefaultEntityToCelVariableMapper;
     use super::*;
-    use crate::cedar_authorizer::cel::DefaultEntityToCelVariableMapper;
     use cedar_policy_core::parser::parse_policy;
 
     #[test]
