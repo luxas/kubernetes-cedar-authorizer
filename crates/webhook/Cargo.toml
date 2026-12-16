@@ -28,8 +28,3 @@ tokio-rustls = { workspace = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
-
-[dev-dependencies]
-# tests/symcc_smoke.rs
-cedar-policy = { workspace = true }
-cedar-policy-symcc = { workspace = true }

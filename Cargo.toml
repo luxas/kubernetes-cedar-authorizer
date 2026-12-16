@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/schema", "crates/core", "crates/webhook"]
+members = ["crates/schema", "crates/core", "crates/symcc", "crates/webhook"]
 
 [workspace.package]
 version = "0.1.0"

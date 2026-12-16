@@ -1,4 +1,4 @@
-//! Smoke test of cvc5 and `cedar-policy-symcc` with the repository fixtures in `tests/data/symcc`. It asserts
+//! Smoke test of cvc5 and `cedar-policy-symcc` with the fixtures in `tests/data`. It asserts
 //! on the solver's answers and writes no file. It runs no code of this crate.
 
 #[path = "support/cvc5.rs"]
@@ -25,12 +25,8 @@ async fn test_symcc() {
         r#"k8s::Action::"get""#.parse().unwrap(),
         "core::pods".parse().unwrap(),
     );
-    let object_selected: PolicySet = include_str!("data/symcc/object_selected.cedar")
-        .parse()
-        .unwrap();
-    let is_authorized: PolicySet = include_str!("data/symcc/is_authorized.cedar")
-        .parse()
-        .unwrap();
+    let object_selected: PolicySet = include_str!("data/object_selected.cedar").parse().unwrap();
+    let is_authorized: PolicySet = include_str!("data/is_authorized.cedar").parse().unwrap();
     // The second permit of `is_authorized.cedar` (env == "test") on its own. Policy ids are assigned by position.
     let second_only = {
         let third = is_authorized
@@ -43,7 +39,7 @@ async fn test_symcc() {
     };
 
     let (schema, _) =
-        Schema::from_cedarschema_str(include_str!("data/symcc/simple.cedarschema")).unwrap();
+        Schema::from_cedarschema_str(include_str!("data/simple.cedarschema")).unwrap();
     let compiled_schema = CompiledSchema::new(&schema).unwrap();
     let wt =
         |pset: &PolicySet| CompiledPolicySet::compile(pset, &reqenv, &compiled_schema).unwrap();

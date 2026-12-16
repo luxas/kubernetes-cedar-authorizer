@@ -94,7 +94,10 @@ impl Service {
                 // a panic in Cedar or the builder is a Deny, not a dropped connection
                 catch_unwind(AssertUnwindSafe(|| {
                     self.maybe_panic();
-                    if aware {
+                    // shortcut: reads stay NoOpinion until the webhook asks the solver (the next commit)
+                    if self.authorizer.is_read(&attributes) {
+                        unconditional_status(Decision::NoOpinion)
+                    } else if aware {
                         aware_status(self.authorizer.conditions_aware_authorize(&attributes))
                     } else {
                         unconditional_status(self.authorizer.authorize(&attributes))

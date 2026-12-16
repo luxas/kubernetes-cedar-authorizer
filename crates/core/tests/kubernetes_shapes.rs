@@ -225,6 +225,7 @@ fn reads_and_resources_outside_the_schema_are_out_of_scope() {
     assert!(!configuration
         .conditions_aware_authorize(&attributes)
         .is_unconditional());
+    // this schema declares no read action: a read is out of scope, as before reads existed
     for verb in ["get", "list", "watch", ""] {
         let read = Attributes {
             verb: verb.into(),
