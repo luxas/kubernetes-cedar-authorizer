@@ -11,12 +11,12 @@ use cedar_policy_core::tpe::request::PartialRequest;
 
 use cedar_policy_core::ast::{self, Annotation, AnyId, InternalName, Name, UnreservedId};
 
+use crate::cedar_adapter;
+use crate::cedar_adapter::ConditionFormat;
+use crate::cedar_adapter::{ActionCapability, Outcome};
 use crate::cedar_authorizer::entitybuilder::PartialValue;
-use crate::cedar_authorizer::kube_invariants::{self};
-use crate::cedar_authorizer::kube_invariants::{ActionCapability, Outcome};
 use crate::cedar_authorizer::symcc;
 use crate::cedar_authorizer::verdict::{respond, AllowCause, NoOpinionCause, Unsupported, Verdict};
-use crate::cedar_authorizer::ConditionFormat;
 use crate::k8s_authorizer::{
     Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer,
     ResourceAttributes, Response, Verb,
@@ -31,7 +31,7 @@ use crate::names::{
 use super::entitybuilder::{
     BuiltEntity, EntityBuilder, ObjectMeta, RecordBuilder, RecordBuilderImpl,
 };
-use super::kube_invariants::SchemaError;
+use crate::cedar_adapter::SchemaError;
 
 static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse().unwrap());
 
@@ -67,7 +67,7 @@ type BuiltResource = (
 );
 
 pub struct CedarKubeAuthorizer<F: symcc::SolverFactory<C>, C: Solver> {
-    policies: kube_invariants::PolicySet,
+    policies: cedar_adapter::PolicySet,
     symcc_evaluator: symcc::SymbolicEvaluator<F, C>,
     condition_format: ConditionFormat,
 }
@@ -76,7 +76,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     // TODO: Add possibility to dynamically update the schema and policies later as well.
     /// `condition_format` is the language of the conditions of a conditional answer.
     pub fn new(
-        policies: kube_invariants::PolicySet,
+        policies: cedar_adapter::PolicySet,
         symcc_factory: F,
         condition_format: ConditionFormat,
     ) -> Result<Self, SchemaError> {
@@ -1145,14 +1145,14 @@ mod test {
         const SCHEMA: &str = include_str!("../../../../demo/e2e.cedarschema");
         let (fragment, _) =
             Fragment::from_cedarschema_str(SCHEMA, Extensions::all_available()).unwrap();
-        let schema = super::kube_invariants::Schema::new(fragment).unwrap();
+        let schema = crate::cedar_adapter::Schema::new(fragment).unwrap();
         let policies =
-            super::kube_invariants::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
+            crate::cedar_adapter::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
                 .unwrap();
         let authorizer = super::CedarKubeAuthorizer::new(
             policies,
             Cvc5,
-            crate::cedar_authorizer::ConditionFormat::Cedar,
+            crate::cedar_adapter::ConditionFormat::Cedar,
         )
         .unwrap();
 
@@ -1357,14 +1357,14 @@ mod test {
         }
         let (fragment, _) =
             Fragment::from_cedarschema_str(&schema, Extensions::all_available()).unwrap();
-        let schema = super::kube_invariants::Schema::new(fragment).unwrap();
+        let schema = crate::cedar_adapter::Schema::new(fragment).unwrap();
         let policies =
-            super::kube_invariants::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
+            crate::cedar_adapter::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
                 .unwrap();
         let authorizer = super::CedarKubeAuthorizer::new(
             policies,
             Cvc5,
-            crate::cedar_authorizer::ConditionFormat::Cedar,
+            crate::cedar_adapter::ConditionFormat::Cedar,
         )
         .unwrap();
 

@@ -15,8 +15,6 @@ path = "src/main.rs"
 kca-core = { path = "../core" }
 axum = { workspace = true }
 axum-server = { workspace = true }
-cedar-policy = { workspace = true }
-cedar-policy-core = { workspace = true }
 cedar-policy-symcc = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry-otlp = { workspace = true }
@@ -31,6 +29,8 @@ tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 cedar-policy-formatter = { workspace = true }
+# the integration tests validate the policies of the case files against their schemas
+cedar-policy = { workspace = true }
 k8s-openapi = { workspace = true, features = ["v1_33"] }
 reqwest = { workspace = true }
 serde_json = { workspace = true }
