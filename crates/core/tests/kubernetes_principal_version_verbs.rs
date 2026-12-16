@@ -217,8 +217,10 @@ fn the_object_is_shown_to_policies_under_the_version_of_the_request_kind() {
     );
 }
 
+/// An object in a version the schema does not declare has no typed version: the forbid on
+/// `request.v1` does not apply, and the permit that needs only a request allows, as for any version.
 #[test]
-fn a_version_the_schema_does_not_have_fails_closed() {
+fn a_version_the_schema_does_not_have_shows_no_typed_object() {
     let configuration = configuration(&[
         (
             "allow",
@@ -240,7 +242,7 @@ fn a_version_the_schema_does_not_have_fails_closed() {
     );
     assert_eq!(
         configuration.evaluate_conditions(&issued, &v3),
-        Decision::Deny
+        Decision::Allow
     );
 }
 

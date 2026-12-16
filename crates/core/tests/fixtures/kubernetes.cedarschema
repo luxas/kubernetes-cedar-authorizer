@@ -14,44 +14,44 @@ namespace k8s {
   entity Node = { username: String, groups: Set<String>, uid?: String, nodeName: String };
   action "create", "update", "delete" appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    resource: [core::configmaps, core::pods, core::pods_exec, core::serviceaccounts_token, com::example::widgets],
     context: {}
   };
   action "patch" in ["update"] appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    resource: [core::configmaps, core::pods, core::pods_exec, core::serviceaccounts_token, com::example::widgets],
     context: {}
   };
   action "deletecollection" in ["delete"] appliesTo {
     principal: [User, ServiceAccount, Node],
-    resource: [core::ConfigMap, core::Pod, core::PodExec, core::ServiceAccountToken, example::Widget],
+    resource: [core::configmaps, core::pods, core::pods_exec, core::serviceaccounts_token, com::example::widgets],
     context: {}
   };
 }
 namespace core {
   type ConfigMapObj = { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, data?: { mode?: String } };
   type PodObj = { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { nodeName?: String } };
-  entity ConfigMap = {
+  entity configmaps = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
     request?: { v1?: ConfigMapObj }, stored?: { v1?: ConfigMapObj }
   };
-  entity Pod = {
+  entity pods = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
     request?: { v1?: PodObj }, stored?: { v1?: PodObj }
   };
   // create on a subresource: request is the kind of the subresource body, no stored object.
-  entity PodExec = {
+  entity pods_exec = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
     request?: { v1?: { apiVersion?: String, kind?: String, container?: String, command?: Set<String>, stdin?: Bool, stdout?: Bool } }
   };
-  entity ServiceAccountToken = {
+  entity serviceaccounts_token = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
     request?: { v1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta,
                 spec?: { audiences?: Set<String>, expirationSeconds?: Long } } }
   };
 }
-namespace example {
-  entity Widget = {
+namespace com::example {
+  entity widgets = {
     apiGroup: String, resource: String, subresource?: String, namespace?: String, name?: String,
     request?: { v1beta1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } } },
     stored?:  { v1beta1?: { apiVersion?: String, kind?: String, metadata?: meta::ObjectMeta, spec?: { size?: Long } } }

@@ -39,6 +39,10 @@ pub const RESERVED_RESOURCE_ID: &str = "@conditional-request";
 /// The entity type of actions; the action id is the verb.
 pub const ACTION_ENTITY_TYPE: &str = "k8s::Action";
 
+/// The attributes of the per-version record of `request` and `stored` that are not versions: the
+/// schema generator puts the object's `apiVersion`, `kind` and `metadata` beside the versions.
+const OBJECT_ATTRIBUTES: [&str; 3] = ["apiVersion", "kind", "metadata"];
+
 /// The verbs the builder handles: the write verbs, `unsafe-delete-ignore-read-errors` (the API server
 /// asks the unconditional authorizer for it before it deletes an object it cannot read) and
 /// `impersonate`. Both of the latter carry only attributes, no object. Every other verb is out of scope.
@@ -239,9 +243,10 @@ impl KubernetesEntityBuilder {
     /// `cedarschema_text` is the schema in Cedar schema syntax; `resource_types` says which resources
     /// it describes.
     ///
-    /// An error if the shape of the entity type of a resource cannot be resolved (an entity-typed or
-    /// extension-typed attribute): the converter could not show the object to policies,
-    /// and a `forbid` about the object would silently never apply.
+    /// An error if the shape of the entity type of a resource, or of an entity type it reaches, cannot
+    /// be resolved (an extension-typed attribute, an unknown type, an entity type with tags and other
+    /// attributes): the converter could not show the object to policies, and a `forbid` about the
+    /// object would silently never apply.
     pub fn new(
         cedarschema_text: &str,
         resource_types: Vec<ResourceType>,
@@ -250,6 +255,7 @@ impl KubernetesEntityBuilder {
         for resource_type in &resource_types {
             let shape = schema_types
                 .entity_shape(&resource_type.entity_type)
+                .and_then(|shape| schema_types.check_reachable(&shape).map(|()| shape))
                 .map_err(|error| AdapterError(format!("{}: {error}", resource_type.entity_type)))?;
             // `request` and `stored` must be optional: one of them is absent on every write
             // (see the table above), and a required one would be upgraded from `unknown` to `present`
@@ -391,6 +397,7 @@ impl KubernetesEntityBuilder {
         } else {
             format!("{}/{}", data.request_kind_group, data.request_kind_version)
         };
+        let mut children = Vec::new();
         for (object, attribute) in [(&data.object, "request"), (&data.old_object, "stored")] {
             if object.is_null() {
                 continue;
@@ -408,10 +415,18 @@ impl KubernetesEntityBuilder {
             else {
                 continue;
             };
-            // the attribute is a record with one optional attribute per API version; the object goes
-            // under the version of `requestKind`. A schema without that version cannot show the
-            // object to policies: an error, not a dropped object (a forbid about it would never apply).
+            // the attribute is a record with one optional attribute per API version, and possibly
+            // `apiVersion`, `kind` and `metadata` of the object beside them. The object goes under the
+            // version of `requestKind`. In a version the schema does not declare it is shown without a
+            // typed version (`has request.v1` is false) and with `apiVersion`, `kind` and `metadata`, as
+            // in any version: the version alone never denies, as RBAC does not look at it either. An
+            // empty `requestKind` version names no version: the data cannot be built.
             let version = data.request_kind_version.as_str();
+            if version.is_empty() {
+                return Err(AdapterError(format!(
+                    "{attribute}: requestKind has no version"
+                )));
+            }
             let SchemaType::Record {
                 attributes: versions,
                 ..
@@ -421,30 +436,57 @@ impl KubernetesEntityBuilder {
                     "{attribute}: the schema type is not a record of versions"
                 )));
             };
-            let Some((version_key, version_type, _)) = versions
+            let typed_version = versions
                 .iter()
-                .find(|(name, _, _)| !version.is_empty() && name == version)
-            else {
-                return Err(AdapterError(format!(
-                    "{attribute}: the schema has no version {version:?}"
-                )));
-            };
+                .find(|(name, _, _)| name == version && !OBJECT_ATTRIBUTES.contains(&version));
             let mut dropped = Vec::new();
-            let converted = convert_object(version_type, object, attribute, &mut dropped)
-                .map_err(|error| AdapterError(error.0))?;
-            if let Some(converted) = converted {
-                fields.insert(
-                    attribute.to_string(),
-                    json!({ version_key.as_str(): converted }),
-                );
+            let mut converted = serde_json::Map::new();
+            for (name, attribute_type, _) in versions {
+                if OBJECT_ATTRIBUTES.contains(&name.as_str()) {
+                    if let Some(value) = self
+                        .schema_types
+                        .convert_with_entities(
+                            attribute_type,
+                            &object[name.as_str()],
+                            &format!("{attribute}.{name}"),
+                            &mut dropped,
+                            &mut children,
+                        )
+                        .map_err(|error| AdapterError(error.0))?
+                    {
+                        converted.insert(name.clone(), value);
+                    }
+                }
             }
+            if let Some((version_key, version_type, _)) = typed_version {
+                if let Some(value) = self
+                    .schema_types
+                    .convert_with_entities(
+                        version_type,
+                        object,
+                        attribute,
+                        &mut dropped,
+                        &mut children,
+                    )
+                    .map_err(|error| AdapterError(error.0))?
+                {
+                    converted.insert(version_key.clone(), value);
+                }
+            }
+            fields.insert(attribute.to_string(), Value::Object(converted));
         }
         let resource_uid = Uid::new(entity_type, RESERVED_RESOURCE_ID);
-        let entities = json!([
+        let mut entities = vec![
             entity(&principal.uid, principal.attributes),
-            entity(&resource_uid, resource)
-        ]);
-        ConcreteInput::new(&self.schema, &principal.uid, &resource_uid, entities)
+            entity(&resource_uid, resource),
+        ];
+        entities.extend(children);
+        ConcreteInput::new(
+            &self.schema,
+            &principal.uid,
+            &resource_uid,
+            Value::Array(entities),
+        )
     }
 }
 

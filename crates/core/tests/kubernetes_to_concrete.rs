@@ -13,11 +13,11 @@ namespace k8s {
                             "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
   action "create", "update", "delete", "unsafe-delete-ignore-read-errors" appliesTo {
-    principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {}
+    principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {}
   };
-  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
-  action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [authentication::ImpersonatedUser], context: {} };
+  action "deletecollection" in ["delete"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "patch" in ["update"] appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
+  action "impersonate" appliesTo { principal: [User, ServiceAccount, Node], resource: [io::k8s::authentication::users], context: {} };
 }
 namespace core {
   type ConfigMapV1 = { "data"?: { "mode"?: String } };
@@ -25,12 +25,12 @@ namespace core {
   // `""` is a version key no API version has; it is here so that an empty `requestKind` version
   // could match a key, and only the guard against an empty version stops it
   type Versioned = { "v1"?: ConfigMapV1, "v2"?: ConfigMapV2, ""?: ConfigMapV1 };
-  entity ConfigMap = {
+  entity configmaps = {
     "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
     "request"?: Versioned, "stored"?: Versioned
   };
 }
-namespace authentication { entity ImpersonatedUser = { "apiGroup": String, "resource": String, "name"?: String }; }
+namespace io::k8s::authentication { entity users = { "apiGroup": String, "resource": String, "name"?: String }; }
 "#;
 
 fn builder() -> KubernetesEntityBuilder {
@@ -38,7 +38,7 @@ fn builder() -> KubernetesEntityBuilder {
         api_group: "".into(),
         resource: "configmaps".into(),
         subresource: "".into(),
-        entity_type: "core::ConfigMap".into(),
+        entity_type: "core::configmaps".into(),
     }];
     KubernetesEntityBuilder::new(SCHEMA, resource_types).unwrap()
 }
@@ -59,16 +59,24 @@ fn data(version: &str, object: serde_json::Value) -> ConditionsData {
     }
 }
 
+/// A version the schema does not declare is built without a typed version: the version alone never
+/// denies.
 #[test]
-fn a_version_the_schema_does_not_have_cannot_be_built() {
+fn a_version_the_schema_does_not_have_is_built_without_a_typed_version() {
     let builder = builder();
     assert!(builder
         .to_concrete(&data(
             "v3",
             json!({"apiVersion": "v3", "data": {"mode": "a"}})
         ))
+        .is_some());
+    // an object whose apiVersion is not the one of requestKind is not built
+    assert!(builder
+        .to_concrete(&data(
+            "v3",
+            json!({"apiVersion": "v1", "data": {"mode": "a"}})
+        ))
         .is_none());
-    // control: a version the schema has is built
     assert!(builder
         .to_concrete(&data(
             "v1",

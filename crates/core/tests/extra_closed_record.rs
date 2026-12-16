@@ -14,23 +14,23 @@ namespace k8s {
   entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> } };
   entity ServiceAccount = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> }, "serviceAccountNamespace": String, "serviceAccountName": String };
   entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": { "a"?: Set<String>, "b"?: Set<String> }, "nodeName": String };
-  action "create" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::ConfigMap], context: {} };
+  action "create" appliesTo { principal: [User, ServiceAccount, Node], resource: [core::configmaps], context: {} };
 }
 namespace core {
-  entity ConfigMap = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String };
+  entity configmaps = { "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String };
 }
 "#;
 
 fn configuration() -> CedarConfiguration<KubernetesEntityBuilder> {
     let policies = [(
         "without-a",
-        r#"permit (principal, action == k8s::Action::"create", resource is core::ConfigMap) when { !(principal.extra has a) };"#,
+        r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps) when { !(principal.extra has a) };"#,
     )];
     let resource_types = vec![ResourceType {
         api_group: "".into(),
         resource: "configmaps".into(),
         subresource: "".into(),
-        entity_type: "core::ConfigMap".into(),
+        entity_type: "core::configmaps".into(),
     }];
     CedarConfiguration {
         schema: Schema::parse(SCHEMA).unwrap(),

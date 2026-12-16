@@ -34,11 +34,16 @@ fn policies() -> Vec<(String, String)> {
 
 fn resource_types() -> Vec<ResourceType> {
     [
-        ("", "configmaps", "", "core::ConfigMap"),
-        ("", "pods", "", "core::Pod"),
-        ("", "pods", "exec", "core::PodExec"),
-        ("", "serviceaccounts", "token", "core::ServiceAccountToken"),
-        ("example.com", "widgets", "", "example::Widget"),
+        ("", "configmaps", "", "core::configmaps"),
+        ("", "pods", "", "core::pods"),
+        ("", "pods", "exec", "core::pods_exec"),
+        (
+            "",
+            "serviceaccounts",
+            "token",
+            "core::serviceaccounts_token",
+        ),
+        ("example.com", "widgets", "", "com::example::widgets"),
     ]
     .into_iter()
     .map(
@@ -354,15 +359,23 @@ fn the_name_of_a_create_is_unknown_and_comes_from_the_object() {
     );
 }
 
-/// A schema whose resource shape has a type the object converter cannot resolve is rejected when the
-/// builder is made. Taken as "the entity type declares no `request`", it would hide the object from
-/// every policy in both phases, and the `finalizer` forbid below would never apply.
+/// A schema whose resource shape has a type the object converter cannot fill is rejected when the
+/// builder is made: an extension type, or an entity type with tags that declares an attribute other
+/// than `keys`, also when only another entity type reaches it. Taken as "the entity type declares no
+/// `request`", it would hide the object from every policy in both phases, and the `finalizer` forbid
+/// below would never apply.
 #[test]
 fn a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object() {
-    let marker = "entity ConfigMap = {\n";
+    let marker = "entity configmaps = {\n";
     assert!(SCHEMA.contains(marker));
-    for extra in ["owner?: k8s::User,", "address?: ipaddr,"] {
-        let schema = SCHEMA.replace(marker, &format!("{marker}    {extra}\n"));
+    let odd_map = "entity OddMap = { keys: Set<String>, size: Long } tags String;\n  ";
+    let holder = "entity Holder = { map: OddMap };\n  ";
+    for (types, extra) in [
+        ("", "address?: ipaddr,"),
+        (odd_map, "odd?: OddMap,"),
+        (&format!("{odd_map}{holder}") as &str, "holder?: Holder,"),
+    ] {
+        let schema = SCHEMA.replace(marker, &format!("{types}{marker}    {extra}\n"));
         assert!(
             Schema::parse(&schema).is_ok(),
             "{extra}: the schema itself is valid"
@@ -399,7 +412,7 @@ fn a_schema_the_converter_cannot_read_is_rejected_not_read_as_no_object() {
         api_group: "".into(),
         resource: "secrets".into(),
         subresource: "".into(),
-        entity_type: "core::Secret".into(),
+        entity_type: "core::secrets".into(),
     });
     assert!(KubernetesEntityBuilder::new(SCHEMA, unknown).is_err());
 }
