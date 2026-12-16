@@ -459,6 +459,25 @@ mod test {
         );
     }
 
+    /// The same schema in the two syntaxes is the same schema.
+    #[test]
+    fn a_schema_in_json_is_read_as_json() {
+        use super::{Schema, SchemaFormat};
+
+        let text = include_str!("../../../../tests/testfiles/simple.cedarschema");
+        let cedar = Schema::parse(text, SchemaFormat::Cedar).unwrap();
+        let (fragment, _) =
+            cedar_policy_core::validator::json_schema::Fragment::from_cedarschema_str(
+                text,
+                cedar_policy_core::extensions::Extensions::all_available(),
+            )
+            .unwrap();
+        let json = serde_json::to_string(&fragment).unwrap();
+        let from_json = Schema::parse(&json, SchemaFormat::Json).unwrap();
+        assert!(cedar.get_fragment() == from_json.get_fragment());
+        assert!(Schema::parse(&json, SchemaFormat::Cedar).is_err());
+    }
+
     // TODO: Reactivate test.
     /*#[test]
     fn test_rewrite_expr() {
