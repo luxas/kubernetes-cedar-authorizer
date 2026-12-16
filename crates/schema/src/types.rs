@@ -157,8 +157,8 @@ impl From<&ActionUID> for ActionEntityUID<RawName> {
     }
 }
 
-pub(crate) struct EntityWrapper<'a> {
-    pub(crate) name: CedarTypeName,
+pub struct EntityWrapper<'a> {
+    pub name: CedarTypeName,
     pub(crate) attrs: BTreeMap<SmolStr, TypeOfAttribute<RawName>>,
     pub(crate) kind: TypeKind<'a>,
 }

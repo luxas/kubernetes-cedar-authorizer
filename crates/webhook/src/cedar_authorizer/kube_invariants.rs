@@ -203,7 +203,7 @@ mod test {
         use cedar_policy_core::validator::json_schema::Fragment;
 
         let (fragment, _) = Fragment::from_cedarschema_str(
-            include_str!("../../tests/testfiles/e2e.cedarschema"),
+            include_str!("../../../../tests/testfiles/e2e.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();

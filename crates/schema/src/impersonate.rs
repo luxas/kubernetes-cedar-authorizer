@@ -109,7 +109,7 @@ mod test {
 
     #[test]
     fn test_core_schema() {
-        use crate::schema;
+        use crate as schema;
         let mut core_fragment = schema::core::build_base().expect("to succeed");
         schema::impersonate::with_impersonation(&mut core_fragment).expect("should work");
         let core_fragment_str = core_fragment
@@ -119,7 +119,7 @@ mod test {
 
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
         crate::util::assert_golden(
-            "src/schema/testfiles/withimpersonation.cedarschema",
+            "testfiles/withimpersonation.cedarschema",
             &core_fragment_str,
         );
     }

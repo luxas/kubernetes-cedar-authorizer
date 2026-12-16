@@ -8,7 +8,7 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1 as metav1;
 use smol_str::{SmolStr, ToSmolStr};
 use uuid::Uuid;
 
-use crate::schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
+use kca_schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
 
 // One generator for each thread, and so for each test (the test harness runs every test on a thread of its own):
 // the uuids of a test do not depend on the tests that run at the same time.

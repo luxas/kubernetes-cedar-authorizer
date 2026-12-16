@@ -635,16 +635,15 @@ mod test {
 
     #[test]
     fn test_core_schema() {
-        use crate::schema;
+        use crate as schema;
         use k8s_openapi::apimachinery::pkg::apis::meta::v1::APIResourceList;
         use serde_json::Value;
         let apiresourcelist_core_v1_str =
-            std::fs::read_to_string("src/schema/testfiles/apiresourcelist-core-v1.json")
+            std::fs::read_to_string("testfiles/apiresourcelist-core-v1.json")
                 .expect("missing API resource list file");
 
-        let openapi_core_v1_str =
-            std::fs::read_to_string("src/schema/testfiles/openapi-core-v1.json")
-                .expect("missing core openapi file");
+        let openapi_core_v1_str = std::fs::read_to_string("testfiles/openapi-core-v1.json")
+            .expect("missing core openapi file");
 
         let apiresourcelist_core_v1: APIResourceList =
             serde_json::from_str(&apiresourcelist_core_v1_str)
@@ -672,9 +671,6 @@ mod test {
             .expect("test schema can be displayed");
 
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden(
-            "src/schema/testfiles/withopenapi.cedarschema",
-            &core_fragment_str,
-        );
+        crate::util::assert_golden("testfiles/withopenapi.cedarschema", &core_fragment_str);
     }
 }

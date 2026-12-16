@@ -181,7 +181,7 @@ mod tests {
     /// Conditions of one residual permit `policy0`, and of the residual forbid `policy1` if `forbid`.
     fn conditions(forbid: bool) -> Box<Conditions> {
         let (fragment, _) = Fragment::from_cedarschema_str(
-            include_str!("../../tests/testfiles/e2e.cedarschema"),
+            include_str!("../../../../tests/testfiles/e2e.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();

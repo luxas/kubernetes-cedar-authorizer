@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 /// The fixture of the contract tests.
 const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/testfiles/e2e.cedarschema"
+    "/../../tests/testfiles/e2e.cedarschema"
 );
-const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 

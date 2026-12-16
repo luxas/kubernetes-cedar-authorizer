@@ -52,7 +52,7 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
   `--reuse`) with
   `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch sends an `AuthorizationConditionsReview` to
   `/authorize`, which the webhook does not handle, and CEL conditions are the form it can enforce. Conditions in
-  Cedar form are covered by the integration tests (`tests/integration/authorize_cases.rs`), which run the same cases.
+  Cedar form are covered by the integration tests (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its

@@ -24,7 +24,7 @@ use crate::k8s_authorizer::{
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
 use crate::k8s_authorizer::{StarWildcardStringSelector, UserInfo};
-use crate::schema::core::{
+use kca_schema::core::{
     K8S_NONRESOURCE_NS, K8S_NS, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT,
     PRINCIPAL_UNAUTHENTICATEDUSER, PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
 };
@@ -1008,11 +1008,11 @@ mod test {
         action: &str,
     ) -> Result<(String, Vec<String>, String, Vec<String>), String> {
         use crate::k8s_authorizer::RequestType;
-        use crate::schema::core::{K8S_NONRESOURCE_NS, K8S_NS};
         use cedar_policy_core::ast;
         use cedar_policy_core::entities::Schema as _;
         use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
         use cedar_policy_core::tpe::request::PartialRequest;
+        use kca_schema::core::{K8S_NONRESOURCE_NS, K8S_NS};
 
         let (ns, action_uid) = match &attrs.request_type {
             RequestType::Resource(_) => (&*K8S_NS, format!(r#"k8s::Action::"{action}""#)),
@@ -1104,7 +1104,7 @@ mod test {
         use cedar_policy_core::validator::json_schema::Fragment;
         use std::sync::Arc;
 
-        const SCHEMA: &str = include_str!("../../demo/e2e.cedarschema");
+        const SCHEMA: &str = include_str!("../../../../demo/e2e.cedarschema");
         let (fragment, _) =
             Fragment::from_cedarschema_str(SCHEMA, Extensions::all_available()).unwrap();
         let schema = super::kube_invariants::Schema::new(fragment).unwrap();
@@ -1266,7 +1266,7 @@ mod test {
         use cedar_policy_core::validator::json_schema::Fragment;
         use std::sync::Arc;
 
-        let mut schema = include_str!("../../demo/e2e.cedarschema").to_string();
+        let mut schema = include_str!("../../../../demo/e2e.cedarschema").to_string();
         for (from, to) in [
             // configmaps: request and stored without metadata
             (
@@ -1358,7 +1358,7 @@ mod test {
         let strings = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
         let mismatch = |r: &str| {
             let schema = authorizer.policies.schema_ref();
-            let capability = schema.get_action_capabilities(&crate::schema::core::K8S_NS, "update");
+            let capability = schema.get_action_capabilities(&kca_schema::core::K8S_NS, "update");
             authorizer
                 .construct_resource(
                     &update(r).request_type,

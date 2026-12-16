@@ -26,7 +26,7 @@ RUN case "${TARGETARCH}" in \
 
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
-COPY src/ src/
+COPY crates/ crates/
 # The other members of the cargo workspace, all under tests/: cargo needs them to load the workspace, even for a
 # build of one package.
 COPY tests/ tests/
@@ -35,7 +35,7 @@ COPY tests/ tests/
 # track the glibc of the builder, so a stale target/ can link against the wrong one.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked -p kubernetes-cedar-authorizer \
+    cargo build --release --locked -p kca-webhook --bin kubernetes-cedar-authorizer \
     && cp target/release/kubernetes-cedar-authorizer /tmp/kubernetes-cedar-authorizer
 
 # Minimal runtime image (glibc and libgcc only; cvc5 is a static binary)
