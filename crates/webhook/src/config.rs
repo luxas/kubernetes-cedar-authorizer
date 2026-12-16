@@ -201,11 +201,25 @@ pub fn policies_of_text(text: &str) -> Result<Vec<(String, String)>, String> {
 /// in that file. Ids are unique across the files. A directory without any policy is an error: an empty
 /// directory, or a mount that failed, would otherwise answer NoOpinion to everything.
 pub fn policies_of_directory(directory: &Path) -> Result<Vec<(String, String)>, String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(directory)
-        .map_err(|error| format!("{}: {error}", directory.display()))?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "cedar"))
-        .collect();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in
+        std::fs::read_dir(directory).map_err(|error| format!("{}: {error}", directory.display()))?
+    {
+        let path = entry
+            .map_err(|error| format!("{}: {error}", directory.display()))?
+            .path();
+        if path.extension().is_none_or(|e| e != "cedar") {
+            continue;
+        }
+        // A dangling link, a directory or an unreadable entry named *.cedar is an error, not a policy
+        // set without that file.
+        let metadata =
+            std::fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if !metadata.is_file() {
+            return Err(format!("{}: not a regular file", path.display()));
+        }
+        files.push(path);
+    }
     files.sort();
     let mut policies = Vec::new();
     for file in files {
