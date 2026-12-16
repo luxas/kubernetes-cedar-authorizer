@@ -1,6 +1,6 @@
 //! Integration tests: the authorization decisions of the real binary, at the HTTP boundary.
 //!
-//! `data/authorize_cases.yaml` holds 34 cases, each a SubjectAccessReview spec and the expected answer
+//! `data/authorize_cases.yaml` holds 36 cases, each a SubjectAccessReview spec and the expected answer
 //! (`allow`, `conditional`, `deny` or `no_opinion`), and 2 rows that check the form of a conditional answer and of
 //! an allow. The reviews are sent as a v1.38 API server sends them: they say that the client handles all
 //! five decision types. The server loads `data/table.cedarschema` and `data/table.cedar`: the schema and
@@ -187,7 +187,7 @@ fn the_case_table() {
     assert_eq!(
         counts,
         Counts {
-            live: 19,
+            live: 20,
             ignored: 7,
             vacuous: 9,
         }

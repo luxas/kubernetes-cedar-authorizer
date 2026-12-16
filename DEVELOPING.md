@@ -11,7 +11,7 @@ cargo test --workspace --locked --all-targets
 ```
 
 The integration tests under `crates/webhook/tests/integration/` start the real binary over TLS:
-`authorize_cases.rs` sends 34 SubjectAccessReviews from `data/authorize_cases.yaml`
+`authorize_cases.rs` sends 36 SubjectAccessReviews from `data/authorize_cases.yaml`
 and checks the answers, `http_contract.rs` checks the probes and the request and response shape, and
 `selector_limits.rs` checks that reads with very large selectors are answered and not allowed.
 The integration tests `mapping.rs`, `service.rs`, `annotations.rs`, `no_opinion_pins.rs` and `reads.rs` run the webhook's service in process.

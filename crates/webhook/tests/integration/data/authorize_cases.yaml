@@ -320,8 +320,10 @@ cases:
           - bar
   expected: allow
 - id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t
-  description: singleitemwatch cannot get pod bar in the foo namespace, as the authorization
-    was only for the watch verb
+  description: singleitemwatch cannot read pods with the version * in all namespaces, even
+    with field selectors for pod bar in the foo namespace (with the version * the selectors
+    cannot narrow the objects, so the supersecret forbid may apply). The API server sends no
+    selectors for get; the next case is the get of pod bar itself
   status: live
   spec:
     user: singleitemwatch
@@ -344,6 +346,20 @@ cases:
           - bar
   expected: deny
   note: "was no_opinion: the earlier authorizer answered NoOpinion here; the supersecret forbid may apply to an object this read can return, and a forbid that may apply is Deny"
+- id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace
+  description: singleitemwatch cannot get pod bar in the foo namespace, as the authorization
+    was only for the watch verb
+  status: live
+  spec:
+    user: singleitemwatch
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: pods
+      namespace: foo
+      name: bar
+  expected: no_opinion
 - id: contour-can-list-secrets-cluster-wide-except-the-supersecret
   description: contour can list secrets cluster-wide (except the supersecret namespace),
     if the secret has the correct labels
