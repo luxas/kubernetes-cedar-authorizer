@@ -158,31 +158,16 @@ $ kind version
 kind v0.33.0 go1.26.7 darwin/arm64
 ```
 
-Clone Lucas' Kubernetes fork, and check out the `conditional_authz_4` branch:
-
-```bash
-cd .. # Go to the parent directory of this repository
-git clone https://github.com/luxas/kubernetes.git
-cd kubernetes
-git checkout conditional_authz_4
-cd ../kubernetes-cedar-authorizer
-```
-
-Compile Kubernetes from source into the kind node image
-`kindest/node:luxas_conditional_authz_4_latest` (the Kubernetes checkout is
-expected in `../kubernetes`, override with `K8S_SRC=/path/to/kubernetes`):
+Build the kind node image of Kubernetes v1.38.0-rc.0,
+`kindest/node:v1.38.0-rc.0-conditional-authorization`, from the release tarball. No
+Kubernetes checkout is needed: `make node-image` downloads the server tarball
+pinned in `localdev/versions.env`, checks its sha512, and builds the image with
+kind. The first release with conditional authorization is v1.38, and kind
+publishes no node image for it.
 
 ```bash
 make node-image
 ```
-
-Note: There is a thousand things that can fail when compiling Kubernetes from
-source. For example, if you're on a Mac, you most likely need to install gnu tar
-(`brew install gnu-tar`), and set your default shell to bash from homebrew
-(`brew install bash`, `sudo ln -s <bash install path> /usr/local/bin/bash`, and
-`chpass -s /usr/local/bin/bash`) in order for kubernetes to compile correctly.
-`kind build node-image` finds the version through `git describe`, so the
-checkout needs the Kubernetes tags (`git fetch --tags https://github.com/kubernetes/kubernetes`).
 
 Finally, we are ready to build the webhook image, start kind with it, and run
 the demo:
@@ -249,8 +234,8 @@ This project:
   author policies for authorization and admission separately.
 - Allows read and write policies to be authorized in a uniform way.
 - Showcases how atomically applicable policies can be written and enforced by
-  the Kubernetes core API server (as per Lucas'
-  [conditional_authz_4 Kubernetes branch]), instead of by twice by the webhook
+  the Kubernetes core API server (as per the
+  [conditional authorization of Kubernetes v1.38]), instead of by twice by the webhook
   (both at authorization and admission time).
 - Is written in Rust; Cedar Access Control for Kubernetes is written in Go.
 - Is aimed to be donated and merged into the
@@ -280,7 +265,7 @@ This project:
 [Cedar OOPSLA paper]: https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization
 [SMT-LIB]: https://smt-lib.org/
 [Cedar IDE plugin]: https://github.com/cedar-policy/vscode-cedar/
-[conditional_authz_4 Kubernetes branch]: https://github.com/luxas/kubernetes/tree/conditional_authz_4
+[conditional authorization of Kubernetes v1.38]: https://github.com/kubernetes/kubernetes/tree/v1.38.0-rc.0
 [Homebrew]: https://brew.sh/
 [kind]: https://kind.sigs.k8s.io/
 [kubectl]: https://kubernetes.io/docs/tasks/tools/#kubectl

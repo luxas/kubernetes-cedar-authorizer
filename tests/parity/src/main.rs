@@ -109,7 +109,7 @@ impl Server {
 
     /// The HTTP status and the normalized `status` of the review (or the body, if it is no review).
     fn ask(&self, spec: &SubjectAccessReviewSpec) -> (u16, Value) {
-        let body = serde_json::to_string(&kca_cases::sar::request(spec.clone())).unwrap();
+        let body = kca_cases::sar::conditional_request(spec.clone()).to_string();
         let response = self
             .client
             .post(format!("https://127.0.0.1:{}/authorize", self.port))
@@ -120,7 +120,10 @@ impl Server {
         let code = response.status().as_u16();
         let text = response.text().unwrap_or_default();
         let answer = match serde_json::from_str::<Value>(&text) {
-            Ok(mut review) => review.get_mut("status").map(Value::take).unwrap_or(review),
+            Ok(mut review) => review
+                .get_mut("status")
+                .map(|status| with_one_shape_of_conditions(status.take()))
+                .unwrap_or(review),
             Err(_) => Value::String(text),
         };
         (code, normalized(answer))
@@ -132,6 +135,60 @@ impl Drop for Server {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// The domain the condition ids have from Kubernetes v1.38.0-rc.0 on.
+const CONDITION_ID_PREFIX: &str = "kubernetes.cedarpolicy.com/";
+
+/// The conditions of a status as `conditions`: a list of `{id, effect, condition}`, from either shape. The
+/// `conditionsChain` of the `conditional_authz_4` branch (one set with `id`, `effect`, `type`, `condition`) and the
+/// `conditionalDecision` of v1.38.0-rc.0 (a `ConditionsMap`: the effect is the list, the id has a domain) say the same
+/// conditions; the type of a condition is left out, because the type of CEL conditions is renamed with the API.
+fn with_one_shape_of_conditions(mut status: Value) -> Value {
+    let Some(fields) = status.as_object_mut() else {
+        return status;
+    };
+    let one = |c: &Value, effect: &str| {
+        let id = c["id"].as_str().unwrap_or_default();
+        serde_json::json!({
+            "id": id.strip_prefix(CONDITION_ID_PREFIX).unwrap_or(id),
+            "effect": effect,
+            "condition": c["condition"],
+        })
+    };
+    let mut conditions = vec![];
+    if let Some(chain) = fields.remove("conditionsChain") {
+        for set in chain.as_array().into_iter().flatten() {
+            for c in set["conditions"].as_array().into_iter().flatten() {
+                conditions.push(one(c, c["effect"].as_str().unwrap_or_default()));
+            }
+        }
+    }
+    if let Some(decision) = fields.remove("conditionalDecision") {
+        for (list, effect) in [
+            ("denyConditions", "DenyRequest"),
+            ("noOpinionConditions", "DenyNoOpinion"),
+            ("allowConditions", "Allow"),
+        ] {
+            for c in decision["conditionsMap"][list]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                conditions.push(one(c, effect));
+            }
+        }
+        if decision["type"] != "ConditionsMap" {
+            fields.insert(
+                "conditionalDecisionType".to_string(),
+                decision["type"].clone(),
+            );
+        }
+    }
+    if !conditions.is_empty() {
+        fields.insert("conditions".to_string(), Value::Array(conditions));
+    }
+    status
 }
 
 fn is_uuid(text: &[u8]) -> bool {
@@ -435,5 +492,36 @@ mod tests {
                 named("apps", "deployments", "")
             ]
         );
+    }
+
+    #[test]
+    fn a_conditions_chain_and_a_conditions_map_with_the_same_conditions_compare_equal() {
+        let chain = serde_json::json!({
+            "allowed": false,
+            "reason": "",
+            "conditionsChain": [{"allowed": false, "denied": false, "conditions": [
+                {"id": "policy1", "effect": "DenyNoOpinion", "type": "k8s.io/authorization-cel", "condition": "a"},
+                {"id": "policy0", "effect": "Allow", "type": "k8s.io/authorization-cel", "condition": "b"}
+            ]}]
+        });
+        let map = serde_json::json!({
+            "allowed": false,
+            "reason": "",
+            "conditionalDecision": {"type": "ConditionsMap", "conditionsMap": {
+                "allowConditions": [
+                    {"id": "kubernetes.cedarpolicy.com/policy0", "type": "authorizer.kubernetes.io/cel", "condition": "b"}
+                ],
+                "noOpinionConditions": [
+                    {"id": "kubernetes.cedarpolicy.com/policy1", "type": "authorizer.kubernetes.io/cel", "condition": "a"}
+                ]
+            }}
+        });
+        let one = |status| normalized(with_one_shape_of_conditions(status));
+        assert_eq!(one(chain.clone()), one(map.clone()));
+        // Another effect is another answer.
+        let mut other = map;
+        other["conditionalDecision"]["conditionsMap"]["denyConditions"] =
+            other["conditionalDecision"]["conditionsMap"]["noOpinionConditions"].take();
+        assert_ne!(one(chain), one(other));
     }
 }

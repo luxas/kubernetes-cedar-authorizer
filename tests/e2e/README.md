@@ -1,11 +1,11 @@
 # End-to-end tests on kind
 
 `tests/e2e/run.sh` builds the webhook image, starts a kind cluster whose API server asks the webhook (the branch
-`conditional_authz_4` of https://github.com/luxas/kubernetes, built by `make node-image`), loads each policy
+Kubernetes v1.38.0-rc.0, built from the release tarball by `make node-image`), loads each policy
 set in turn, runs the cases against the API server as impersonated users, and deletes the cluster.
 
 ```sh
-make node-image          # once: the kind node image kindest/node:luxas_conditional_authz_4_latest
+make node-image          # once: the kind node image kindest/node:v1.38.0-rc.0-conditional-authorization
 make e2e                 # or: e2e/run.sh [--repeat 5] [--keep] [--cases GLOB] [--list]
 ```
 
@@ -16,19 +16,20 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 
 ## What runs
 
-- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server of this branch
-  sends an `AuthorizationConditionsReview` to `/authorize`, which the webhook does not handle, and CEL
-  conditions are the form it can enforce. Conditions in Cedar form are covered by the integration tests
+- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server evaluates CEL conditions
+  itself. It sends the conditions of other types in an `AuthorizationConditionsReview` to `/conditionsreview`, which
+  answers the decision they fail closed to for now. Conditions in Cedar form are covered by the integration tests
   (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
   policies in `tests/testfiles/` (see its README for the format): the cases in `<name>.yaml` run against the policy set
   `<name>.cedar` beside them (`subresource` holds the cases of the subresource lookups against the generated schema). The webhook reads its policies once at start, so it is restarted once per set (five
-  sets). A file with a `<name>.cedarschema` beside it (`simple`, 41 cases) needs a schema of its own and runs only in the
+  sets). A file with a `<name>.cedarschema` beside it (`simple`, 38 cases) needs a schema of its own and runs only in the
   integration tests; the harness lists it and does not run it.
-- Every case sends its SubjectAccessReview to the API server and must get the case's `answer` (a conditional answer is
-  checked in a SelfSubjectAccessReview as the user, because only that shows `conditionsChain`). A case with a `request`
+- Every case sends its SubjectAccessReview to the API server and must get the case's `answer` (a conditional answer shows
+  as no opinion there, and is checked in the same review sent with `spec.authorizationOptions`, whose
+  `status.conditionalDecision` has the `ConditionsMap` of the webhook). A case with a `request`
   also sends the request as the user and checks the real outcome, so the SubjectAccessReview and the request must agree.
   A case with only a `sar` stops after the SubjectAccessReview. Where an authorizer behind the webhook (RBAC) decides, the
   case says `on_kind: allow`.

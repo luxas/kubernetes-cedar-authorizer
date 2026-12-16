@@ -7,6 +7,4 @@ rust-version.workspace = true
 [dependencies]
 k8s-openapi = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-
-[dev-dependencies]
 serde_json = { workspace = true }

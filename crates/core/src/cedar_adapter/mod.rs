@@ -64,6 +64,30 @@ use serde::{Deserialize, Serialize};
 /// Condition type for Cedar policies
 pub const CEDAR_CONDITION_TYPE: &str = "cedarpolicy.com/authorization-cedar";
 
+/// Go `ConditionTypeAuthorizationCEL`: the type of a CEL condition, which the API server evaluates itself.
+pub const CEL_CONDITION_TYPE: &str = "authorizer.kubernetes.io/cel";
+
+/// The domain of the condition ids: the API server takes an id that is a domain-prefixed label key only.
+pub const CONDITION_ID_PREFIX: &str = "kubernetes.cedarpolicy.com/";
+
+/// The id of the condition of a policy. [`PolicySet::new`] refuses a policy whose id cannot be one.
+pub fn condition_id(policy_id: &ast::PolicyID) -> String {
+    format!("{CONDITION_ID_PREFIX}{}", AsRef::<str>::as_ref(policy_id))
+}
+
+/// Go `IsQualifiedName`, the name part of a label key: at most 63 characters, alphanumeric at both ends, and
+/// alphanumeric, `-`, `_` or `.` in between.
+pub(crate) fn is_label_key_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 63
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 /// Convert a policy set to a conditions chain without converting to CEL expressions.
 /// Returns serialized Cedar policies as conditions.
 pub fn residual_policy_set_to_conditions_chain(
@@ -89,7 +113,7 @@ pub fn residual_policy_set_to_conditions_chain(
             };
 
             SubjectAccessReviewCondition {
-                id: policy.id().to_string(),
+                id: condition_id(policy.id()),
                 effect,
                 r#type: CEDAR_CONDITION_TYPE.to_string(),
                 condition: policy_string,
@@ -121,7 +145,7 @@ impl AuthorizationConditions {
         self.0
             .iter()
             .map(|c| SubjectAccessReviewCondition {
-                id: c.id.to_string(),
+                id: condition_id(&c.id),
                 effect: match c.effect {
                     AuthorizationCELConditionEffect::Allow => {
                         SubjectAccessReviewConditionEffect::Allow
@@ -130,7 +154,7 @@ impl AuthorizationConditions {
                         SubjectAccessReviewConditionEffect::DenyNoOpinion
                     }
                 },
-                r#type: "k8s.io/authorization-cel".to_string(),
+                r#type: CEL_CONDITION_TYPE.to_string(),
                 condition: c.condition.to_string(),
                 description: None,
             })
