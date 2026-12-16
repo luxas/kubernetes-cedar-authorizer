@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use kca_core::authorizer::{
-    condition_outcome, static_condition_result, CedarConfiguration, EntityBuilder, ToPartial,
-    RESIDUAL_POLICY_TYPE, UNENCODABLE_RESIDUAL_POLICY_TYPE,
+    condition_outcome, static_condition_result, CedarConfiguration, EntityBuilder, ReadPlan,
+    ToPartial, RESIDUAL_POLICY_TYPE, UNENCODABLE_RESIDUAL_POLICY_TYPE,
 };
 use kca_core::cedar_adapter::{
     ConcreteInput, PartialInput, Policies, Schema, Uid, MAXIMUM_CONDITION_BYTES,
@@ -268,6 +268,30 @@ fn a_failure_of_partial_evaluation_is_deny() {
     assert_eq!(
         ill_typed.conditions_aware_authorize(&known_object("default", 0, true)),
         ConditionsAwareDecision::Unconditional(Decision::Deny)
+    );
+}
+
+/// The read path fails closed the same way: when partial evaluation fails, the plan of the read is Deny, decided
+/// before any solver is asked.
+#[test]
+fn a_failure_of_partial_evaluation_is_deny_for_a_read() {
+    let decided = |plan: ReadPlan| match plan {
+        ReadPlan::Decided(decision) => decision,
+        ReadPlan::Open(open) => panic!("left open for the solver: {open:?}"),
+    };
+    // without the ill-typed policy the same request is decided Allow
+    assert_eq!(
+        decided(configuration(128).plan_read(&known_object("default", 0, true))),
+        Decision::Allow
+    );
+    let ill_typed = configuration_with(&policies_with_ill_typed(), 128);
+    assert_eq!(
+        decided(ill_typed.plan_read(&known_object("default", 0, true))),
+        Decision::Deny
+    );
+    assert_eq!(
+        decided(ill_typed.plan_read(&unknown_object("default"))),
+        Decision::Deny
     );
 }
 
