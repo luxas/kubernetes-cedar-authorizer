@@ -1,4 +1,3 @@
-policy_set: demo
 cases:
 - id: demo-secret-basic-auth-create-allowed
   title: 'README: alice creates a basic-auth secret (conditional policy)'

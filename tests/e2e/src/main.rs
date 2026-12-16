@@ -1,6 +1,6 @@
 //! Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook.
 //!
-//! A case file in cases/ names a policy set (policies/<name>.cedar) and lists cases. The webhook is
+//! A case file testfiles/<name>.yaml lists cases and runs against the policy set testfiles/<name>.cedar. The webhook is
 //! restarted once per policy set. A case is a list of steps that a user (impersonated by the admin) sends
 //! to the API server, each with the expected outcome. A case with `status: pending` is not run and
 //! needs a `reason`; it is listed in the summary and never counted as passed.
@@ -37,7 +37,7 @@ struct Args {
         default_value = "kindest/node:luxas_conditional_authz_4_latest"
     )]
     node_image: String,
-    /// glob of case files (default: cases/*.yaml)
+    /// glob of case files (default: testfiles/*.yaml)
     #[arg(long)]
     cases: Vec<String>,
     /// run every live case this many times; all must pass
@@ -74,7 +74,7 @@ async fn main() -> ExitCode {
 
 async fn run(args: Args) -> Result<u8> {
     let patterns = if args.cases.is_empty() {
-        vec![format!("{E2E}/cases/*.yaml")]
+        vec![format!("{E2E}/testfiles/*.yaml")]
     } else {
         args.cases.clone()
     };
@@ -164,12 +164,7 @@ async fn execute(
         if set.runnable().next().is_none() {
             continue;
         }
-        cl.set_policies(
-            &Path::new(E2E)
-                .join("policies")
-                .join(format!("{}.cedar", set.name)),
-        )
-        .await?;
+        cl.set_policies(&set.policy_file).await?;
         for _ in 0..args.repeat {
             for c in set.runnable() {
                 let msg = run_case(&a, c).await?;

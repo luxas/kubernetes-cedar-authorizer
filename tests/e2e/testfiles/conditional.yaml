@@ -1,4 +1,3 @@
-policy_set: conditional
 cases:
 - id: cond-create-opaque-allowed
   title: create allowed when the secret has type Opaque

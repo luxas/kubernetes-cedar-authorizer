@@ -1,4 +1,3 @@
-policy_set: rbac
 cases:
 - id: rbac-group-get-configmap-allowed
   title: a member of cm-readers can get a configmap

@@ -1,12 +1,12 @@
-//! The case files in `cases/` and how a case runs against the API server.
+//! The case files in `testfiles/` and how a case runs against the API server.
 //!
-//! A case file names a policy set (`policies/<name>.cedar`) and lists cases. A case is a list of steps
+//! A case file `<name>.yaml` lists cases, and the policy set they run against is `<name>.cedar` beside it. A case is a list of steps
 //! that a user (impersonated by the admin) sends to the API server, each with the expected outcome. A case
 //! with `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted
 //! as passed.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -19,7 +19,6 @@ pub const NAMESPACE: &str = "e2e-ns";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CaseFile {
-    policy_set: String,
     cases: Vec<Case>,
 }
 
@@ -123,9 +122,9 @@ pub struct Case {
     pub cleanup: Vec<Step>,
 }
 
-/// The cases of one policy set, in file order.
+/// The cases of one file, in file order, and the policy file beside it.
 pub struct PolicySet {
-    pub name: String,
+    pub policy_file: PathBuf,
     pub cases: Vec<Case>,
 }
 
@@ -152,13 +151,18 @@ pub fn load_cases(patterns: &[String]) -> Result<Vec<PolicySet>> {
         for c in &file.cases {
             validate_case(c, &path)?;
         }
-        match sets.iter_mut().find(|s| s.name == file.policy_set) {
-            Some(s) => s.cases.extend(file.cases),
-            None => sets.push(PolicySet {
-                name: file.policy_set,
-                cases: file.cases,
-            }),
+        let policy_file = path.with_extension("cedar");
+        if !policy_file.is_file() {
+            bail!(
+                "{}: no policy file {} beside it",
+                path.display(),
+                policy_file.display()
+            );
         }
+        sets.push(PolicySet {
+            policy_file,
+            cases: file.cases,
+        });
     }
     let mut seen = HashSet::new();
     let mut dup: Vec<&str> = vec![];
@@ -323,7 +327,7 @@ mod tests {
 
     #[test]
     fn the_case_files_are_valid() {
-        let pattern = format!("{}/cases/*.yaml", env!("CARGO_MANIFEST_DIR"));
+        let pattern = format!("{}/testfiles/*.yaml", env!("CARGO_MANIFEST_DIR"));
         let sets = load_cases(&[pattern]).unwrap();
         let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
         assert_eq!(sets.len(), 3);

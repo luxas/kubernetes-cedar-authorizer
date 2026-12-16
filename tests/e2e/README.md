@@ -21,9 +21,9 @@ checks that the case files parse and that there are 37 cases.
   `tests/integration/authorize_cases.rs`.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
-- The schema is `localdev/mount/e2e.cedarschema`. A policy set is `policies/<name>.cedar`; the webhook
+- The schema is `localdev/mount/e2e.cedarschema`. The cases and the policies sit side by side in `testfiles/`: the cases in `<name>.yaml` run against the policy set `<name>.cedar` beside them; the webhook
   reads its policies once at start, so it is restarted once per set (three sets).
-- A case file `cases/<name>.yaml` names the set (`policy_set:`). A case lists `setup` and `cleanup` steps (run by the
+- A case file lists cases. A case lists `setup` and `cleanup` steps (run by the
   admin) and `steps` (run as the user `e2e-<user>` with the case's `groups`). A step has `verb`, `resource`,
   optional `namespace`, `name`, `subresource`, `body`, `label_selector`, `field_selector`, and `expect`:
   `allowed` (2xx) or `forbidden` (403).
