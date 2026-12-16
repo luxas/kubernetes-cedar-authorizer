@@ -61,7 +61,7 @@ struct WebhookArgs {
     #[arg(
         long,
         env = "NODE_IMAGE",
-        default_value = "kindest/node:luxas_conditional_authz_4_latest"
+        default_value = "kindest/node:v1.38.0-conditional-authorization"
     )]
     node_image: String,
     /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)

@@ -1771,6 +1771,7 @@ dependencies = [
  "opentelemetry_sdk",
  "reqwest",
  "rustls",
+ "serde",
  "serde_json",
  "testcases",
  "thiserror 2.0.16",

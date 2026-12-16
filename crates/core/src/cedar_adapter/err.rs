@@ -19,6 +19,10 @@ pub enum SchemaError {
     IsK8sResourceDisallowed(ast::PolicyID),
     #[error("Policy {0} is not static, only static policies are allowed for now")]
     PolicyIsNotStatic(ast::PolicyID),
+    #[error(
+        "Policy {0} has an id that is not the name of a label key (at most 63 characters: letters, digits, '-', '_' or '.', with a letter or digit at both ends), so the API server would refuse its condition"
+    )]
+    PolicyIdIsNotAConditionId(ast::PolicyID),
     #[error(transparent)]
     EarlyEvaluationError(#[from] EarlyEvaluationError),
 }

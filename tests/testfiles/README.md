@@ -52,10 +52,12 @@ A `run` has, in this order:
   `cedar`; it is stated only where the two differ, which is only when both are conditional. `http_error` is the
   exact body of an answer HTTP 500 (`{http_error: 'invalid field selector requirement: ...'}`); any other answer fails the case.
   An unconditional decision states the exact `reason` and `evaluation_error` of the answer, leaving out an empty one
-  (`{no_opinion: {reason: ...}}`). A conditional decision is the exact `conditionsChain`
-  (`{conditional: [{conditions: [...]}]}`), compared with the conditions sorted by `id` and the uuids in a Cedar
-  condition (and in a reason) numbered (`<uuid1>`), because the server fixes neither. A policy id (`policy0`) is the
-  position of the policy in its file.
+  (`{no_opinion: {reason: ...}}`). A conditional decision is the exact `ConditionsMap` of
+  `status.conditionalDecision` (`{conditional: {deny: [...], no_opinion: [...], allow: [...]}}` for
+  `denyConditions`, `noOpinionConditions` and `allowConditions`, each condition with `id`, `type`, `condition` and
+  an optional `description`), compared with the conditions sorted by `id` and the uuids in a Cedar condition (and in
+  a reason) numbered (`<uuid1>`), because the server fixes neither. The id of a condition is
+  `kubernetes.cedarpolicy.com/<policy id>`, and a policy id (`policy0`) is the position of the policy in its file.
 - `on_kind` (kind only): the decision the API server gives where an authorizer behind the webhook decides.
 - `allowed` and `denied` (kind only): the bodies with which the request itself, sent as the user, is allowed (2xx)
   or denied (403). Each body has its `body` (for a create, update or patch; the SubjectAccessReview has none),
