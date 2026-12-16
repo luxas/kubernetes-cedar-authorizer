@@ -1459,6 +1459,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-symcc"
+version = "0.1.0"
+dependencies = [
+ "cedar-policy",
+ "cedar-policy-symcc",
+ "kca-core",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "kca-webhook"
 version = "0.1.0"
 dependencies = [
