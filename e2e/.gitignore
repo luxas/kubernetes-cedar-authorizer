@@ -1,4 +1,0 @@
-.work/
-target/
-# the repository .gitignore ignores directories named old
-!old

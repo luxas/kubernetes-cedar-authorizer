@@ -1,5 +1,5 @@
 // Policies without conditions on the request body: the guide's RBAC-like examples. They only use the
-// principal, the action and the resource type: the old core cannot validate a policy that compares
+// principal, the action and the resource type: this core cannot validate a policy that compares
 // resource.name or resource.namespace with the generated schema, and then answers HTTP 500 to every request.
 
 // Members of cm-readers can read configmaps.
@@ -29,7 +29,7 @@ permit(
     principal.username == "e2e-token-requester"
 };
 
-// A forbid (case rbac-forbid-beats-rbac-grant is pending: the old core answers NoOpinion for a forbid).
+// A forbid (case rbac-forbid-beats-rbac-grant is pending: this core answers NoOpinion for a forbid).
 forbid(
     principal is k8s::User,
     action,

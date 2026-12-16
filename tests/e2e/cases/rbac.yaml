@@ -160,7 +160,7 @@ cases:
     name: e2e-sa
   status: pending
   reason: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token
-    in the old core ("no allow policy matched action create"), and a policy on resource.resourceCombined
+    in this core ("no allow policy matched action create"), and a policy on resource.resourceCombined
     fails validation with the generated schema (HTTP 500)
 - id: rbac-subresource-other-user-forbidden
   title: 'subresource: another user cannot create a service account token'
@@ -256,9 +256,9 @@ cases:
     resource: roles
     name: rbac-fc2
   status: pending
-  reason: the old core answers NoOpinion, not Deny, for a forbid (the reason says
+  reason: this core answers NoOpinion, not Deny, for a forbid (the reason says
     "denied by policies" but status.denied is unset), so the RBAC grant still allows
-    the request; the old table expects no_opinion for the same reason
+    the request; the HTTP table expects no_opinion for the same reason
 - id: rbac-rbac-grant-alone-allows
   title: the webhook abstains (no policy matches the user) and the RBAC grant allows
     the get

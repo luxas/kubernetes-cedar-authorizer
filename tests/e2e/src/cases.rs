@@ -1,6 +1,6 @@
-//! The case files in `cases/old/` and how a case runs against the API server.
+//! The case files in `cases/` and how a case runs against the API server.
 //!
-//! A case file names a policy set (`policies/old/<name>.cedar`) and lists cases. A case is a list of steps
+//! A case file names a policy set (`policies/<name>.cedar`) and lists cases. A case is a list of steps
 //! that a user (impersonated by the admin) sends to the API server, each with the expected outcome. A case
 //! with `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted
 //! as passed.
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_case_files_are_valid() {
-        let pattern = format!("{}/cases/old/*.yaml", env!("CARGO_MANIFEST_DIR"));
+        let pattern = format!("{}/cases/*.yaml", env!("CARGO_MANIFEST_DIR"));
         let sets = load_cases(&[pattern]).unwrap();
         let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
         assert_eq!(sets.len(), 3);

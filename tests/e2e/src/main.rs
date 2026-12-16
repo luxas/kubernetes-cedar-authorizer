@@ -1,6 +1,6 @@
 //! Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook.
 //!
-//! A case file in cases/old/ names a policy set (policies/old/<name>.cedar) and lists cases. The webhook is
+//! A case file in cases/ names a policy set (policies/<name>.cedar) and lists cases. The webhook is
 //! restarted once per policy set. A case is a list of steps that a user (impersonated by the admin) sends
 //! to the API server, each with the expected outcome. A case with `status: pending` is not run and
 //! needs a `reason`; it is listed in the summary and never counted as passed.
@@ -37,7 +37,7 @@ struct Args {
         default_value = "kindest/node:luxas_conditional_authz_4_latest"
     )]
     node_image: String,
-    /// glob of case files (default: cases/old/*.yaml)
+    /// glob of case files (default: cases/*.yaml)
     #[arg(long)]
     cases: Vec<String>,
     /// run every live case this many times; all must pass
@@ -74,7 +74,7 @@ async fn main() -> ExitCode {
 
 async fn run(args: Args) -> Result<u8> {
     let patterns = if args.cases.is_empty() {
-        vec![format!("{E2E}/cases/old/*.yaml")]
+        vec![format!("{E2E}/cases/*.yaml")]
     } else {
         args.cases.clone()
     };
@@ -99,7 +99,7 @@ async fn run(args: Args) -> Result<u8> {
     }
 
     let schema = Path::new(E2E)
-        .join("..")
+        .join("../..")
         .join("localdev/mount/e2e.cedarschema");
     let mut cl = cluster::Cluster::new(
         &args.workdir,
@@ -166,7 +166,7 @@ async fn execute(
         }
         cl.set_policies(
             &Path::new(E2E)
-                .join("policies/old")
+                .join("policies")
                 .join(format!("{}.cedar", set.name)),
         )
         .await?;

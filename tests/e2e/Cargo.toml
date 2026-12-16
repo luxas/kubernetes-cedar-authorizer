@@ -6,7 +6,7 @@ rust-version = "1.89"
 publish = false
 description = "The kind end-to-end harness (see README.md)"
 
-# A package of its own: `cargo test` at the repository root does not build it, and `e2e/run.sh` runs it.
+# A package of its own: `cargo test` at the repository root does not build it, and `tests/e2e/run.sh` runs it.
 [dependencies]
 anyhow = "1.0.98"
 clap = { version = "4.5", features = ["derive", "env"] }
