@@ -105,22 +105,6 @@ impl FromStr for Verb {
     }
 }
 
-impl Verb {
-    // When is_read_only == true, the request has no side effects, other than
-    // caching, logging, and other incidentals.
-    /*pub fn is_read_only(&self) -> bool {
-        // As per Kubernetes upstream impl.
-        matches!(self, Verb::Get | Verb::List | Verb::Watch)
-    }*/
-}
-
-#[derive(PartialEq)]
-pub enum OneOrAll<T> {
-    // TODO: Rename to Any?
-    All,
-    One(T),
-}
-
 /// A value that when string-encoded is either "*" (matching anything) or a string (matching exactly).
 #[derive(Debug)]
 pub enum StarWildcardStringSelector {
@@ -235,22 +219,6 @@ impl CombinedResource {
                 subresource,
             }),
         }
-    }
-
-    pub fn wildcard(&self) -> bool {
-        match self {
-            CombinedResource::Any => true,
-            CombinedResource::AnyResourceSpecificSubresource { .. } => true,
-            //CombinedResource::SpecificResourceAnySubresource { .. } => true,
-            _ => false,
-        }
-    }
-
-    pub fn concrete(&self) -> bool {
-        matches!(
-            self,
-            CombinedResource::ResourceOnly { .. } | CombinedResource::ResourceSubresource { .. }
-        )
     }
 }
 
@@ -433,10 +401,6 @@ pub struct UserInfo {
 
 impl UserInfo {
     // TODO: Also check for system:unauthenticated group?
-    /*pub fn is_any_principal(&self) -> bool {
-        Self::is_any_username(&self.name)
-    }*/
-
     pub fn is_any_username(username: &str) -> bool {
         username == "system:anonymous"
     }

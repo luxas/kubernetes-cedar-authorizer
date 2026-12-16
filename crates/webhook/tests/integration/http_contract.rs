@@ -131,11 +131,16 @@ fn a_service_account_name_without_a_name_is_a_500() {
 fn a_policy_that_reads_the_name_or_the_namespace_on_the_generated_schema_is_a_500() {
     cvc5::require_cvc5();
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
-    for (file, condition) in [
-        ("reads-name.cedar", r#"resource.name == "cm-1""#),
+    for (file, condition, expected) in [
+        (
+            "reads-name.cedar",
+            r#"resource.name == "cm-1""#,
+            include_str!("data/500-reads-name.txt"),
+        ),
         (
             "reads-namespace.cedar",
             r#"resource has namespace && resource.namespace.name == "e2e-ns""#,
+            include_str!("data/500-reads-namespace.txt"),
         ),
     ] {
         let policies = dir.join(file);
@@ -165,5 +170,7 @@ when {{ principal.username == "e2e-reader" && {condition} }};"#
             },
         );
         assert_eq!(code, 500, "{file}: {body}");
+        // The body is the text of the error (in `data/`): the API server logs it.
+        assert_eq!(body, expected, "{file}");
     }
 }

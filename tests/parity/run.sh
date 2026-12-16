@@ -18,6 +18,7 @@ trap 'git worktree remove --force "${work}/base"' EXIT
     cargo build --locked --bin kubernetes-cedar-authorizer)
 cp "${work}/base-target/debug/kubernetes-cedar-authorizer" "${work}/base-binary"
 
-cargo build --locked --bin kubernetes-cedar-authorizer
+# This tree, in a target directory of its own, so that a CARGO_TARGET_DIR elsewhere cannot leave an old binary here.
+CARGO_TARGET_DIR="${work}/head-target" cargo build --locked --bin kubernetes-cedar-authorizer
 cargo run --locked --quiet --manifest-path tests/parity/Cargo.toml -- \
-    "${work}/base-binary" target/debug/kubernetes-cedar-authorizer "$@"
+    "${work}/base-binary" "${work}/head-target/debug/kubernetes-cedar-authorizer" "$@"
