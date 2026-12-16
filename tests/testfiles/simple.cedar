@@ -172,3 +172,11 @@ permit (
 };
 
 // CEL Condition: request.verb == "get" && request.resource.apiGroup == "" && request.resource.resource == "pods"
+
+// scheduledwatch may watch the pods that are scheduled: the ones that have a node name.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"watch",
+    resource is core::pods
+)
+when { principal.username == "scheduledwatch" && resource has stored.v1.spec };
