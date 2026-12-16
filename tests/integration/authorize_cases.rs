@@ -4,17 +4,15 @@
 //! (`allow`, `conditional` or `no_opinion`), and 6 rows that check the form of a conditional answer for both
 //! values of `AUTHORIZATION_RESPONSE_TYPE` (the default is `cedar`). The server loads the fixture schema and
 //! policies in `src/cedar_authorizer/testfiles`. The requests and the answers are the
-//! crate's own `SubjectAccessReview` type. Needs cvc5 and the tools of `support/server.rs`.
+//! hand-derived `SubjectAccessReview` of `support/sar.rs`. Needs cvc5 and the tools of `support/server.rs`.
 //!
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
 
 use crate::cvc5;
+use crate::support::sar::{ConditionEffect, SubjectAccessReview, SubjectAccessReviewStatus};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
-use kubernetes_cedar_authorizer::k8s_authorizer::{
-    SubjectAccessReview, SubjectAccessReviewConditionEffect, SubjectAccessReviewStatus,
-};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -59,10 +57,7 @@ fn status_of(
     id: &str,
     spec: &SubjectAccessReviewSpec,
 ) -> SubjectAccessReviewStatus {
-    let review = SubjectAccessReview {
-        spec: spec.clone(),
-        ..Default::default()
-    };
+    let review = SubjectAccessReview::request(spec.clone());
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     assert_eq!(code, 200, "case {id}: HTTP {code}: {body}");
     let answer: SubjectAccessReview =
@@ -134,11 +129,7 @@ fn run_rows(server: &server::Server, data: &Data, response_type: &str) -> usize 
             assert!(!chain[0].allowed && !chain[0].denied, "row {id}");
             let conditions = chain[0].conditions.as_ref().unwrap();
             assert_eq!(conditions.len(), 1, "row {id}: one condition");
-            assert_eq!(
-                conditions[0].effect,
-                SubjectAccessReviewConditionEffect::Allow,
-                "row {id}"
-            );
+            assert_eq!(conditions[0].effect, ConditionEffect::Allow, "row {id}");
             assert_eq!(
                 Some(&conditions[0].r#type),
                 row.condition_type.as_ref(),
