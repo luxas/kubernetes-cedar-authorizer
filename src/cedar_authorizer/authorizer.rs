@@ -647,7 +647,10 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                         }
                         DetailedDecision::Deny(forbidden_policy_ids) => {
                             return Ok(Response::no_opinion().with_errors(errors).with_reason(
-                                Reason::denied_by_policies(action_str, &forbidden_policy_ids),
+                                Reason::no_allow_or_forbid_matched(
+                                    action_str,
+                                    &forbidden_policy_ids,
+                                ),
                             ))
                         }
                         // TODO: Add as reason that a specific action is not unconditionally allowed.
@@ -687,7 +690,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                             &permitted_policy_ids,
                         ))),
                     DetailedDecision::Deny(forbidden_policy_ids) => Ok(Response::no_opinion()
-                        .with_reason(Reason::denied_by_policies(
+                        .with_reason(Reason::no_allow_or_forbid_matched(
                             &action_str,
                             &forbidden_policy_ids,
                         ))),

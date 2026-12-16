@@ -49,7 +49,7 @@ cases:
       namespace: supersecret
   answer:
     kind: no_opinion
-    reason_contains: denied by policies
+    reason_contains: a forbid policy matched
 - id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
   title: serviceaccount can create pods in its own namespace, if the namespace has
     the label
