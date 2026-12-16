@@ -34,7 +34,7 @@ struct Args {
     #[arg(
         long,
         env = "NODE_IMAGE",
-        default_value = "kindest/node:luxas_conditional_authz_4_latest"
+        default_value = "kindest/node:v1.38.0-rc.0-conditional-authorization"
     )]
     node_image: String,
     /// glob of case files (default: testfiles/*.yaml)

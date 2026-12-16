@@ -1,6 +1,5 @@
 // Policies without conditions on the request body: the guide's RBAC-like examples. They only use the
-// principal, the action and the resource type: this core cannot validate a policy that compares
-// resource.name or resource.namespace with the generated schema, and then answers HTTP 500 to every request.
+// principal, the action and the resource type.
 
 // Members of cm-readers can read configmaps.
 permit(
@@ -20,7 +19,7 @@ permit(
     principal.username like "e2e-ci-*"
 };
 
-// A subresource (case rbac-subresource-token-create-allowed is pending, see its reason).
+// A subresource.
 permit(
     principal is k8s::User,
     action == k8s::Action::"create",

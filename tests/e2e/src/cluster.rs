@@ -1,8 +1,8 @@
 //! Cluster lifecycle for the kind end-to-end harness: certificates, configuration, kind, webhook.
 //!
-//! The cluster runs a Kubernetes node image built from the conditional_authz_4 branch of
-//! https://github.com/luxas/kubernetes (make node-image). The webhook runs as a static pod and answers
-//! the API server's SubjectAccessReviews on https://127.0.0.1:8443/authorize.
+//! The cluster runs the kind node image of Kubernetes v1.38.0-rc.0 (make node-image). The webhook runs as a
+//! static pod and answers the API server's SubjectAccessReviews on https://127.0.0.1:8443/authorize and its
+//! AuthorizationConditionsReviews on https://127.0.0.1:8443/conditionsreview.
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -144,9 +144,12 @@ fn webhook_kubeconfig() -> Value {
     json!({
         "apiVersion": "v1", "kind": "Config",
         "clusters": [{"name": "cedar", "cluster": {"server": "https://127.0.0.1:8443/authorize",
-                                                   "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}}],
+                                                   "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}},
+                     {"name": "conditions", "cluster": {"server": "https://127.0.0.1:8443/conditionsreview",
+                                                        "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}}],
         "users": [{"name": "apiserver", "user": {}}],
-        "contexts": [{"name": "default", "context": {"cluster": "cedar", "user": "apiserver"}}],
+        "contexts": [{"name": "default", "context": {"cluster": "cedar", "user": "apiserver"}},
+                     {"name": "conditions", "context": {"cluster": "conditions", "user": "apiserver"}}],
         "current-context": "default",
     })
 }
@@ -163,6 +166,8 @@ fn authorization_configuration() -> Value {
             {"type": "Webhook", "name": "cedar", "webhook": {
                 "timeout": "10s", "subjectAccessReviewVersion": "v1", "matchConditionSubjectAccessReviewVersion": "v1",
                 "failurePolicy": "Deny", "authorizedTTL": "1ms", "unauthorizedTTL": "1ms",
+                // AuthorizationConditionsReviews go to /conditionsreview (the second context of the kubeconfig)
+                "conditionsReview": {"version": "v1alpha1", "kubeConfigContextName": "conditions"},
                 "connectionInfo": {"type": "KubeConfigFile", "kubeConfigFile": format!("{NODE_DIR}/webhook-kubeconfig.json")},
                 "matchConditions": [{"expression":
                     "request.user.startsWith('e2e-') || request.user.startsWith('system:serviceaccount:e2e-ns:')"}],
@@ -193,8 +198,7 @@ fn kind_config(name: &str, node_image: &str, hostdir: &Path, cgroup_v1: bool) ->
     }
     json!({
         "kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "name": name,
-        "featureGates": {"AuthorizeNodeWithSelectors": true, "AuthorizeWithSelectors": true,
-                         "ConditionalAuthorization": true},
+        "featureGates": {"ConditionalAuthorization": true},
         // The API server port is published on the loopback interface only.
         "networking": {"apiServerAddress": "127.0.0.1", "apiServerPort": 0},
         "nodes": [{"role": "control-plane", "image": node_image,
@@ -278,7 +282,11 @@ impl Cluster {
         self.write_json("webhook-kubeconfig.json", &webhook_kubeconfig())?;
         self.write_json("authorization-config.json", &authorization_configuration())?;
         std::fs::copy(&self.schema_file, self.hostdir.join("schema.cedarschema"))?;
-        std::fs::write(self.hostdir.join("policy.cedar"), "")?;
+        // the webhook refuses a file without a policy: until the first set is loaded, one that applies to nobody
+        std::fs::write(
+            self.hostdir.join("policy.cedar"),
+            "permit (principal is k8s::User, action, resource) when { principal.username == \"e2e-nobody\" };\n",
+        )?;
         let cfg = kind_config(&self.name, &self.node_image, &self.hostdir, cgroup_v1());
         let cfg_path = self.workdir.join("kind-config.json");
         std::fs::write(&cfg_path, serde_json::to_string(&cfg)?)?;

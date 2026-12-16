@@ -1,11 +1,11 @@
 # End-to-end tests on kind
 
-`tests/e2e/run.sh` builds the webhook image, starts a kind cluster whose API server asks the webhook (the branch
-`conditional_authz_4` of https://github.com/luxas/kubernetes, built by `make node-image`), loads each policy
-set in turn, runs the cases against the API server as impersonated users, and deletes the cluster.
+`tests/e2e/run.sh` builds the webhook image, starts a kind cluster of Kubernetes v1.38.0-rc.0 (the node image built
+by `make node-image`) whose API server asks the webhook, loads each policy set in turn, runs the cases against
+the API server as impersonated users, and deletes the cluster.
 
 ```sh
-make node-image          # once: the kind node image kindest/node:luxas_conditional_authz_4_latest
+make node-image          # once: the kind node image kindest/node:v1.38.0-rc.0-conditional-authorization
 make e2e                 # or: e2e/run.sh [--repeat 5] [--keep] [--cases GLOB] [--list]
 ```
 
@@ -15,8 +15,8 @@ checks that the case files parse and that there are 38 cases.
 
 ## What runs
 
-- The webhook runs as a static pod. Conditions in Cedar form are covered by the HTTP table in
-  `crates/webhook/tests/integration/authorize_cases.rs`.
+- The webhook runs as a static pod. The API server sends SubjectAccessReviews to `/authorize` and, for a
+  conditional answer, AuthorizationConditionsReviews to `/conditionsreview`.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases and the policies sit side by side in `testfiles/`: the cases in `<name>.yaml` run against the policy set `<name>.cedar` beside them; the webhook

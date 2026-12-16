@@ -21,6 +21,8 @@ cases:
   - verb: delete
     resource: configmaps
     name: cm-a
+  status: pending
+  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-group-get-secret-forbidden
   title: a member of cm-readers cannot get a secret
   steps:
@@ -76,6 +78,8 @@ cases:
   user: reader3
   groups:
   - cm-readers
+  status: pending
+  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-group-create-forbidden
   title: a member of cm-readers cannot create a configmap
   steps:
@@ -110,6 +114,8 @@ cases:
   - verb: delete
     resource: configmaps
     name: cm-d
+  status: pending
+  reason: "reads (get, list, watch) are answered NoOpinion until reads are supported, so RBAC decides, and it grants nothing here"
 - id: rbac-prefix-other-user-get-forbidden
   title: 'prefix matching: e2e-dev-bot cannot get a configmap'
   steps:
@@ -157,10 +163,6 @@ cases:
   - verb: delete
     resource: serviceaccounts
     name: e2e-sa
-  status: pending
-  reason: a policy on core::serviceaccounts_token does not match a request on serviceaccounts/token
-    in this core ("no allow policy matched action create"), and a policy on resource.resourceCombined
-    fails validation with the generated schema (HTTP 500)
 - id: rbac-subresource-other-user-forbidden
   title: 'subresource: another user cannot create a service account token'
   steps:
@@ -188,9 +190,6 @@ cases:
   - verb: delete
     resource: serviceaccounts
     name: e2e-sa2
-  status: pending
-  reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass with
-    no policy at all'
 - id: rbac-forbid-is-no-opinion-rbac-grant-allows
   title: a forbid that matches is NoOpinion, so an RBAC role that grants the same get allows it
   steps:
