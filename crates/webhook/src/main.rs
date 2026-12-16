@@ -64,10 +64,13 @@ async fn run() -> Result<(), String> {
     let authorizer = config::load(&config)?;
     let tls = server::tls_config(&config)?;
     if !config.listen_address.ip().is_loopback() && config.client_ca_file.is_none() {
-        warn!(
+        // Printed even when RUST_LOG filters the log out.
+        let message = format!(
             "CEDAR_ALLOW_UNAUTHENTICATED=1: any client that reaches {} is served",
             config.listen_address
         );
+        eprintln!("WARNING: {message}");
+        warn!("{message}");
     }
     let listener = tokio::net::TcpListener::bind(config.listen_address)
         .await
