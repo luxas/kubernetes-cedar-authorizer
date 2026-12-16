@@ -57,6 +57,11 @@ impl PolicySet {
                 return Err(SchemaError::PolicyIsNotStatic(p.id().clone()));
             }
 
+            // INVARIANT: The id of each policy makes a condition id the API server takes (`validateConditions`).
+            if !super::is_label_key_name(p.id().as_ref()) {
+                return Err(SchemaError::PolicyIdIsNotAConditionId(p.id().clone()));
+            }
+
             // INVARIANT: Make sure that there are no 'resource.<attr> like "*"' expressions.
             // Also make sure that when like is used, it can only match prefix or suffixes.
             // TODO: This is not yet implemented.
@@ -399,5 +404,53 @@ mod test {
             load(r#"permit(principal, action, resource) when { resource is k8s::Resource };"#),
             Err(SchemaError::IsK8sResourceDisallowed(_))
         ));
+    }
+    /// The condition of a policy has the id `kubernetes.cedarpolicy.com/<policy id>`, and the API server refuses a
+    /// map with an id that is not a label key. A policy whose id cannot make one is refused when it is loaded.
+    #[test]
+    fn a_policy_whose_id_cannot_be_a_condition_id_is_refused() {
+        use super::SchemaError;
+        use cedar_policy_core::ast;
+        use cedar_policy_core::extensions::Extensions;
+        use cedar_policy_core::validator::json_schema::Fragment;
+        use std::sync::Arc;
+
+        let (fragment, _warnings) = Fragment::from_cedarschema_str(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(super::super::Schema::new(fragment).unwrap());
+        let with_id = |id: &str| {
+            let policy = cedar_policy_core::parser::parse_policy(
+                Some(ast::PolicyID::from_string(id)),
+                "permit(principal, action, resource);",
+            )
+            .unwrap();
+            let policies = ast::PolicySet::try_from_iter([policy.into()]).unwrap();
+            super::PolicySet::new(&policies, schema.clone())
+        };
+        assert!(with_id("policy0").is_ok());
+        assert!(with_id("a-policy_with.dots").is_ok());
+        assert!(with_id(&"p".repeat(63)).is_ok());
+        for id in [
+            "",
+            "not a label",
+            "-policy",
+            "policy-",
+            &"p".repeat(64),
+            "pölicy",
+            "a/b",
+        ] {
+            assert!(
+                matches!(with_id(id), Err(SchemaError::PolicyIdIsNotAConditionId(_))),
+                "{id:?} is refused"
+            );
+        }
+        // Ids from the policy file are policy0, policy1, ... and always taken.
+        assert_eq!(
+            super::super::condition_id(&ast::PolicyID::from_string("policy14")),
+            "kubernetes.cedarpolicy.com/policy14"
+        );
     }
 }

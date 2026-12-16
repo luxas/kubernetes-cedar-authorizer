@@ -119,13 +119,13 @@ mod tests {
             written,
             vec![
                 (
-                    "policy0",
+                    "kubernetes.cedarpolicy.com/policy0",
                     SubjectAccessReviewConditionEffect::Allow,
                     "cedarpolicy.com/authorization-cedar",
                     "permit"
                 ),
                 (
-                    "policy1",
+                    "kubernetes.cedarpolicy.com/policy1",
                     SubjectAccessReviewConditionEffect::DenyNoOpinion,
                     "cedarpolicy.com/authorization-cedar",
                     "forbid"
