@@ -24,17 +24,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy0
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
           ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
           : false) : false)'
     cedar:
-    - conditions:
-      - id: policy0
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -65,17 +63,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy0
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
           ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
           : false) : false)'
     cedar:
-    - conditions:
-      - id: policy0
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -140,17 +136,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy1
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy1
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
           ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
           : false) : false)'
     cedar:
-    - conditions:
-      - id: policy1
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy1
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -198,17 +192,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy1
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy1
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
           ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
           : false) : false)'
     cedar:
-    - conditions:
-      - id: policy1
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy1
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -247,17 +239,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy2
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
           ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
           : false) : false) : false) : false) : false)'
     cedar:
-    - conditions:
-      - id: policy2
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -296,17 +286,15 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy2
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
           ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
           : false) : false) : false) : false) : false)'
     cedar:
-    - conditions:
-      - id: policy2
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -336,29 +324,37 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy3
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w8'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: policy4
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
-      - id: policy5
-        effect: DenyNoOpinion
-        type: k8s.io/authorization-cel
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
           : false) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w8'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
     cedar:
-    - conditions:
-      - id: policy3
-        effect: Allow
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -368,8 +364,7 @@ cases:
           ) when {
             true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
           };
-      - id: policy4
-        effect: Allow
+      - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -378,17 +373,6 @@ cases:
             resource
           ) when {
             true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
-          };
-      - id: policy5
-        effect: DenyNoOpinion
-        type: cedarpolicy.com/authorization-cedar
-        condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
           };
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
@@ -409,29 +393,37 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy3
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w9'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: policy4
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
-      - id: policy5
-        effect: DenyNoOpinion
-        type: k8s.io/authorization-cel
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
           : false) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w9'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
     cedar:
-    - conditions:
-      - id: policy3
-        effect: Allow
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -441,8 +433,7 @@ cases:
           ) when {
             true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w9"))))
           };
-      - id: policy4
-        effect: Allow
+      - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -451,17 +442,6 @@ cases:
             resource
           ) when {
             true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
-          };
-      - id: policy5
-        effect: DenyNoOpinion
-        type: cedarpolicy.com/authorization-cedar
-        condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
           };
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role
@@ -532,29 +512,37 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy3
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w10'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: policy4
-        effect: Allow
-        type: k8s.io/authorization-cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
-      - id: policy5
-        effect: DenyNoOpinion
-        type: k8s.io/authorization-cel
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
           : false) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w10'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
+          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
+          : false) : false)'
     cedar:
-    - conditions:
-      - id: policy3
-        effect: Allow
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -564,8 +552,7 @@ cases:
           ) when {
             true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
           };
-      - id: policy4
-        effect: Allow
+      - id: kubernetes.cedarpolicy.com/policy4
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(
@@ -574,17 +561,6 @@ cases:
             resource
           ) when {
             true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
-          };
-      - id: policy5
-        effect: DenyNoOpinion
-        type: cedarpolicy.com/authorization-cedar
-        condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
           };
 - id: cond-permit-that-is-true-beside-a-forbid-allowed
   title: a permit that does not read the object is written as true beside the forbid on the request body
@@ -607,21 +583,19 @@ cases:
   answer:
     kind: conditional
     cel:
-    - conditions:
-      - id: policy5
-        effect: DenyNoOpinion
-        type: k8s.io/authorization-cel
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: authorizer.kubernetes.io/cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
           : false) : false) : false) : false) : false) : false) : false)'
-      - id: policy6
-        effect: Allow
-        type: k8s.io/authorization-cel
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy6
+        type: authorizer.kubernetes.io/cel
         condition: 'true'
     cedar:
-    - conditions:
-      - id: policy5
-        effect: DenyNoOpinion
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           forbid(
@@ -631,8 +605,8 @@ cases:
           ) when {
             true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
           };
-      - id: policy6
-        effect: Allow
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy6
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           permit(

@@ -24,7 +24,7 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::sar::{ConditionSet, Kind};
+use crate::sar::{ConditionsMap, Kind};
 
 /// The namespace of the requests that name none.
 pub const NAMESPACE: &str = "e2e-ns";
@@ -101,10 +101,11 @@ pub struct Step {
 #[serde(deny_unknown_fields)]
 pub struct Answer {
     pub kind: Kind,
-    /// The exact `status.conditionsChain` for `AUTHORIZATION_RESPONSE_TYPE=cel`, when the kind is `conditional`.
-    pub cel: Option<Vec<ConditionSet>>,
+    /// The exact `conditionsMap` of `status.conditionalDecision` for `AUTHORIZATION_RESPONSE_TYPE=cel`, when the kind
+    /// is `conditional`.
+    pub cel: Option<ConditionsMap>,
     /// The same for `cedar`, the default.
-    pub cedar: Option<Vec<ConditionSet>>,
+    pub cedar: Option<ConditionsMap>,
     /// A text the `reason` must contain.
     pub reason_contains: Option<String>,
 }

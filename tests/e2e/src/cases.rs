@@ -4,17 +4,18 @@
 //! 1. The admin runs the `setup` steps.
 //! 2. The SubjectAccessReview of the case goes to the API server (create `subjectaccessreviews` as the admin).
 //!    Its answer must be the `answer` of the case, or the `on_kind` kind, where an authorizer behind the webhook
-//!    (RBAC) decides. A conditional answer does not show in a SubjectAccessReview (the API server of
-//!    `conditional_authz_4` fills `conditionsChain` only in a SelfSubjectAccessReview), so a conditional case also
-//!    sends a SelfSubjectAccessReview as the user, and its `conditionsChain` must be the `cel` one of the case
-//!    (the webhook runs with `AUTHORIZATION_RESPONSE_TYPE=cel` on kind).
+//!    (RBAC) decides. That review does not say it handles conditional decisions, so a conditional answer shows as no
+//!    opinion (the decision the conditions fail closed to). A conditional case also sends the review as a client
+//!    that handles them: the `ConditionsMap` of the webhook (authorizer `cedar`) in its `status.conditionalDecision`
+//!    must be the `cel` one of the case (the webhook runs with `AUTHORIZATION_RESPONSE_TYPE=cel` on kind). For an
+//!    `on_kind: allow` case it is Allow: RBAC allows after the webhook, so every outcome is Allow.
 //! 3. A case with a `request` sends it as the user, and the real outcome (and message and items) must be the
 //!    expected one, which shows that the SubjectAccessReview agrees with the request.
 //! 4. The admin runs the `cleanup` steps, always.
 
 use anyhow::{bail, Result};
 use kca_cases::case::{Case, Step};
-use kca_cases::sar::{self, ConditionSet, Kind};
+use kca_cases::sar::{self, Kind};
 
 use crate::api::{send, Api};
 
@@ -66,8 +67,8 @@ async fn steps(a: &Api, c: &Case, problems: &mut Vec<String>) -> Result<()> {
     let answer = a.review(&spec).await?;
     answer.check_shape().map_err(anyhow::Error::msg)?;
     let want_kind = c.on_kind.unwrap_or(want.kind);
-    // observed on conditional_authz_4: a conditional decision of the webhook shows in a SubjectAccessReview as neither
-    // allowed nor denied, the same as no opinion
+    // a conditional decision of the webhook shows in a SubjectAccessReview of a client that does not handle conditions
+    // as the decision it fails closed to: no opinion, as the webhook writes no Deny condition
     let seen = match answer.kind() {
         Kind::NoOpinion if want_kind == Kind::Conditional => Kind::Conditional,
         k => k,
@@ -80,22 +81,36 @@ async fn steps(a: &Api, c: &Case, problems: &mut Vec<String>) -> Result<()> {
         ));
     }
     if want.kind == Kind::Conditional {
-        // An authorizer after the webhook that allows adds its own set, which is unconditionally allowed.
-        let mut want_chain = want.cel.clone().expect("validated");
+        let want_map = want.cel.as_ref().expect("validated");
+        let own = a.conditional_review(&spec).await?;
         if c.on_kind == Some(Kind::Allow) {
-            want_chain.push(ConditionSet {
-                allowed: true,
-                denied: false,
-                failure_mode: None,
-                conditions: None,
-            });
-        }
-        let own = a.self_review(&spec).await?;
-        if sar::normalized(&own.conditions_chain) != sar::normalized(&Some(want_chain.clone())) {
-            problems.push(format!(
-                "SelfSubjectAccessReview: expected conditions {want_chain:?}, got {:?}",
-                own.conditions_chain
-            ));
+            // observed on v1.38.0-rc.0: when RBAC allows after the webhook, every outcome of the union is Allow (the
+            // conditions of the webhook can only allow or have no opinion), and the API server answers Allow.
+            if own.kind() != Kind::Allow {
+                problems.push(format!(
+                    "SubjectAccessReview with authorizationOptions: expected allow (RBAC allows after the conditions), got {:?}: {:?}",
+                    own.kind(),
+                    own.conditional_decision
+                ));
+            }
+        } else {
+            let leaves = own
+                .conditional_decision
+                .as_ref()
+                .map(|decision| decision.leaves())
+                .unwrap_or_default();
+            let got_map = leaves
+                .iter()
+                .find(|(name, leaf)| {
+                    name == "cedar" || (name.is_empty() && leaf.r#type == "ConditionsMap")
+                })
+                .and_then(|(_, leaf)| leaf.conditions_map());
+            if sar::normalized(got_map) != sar::normalized(Some(want_map)) {
+                problems.push(format!(
+                    "SubjectAccessReview with authorizationOptions: expected the conditions {want_map:?}, got {:?}",
+                    own.conditional_decision
+                ));
+            }
         }
     }
 

@@ -18,6 +18,8 @@ opentelemetry-otlp = { workspace = true }
 opentelemetry-stdout = { workspace = true }
 opentelemetry_sdk = { workspace = true }
 rustls = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
@@ -29,4 +31,3 @@ kca-cases = { path = "../../tests/cases" }
 k8s-openapi = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }
-serde_json = { workspace = true }

@@ -3,9 +3,10 @@
 //!
 //! For each case file the server starts with the policies `<name>.cedar` and the schema beside them or the
 //! generated one, once for each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The
-//! SubjectAccessReview of each case (its `sar`, or the one derived from its `request`) is posted, and the
-//! answer must be the case's `answer`: the kind, the reason, and for a conditional answer the exact
-//! `conditionsChain` of that response type.
+//! SubjectAccessReview of each case (its `sar`, or the one derived from its `request`) is posted as a client that
+//! handles conditional decisions (`spec.authorizationOptions`, as the API server sends it), and the answer must be
+//! the case's `answer`: the kind, the reason, and for a conditional answer the exact `conditionsMap` of
+//! `status.conditionalDecision` for that response type.
 //!
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
@@ -46,7 +47,7 @@ fn sets() -> Vec<PolicySet> {
 
 /// Posts the SubjectAccessReview of the case and decodes the answer.
 fn ask(server: &server::Server, case: &Case) -> Result<Answer, String> {
-    let review = sar::request(case.spec());
+    let review = sar::conditional_request(case.spec());
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     if code != 200 {
         return Err(format!("HTTP {code}: {body}"));
@@ -68,14 +69,18 @@ fn check(case: &Case, answer: &Answer, response_type: ResponseType) -> Vec<Strin
             problems.push(format!("reason {:?} lacks {text:?}", answer.reason()));
         }
     }
-    let want_chain = match response_type {
+    let want_map = match response_type {
         ResponseType::Cedar => &want.cedar,
         ResponseType::Cel => &want.cel,
     };
-    if sar::normalized(&answer.conditions_chain) != sar::normalized(want_chain) {
+    let got_map = answer
+        .conditional_decision
+        .as_ref()
+        .and_then(|decision| decision.conditions_map());
+    if sar::normalized(got_map) != sar::normalized(want_map.as_ref()) {
         problems.push(format!(
-            "conditionsChain: expected {want_chain:?}, got {:?}",
-            answer.conditions_chain
+            "conditionalDecision: expected the conditions map {want_map:?}, got {:?}",
+            answer.conditional_decision
         ));
     }
     problems

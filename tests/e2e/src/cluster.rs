@@ -1,8 +1,9 @@
 //! Cluster lifecycle for the kind end-to-end harness: certificates, configuration, kind, webhook.
 //!
-//! The cluster runs a Kubernetes node image built from the conditional_authz_4 branch of
-//! https://github.com/luxas/kubernetes (make node-image). The webhook runs as a static pod and answers
-//! the API server's SubjectAccessReviews on https://127.0.0.1:8443/authorize.
+//! The cluster runs the kind node image of Kubernetes v1.38.0-rc.0, built from the release tarball (make
+//! node-image, `localdev/versions.env`). The webhook runs as a static pod and answers the API server's
+//! SubjectAccessReviews on https://127.0.0.1:8443/authorize and its AuthorizationConditionsReviews on
+//! https://127.0.0.1:8443/conditionsreview.
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -143,10 +144,17 @@ async fn gen_certs(dir: &Path) -> Result<()> {
 fn webhook_kubeconfig() -> Value {
     json!({
         "apiVersion": "v1", "kind": "Config",
-        "clusters": [{"name": "cedar", "cluster": {"server": "https://127.0.0.1:8443/authorize",
-                                                   "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}}],
+        "clusters": [
+            {"name": "cedar", "cluster": {"server": "https://127.0.0.1:8443/authorize",
+                                          "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}},
+            {"name": "conditions", "cluster": {"server": "https://127.0.0.1:8443/conditionsreview",
+                                               "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}},
+        ],
         "users": [{"name": "apiserver", "user": {}}],
-        "contexts": [{"name": "default", "context": {"cluster": "cedar", "user": "apiserver"}}],
+        "contexts": [
+            {"name": "default", "context": {"cluster": "cedar", "user": "apiserver"}},
+            {"name": "conditions", "context": {"cluster": "conditions", "user": "apiserver"}},
+        ],
         "current-context": "default",
     })
 }
@@ -155,6 +163,8 @@ fn webhook_kubeconfig() -> Value {
 ///
 /// Only users named e2e-* (and the service accounts of namespace e2e-ns) are sent to the webhook, so the
 /// control plane never depends on it. failurePolicy Deny makes an unreachable webhook fail closed for them.
+/// `conditionsReview` sends AuthorizationConditionsReviews to the second context of the kubeconfig; the API server
+/// asks the webhook for conditional decisions only when it is set.
 fn authorization_configuration() -> Value {
     json!({
         "apiVersion": "apiserver.config.k8s.io/v1", "kind": "AuthorizationConfiguration",
@@ -163,6 +173,7 @@ fn authorization_configuration() -> Value {
             {"type": "Webhook", "name": "cedar", "webhook": {
                 "timeout": "10s", "subjectAccessReviewVersion": "v1", "matchConditionSubjectAccessReviewVersion": "v1",
                 "failurePolicy": "Deny", "authorizedTTL": "1ms", "unauthorizedTTL": "1ms",
+                "conditionsReview": {"version": "v1alpha1", "kubeConfigContextName": "conditions"},
                 "connectionInfo": {"type": "KubeConfigFile", "kubeConfigFile": format!("{NODE_DIR}/webhook-kubeconfig.json")},
                 "matchConditions": [{"expression":
                     "request.user.startsWith('e2e-') || request.user.startsWith('system:serviceaccount:e2e-ns:')"}],
@@ -193,8 +204,8 @@ fn kind_config(name: &str, node_image: &str, hostdir: &Path, cgroup_v1: bool) ->
     }
     json!({
         "kind": "Cluster", "apiVersion": "kind.x-k8s.io/v1alpha4", "name": name,
-        "featureGates": {"AuthorizeNodeWithSelectors": true, "AuthorizeWithSelectors": true,
-                         "ConditionalAuthorization": true},
+        // AuthorizeNodeWithSelectors and AuthorizeWithSelectors are GA in this version and have no gate any more.
+        "featureGates": {"ConditionalAuthorization": true},
         // The API server port is published on the loopback interface only.
         "networking": {"apiServerAddress": "127.0.0.1", "apiServerPort": 0},
         "nodes": [{"role": "control-plane", "image": node_image,
