@@ -9,10 +9,10 @@
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
 
-use crate::cvc5;
 use crate::support::sar::{ConditionEffect, SubjectAccessReview, SubjectAccessReviewStatus};
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
+use kubernetes_cedar_authorizer::cvc5;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]

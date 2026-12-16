@@ -2,7 +2,5 @@
 //! `cargo test --test integration` runs them all.
 
 mod authorize_cases;
-#[path = "../../src/cvc5.rs"]
-mod cvc5;
 mod http_contract;
 mod support;
