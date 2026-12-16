@@ -4,7 +4,7 @@
 
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
-use kubernetes_cedar_authorizer::cvc5;
+use kca_symcc::cvc5;
 use testcases::sar::{self, Decision};
 
 #[test]

@@ -10,6 +10,23 @@
 //! A policy whose state is an error stops the decision only where its effect is looked at: a forbid when no forbid is
 //! true, a permit when, in addition, no permit is true.
 
+/// The id of a policy. It prints as Cedar prints a policy id, `PolicyID("policy0")`, which is how the ids appear in a
+/// reason.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct PolicyId(pub String);
+
+impl std::fmt::Debug for PolicyId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PolicyID({:?})", self.0)
+    }
+}
+
+impl From<&str> for PolicyId {
+    fn from(id: &str) -> Self {
+        Self(id.to_string())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Permit,

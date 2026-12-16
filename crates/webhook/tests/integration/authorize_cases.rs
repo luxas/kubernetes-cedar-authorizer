@@ -11,7 +11,7 @@ use std::path::Path;
 
 use crate::support::server;
 use cedar_policy::{PolicySet as CedarPolicySet, Schema, ValidationMode, Validator};
-use kubernetes_cedar_authorizer::cvc5;
+use kca_symcc::cvc5;
 use testcases::case::{case_files, load_files, PolicySet, Request, Run};
 use testcases::sar::{self, Decision};
 

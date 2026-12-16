@@ -4,18 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
-[lib]
-name = "kubernetes_cedar_authorizer"
-
 [[bin]]
 name = "kubernetes-cedar-authorizer"
 path = "src/main.rs"
 
 [dependencies]
 kca-core = { path = "../core" }
+kca-symcc = { path = "../symcc" }
 axum = { workspace = true }
 axum-server = { workspace = true }
-cedar-policy-symcc = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry-otlp = { workspace = true }
 opentelemetry-stdout = { workspace = true }
