@@ -61,7 +61,7 @@ A read never gets conditions. The read path:
 - an open read with no permit is `Fails` (contradictory selectors cannot allow);
 - without a runtime or an oracle, both answers are `NoAnswer`.
 
-**One addition beyond `7-reads`** (owner ruling 2): a type the schema gives no `namespace` is cluster-scoped, so a read of it has no namespace. Before, it had the unknown namespace of a read in all namespaces (`kubernetes.rs`, `build_partial`). A request that names a namespace for such a type does not build, which is a Deny. `tests/cluster_scoped_reads.rs` (3) covers this, and its main test fails with the change reverted.
+**One addition beyond `7-reads`** (owner ruling 2; I took the fix path, not the Deny-with-a-follow-up path): a type the schema gives no `namespace` is cluster-scoped, so a read of it has no namespace. Before, it had the unknown namespace of a read in all namespaces (`kubernetes.rs`, `build_partial`). A request that names a namespace for such a type does not build, which is a Deny. `tests/cluster_scoped_reads.rs` (3) covers this, and its main test fails with the change reverted.
 
 ## 4. The 33-case table, now 34 (owner ruling of 08:35)
 
@@ -80,7 +80,7 @@ Before (#25): 33 cases, live 6, ignored 12, vacuous 15. After: 34 cases, **live 
 - `oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the`
 
 **Vacuous → live with the expected answer (5, all no_opinion):**
-- `a-node-cannot-get-other-nodes` (through the cluster-scoped change)
+- `a-node-cannot-get-other-nodes` (through the cluster-scoped change; no case that expects Allow for a cluster-scoped read changed, and `a-node-can-only-get-its-own-node-object` went from ignored to live Allow)
 - `node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is`
 - `contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr`
 - `contour-cannot-list-secrets-cluster-wide-if-confidential-sec`
@@ -110,7 +110,7 @@ The first five are the lost support of `FOLLOWUPS.md` 10.
 
 ## 5. Mutants (log `impl/PR8_mutants.log`)
 
-All 14 were killed. They are deterministic: each is a fixed edit to the source, followed by a run of the targets named.
+All 15 were killed. They are deterministic: each is a fixed edit to the source, followed by a run of the targets named.
 
 | Mutant | Rule | Failing tests |
 |---|---|---|
@@ -128,6 +128,7 @@ All 14 were killed. They are deterministic: each is a fixed edit to the source, 
 | a cluster-scoped type gets an unknown namespace | ruling 2 | table cases `a-node-can-only-get-its-own-node-object` and `a-node-cannot-get-other-nodes`; `a_read_of_a_cluster_scoped_type_has_no_namespace` |
 | the webhook without a solver answers Holds | no solver | `without_a_solver_a_read_that_needs_one_is_never_allowed` |
 | a read gets conditions | no conditions | 3 in `reads`, and 7 table cases |
+| the subset check is off (the permit query never holds) | ruling 3 | table cases `contour-can-list-secrets-with-a-clearancelevel-cluster-wide`, `node-1-can-watch-its-own-pods…`, `oidc-foo-can-watch-public-secrets…` |
 
 ## 6. Local flow
 
