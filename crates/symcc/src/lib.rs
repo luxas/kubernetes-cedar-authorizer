@@ -331,7 +331,8 @@ impl<Source: SolverSource> SymccOracle<Source> {
         }
         let permit = match &queries.permit {
             // no permit that is not false: nothing allows the read. The query "the selection implies a permit" would hold for a
-            // selection that matches no object (contradictory selectors) and Allow it with no grant at all
+            // selection that matches no object (contradictory selectors) and Allow it with no grant at all. With an open permit the
+            // same empty selection is Allow (every object of it is permitted, vacuously): a read of no object, so no access either way
             Ok(_) if open.permits.is_empty() => QueryAnswer::Fails,
             Ok((selected, permits)) => self.run(Query::Permit(selected, permits), deadline).await,
             Err(()) => QueryAnswer::NoAnswer,
