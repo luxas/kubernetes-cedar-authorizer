@@ -9,11 +9,8 @@
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
 
-#[path = "../src/cvc5.rs"]
-mod cvc5;
-#[path = "support/server.rs"]
-mod server;
-
+use crate::cvc5;
+use crate::support::server;
 use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
 use kubernetes_cedar_authorizer::k8s_authorizer::{
     SubjectAccessReview, SubjectAccessReviewConditionEffect, SubjectAccessReviewStatus,
