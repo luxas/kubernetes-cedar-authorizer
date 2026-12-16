@@ -1,11 +1,11 @@
 // Conditions on the request body and on the stored object, on scalar fields: secret.type.
-// (A condition on a map key, such as labels or data, needs has(map['key']) in CEL, which is not valid CEL.)
+// (No policy has a condition on a data key: the cases that need one are pending.)
 
 // Create a secret of type Opaque.
 permit(
     principal is k8s::User,
     action == k8s::Action::"create",
-    resource is core::secrets
+    resource is core::Secret
 ) when {
     principal.groups.contains("writers") &&
     resource has request.v1.type &&
@@ -16,7 +16,7 @@ permit(
 permit(
     principal is k8s::User,
     action == k8s::Action::"update",
-    resource is core::secrets
+    resource is core::Secret
 ) when {
     principal.groups.contains("writers") &&
     resource has stored.v1.type &&
@@ -27,13 +27,11 @@ permit(
 permit(
     principal is k8s::User,
     action == k8s::Action::"delete",
-    resource is core::secrets
+    resource is core::Secret
 ) when {
     principal.groups.contains("writers") &&
     resource has stored.v1.type &&
     resource.stored.v1.type != "kubernetes.io/basic-auth"
 };
 
-// Not here: a forbid with a condition on the request body. The CEL translation of the old core fails
-// on it ("unexpected internal error compiling expression") and then fails every create (case
-// cond-forbid-request-body, pending).
+// Not here: a forbid with a condition on the request body (case cond-forbid-request-body, pending).

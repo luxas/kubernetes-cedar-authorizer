@@ -34,7 +34,7 @@ struct Args {
     #[arg(
         long,
         env = "NODE_IMAGE",
-        default_value = "kindest/node:luxas_conditional_authz_4_latest"
+        default_value = "kindest/node:v1.38.0-rc.0-conditional-authorization"
     )]
     node_image: String,
     /// glob of case files (default: cases/old/*.yaml)
@@ -95,9 +95,7 @@ async fn run(args: Args) -> Result<u8> {
         return Ok(0);
     }
 
-    let schema = Path::new(E2E)
-        .join("..")
-        .join("localdev/mount/e2e.cedarschema");
+    let schema = Path::new(E2E).join("policies/old/schema.cedarschema");
     let mut cl = cluster::Cluster::new(
         &args.workdir,
         &args.cluster_name,

@@ -1,0 +1,55 @@
+// The schema of the kind end-to-end cases, in the shape the webhook reads, with the annotations that map
+// the resources to the entity types. It describes only what the policy sets under policies/old need.
+
+namespace meta {
+  type Labels = { "owner"?: String };
+  type ObjectMeta = { "name"?: String, "labels"?: Labels };
+  type Extra = {};
+}
+
+namespace k8s {
+  entity User = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra };
+  entity ServiceAccount = {
+    "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra,
+    "serviceAccountNamespace": String, "serviceAccountName": String
+  };
+  entity Node = { "username": String, "groups": Set<String>, "uid"?: String, "extra": meta::Extra, "nodeName": String };
+
+  action "create", "update", "delete", "get", "list", "watch" appliesTo {
+    principal: [User, ServiceAccount, Node],
+    resource: [core::Secret, core::ConfigMap, core::ServiceAccountToken],
+    context: {}
+  };
+  action "patch" in ["update"] appliesTo {
+    principal: [User, ServiceAccount, Node], resource: [core::Secret, core::ConfigMap], context: {}
+  };
+  action "deletecollection" in ["delete"] appliesTo {
+    principal: [User, ServiceAccount, Node], resource: [core::Secret, core::ConfigMap], context: {}
+  };
+}
+
+@apiGroup("")
+namespace core {
+  type SecretV1 = { "metadata"?: meta::ObjectMeta, "type"?: String };
+  type VersionedSecret = { "v1"?: SecretV1 };
+  @resource("secrets")
+  entity Secret = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedSecret, "stored"?: VersionedSecret
+  };
+
+  type ConfigMapV1 = { "metadata"?: meta::ObjectMeta };
+  type VersionedConfigMap = { "v1"?: ConfigMapV1 };
+  @resource("configmaps")
+  entity ConfigMap = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String,
+    "request"?: VersionedConfigMap, "stored"?: VersionedConfigMap
+  };
+
+  // serviceaccounts/token: the policies only use the principal and the resource type.
+  @resource("serviceaccounts")
+  @subresource("token")
+  entity ServiceAccountToken = {
+    "apiGroup": String, "resource": String, "subresource"?: String, "namespace"?: String, "name"?: String
+  };
+}

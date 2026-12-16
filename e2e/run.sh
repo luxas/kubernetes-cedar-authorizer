@@ -2,7 +2,7 @@
 # Builds the webhook image and runs the end-to-end cases (see README.md). Extra arguments go to the harness (e2e/src/main.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NODE_IMAGE="${NODE_IMAGE:-kindest/node:luxas_conditional_authz_4_latest}"
+NODE_IMAGE="${NODE_IMAGE:-kindest/node:v1.38.0-rc.0-conditional-authorization}"
 if ! docker image inspect "${NODE_IMAGE}" >/dev/null 2>&1; then
   echo "node image ${NODE_IMAGE} not found: run 'make node-image' first" >&2
   exit 2

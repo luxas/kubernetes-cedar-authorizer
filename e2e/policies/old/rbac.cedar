@@ -1,12 +1,11 @@
 // Policies without conditions on the request body: the guide's RBAC-like examples. They only use the
-// principal, the action and the resource type: the old core cannot validate a policy that compares
-// resource.name or resource.namespace with the generated schema, and then answers HTTP 500 to every request.
+// principal, the action and the resource type.
 
 // Members of cm-readers can read configmaps.
 permit(
     principal is k8s::User,
     action in [k8s::Action::"get", k8s::Action::"list"],
-    resource is core::configmaps
+    resource is core::ConfigMap
 ) when {
     principal.groups.contains("cm-readers")
 };
@@ -15,25 +14,25 @@ permit(
 permit(
     principal is k8s::User,
     action == k8s::Action::"get",
-    resource is core::configmaps
+    resource is core::ConfigMap
 ) when {
     principal.username like "e2e-ci-*"
 };
 
-// A subresource (case rbac-subresource-token-create-allowed is pending, see its reason).
+// A subresource.
 permit(
     principal is k8s::User,
     action == k8s::Action::"create",
-    resource is core::serviceaccounts_token
+    resource is core::ServiceAccountToken
 ) when {
     principal.username == "e2e-token-requester"
 };
 
-// A forbid (case rbac-forbid-beats-rbac-grant is pending: the old core answers NoOpinion for a forbid).
+// A forbid.
 forbid(
     principal is k8s::User,
     action,
-    resource is core::configmaps
+    resource is core::ConfigMap
 ) when {
     principal.username == "e2e-denied"
 };
@@ -42,7 +41,7 @@ forbid(
 permit(
     principal is k8s::User,
     action == k8s::Action::"delete",
-    resource is core::configmaps
+    resource is core::ConfigMap
 ) when {
     principal.groups.contains("cm-deleters")
 };

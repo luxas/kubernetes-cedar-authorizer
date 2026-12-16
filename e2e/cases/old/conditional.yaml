@@ -196,10 +196,7 @@ cases:
   groups:
   - writers
   status: pending
-  reason: the old translation emits has(map['key']) for hasTag, which is not valid
-    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
-    so the API server never allows it; with such a forbid loaded the old core answers
-    HTTP 500 to every create
+  reason: "no policy in policies/old/conditional.cedar has a condition on a data key yet (the old translation to CEL could not express one, so none was written)"
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
   steps:
@@ -217,6 +214,4 @@ cases:
   groups:
   - writers
   status: pending
-  reason: the old translation emits has(map['key']) for hasTag, which is not valid
-    CEL ("invalid argument to has() macro", checked with a ValidatingAdmissionPolicy),
-    so the API server never allows it
+  reason: "no policy in policies/old/conditional.cedar has a condition on a data key yet (the old translation to CEL could not express one, so none was written)"
