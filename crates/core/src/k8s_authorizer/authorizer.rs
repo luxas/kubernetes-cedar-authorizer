@@ -1,11 +1,7 @@
-use std::collections::HashMap;
-use std::fmt::Display;
-
-use crate::cedar_authorizer::kube_invariants;
+use std::fmt::{Debug, Display};
 
 use super::err::AuthorizerError;
-use cedar_policy_core::ast::EntityUID;
-use k8s_apiserver_authz::Attributes;
+use k8s_apiserver_authz::{Attributes, SubjectAccessReviewCondition};
 
 pub trait KubernetesAuthorizer: Sync {
     /// Determines whether the request is authorized.
@@ -103,12 +99,9 @@ impl Response {
             errors: errors.into_iter().collect(),
         }
     }
-    pub fn conditional(
-        policies: kube_invariants::PolicySet,
-        unknown_jsonpaths_to_uid: HashMap<String, EntityUID>,
-    ) -> Self {
+    pub fn conditional(conditions: Vec<SubjectAccessReviewCondition>) -> Self {
         Self {
-            decision: Decision::Conditional(policies, unknown_jsonpaths_to_uid),
+            decision: Decision::Conditional(conditions),
             reason: Default::default(),
             errors: Default::default(),
         }
@@ -118,7 +111,9 @@ impl Response {
 #[derive(Debug, PartialEq)]
 pub enum Decision {
     Allow,
-    Conditional(kube_invariants::PolicySet, HashMap<String, EntityUID>),
+    /// The request is allowed if the conditions hold for the object of the request: every condition in the
+    /// form the SubjectAccessReview carries it.
+    Conditional(Vec<SubjectAccessReviewCondition>),
     Deny,
     NoOpinion,
 }
@@ -127,10 +122,10 @@ impl Display for Decision {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Decision::Allow => write!(f, "Decision::Allow"),
-            Decision::Conditional(policies, unknown_jsonpaths_to_uid) => write!(
-                f,
-                r#"Decision::Conditional: {policies} ({unknown_jsonpaths_to_uid:?})"#
-            ),
+            Decision::Conditional(conditions) => {
+                let ids: Vec<&str> = conditions.iter().map(|c| c.id.as_str()).collect();
+                write!(f, "Decision::Conditional: {ids:?}")
+            }
             Decision::Deny => write!(f, "Decision::Deny"),
             Decision::NoOpinion => write!(f, "Decision::NoOpinion"),
         }

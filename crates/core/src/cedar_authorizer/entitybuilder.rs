@@ -4,11 +4,10 @@ use cedar_policy_core::{
     ast::{Eid, EntityType, EntityUID, Literal, Name, Value},
     tpe::entities::PartialEntity,
 };
-use k8s_openapi::apimachinery::pkg::apis::meta::v1 as metav1;
 use smol_str::{SmolStr, ToSmolStr};
 use uuid::Uuid;
 
-use kca_schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
+use crate::names::{ENTITY_OBJECTMETA, MAP_STRINGSTRINGSET};
 
 // One generator for each thread, and so for each test (the test harness runs every test on a thread of its own):
 // the uuids of a test do not depend on the tests that run at the same time.
@@ -204,29 +203,6 @@ impl IntoValueWithEntities for HashSet<SmolStr> {
     }
 }
 
-impl IntoValueWithEntities for BTreeMap<String, String> {
-    fn into_value_with_entities(
-        self,
-    ) -> (
-        Option<Value>,
-        HashMap<EntityUID, PartialEntity>,
-        HashMap<String, EntityUID>,
-    ) {
-        EntityBuilder::new()
-            .with_attr(
-                "keys",
-                self.keys().map(|s| s.into()).collect::<HashSet<_>>(),
-            )
-            .with_tags(
-                self.into_iter()
-                    .map(|(k, v)| (k.into(), v.into()))
-                    .collect(),
-            )
-            .build(MAP_STRINGSTRING.0.name())
-            .into_value_with_entities()
-    }
-}
-
 impl IntoValueWithEntities for BTreeMap<String, Vec<String>> {
     fn into_value_with_entities(
         self,
@@ -246,7 +222,7 @@ impl IntoValueWithEntities for BTreeMap<String, Vec<String>> {
                     .map(|(k, v)| (k.into(), v.into()))
                     .collect(),
             )
-            .build(MAP_STRINGSTRINGSET.0.name())
+            .build(MAP_STRINGSTRINGSET.clone())
             .into_value_with_entities()
     }
 }
@@ -265,7 +241,10 @@ impl<T: IntoValueWithEntities> IntoValueWithEntities for Option<T> {
     }
 }
 
-impl IntoValueWithEntities for &metav1::ObjectMeta {
+/// The metadata of an object. The engine never has its value: it is unknown or not set, so the type has no value.
+pub enum ObjectMeta {}
+
+impl IntoValueWithEntities for ObjectMeta {
     fn into_value_with_entities(
         self,
     ) -> (
@@ -273,14 +252,7 @@ impl IntoValueWithEntities for &metav1::ObjectMeta {
         HashMap<EntityUID, PartialEntity>,
         HashMap<String, EntityUID>,
     ) {
-        EntityBuilder::new()
-            .with_attr("labels", self.labels.clone())
-            .with_attr("annotations", self.annotations.clone())
-            .with_attr("finalizers", self.finalizers.clone())
-            .with_attr("uid", self.uid.as_ref().map(|s| s.to_smolstr()))
-            .with_attr("deleted", self.deletion_timestamp.is_some())
-            .build(ENTITY_OBJECTMETA.name.name())
-            .into_value_with_entities()
+        match self {}
     }
 }
 
@@ -306,9 +278,9 @@ pub trait HasUnknownType {
     fn unknown_type() -> Name;
 }
 
-impl HasUnknownType for &metav1::ObjectMeta {
+impl HasUnknownType for ObjectMeta {
     fn unknown_type() -> Name {
-        "meta::V1ObjectMeta".parse().unwrap()
+        ENTITY_OBJECTMETA.clone()
     }
 }
 

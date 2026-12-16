@@ -1,0 +1,13 @@
+//! The authorization engine of the webhook. It has no HTTP, no files, no process and no Kubernetes client.
+//!
+//! - [`k8s_authorizer`]: the interface. A [`k8s_authorizer::KubernetesAuthorizer`] gets the attributes of a
+//!   request and gives a [`k8s_authorizer::Response`]. Nothing of the interface names a Cedar type.
+//! - [`review`]: the answer to a SubjectAccessReview, from any authorizer.
+//! - [`cedar_authorizer`]: the authorizer that decides with Cedar policies. It needs a solver for the requests
+//!   that are decided from their selectors; the caller provides the solver process.
+
+pub mod cedar_authorizer;
+pub mod k8s_authorizer;
+mod names;
+pub mod review;
+pub(crate) mod util;
