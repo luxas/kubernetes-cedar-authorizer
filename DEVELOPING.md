@@ -10,7 +10,7 @@ The tests that use the solver fail with a clear message if cvc5 is missing or ha
 cargo test --locked --all-targets
 ```
 
-The integration tests under `tests/` start the real binary over TLS (they need `openssl` and `curl`):
+The integration tests under `tests/` start the real binary over TLS:
 `tests/integration/authorize_cases.rs` sends 33 SubjectAccessReviews from `tests/integration/data/authorize_cases.yaml`
 and checks the answers, and `tests/integration/http_contract.rs` checks the probes and the request and response shape.
 The end-to-end tests on kind are described in [e2e/README.md](./e2e/README.md) (`make e2e`).
