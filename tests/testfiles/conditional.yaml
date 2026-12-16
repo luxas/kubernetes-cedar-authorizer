@@ -350,7 +350,7 @@ cases:
           ? (''danger'' in object.data) : false) : false) : false) : false) : false)
           : false) : false)'
       - id: policy5
-        effect: DenyRequest
+        effect: DenyNoOpinion
         type: k8s.io/authorization-cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
@@ -380,7 +380,7 @@ cases:
             true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
           };
       - id: policy5
-        effect: DenyRequest
+        effect: DenyNoOpinion
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           forbid(
@@ -423,7 +423,7 @@ cases:
           ? (''danger'' in object.data) : false) : false) : false) : false) : false)
           : false) : false)'
       - id: policy5
-        effect: DenyRequest
+        effect: DenyNoOpinion
         type: k8s.io/authorization-cel
         condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
           ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
@@ -453,7 +453,7 @@ cases:
             true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
           };
       - id: policy5
-        effect: DenyRequest
+        effect: DenyNoOpinion
         type: cedarpolicy.com/authorization-cedar
         condition: |-
           forbid(
@@ -466,9 +466,6 @@ cases:
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role
     that grants the create allows it
-  status: pending
-  reason: a forbid that is still a condition is sent with the effect DenyRequest, so the API server denies the
-    create without asking RBAC
   user: e2e-w10
   groups:
   - writers
