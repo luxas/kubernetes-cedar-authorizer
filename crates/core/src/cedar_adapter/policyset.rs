@@ -19,7 +19,8 @@ use itertools::Itertools;
 /// PolicySet is a newtype wrapping Cedar's ast::PolicySet, but adding three important invariants:
 /// 1. Deny policies must never error, i.e. arithmetic and extension function calls cannot be used.
 /// 2. Using "is k8s::Resource" in a policy is disallowed, as it would fail to match typed resources like "core::pods".
-/// 3. Only static policies are allowed for now, i.e. policies that do not contain any slots.
+/// 3. Only static policies are allowed for now, i.e. policies that do not contain any slots. A template is refused,
+///    linked or not.
 ///
 /// In addition, this policy set rewrites policies to be compatible with Typed Partial Evaluation, for use-cases where
 /// some attributes are unknown, but some are known, using the rewrite documented in:
@@ -33,6 +34,11 @@ pub struct PolicySet {
 
 impl PolicySet {
     pub fn new(policies: &ast::PolicySet, schema: Arc<super::Schema>) -> Result<Self, SchemaError> {
+        // INVARIANT: Make sure that there are no templates. `policies()` yields only linked policies, so an
+        // unlinked template would otherwise load and never apply (a forbid template would not forbid).
+        if let Some(template) = policies.templates().map(|t| t.id()).min() {
+            return Err(SchemaError::PolicyIsNotStatic(template.clone()));
+        }
         for p in policies.policies() {
             // INVARIANT: Make sure that no deny policies could error.
             if p.effect() == ast::Effect::Forbid && Self::expr_could_error(&p.condition()) {
@@ -366,6 +372,23 @@ mod test {
         assert!(
             load(r#"forbid(principal, action, resource) when { principal has username };"#).is_ok()
         );
+    }
+
+    /// A template is refused: unlinked, it would never apply.
+    #[test]
+    fn a_template_is_refused() {
+        use super::SchemaError;
+
+        for template in [
+            r#"permit(principal == ?principal, action, resource);"#,
+            r#"forbid(principal, action, resource in ?resource);
+            permit(principal, action, resource);"#,
+        ] {
+            assert!(
+                matches!(load(template), Err(SchemaError::PolicyIsNotStatic(_))),
+                "{template}"
+            );
+        }
     }
 
     #[test]

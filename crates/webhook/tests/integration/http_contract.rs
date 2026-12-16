@@ -174,3 +174,71 @@ when {{ principal.username == "e2e-reader" && {condition} }};"#
         assert_eq!(body, expected, "{file}");
     }
 }
+
+/// A residual forbid that the engine cannot read (here a Bool attribute of the object, read without a
+/// comparison) is answered with HTTP 500, not read as false: a forbid read as false would let the permit allow.
+#[test]
+fn a_forbid_on_a_bool_attribute_of_the_object_is_a_500() {
+    cvc5::require_cvc5();
+    let policies = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("forbid-on-a-bool.cedar");
+    std::fs::write(
+        &policies,
+        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps)
+when { principal.username == "e2e-writer" };
+forbid(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps)
+when { resource has request.v1.immutable && resource.request.v1.immutable };"#,
+    )
+    .unwrap();
+    let server = server::Server::start_with(std::path::Path::new(server::SCHEMA), &policies, &[]);
+    let (code, body) = post_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("e2e-writer".into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("create".into()),
+                version: Some("v1".into()),
+                resource: Some("configmaps".into()),
+                namespace: Some("default".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 500, "{body}");
+    assert_eq!(body, "Unexpected residual form");
+}
+
+/// A residual permit whose value is true when its unknowns are ignored is still a condition, not an allow: only
+/// a permit that partial evaluation satisfied allows outright.
+#[test]
+fn a_residual_permit_that_folds_to_true_is_conditional() {
+    cvc5::require_cvc5();
+    let policies = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("folds-to-true.cedar");
+    std::fs::write(
+        &policies,
+        r#"permit(principal is k8s::User, action == k8s::Action::"create", resource is core::configmaps)
+when { principal.username == "e2e-writer" &&
+  ((resource has request.v1.data && resource.request.v1.data.hasTag("a")) || true) };"#,
+    )
+    .unwrap();
+    let server = server::Server::start_with(std::path::Path::new(server::SCHEMA), &policies, &[]);
+    let (code, body) = post_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("e2e-writer".into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("create".into()),
+                version: Some("v1".into()),
+                resource: Some("configmaps".into()),
+                namespace: Some("default".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 200, "{body}");
+    let (_, answer) = Answer::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!answer.status.allowed, "{body}");
+    assert!(answer.conditions_chain.is_some(), "{body}");
+    assert!(body.contains(r#"hasTag(\"a\"))) || true"#), "{body}");
+}

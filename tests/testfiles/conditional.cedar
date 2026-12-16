@@ -65,3 +65,13 @@ forbid(
     resource.request.v1.data.hasTag("danger") &&
     resource.request.v1.data.getTag("danger") == "1"
 };
+
+// A permit that does not read the object, beside the forbid above: the answer is conditional on the forbid, with
+// the permit written as true.
+permit(
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-w11"
+};

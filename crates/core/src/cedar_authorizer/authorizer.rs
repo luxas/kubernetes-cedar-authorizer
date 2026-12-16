@@ -778,20 +778,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 // TODO: Add all policies that allowed the action as reason?
                 Ok(Response::allow().with_errors(errors))
             }
-            // Semantics:
-            // - If there are any true denies, deny.
-            // (- If there are any folded true denies, deny.)
-            // We can add this optimization later.
-            // - If there are any residual denies (that do not fold to false), conditional
-            // TODO: Should we give full context here; i.e. including foldable residual forbid policies?
-            // In the beginning, we do not do this, but keep things simple.
-            // The permit policies could potentially just be folded into "true", if there is at least one true.
-            // - If there are any true allows, allow.
-            // - NOTE: Do not fold allows to true, only to false.
-            // - If there are any residual allows (that do not fold to false), conditional
-            //   At this point, it is known that there are no residual denies.
-            // - Otherwise (only false denies and allows, or none), no opinion.
-            // TODO: Maybe we want still to fold here too?
+            // The rule is in `crate::decision`.
             _ => {
                 match self
                     .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
