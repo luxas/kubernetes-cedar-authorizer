@@ -20,10 +20,11 @@ fn readyz_answers_200() {
 }
 
 #[test]
-fn a_body_that_is_not_json_is_a_client_error() {
+fn a_body_that_is_not_json_is_a_bad_request() {
     let server = server::Server::start(&[]);
     let (code, _) = server.post("/authorize", "this is not json");
-    assert!((400..500).contains(&code), "HTTP {code}");
+    // the axum `Json` extractor answers a syntax error with 400
+    assert_eq!(code, 400);
 }
 
 #[test]
