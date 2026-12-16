@@ -89,7 +89,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
     fn construct_principal(user: &UserInfo) -> Result<BuiltEntity, AuthorizerError> {
         // If the principal is any, it must match any user and use partial evaluation. Disregard any existing attributes.
-        if UserInfo::is_any_username(&user.name) {
+        if crate::reading::is_any_username(&user.name) {
             return Ok(EntityBuilder::new().build(PRINCIPAL_UNAUTHENTICATEDUSER.clone()));
         }
 
@@ -249,11 +249,8 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
                                 match &resource_attrs.api_version {
                                     StarWildcardStringSelector::Exact(api_version) => {
-                                        let api_group_version: SmolStr = if api_group.is_empty() {
-                                            api_version.to_smolstr()
-                                        } else {
-                                            format!("{api_group}/{api_version}").into()
-                                        };
+                                        let api_group_version =
+                                            api_group_version(api_group, api_version);
 
                                         // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
                                         // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
@@ -787,7 +784,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                 } else {
                     // An exact group and resource gets here only when the action has no object to put conditions
                     // on (get, impersonate, a custom verb); else the request is not exact enough.
-                    let why = if resource_attrs.is_typed_resource()
+                    let why = if crate::reading::is_typed_resource(resource_attrs)
                         && !action_capability.has_request_object()
                         && !action_capability.has_stored_object()
                     {
@@ -820,7 +817,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                     .get_action_capabilities(&K8S_NS, &action_str);
                 if action_capability.supports_selectors(resource_attrs) {
                     // Populate the resource attributes from the field selectors, if present.
-                    resource_attrs.default_from_selectors()?;
+                    crate::reading::default_from_selectors(resource_attrs)?;
                 } else {
                     resource_attrs.field_selector = None;
                     resource_attrs.label_selector = None;
@@ -1006,8 +1003,23 @@ fn get_kind_from_record(
         })
 }
 
+/// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
+fn api_group_version(api_group: &str, api_version: &str) -> SmolStr {
+    if api_group.is_empty() {
+        api_version.to_smolstr()
+    } else {
+        format!("{api_group}/{api_version}").into()
+    }
+}
+
 #[cfg(test)]
 mod test {
+    #[test]
+    fn the_api_version_names_the_group_unless_it_is_the_core_group() {
+        assert_eq!(super::api_group_version("", "v1"), "v1");
+        assert_eq!(super::api_group_version("apps", "v1"), "apps/v1");
+    }
+
     use crate::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
     use cedar_policy_symcc::solver::LocalSolver;
 
