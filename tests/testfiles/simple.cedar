@@ -173,10 +173,19 @@ permit (
 
 // CEL Condition: request.verb == "get" && request.resource.apiGroup == "" && request.resource.resource == "pods"
 
-// scheduledwatch may watch the pods that are scheduled: the ones that have a node name.
+// scheduledwatch may watch the pods that are scheduled: the ones that have a spec, which in this schema always has a
+// node name (spec.nodeName is required).
 permit (
     principal is k8s::User,
     action == k8s::Action::"watch",
     resource is core::pods
 )
 when { principal.username == "scheduledwatch" && resource has stored.v1.spec };
+
+// anylabel may list the secrets that have labels, whatever they are.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::secrets
+)
+when { principal.username == "anylabel" && resource has stored.metadata.labels };

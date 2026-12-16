@@ -738,3 +738,59 @@ cases:
           values:
           - supersecret
   answer: allow
+- id: scheduledwatch-cannot-watch-the-pods-of-other-nodes
+  title: scheduledwatch cannot watch with spec.nodeName!=node-1 - that also selects the pods without a node name
+  sar:
+    user: scheduledwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: NotIn
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: anylabel-can-list-the-secrets-that-have-a-label
+  title: anylabel can list with a label selector foo (Exists) - every selected secret has labels
+  sar:
+    user: anylabel
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: default
+      name: ''
+      labelSelector:
+        requirements:
+        - key: foo
+          operator: Exists
+  answer: allow
+- id: anylabel-cannot-list-with-a-label-notin
+  title: anylabel cannot list with the label selector foo NotIn (x) - that also selects the secrets without labels
+  sar:
+    user: anylabel
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: default
+      name: ''
+      labelSelector:
+        requirements:
+        - key: foo
+          operator: NotIn
+          values:
+          - x
+  answer: no_opinion
