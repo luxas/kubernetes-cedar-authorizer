@@ -108,12 +108,28 @@ fn directory(test: &str) -> PathBuf {
 /// Starts the server on a loopback port, with the CA `ca` as client CA (or none), and returns its
 /// address and the directory of the certificates. `ca.crt` also signs the server certificate.
 async fn start(test: &str, with_client_ca: bool, counters: bool) -> (SocketAddr, PathBuf) {
+    start_with_client_cas(test, with_client_ca.then_some(&["ca"][..]), counters).await
+}
+
+/// As `start`, with the certificates of several CAs (`ca`, `other`, `third`) as the client CA bundle.
+async fn start_with_client_cas(
+    test: &str,
+    client_cas: Option<&[&str]>,
+    counters: bool,
+) -> (SocketAddr, PathBuf) {
     let dir = directory(test);
     make_ca_and_client(&dir, "ca");
     make_ca_and_client(&dir, "other");
+    make_ca_and_client(&dir, "third");
     sign(&dir, "ca", "server", "subjectAltName=IP:127.0.0.1\n");
     std::fs::write(dir.join("schema.cedarschema"), common::SCHEMA).unwrap();
     std::fs::write(dir.join("policies.cedar"), common::POLICIES).unwrap();
+    let bundle: String = client_cas
+        .unwrap_or_default()
+        .iter()
+        .map(|ca| std::fs::read_to_string(dir.join(format!("{ca}.crt"))).unwrap())
+        .collect();
+    std::fs::write(dir.join("clients.crt"), bundle).unwrap();
     let environment = [
         ("TLS_CERT_PATH", dir.join("server.crt")),
         ("TLS_KEY_PATH", dir.join("server.key")),
@@ -127,7 +143,7 @@ async fn start(test: &str, with_client_ca: bool, counters: bool) -> (SocketAddr,
             .map(|(_, value)| value.display().to_string())
     })
     .unwrap();
-    cfg.client_ca_file = with_client_ca.then(|| dir.join("ca.crt"));
+    cfg.client_ca_file = client_cas.map(|_| dir.join("clients.crt"));
     cfg.debug_counters = counters;
     let tls = server::tls_config(&cfg).unwrap();
     let svc = Arc::new(service::Service::new(
@@ -269,6 +285,7 @@ async fn counters_answer_when_switched_on_and_without_a_ca_no_client_certificate
 #[test]
 fn the_limits_are_the_documented_ones() {
     assert_eq!(server::MAXIMUM_BODY_BYTES, 8 * 1024 * 1024);
+    assert_eq!(server::MAXIMUM_BUFFERED_BYTES, 32 * 1024 * 1024);
     assert_eq!(server::MAXIMUM_CONNECTIONS, 256);
     assert_eq!(server::HANDSHAKE_TIMEOUT, Duration::from_secs(10));
     assert_eq!(server::HEADER_TIMEOUT, Duration::from_secs(10));
@@ -394,4 +411,127 @@ async fn idle_connections_are_closed_after_the_timeouts() {
             "{what}: closed after {elapsed:?}"
         );
     }
+}
+
+/// A bundle of client CAs: a client of the second CA is served, one of a third CA is not.
+#[tokio::test]
+async fn every_ca_of_the_client_bundle_is_trusted() {
+    let (address, dir) = start_with_client_cas("bundle", Some(&["ca", "other"]), false).await;
+    for client in ["ca", "other"] {
+        let line = request(
+            address,
+            &connector(&dir, Some(client)),
+            "GET /readyz HTTP/1.1",
+        )
+        .await;
+        assert_eq!(
+            line.as_deref(),
+            Some("HTTP/1.1 200 OK"),
+            "client of {client}"
+        );
+    }
+    let refused = request(
+        address,
+        &connector(&dir, Some("third")),
+        "GET /readyz HTTP/1.1",
+    )
+    .await;
+    assert_eq!(refused, None);
+}
+
+/// An announced length of exactly the limit is read and answered like any other body, not 413.
+#[tokio::test]
+async fn a_body_of_exactly_the_limit_is_read() {
+    let (address, dir) = start("exact", true, false).await;
+    let mut tls = connect(address, &connector(&dir, Some("ca")))
+        .await
+        .unwrap();
+    let head = format!(
+        "POST /authorize HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n",
+        server::MAXIMUM_BODY_BYTES
+    );
+    tls.write_all(head.as_bytes()).await.unwrap();
+    tls.write_all(&vec![b' '; server::MAXIMUM_BODY_BYTES])
+        .await
+        .unwrap();
+    let line = tokio::time::timeout(Duration::from_secs(20), async {
+        let mut buffer = [0u8; 64];
+        let n = tls.read(&mut buffer).await.unwrap();
+        String::from_utf8_lossy(&buffer[..n])
+            .lines()
+            .next()
+            .map(str::to_string)
+    })
+    .await
+    .unwrap();
+    // white space is no review
+    assert_eq!(line.as_deref(), Some("HTTP/1.1 400 Bad Request"));
+}
+
+/// Bodies in flight are bounded in total: while announced bodies hold the whole budget, a request
+/// is answered 503 at once, and it is served again when they are gone.
+#[tokio::test]
+async fn the_bodies_in_flight_are_bounded_in_total() {
+    let (address, dir) = start("budget", true, false).await;
+    let client = connector(&dir, Some("ca"));
+    let mut stalled = Vec::new();
+    for _ in 0..server::MAXIMUM_BUFFERED_BYTES / server::MAXIMUM_BODY_BYTES {
+        let mut tls = connect(address, &client).await.unwrap();
+        let head = format!(
+            "POST /authorize HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{{",
+            server::MAXIMUM_BODY_BYTES
+        );
+        tls.write_all(head.as_bytes()).await.unwrap();
+        stalled.push(tls);
+    }
+    // let the server take the reservations
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let small = "POST /authorize HTTP/1.1\r\nContent-Length: 2";
+    let refused = request(address, &client, small).await;
+    assert_eq!(refused.as_deref(), Some("HTTP/1.1 503 Service Unavailable"));
+    // a chunked body announces no length and reserves the whole limit
+    let chunked = request(
+        address,
+        &client,
+        "POST /authorize HTTP/1.1\r\nTransfer-Encoding: chunked",
+    )
+    .await;
+    assert_eq!(chunked.as_deref(), Some("HTTP/1.1 503 Service Unavailable"));
+    drop(stalled);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // the reservations are back: the request is read (and is no review)
+    let mut tls = connect(address, &client).await.unwrap();
+    tls.write_all(format!("{small}\r\nHost: x\r\nConnection: close\r\n\r\n{{}}").as_bytes())
+        .await
+        .unwrap();
+    assert_eq!(
+        status_line(&mut tls).await.as_deref(),
+        Some("HTTP/1.1 400 Bad Request")
+    );
+}
+
+/// With 256 connections that completed the TLS handshake and sent part of a request, the next one is
+/// closed at once.
+#[tokio::test]
+async fn connections_past_the_handshake_count_against_the_limit() {
+    let (address, dir) = start("handshaken", true, false).await;
+    let client = connector(&dir, Some("ca"));
+    let mut open = Vec::new();
+    for _ in 0..server::MAXIMUM_CONNECTIONS {
+        let mut tls = connect(address, &client).await.unwrap();
+        tls.write_all(b"POST /authorize HTTP/1.1\r\nHost: x\r\n")
+            .await
+            .unwrap();
+        open.push(tls);
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let extra = tokio::net::TcpStream::connect(address).await.unwrap();
+    let mut extra = extra;
+    let mut buffer = [0u8; 1];
+    let read = tokio::time::timeout(Duration::from_secs(3), extra.read(&mut buffer)).await;
+    assert!(
+        matches!(read, Ok(Ok(0)) | Ok(Err(_))),
+        "connection {} was not closed: {read:?}",
+        server::MAXIMUM_CONNECTIONS + 1
+    );
 }

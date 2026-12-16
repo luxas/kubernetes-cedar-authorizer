@@ -27,6 +27,12 @@ use tokio_rustls::TlsAcceptor;
 /// The greatest request body: an `AuthorizationConditionsReview` carries two objects, and the API
 /// server accepts objects up to about 3 MiB.
 pub const MAXIMUM_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// The most request-body bytes buffered at once, over all connections. A request reserves the length it
+/// announces (the cap, if it announces none) before its body is read and gives it back after the reply;
+/// a request that finds too little left is answered 503 at once. Reading a body in several chunks
+/// copies it once, so the bodies take at most twice this much memory (64 MiB), well inside the 256 Mi of
+/// the static pod (`localdev/webhook-static-pod.yaml`) with the process itself and the evaluations.
+pub const MAXIMUM_BUFFERED_BYTES: usize = 32 * 1024 * 1024;
 /// Connections beyond this many are closed at once.
 pub const MAXIMUM_CONNECTIONS: usize = 256;
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -96,7 +102,11 @@ fn empty(status: u16) -> Response<Full<Bytes>> {
     })
 }
 
-async fn handle(service: Arc<Service>, request: Request<Incoming>) -> Response<Full<Bytes>> {
+async fn handle(
+    service: Arc<Service>,
+    budget: Arc<Semaphore>,
+    request: Request<Incoming>,
+) -> Response<Full<Bytes>> {
     let (parts, body) = request.into_parts();
     let path = parts.uri.path();
     match (&parts.method, path) {
@@ -116,6 +126,11 @@ async fn handle(service: Arc<Service>, request: Request<Incoming>) -> Response<F
             if announced.is_some_and(|length| length > MAXIMUM_BODY_BYTES) {
                 return empty(413);
             }
+            let reserved = announced.unwrap_or(MAXIMUM_BODY_BYTES);
+            // Held until the reply is built, whatever the way out.
+            let Ok(_reservation) = budget.try_acquire_many_owned(reserved as u32) else {
+                return empty(503);
+            };
             let collected = tokio::time::timeout(
                 BODY_TIMEOUT,
                 Limited::new(body, MAXIMUM_BODY_BYTES).collect(),
@@ -154,6 +169,7 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let acceptor = TlsAcceptor::from(Arc::new(tls));
     let connections = Arc::new(Semaphore::new(MAXIMUM_CONNECTIONS));
+    let budget = Arc::new(Semaphore::new(MAXIMUM_BUFFERED_BYTES));
     tokio::pin!(shutdown);
     loop {
         let (stream, _) = tokio::select! {
@@ -173,6 +189,7 @@ pub async fn serve(
         };
         let acceptor = acceptor.clone();
         let service = service.clone();
+        let budget = budget.clone();
         tokio::spawn(async move {
             let _permit = permit;
             let Ok(Ok(tls_stream)) =
@@ -183,7 +200,8 @@ pub async fn serve(
             let io = TokioIo::new(tls_stream);
             let service_fn = hyper::service::service_fn(move |request| {
                 let service = service.clone();
-                async move { Ok::<_, Infallible>(handle(service, request).await) }
+                let budget = budget.clone();
+                async move { Ok::<_, Infallible>(handle(service, budget, request).await) }
             });
             let mut http = hyper::server::conn::http1::Builder::new();
             http.timer(TokioTimer::new())
