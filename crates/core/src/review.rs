@@ -130,6 +130,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_deny_is_denied() {
+        let status = status_of(Ok(Response {
+            decision: Decision::Deny,
+            reason: Default::default(),
+            errors: Default::default(),
+        }))
+        .await;
+        assert!(!status.allowed);
+        assert_eq!(status.denied, Some(true));
+        assert!(status.conditions_chain.is_none());
+    }
+
+    #[tokio::test]
     async fn a_conditional_answer_is_one_condition_set_that_neither_allows_nor_denies() {
         let condition = SubjectAccessReviewCondition {
             id: "policy0".to_string(),

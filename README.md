@@ -232,8 +232,8 @@ Then, follow the [getting started guide]. To build and test the code, see [DEVEL
 
 ## Layout
 
-- `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the attributes of a request, selectors, and the SubjectAccessReview types. Until the engine has a crate of its own, it also holds the webhook's own reading of a review into those attributes (see its crate doc).
-- `crates/core` (`kca-core`): the authorization engine: a request in, a decision out. It decides with Cedar policies; it has no HTTP, no files and no solver process.
+- `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the SubjectAccessReview types.
+- `crates/core` (`kca-core`): the authorization engine: a request in, a decision out. It reads a SubjectAccessReview into the attributes of a request. It decides with Cedar policies; it has no HTTP, no files and no solver process.
 - `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
 - `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`: HTTP, TLS, the files it loads, and the cvc5 process.
 

@@ -78,3 +78,60 @@ impl ConditionFormat {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::k8s_authorizer::SubjectAccessReviewConditionEffect;
+    use cedar_policy_core::extensions::Extensions;
+    use cedar_policy_core::validator::json_schema::Fragment;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_permit_allows_and_a_forbid_denies_without_an_opinion() {
+        let (schema, _) = Fragment::from_cedarschema_str(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(kube_invariants::Schema::new(schema).unwrap());
+        let policies = kube_invariants::PolicySet::from_str(
+            "permit(principal, action, resource);\nforbid(principal, action, resource);",
+            schema,
+        )
+        .unwrap();
+        let conditions = ConditionFormat::Cedar
+            .write(&policies, &HashMap::new())
+            .unwrap();
+        // The order of the chain is the order of the policy set, which is not the order of the text.
+        let mut written: Vec<_> = conditions
+            .iter()
+            .map(|c| {
+                (
+                    c.id.as_str(),
+                    c.effect.clone(),
+                    c.r#type.as_str(),
+                    c.condition.split('(').next().unwrap(),
+                )
+            })
+            .collect();
+        written.sort_by_key(|w| w.0);
+        assert_eq!(
+            written,
+            vec![
+                (
+                    "policy0",
+                    SubjectAccessReviewConditionEffect::Allow,
+                    "cedarpolicy.com/authorization-cedar",
+                    "permit"
+                ),
+                (
+                    "policy1",
+                    SubjectAccessReviewConditionEffect::DenyNoOpinion,
+                    "cedarpolicy.com/authorization-cedar",
+                    "forbid"
+                ),
+            ]
+        );
+    }
+}

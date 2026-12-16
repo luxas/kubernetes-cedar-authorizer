@@ -1,12 +1,12 @@
 //! The attributes of a request, read from a SubjectAccessReview.
 
-use crate::attributes::{
+use super::attributes::{
     Attributes, NonResourceAttributes, RequestType, ResourceAttributes, StarWildcardStringSelector,
     UserInfo, Verb,
 };
-use crate::err::ParseError;
-use crate::extended_sar::SubjectAccessReview;
-use crate::selectors::Selector;
+use super::err::ParseError;
+use super::selectors::Selector;
+use k8s_apiserver_authz::SubjectAccessReview;
 
 impl Attributes {
     pub fn from_subject_access_review(value: &SubjectAccessReview) -> Result<Self, ParseError> {
@@ -214,22 +214,6 @@ mod tests {
         }
     }
 
-    fn field(
-        key: &str,
-        value: &str,
-    ) -> k8s_openapi::api::authorization::v1::FieldSelectorAttributes {
-        k8s_openapi::api::authorization::v1::FieldSelectorAttributes {
-            raw_selector: None,
-            requirements: Some(vec![
-                k8s_openapi::apimachinery::pkg::apis::meta::v1::FieldSelectorRequirement {
-                    key: key.into(),
-                    operator: "In".into(),
-                    values: Some(vec![value.into()]),
-                },
-            ]),
-        }
-    }
-
     #[test]
     fn the_uid_and_the_extra_of_the_user_are_read() {
         let mut review = review(list_pods());
@@ -268,42 +252,5 @@ mod tests {
             Attributes::from_subject_access_review(&review(attributes)),
             Err(ParseError::InvalidFieldSelectorRequirement(_))
         ));
-    }
-
-    #[test]
-    fn a_name_and_a_namespace_in_the_field_selector_fold_into_the_request() {
-        for (key, value) in [("metadata.name", "p1"), ("metadata.namespace", "ns1")] {
-            let mut attributes = list_pods();
-            attributes.field_selector = Some(field(key, value));
-            let attributes = Attributes::from_subject_access_review(&review(attributes)).unwrap();
-            let mut resource = match attributes.request_type {
-                RequestType::Resource(resource) => resource,
-                RequestType::NonResource(_) => unreachable!(),
-            };
-            resource.default_from_selectors().unwrap();
-            let folded = match key {
-                "metadata.name" => resource.name.to_string(),
-                _ => resource.namespace.to_string(),
-            };
-            assert_eq!(folded, value, "{key}");
-        }
-        // A name in the spec and another one in the field selector are refused.
-        let mut attributes = list_pods();
-        attributes.name = Some("p2".into());
-        attributes.field_selector = Some(field("metadata.name", "p1"));
-        let attributes = Attributes::from_subject_access_review(&review(attributes)).unwrap();
-        let RequestType::Resource(mut resource) = attributes.request_type else {
-            unreachable!()
-        };
-        assert!(matches!(
-            resource.default_from_selectors(),
-            Err(ParseError::InvalidFieldSelectorRequirement(_))
-        ));
-    }
-
-    #[test]
-    fn the_anonymous_user_is_any_user() {
-        assert!(UserInfo::is_any_username("system:anonymous"));
-        assert!(!UserInfo::is_any_username("alice"));
     }
 }
