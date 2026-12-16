@@ -325,4 +325,53 @@ mod test {
         let expr: Expr<()> = r#"(if resource is k8s::Resource then resource else resource) is k8s::nonresource::NonResourceURL"#.parse().unwrap();
         assert!(PolicySet::expr_has_in_k8s_resource(&expr));
     }
+
+    #[cfg(test)]
+    fn load(policies: &str) -> Result<super::PolicySet, super::SchemaError> {
+        use cedar_policy_core::extensions::Extensions;
+        use cedar_policy_core::validator::json_schema::Fragment;
+        use std::sync::Arc;
+
+        let (fragment, _warnings) = Fragment::from_cedarschema_str(
+            include_str!("../../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(super::super::Schema::new(fragment).unwrap());
+        let policies: cedar_policy::PolicySet = policies.parse().unwrap();
+        super::PolicySet::new(policies.as_ref(), schema)
+    }
+
+    /// A forbid that errors when it is evaluated would not apply, so a forbid that could error is refused when
+    /// the policies are loaded. A permit may: an error only makes it not allow.
+    #[test]
+    fn a_forbid_that_could_error_is_refused() {
+        use super::SchemaError;
+
+        let arithmetic = r#"forbid(principal, action, resource) when { 1 + 1 == 2 };"#;
+        assert!(matches!(
+            load(arithmetic),
+            Err(SchemaError::PolicyCouldError(_))
+        ));
+        let extension_call =
+            r#"forbid(principal, action, resource) when { ip("10.0.0.1").isLoopback() };"#;
+        assert!(matches!(
+            load(extension_call),
+            Err(SchemaError::PolicyCouldError(_))
+        ));
+        assert!(load(r#"permit(principal, action, resource) when { 1 + 1 == 2 };"#).is_ok());
+        assert!(
+            load(r#"forbid(principal, action, resource) when { principal has username };"#).is_ok()
+        );
+    }
+
+    #[test]
+    fn a_policy_about_the_untyped_resource_type_is_refused() {
+        use super::SchemaError;
+
+        assert!(matches!(
+            load(r#"permit(principal, action, resource) when { resource is k8s::Resource };"#),
+            Err(SchemaError::IsK8sResourceDisallowed(_))
+        ));
+    }
 }

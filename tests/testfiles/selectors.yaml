@@ -1,0 +1,48 @@
+# Verbs that are decided from the selectors of the request, beside list and watch (those are in demo.yaml and
+# simple.yaml). Policies: selectors.cedar.
+cases:
+- id: selectors-deletecollection-with-the-owner-selector-allowed
+  title: deletecollection with a label selector that selects only the user's own configmaps is allowed
+  sar:
+    user: e2e-janitor
+    resourceAttributes:
+      verb: deletecollection
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      labelSelector:
+        requirements:
+        - key: owner
+          operator: In
+          values:
+          - e2e-janitor
+  answer: allow
+- id: selectors-deletecollection-without-a-selector-no-opinion
+  title: deletecollection without a selector could delete configmaps of others, so it is not allowed, and it gets no conditions
+  sar:
+    user: e2e-janitor
+    resourceAttributes:
+      verb: deletecollection
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: selectors-deletecollection-with-another-owner-no-opinion
+  title: deletecollection with a label selector for another owner is not allowed
+  sar:
+    user: e2e-janitor
+    resourceAttributes:
+      verb: deletecollection
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      labelSelector:
+        requirements:
+        - key: owner
+          operator: In
+          values:
+          - e2e-someone-else
+  answer: no_opinion

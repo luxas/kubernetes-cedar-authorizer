@@ -74,3 +74,96 @@ fn a_conditional_answer_has_a_conditions_chain_array() {
         .unwrap_or_else(|| panic!("no conditionsChain: {body}"));
     assert!(!chain.is_empty(), "{body}");
 }
+
+fn post_review(server: &server::Server, spec: SubjectAccessReviewSpec) -> (u16, String) {
+    server.post(
+        "/authorize",
+        &serde_json::to_string(&sar::request(spec)).unwrap(),
+    )
+}
+
+/// A request the engine cannot evaluate is answered with HTTP 500 and no review, so the API server applies
+/// the `failurePolicy` of its webhook configuration.
+#[test]
+fn a_verb_the_schema_does_not_declare_is_a_500() {
+    let server = server::Server::start(&[]);
+    let (code, body) = post_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("superadmin".into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("frobnicate".into()),
+                version: Some("v1".into()),
+                resource: Some("pods".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 500, "{body}");
+    assert!(body.contains("frobnicate"), "{body}");
+}
+
+#[test]
+fn a_service_account_name_without_a_name_is_a_500() {
+    let server = server::Server::start(&[]);
+    let (code, body) = post_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("system:serviceaccount:only-a-namespace".into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("get".into()),
+                version: Some("v1".into()),
+                resource: Some("pods".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 500, "{body}");
+    assert!(body.contains("system:serviceaccount:"), "{body}");
+}
+
+/// With the generated schema, a policy that reads the name or the namespace of the resource does not validate
+/// when a request is evaluated against it, and the request is answered with HTTP 500.
+/// `tests/testfiles/simple` has a schema of its own for that reason.
+#[test]
+fn a_policy_that_reads_the_name_or_the_namespace_on_the_generated_schema_is_a_500() {
+    cvc5::require_cvc5();
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for (file, condition) in [
+        ("reads-name.cedar", r#"resource.name == "cm-1""#),
+        (
+            "reads-namespace.cedar",
+            r#"resource has namespace && resource.namespace.name == "e2e-ns""#,
+        ),
+    ] {
+        let policies = dir.join(file);
+        std::fs::write(
+            &policies,
+            format!(
+                r#"permit(principal is k8s::User, action == k8s::Action::"get", resource is core::configmaps)
+when {{ principal.username == "e2e-reader" && {condition} }};"#
+            ),
+        )
+        .unwrap();
+        let server =
+            server::Server::start_with(std::path::Path::new(server::SCHEMA), &policies, &[]);
+        let (code, body) = post_review(
+            &server,
+            SubjectAccessReviewSpec {
+                user: Some("e2e-reader".into()),
+                resource_attributes: Some(ResourceAttributes {
+                    verb: Some("get".into()),
+                    version: Some("v1".into()),
+                    resource: Some("configmaps".into()),
+                    namespace: Some("e2e-ns".into()),
+                    name: Some("cm-1".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+        assert_eq!(code, 500, "{file}: {body}");
+    }
+}

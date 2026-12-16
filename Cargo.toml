@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/k8s-apiserver-authz", "crates/schema", "crates/webhook"]
-# Packages of their own, with their own lock files: the kind harness, and the cases both test suites read.
-exclude = ["tests/e2e", "tests/cases"]
+# Packages of their own, with their own lock files: the kind harness, the cases both test suites read, and the
+# tool that compares two builds.
+exclude = ["tests/e2e", "tests/cases", "tests/parity"]
 
 [workspace.package]
 version = "0.1.0"

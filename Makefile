@@ -86,11 +86,17 @@ demo:
 e2e:
 	./tests/e2e/run.sh
 
+# Compares the answers of this tree with those of another commit: make parity BASE=<commit> (see tests/parity/README.md).
+.PHONY: parity
+parity:
+	./tests/parity/run.sh $(BASE)
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt
 	cargo test --workspace --locked --all-targets
 	cargo test --locked --manifest-path tests/cases/Cargo.toml
+	cargo test --locked --manifest-path tests/parity/Cargo.toml
 
 # Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
 .PHONY: check-test-targets

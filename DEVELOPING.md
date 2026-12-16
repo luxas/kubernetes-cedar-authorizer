@@ -15,6 +15,9 @@ The integration tests under `crates/webhook/tests/integration/` start the real b
 as the kind tests, see `tests/testfiles/README.md`) once for each response type and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
 The end-to-end tests on kind are described in [tests/e2e/README.md](./tests/e2e/README.md) (`make e2e`).
 
+To check that a change does not change any answer, or to see which answers it changes, compare the build of this tree
+with the build of another commit: `make parity BASE=<commit>` ([tests/parity/README.md](./tests/parity/README.md)).
+
 The golden files under `crates/schema/testfiles` and `crates/webhook/src/cedar_authorizer/kube_invariants/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 
