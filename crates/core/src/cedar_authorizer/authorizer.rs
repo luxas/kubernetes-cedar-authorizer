@@ -6,7 +6,8 @@ use crate::cedar_adapter::{
 };
 use crate::decision::PolicyId;
 use crate::k8s_authorizer::{
-    Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer, Reason,
+    AdmissionRequest, Attributes, AuthorizerError, ConditionsAwareDecision,
+    EmptyWildcardStringSelector, FailureDecision, KubernetesAuthorizer, Reason, ResourceAttributes,
     Response, Verb,
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
@@ -402,6 +403,167 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 DetailedDecision::Deny(forbidden_policy_ids)
             }
             DetailedDecision::NoOpinion => DetailedDecision::NoOpinion,
+        })
+    }
+}
+
+/// Why a conditions review is answered with the failure decision of its map, without evaluating a condition.
+const NAMESPACE_METADATA_HAS_NO_SOURCE: &str =
+    "the conditions may read resource.namespaceMetadata, which this webhook cannot look up";
+
+impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
+    /// The answer to a conditions review: the conditions this webhook wrote at authorization, evaluated on the
+    /// object of the write, as the API server evaluates a conditions map (`ConditionsMap::evaluate`).
+    ///
+    /// - A decision that is not a conditions map of `cedar` conditions (another type, a condition of another type,
+    ///   a text that is no policy) is not one this webhook wrote: Deny.
+    /// - When the request cannot be built (no admission request, an object that does not fit the schema, a
+    ///   resource type that may read `resource.namespaceMetadata`, which has no source yet), the failure decision
+    ///   of the map: Deny if it has a Deny condition, else NoOpinion. Never Allow.
+    /// - A condition that fails to evaluate (an empty text, too long to be written) counts as an error of its effect.
+    pub fn evaluate_conditions(
+        &self,
+        decision: &ConditionsAwareDecision,
+        admission: Option<&AdmissionRequest>,
+    ) -> ConditionsAwareDecision {
+        let written = decision.r#type == "ConditionsMap"
+            && decision.deny.is_none()
+            && decision.no_opinion.is_none()
+            && decision.allow.is_none()
+            && decision.union.is_none();
+        let map = match &decision.conditions_map {
+            Some(map) if written => map,
+            _ => {
+                return ConditionsAwareDecision::deny(
+                    format!(
+                        "a {:?} decision is not one this webhook wrote",
+                        decision.r#type
+                    ),
+                    None,
+                )
+            }
+        };
+        let conditions = map
+            .deny_conditions
+            .iter()
+            .chain(&map.no_opinion_conditions)
+            .chain(&map.allow_conditions);
+        for c in conditions {
+            let readable = c.r#type == cedar_adapter::CEDAR_CONDITION_TYPE
+                && (c.condition.is_empty() || cedar_adapter::is_residual_policy(&c.condition));
+            if !readable {
+                return ConditionsAwareDecision::deny(
+                    format!("condition {:?} is not one this webhook wrote", c.id),
+                    None,
+                );
+            }
+        }
+        let failure = |error: String| match map.failure_decision() {
+            FailureDecision::Deny => ConditionsAwareDecision::deny(error.clone(), Some(error)),
+            FailureDecision::NoOpinion => {
+                ConditionsAwareDecision::no_opinion(error.clone(), Some(error))
+            }
+        };
+        let Some(admission) = admission else {
+            return failure("the review has no admission request".to_string());
+        };
+        let input = match self.concrete_input(admission) {
+            Ok(input) => input,
+            Err(error) => return failure(error.to_string()),
+        };
+        map.evaluate(|c| {
+            if c.condition.is_empty() {
+                return Err("the condition has no text: it was too long to be written".to_string());
+            }
+            input.evaluate(&c.condition)
+        })
+    }
+
+    /// The request of a conditions review, of which everything is known.
+    fn concrete_input(
+        &self,
+        admission: &AdmissionRequest,
+    ) -> Result<cedar_adapter::ConcreteInput, AuthorizerError> {
+        let verb = match admission.operation.as_str() {
+            "CREATE" => "create",
+            "UPDATE" => "update",
+            "DELETE" => "delete",
+            "CONNECT" => "connect",
+            other => {
+                return Err(AuthorizerError::Evaluation(format!(
+                    "an admission request of the operation {other:?}"
+                )))
+            }
+        };
+        let resource = &admission.resource;
+        // The object is in the version of `resource`; a request in another version was authorized in that one.
+        let requested = (
+            admission.request_resource.as_ref().unwrap_or(resource),
+            admission
+                .request_sub_resource
+                .as_ref()
+                .unwrap_or(&admission.sub_resource),
+        );
+        if requested != (resource, &admission.sub_resource) {
+            return Err(AuthorizerError::Evaluation(format!(
+                "the request was for {:?}, the object is of {resource:?}",
+                requested.0
+            )));
+        }
+        let combined = match admission.sub_resource.as_str() {
+            "" => resource.resource.clone(),
+            sub => format!("{}/{sub}", resource.resource),
+        };
+        let request_type = RequestType::Resource(ResourceAttributes {
+            namespace: EmptyWildcardStringSelector::Exact(admission.namespace.clone()),
+            resource: combined.parse()?,
+            name: EmptyWildcardStringSelector::Exact(admission.name.clone()),
+            api_group: StarWildcardStringSelector::Exact(resource.group.clone()),
+            api_version: StarWildcardStringSelector::Exact(resource.version.clone()),
+            field_selector: None,
+            label_selector: None,
+        });
+        let user = &admission.user_info;
+        let principal = Self::construct_principal(&UserInfo {
+            name: user.username.clone(),
+            uid: user.uid.clone(),
+            groups: user.groups.iter().cloned().collect(),
+            extra: user.extra.clone().into_iter().collect(),
+        })?;
+        let schema = self.policies.schema_ref();
+        let capability = schema.action_capabilities(RequestKind::Resource, verb);
+        let (mut resource_data, _) = self.construct_resource(&request_type, &capability, verb)?;
+        let attrs = resource_data.attrs.get_or_insert_with(BTreeMap::new);
+        if attrs.contains_key("namespaceMetadata") {
+            return Err(AuthorizerError::Evaluation(
+                NAMESPACE_METADATA_HAS_NO_SOURCE.to_string(),
+            ));
+        }
+        for (attr, object) in [
+            ("request", &admission.object),
+            ("stored", &admission.old_object),
+        ] {
+            let Some(Attr::Record(fields)) = attrs.get_mut(attr) else {
+                continue;
+            };
+            let Some(object) = object else {
+                return Err(AuthorizerError::Evaluation(format!(
+                    "the admission request has no object for resource.{attr}"
+                )));
+            };
+            for (key, value) in fields.iter_mut() {
+                if let Attr::UnknownEntity(_) = value {
+                    *value = Attr::Object(match key.as_str() {
+                        "metadata" => object["metadata"].clone(),
+                        _ => object.clone(),
+                    });
+                }
+            }
+        }
+        self.policies.concrete_input(&PartialInput {
+            principal,
+            action: verb.to_string(),
+            resource: resource_data,
         })
     }
 }
