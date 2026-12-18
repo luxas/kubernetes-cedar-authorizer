@@ -45,7 +45,7 @@ cases:
           name: cm-1
       cedar:
         no_opinion:
-          reason: 'action get: the answer depends on conditions, which the verb get cannot carry'
+          reason: 'action get: the selectors also select objects that the policies do not allow'
 - id: names-a-forbid-on-the-name-applies
   title: a forbid on resource.name keeps the broad permit from allowing that configmap
   status:
@@ -91,8 +91,7 @@ cases:
           name: cm-1
       cedar:
         no_opinion:
-          reason: 'action get: a forbid policy matches on conditions (forbid policies [PolicyID("policy5")]), which the verb get
-            cannot carry'
+          reason: 'action get: the selectors also select objects that the policies do not allow'
 - id: names-a-permit-on-the-namespace-entity-allows-its-configmaps
   title: a permit on resource.namespace == k8s::Namespace::"e2e-ns" allows a get in that namespace
   status:

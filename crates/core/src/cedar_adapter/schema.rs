@@ -72,9 +72,9 @@ impl Schema {
             public_api_schema: validator_schema.into(),
             // TODO: Compute this from the schema, so that extension verbs can utilize the capabilities.
             action_capabilities: HashMap::from([
-                // Get doesn't support any of these fancy features. Selectors could maybe be added in the future to be consistent with list, watch.
-                ((K8S_NS.clone(), "get"), Default::default()),
-                // List, watch, deletecollection support selectors.
+                // Get, list, watch and deletecollection are reads: decided from the objects they select (a get selects
+                // the object of its name), and list, watch and deletecollection support selectors.
+                ((K8S_NS.clone(), "get"), ActionCapability::with_selectors()),
                 ((K8S_NS.clone(), "list"), ActionCapability::with_selectors()),
                 (
                     (K8S_NS.clone(), "watch"),
@@ -188,11 +188,23 @@ impl Schema {
             ExprKind::HasAttr { expr, attr } => {
                 Expr::has_attr(self.desugar_extended_has(expr), attr.clone())
             }
-            ExprKind::ExtHasAttr { expr, attrs } => super::fork::construct_exprs_extended_has::<
-                cedar_policy_core::ast::ExprBuilder<()>,
-            >(
-                self.desugar_extended_has(expr), attrs, None
-            ),
+            // `e has a.b.c` is `e has a && e.a has b && e.a.b has c`, as the parser of the fork built it.
+            ExprKind::ExtHasAttr { expr, attrs } => {
+                let base = self.desugar_extended_has(expr);
+                let (first, rest) = attrs.split_first();
+                let start = (
+                    Expr::has_attr(base.clone(), first.clone()),
+                    Expr::get_attr(base, first.clone()),
+                );
+                rest.iter()
+                    .fold(start, |(has, get), attr| {
+                        (
+                            Expr::and(has, Expr::has_attr(get.clone(), attr.clone())),
+                            Expr::get_attr(get, attr.clone()),
+                        )
+                    })
+                    .0
+            }
 
             ExprKind::If {
                 test_expr,
