@@ -240,11 +240,14 @@ entity `k8s::Namespace`. Such a write gets a conditional answer, and at
   `KUBECONFIG` to it);
 - `get` on `namespaces`, cluster-wide, for that user (`demo/webhook-rbac.yaml`).
 
-Without them, or when the Namespace cannot be read (an error, a timeout, a 404),
-the review answers the failure decision of its conditions: such writes are not
-allowed by this webhook. A write whose conditions read neither is evaluated
-without a lookup, also on a type that declares `namespaceMetadata`, so it needs
-no credential.
+Without them, or when the Namespace cannot be read (an error, a timeout, a 403,
+a 404), the review answers the failure decision of its conditions: such writes
+are not allowed by this webhook. A `KUBECONFIG` that is set but cannot be read
+(a missing file, a kubeconfig that does not parse) stops the webhook at start,
+`/authorize` included; without `KUBECONFIG` it starts and takes no other
+credential of its environment. A write whose conditions read neither the
+Namespace nor the namespace entity is evaluated without a lookup, also on a type
+that declares `namespaceMetadata`, so it needs no credential.
 
 ## Layout
 
