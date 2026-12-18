@@ -12,6 +12,7 @@ use crate::k8s_authorizer::ResourceAttributes;
 use crate::names;
 
 use super::err::SchemaError;
+use super::resource_types::ResourceTypes;
 
 /// The namespace of the principals, the actions and the untyped resource.
 pub(super) static K8S_NS: LazyLock<Option<Name>> =
@@ -30,6 +31,7 @@ pub struct Schema {
     schema: Fragment<RawName>,
     public_api_schema: cedar_policy::Schema,
     action_capabilities: HashMap<(Option<ast::Name>, &'static str), ActionCapability>,
+    resource_types: ResourceTypes,
 }
 
 /// The syntax of a schema file.
@@ -62,6 +64,7 @@ impl Schema {
             schema.clone().try_into()?;
 
         Ok(Self {
+            resource_types: ResourceTypes::load(&schema, &validator_schema),
             schema,
             public_api_schema: validator_schema.into(),
             // TODO: Compute this from the schema, so that extension verbs can utilize the capabilities.
@@ -143,6 +146,10 @@ impl Schema {
             ) => lub.get_single_entity().map(|t| t.to_string()),
             _ => None,
         }
+    }
+
+    pub(super) fn resource_types(&self) -> &ResourceTypes {
+        &self.resource_types
     }
 
     pub(super) fn get_fragment(&self) -> &Fragment<RawName> {
