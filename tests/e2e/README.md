@@ -27,6 +27,9 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
   static pod, as `make kind` does.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
+- The webhook listens on `127.0.0.1:8443` and requires a client certificate of the run's CA
+  (`CEDAR_CLIENT_CA_FILE`): the API server presents one from its kubeconfig for the webhook, and the harness checks
+  that a client without one gets no answer.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
   policies in `tests/testfiles/` (see its README for the format): the cases in `<name>.yaml` run against the policy set
   `<name>.cedar` beside them (`subresource` holds the cases of the subresource lookups against the generated schema).

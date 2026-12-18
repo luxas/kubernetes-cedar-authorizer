@@ -181,6 +181,11 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
+`make kind` runs `make certs`, which writes throwaway certificates to `localdev/mount/certs`: a CA, the
+webhook's server certificate and the API server's client certificate. The webhook runs as a static pod on
+the control-plane node, listens on `127.0.0.1:8443`, and requires a client certificate of that CA. The
+policies are the `*.cedar` files of `localdev/mount/policies`.
+
 `make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
 `tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
 Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
@@ -215,6 +220,59 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 ```
 
 Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
+
+### Running the webhook
+
+The webhook serves `POST /authorize` (SubjectAccessReview), `POST /conditionsreview`
+(AuthorizationConditionsReview), `GET /healthz` and `GET /readyz`, over HTTP/1.1 and TLS. It reads its settings
+from the environment at start:
+
+| Variable | Meaning |
+|---|---|
+| `LISTEN_ADDR` | Address to listen on. Default `127.0.0.1:8443` (loopback). |
+| `PORT` | Alias kept from earlier versions: `PORT=<n>` alone means `LISTEN_ADDR=127.0.0.1:<n>`. Setting both is an error. Earlier versions listened on `0.0.0.0:$PORT`; to listen on other interfaces, set `LISTEN_ADDR`. |
+| `TLS_CERT_PATH`, `TLS_KEY_PATH` | The server certificate and key (PEM). |
+| `CEDAR_CLIENT_CA_FILE` | CA certificates (PEM). If set, a client must present a certificate one of them signed, or the TLS handshake fails. |
+| `CEDAR_ALLOW_UNAUTHENTICATED` | `1` allows a non-loopback `LISTEN_ADDR` without `CEDAR_CLIENT_CA_FILE`; any client that reaches the address is then served. Without it, a non-loopback address without a client CA is a start-up error. |
+| `CEDAR_SCHEMA_FILE` | The Cedar schema. |
+| `CEDAR_POLICY_DIR` | A directory of `*.cedar` files. A directory without any policy, or a template in one, is a start-up error. |
+| `CEDAR_POLICY_FILE` | Alias kept from earlier versions: one policy file. Setting both is an error. |
+| `KUBECONFIG` | The credential for the Namespace lookup (below). |
+
+`/conditionsreview` trusts the residual policy in the request, so only the API server may reach it: set
+`CEDAR_CLIENT_CA_FILE`, always. Loopback without a CA trusts every process in the network namespace, which for a
+`hostNetwork` pod is every process of the node, and those can then read Namespace metadata with the webhook's
+credential; the webhook warns at start when no CA is set. A client certificate is checked against the CA only: any
+certificate that CA signs may call, so use a CA that only the API server's certificate comes from. When
+`LISTEN_ADDR` is not loopback, firewall the port to the API server: a connection holds one of the 256 slots while
+it shakes hands, for up to 2 s.
+
+The id of a policy is `policy<n>` in a policy file and `<file stem>.policy<n>` in a policy directory, with `n`
+counting from 0.
+
+Limits: request bodies up to 8 MiB (413 above); at most one large body (over 256 KiB, or of no announced length)
+read, parsed and evaluated at a time (another is answered 503 at once); 1 MiB of the other bodies in flight over all
+connections (a request that finds less left than its announced length is answered 503 at once), so a lone request
+within the limits is always read; 256 connections (more are closed at once); 2 s for the TLS handshake, 10 s for the request headers,
+and 30 s for the body (408). Each review runs in a task of its own: one that panics is HTTP 500. SIGTERM and SIGINT
+stop the server. A review that cannot be evaluated is HTTP 500, with the error as the body.
+
+Memory: a review is parsed and evaluated in about 100 times its size, because each JSON value becomes a value in
+memory and the object is converted to Cedar entities. Measured on the release build with conditions reviews of a
+ConfigMap with many small keys, peak resident memory: 18 MiB idle; 46 MiB for one 256 KiB review; about 730 MiB for
+one 8 MiB review; about 115 MiB for the 1 MiB of small reviews in flight (16 × 256 KiB or 64 × 64 KiB at once, the
+excess answered 503); 123 MiB for 8 × 1 MiB at once (one is read, seven are answered 503); about 845 MiB for an 8 MiB
+review together with the small ones. The cvc5 processes of the reads add about 60 MiB, so the worst case is about
+905 MiB. The static pod's memory limit is 1280 Mi, so that it stays below 80 % of it. A request answered 503 is a
+failure of the webhook to the API server (see `failurePolicy` below).
+
+Any setting that cannot be used (an unreadable file, a policy the engine refuses, a bad address) ends the process
+with an error that names it, before the socket is bound.
+
+The API server's authorization configuration for this webhook should use `failurePolicy: Deny`: the answers that
+are not a decision (400 for a body that is no review, 413, 408, 503, 500) are then a Deny; with
+`failurePolicy: NoOpinion` they would be NoOpinion where a forbid could apply. The conditions endpoint fails closed
+in the API server either way.
 
 ### The Namespace of a write
 

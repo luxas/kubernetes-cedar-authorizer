@@ -11,49 +11,52 @@ spec:
     env:
     - name: KUBECONFIG
       value: "/kubernetes-cedar-authorizer/webhook-kubeconfig.yaml"
+    # hostNetwork: the API server on this node reaches the webhook on loopback.
+    - name: LISTEN_ADDR
+      value: "127.0.0.1:8443"
     - name: TLS_CERT_PATH
       value: "/kubernetes-cedar-authorizer/certs/server.crt"
     - name: TLS_KEY_PATH
       value: "/kubernetes-cedar-authorizer/certs/server.key"
+    - name: CEDAR_CLIENT_CA_FILE
+      value: "/kubernetes-cedar-authorizer/certs/ca.crt"
     - name: CEDAR_SCHEMA_FILE
       value: "/kubernetes-cedar-authorizer/e2e.cedarschema"
-    - name: CEDAR_POLICY_FILE
-      value: "/kubernetes-cedar-authorizer/e2e.cedar"
+    - name: CEDAR_POLICY_DIR
+      value: "/kubernetes-cedar-authorizer/policies"
     - name: RUST_BACKTRACE
       value: "full"
+    # TCP probes: the kubelet has no client certificate of the webhook's CA, and the webhook binds its port only
+    # after the schema and the policies are loaded. A TCP probe cannot see a process whose accept loop is stuck (the
+    # kernel still completes the handshake); that is the price of probing without a client certificate.
     livenessProbe:
       failureThreshold: 8
-      httpGet:
+      tcpSocket:
         host: 127.0.0.1
-        path: /healthz
         port: 8443
-        scheme: HTTPS
       initialDelaySeconds: 5
       periodSeconds: 10
       timeoutSeconds: 15
     readinessProbe:
       failureThreshold: 3
-      httpGet:
+      tcpSocket:
         host: 127.0.0.1
-        path: /readyz
         port: 8443
-        scheme: HTTPS
       periodSeconds: 1
       timeoutSeconds: 15
     startupProbe:
       failureThreshold: 24
-      httpGet:
+      tcpSocket:
         host: 127.0.0.1
-        path: /readyz
         port: 8443
-        scheme: HTTPS
       initialDelaySeconds: 5
       periodSeconds: 10
       timeoutSeconds: 15
     resources:
       limits:
         cpu: 500m
-        memory: 256Mi
+        # one 8 MiB review takes about 730 MiB, the worst case about 905 MiB (README, "Memory")
+        memory: 1280Mi
       requests:
         cpu: 250m
         memory: 128Mi

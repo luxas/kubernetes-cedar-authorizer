@@ -1,8 +1,8 @@
 //! Support for the integration tests: starts the real `kubernetes-cedar-authorizer` binary over TLS and
 //! talks to it with `reqwest`.
 //!
-//! The server binds `0.0.0.0:$PORT` (that is what the binary does today), so the port is reachable from
-//! other machines while a test runs. The certificate is a throwaway made with `rcgen` for each server.
+//! The server binds `127.0.0.1:$PORT` (`PORT` alone stays on loopback), so it needs no client certificate. The
+//! certificate is a throwaway made with `rcgen` for each server.
 
 use std::net::TcpListener;
 use std::path::Path;

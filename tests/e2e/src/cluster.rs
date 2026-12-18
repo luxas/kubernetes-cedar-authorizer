@@ -59,18 +59,15 @@ pub fn cgroup_v1() -> bool {
     !Path::new("/sys/fs/cgroup/cgroup.controllers").exists()
 }
 
-/// Throwaway certificates, made at every run: a CA and a server certificate for 127.0.0.1.
-async fn gen_certs(dir: &Path) -> Result<()> {
+/// Throwaway certificates, made at every run: a CA, a server certificate for 127.0.0.1, and the API server's client
+/// certificate, which the webhook requires (`CEDAR_CLIENT_CA_FILE`). The CA's key goes to `private`, a directory that
+/// is not mounted into the node: anything on the node could otherwise sign a client certificate the webhook accepts.
+async fn gen_certs(dir: &Path, private: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let p = |n: &str| dir.join(n).to_string_lossy().into_owned();
-    let (ca_key, ca_crt, key, csr, crt, san, srl) = (
-        p("ca.key"),
+    let (ca_key, ca_crt) = (
+        private.join("ca.key").to_string_lossy().into_owned(),
         p("ca.crt"),
-        p("server.key"),
-        p("server.csr"),
-        p("server.crt"),
-        p("san.cnf"),
-        p("ca.srl"),
     );
     sh(
         &[
@@ -94,54 +91,64 @@ async fn gen_certs(dir: &Path) -> Result<()> {
         &[],
     )
     .await?;
-    sh(
-        &[
-            "openssl",
-            "req",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-subj",
+    for (name, subject, extension) in [
+        (
+            "server",
             "/CN=e2e-webhook",
-            "-keyout",
-            &key,
-            "-out",
-            &csr,
-        ],
-        true,
-        600,
-        &[],
-    )
-    .await?;
-    std::fs::write(&san, "subjectAltName=IP:127.0.0.1,DNS:localhost\n")?;
-    sh(
-        &[
-            "openssl",
-            "x509",
-            "-req",
-            "-in",
-            &csr,
-            "-CA",
-            &ca_crt,
-            "-CAkey",
-            &ca_key,
-            "-CAcreateserial",
-            "-CAserial",
-            &srl,
-            "-days",
-            "2",
-            "-extfile",
-            &san,
-            "-out",
-            &crt,
-        ],
-        true,
-        600,
-        &[],
-    )
-    .await?;
-    // read inside the node by another user; the key is a throwaway
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644))?;
+            "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n",
+        ),
+        (
+            "client",
+            "/CN=e2e-apiserver",
+            "extendedKeyUsage=clientAuth\n",
+        ),
+    ] {
+        let (key, csr, crt, ext) = (
+            p(&format!("{name}.key")),
+            p(&format!("{name}.csr")),
+            p(&format!("{name}.crt")),
+            p(&format!("{name}.cnf")),
+        );
+        sh(
+            &[
+                "openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", subject, "-keyout",
+                &key, "-out", &csr,
+            ],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        std::fs::write(&ext, extension)?;
+        sh(
+            &[
+                "openssl",
+                "x509",
+                "-req",
+                "-in",
+                &csr,
+                "-CA",
+                &ca_crt,
+                "-CAkey",
+                &ca_key,
+                "-CAcreateserial",
+                "-CAserial",
+                &private.join("ca.srl").to_string_lossy(),
+                "-days",
+                "2",
+                "-extfile",
+                &ext,
+                "-out",
+                &crt,
+            ],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        // read inside the node by the webhook's user (uid 65532) and by the API server; the keys are throwaways
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644))?;
+    }
     Ok(())
 }
 
@@ -154,7 +161,10 @@ fn webhook_kubeconfig() -> Value {
             {"name": "conditions", "cluster": {"server": "https://127.0.0.1:8443/conditionsreview",
                                                "certificate-authority": format!("{NODE_DIR}/certs/ca.crt")}},
         ],
-        "users": [{"name": "apiserver", "user": {}}],
+        "users": [{"name": "apiserver", "user": {
+            "client-certificate": format!("{NODE_DIR}/certs/client.crt"),
+            "client-key": format!("{NODE_DIR}/certs/client.key"),
+        }}],
         "contexts": [
             {"name": "default", "context": {"cluster": "cedar", "user": "apiserver"}},
             {"name": "conditions", "context": {"cluster": "conditions", "user": "apiserver"}},
@@ -289,7 +299,7 @@ impl Cluster {
         let _ = std::fs::remove_dir_all(&self.workdir);
         std::fs::create_dir_all(&self.hostdir)?;
         std::fs::set_permissions(&self.workdir, std::fs::Permissions::from_mode(0o700))?;
-        gen_certs(&self.hostdir.join("certs")).await?;
+        gen_certs(&self.hostdir.join("certs"), &self.workdir).await?;
         self.write_json("webhook-kubeconfig.json", &webhook_kubeconfig())?;
         self.write_json("authorization-config.json", &authorization_configuration())?;
         std::fs::copy(&self.schema_file, self.hostdir.join("schema.cedarschema"))?;
@@ -338,6 +348,7 @@ impl Cluster {
                 format!("{NODE_DIR}/schema.cedarschema"),
             ),
             ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
+            ("CEDAR_CLIENT_CA_FILE", format!("{NODE_DIR}/certs/ca.crt")),
             ("KUBECONFIG", format!("{NODE_DIR}/{WEBHOOK_CREDENTIAL}")),
             ("PORT", "8443".to_string()),
         ]);
@@ -359,11 +370,13 @@ impl Cluster {
 
     /// The webhook's credential, as the local flow makes it (Makefile, `make kind`): a kubeconfig of the user
     /// `system:authorizer:kubernetes-cedar-authorizer` from kubeadm, and the RBAC objects that let it get Namespaces.
+    /// It is the webhook's own (uid 65532, the image's nonroot user) and no one else's.
     async fn webhook_credential(&self) -> Result<()> {
         let make = format!(
             "kubeadm kubeconfig user --org system:authorizers \
              --client-name system:authorizer:kubernetes-cedar-authorizer --validity-period 48h \
-             > {NODE_DIR}/{WEBHOOK_CREDENTIAL} && chmod 600 {NODE_DIR}/{WEBHOOK_CREDENTIAL}"
+             > {NODE_DIR}/{WEBHOOK_CREDENTIAL} && chown 65532:65532 {NODE_DIR}/{WEBHOOK_CREDENTIAL} \
+             && chmod 600 {NODE_DIR}/{WEBHOOK_CREDENTIAL}"
         );
         sh(
             &["docker", "exec", &self.node, "sh", "-c", &make],
@@ -398,38 +411,49 @@ impl Cluster {
     }
 
     /// The body of the answer to a request that the node makes to the webhook, None when it did not answer.
-    async fn node_curl(&self, path: &str, timeout: u64) -> Option<String> {
+    /// With `client_certificate`, the node presents the API server's client certificate, which the webhook requires.
+    async fn node_curl(
+        &self,
+        path: &str,
+        timeout: u64,
+        client_certificate: bool,
+    ) -> Option<String> {
         let (t, ca, url) = (
             timeout.to_string(),
             format!("{NODE_DIR}/certs/ca.crt"),
             format!("https://127.0.0.1:8443{path}"),
         );
-        let r = sh(
-            &[
-                "docker",
-                "exec",
-                &self.node,
-                "curl",
-                "-s",
-                "--max-time",
-                &t,
-                "--cacert",
-                &ca,
-                &url,
-            ],
-            false,
-            600,
-            &[],
-        )
-        .await
-        .ok()?;
+        let (cert, key) = (
+            format!("{NODE_DIR}/certs/client.crt"),
+            format!("{NODE_DIR}/certs/client.key"),
+        );
+        let mut cmd = vec![
+            "docker",
+            "exec",
+            &self.node,
+            "curl",
+            "-s",
+            "--max-time",
+            &t,
+            "--cacert",
+            &ca,
+        ];
+        if client_certificate {
+            cmd.extend(["--cert", &cert, "--key", &key]);
+        }
+        cmd.push(&url);
+        let r = sh(&cmd, false, 600, &[]).await.ok()?;
         r.ok.then_some(r.stdout)
     }
 
     async fn wait_webhook(&self, timeout: u64) -> Result<()> {
         let end = Instant::now() + Duration::from_secs(timeout);
         while Instant::now() < end {
-            if self.node_curl("/readyz", 5).await.is_some() {
+            if self.node_curl("/readyz", 5, true).await.is_some() {
+                // mutual TLS: a client without the certificate gets no answer
+                if self.node_curl("/readyz", 5, false).await.is_some() {
+                    bail!("the webhook answered a client without a client certificate");
+                }
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -457,7 +481,7 @@ impl Cluster {
         )
         .await?;
         let end = Instant::now() + Duration::from_secs(120);
-        while Instant::now() < end && self.node_curl("/readyz", 2).await.is_some() {
+        while Instant::now() < end && self.node_curl("/readyz", 2, true).await.is_some() {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         sh(
