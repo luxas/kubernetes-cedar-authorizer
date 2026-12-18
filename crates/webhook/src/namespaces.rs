@@ -8,8 +8,8 @@ use std::time::Duration;
 use k8s_openapi::api::core::v1::Namespace;
 use kca_core::namespaces::{LookupError, NamespaceSource};
 
-/// Below the timeout of the conditions review: 3s in the local flow
-/// (`localdev/apiserver-authz-config-with-webhook.yaml`), 10s in the kind harness.
+/// Below the timeout of the conditions review: 10s in the local flow
+/// (`localdev/apiserver-authz-config-with-webhook.yaml`) and in the kind harness.
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The API server's Namespaces, or none without a credential.
