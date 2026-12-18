@@ -1,11 +1,11 @@
-//! The limits of the selection of a read, at the HTTP boundary: the first 16 label requirements and the first 16 field
+//! The limits of the selection of a read, at the HTTP boundary: the first 8 label requirements and the first 16 field
 //! requirements are read, a requirement with more than 16 values is left out whole, and a selector far beyond the
 //! limits is answered in time. Leaving a requirement out broadens the selection, so it can only take an Allow away.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use kca_symcc::{cvc5, MAX_REQUIREMENT_VALUES, MAX_SELECTOR_REQUIREMENTS};
+use kca_symcc::{cvc5, MAX_FIELD_REQUIREMENTS, MAX_LABEL_REQUIREMENTS, MAX_REQUIREMENT_VALUES};
 use serde_json::{json, Value};
 
 use crate::support::server;
@@ -62,13 +62,13 @@ fn filler() -> Value {
 }
 
 #[test]
-fn the_requirements_after_the_sixteenth_label_requirement_are_not_read() {
+fn the_requirements_after_the_eighth_label_requirement_are_not_read() {
     let server = start();
     let not_x = || vec![requirement("metadata.name", "NotIn", &values(&["x"]))];
     let mut first = vec![not_restricted()];
-    first.extend((1..MAX_SELECTOR_REQUIREMENTS).map(|_| filler()));
+    first.extend((1..MAX_LABEL_REQUIREMENTS).map(|_| filler()));
     assert!(allowed(&server, first, not_x()));
-    let mut last: Vec<Value> = (0..MAX_SELECTOR_REQUIREMENTS).map(|_| filler()).collect();
+    let mut last: Vec<Value> = (0..MAX_LABEL_REQUIREMENTS).map(|_| filler()).collect();
     last.push(not_restricted());
     assert!(!allowed(&server, last, not_x()));
 }
@@ -79,9 +79,9 @@ fn the_requirements_after_the_sixteenth_field_requirement_are_not_read() {
     let not_x = || requirement("metadata.name", "NotIn", &values(&["x"]));
     let other = || requirement("metadata.name", "NotIn", &values(&["y"]));
     let mut first = vec![not_x()];
-    first.extend((1..MAX_SELECTOR_REQUIREMENTS).map(|_| other()));
+    first.extend((1..MAX_FIELD_REQUIREMENTS).map(|_| other()));
     assert!(allowed(&server, vec![not_restricted()], first));
-    let mut last: Vec<Value> = (0..MAX_SELECTOR_REQUIREMENTS).map(|_| other()).collect();
+    let mut last: Vec<Value> = (0..MAX_FIELD_REQUIREMENTS).map(|_| other()).collect();
     last.push(not_x());
     assert!(!allowed(&server, vec![not_restricted()], last));
 }
@@ -120,6 +120,64 @@ fn a_selector_far_beyond_the_limits_is_answered_in_time() {
     assert!(!allowed(&server, labels, fields));
     assert!(
         start.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+/// The selection the solver works hardest on within the limits: 8 label requirements and 16 field requirements of 16
+/// values each, which exclude both forbids, so that both questions are asked and proved. On the generated schema it is
+/// answered in about 0.35 s in a debug build; four in a row leave the solver slots free for the next read. The
+/// selector of 15 label `NotIn` and 16 field `NotIn` requirements, which took a whole query before the label limit, is
+/// answered in time too.
+#[test]
+fn the_hardest_selector_within_the_limits_is_answered_well_inside_a_query() {
+    let server = start();
+    let sixteen = |first: &str, prefix: &str| -> Vec<String> {
+        (0..MAX_REQUIREMENT_VALUES)
+            .map(|n| match n {
+                0 => first.to_string(),
+                _ => format!("{prefix}{n}"),
+            })
+            .collect()
+    };
+    let mut labels = vec![requirement("restricted", "NotIn", &sixteen("yes", "v"))];
+    labels.extend((1..MAX_LABEL_REQUIREMENTS).map(|n| {
+        let op = if n % 2 == 0 { "In" } else { "NotIn" };
+        requirement(&format!("key{n}"), op, &sixteen("v0", "v"))
+    }));
+    let fields: Vec<Value> = (0..MAX_FIELD_REQUIREMENTS)
+        .map(|n| {
+            let key = if n % 2 == 0 {
+                "metadata.name"
+            } else {
+                "metadata.namespace"
+            };
+            requirement(key, "NotIn", &sixteen("x", &format!("name{n}-")))
+        })
+        .collect();
+    let mut reviewed = vec![(labels, fields.clone(), true)];
+    let mut many_not_in = vec![requirement("tier", "In", &values(&["a"]))];
+    many_not_in.extend((0..15).map(|n| requirement(&format!("k{n}"), "NotIn", &values(&["v"]))));
+    let names: Vec<Value> = (0..16)
+        .map(|n| requirement("metadata.name", "NotIn", &[format!("n{n}")]))
+        .collect();
+    reviewed.push((many_not_in, names, false));
+    for (labels, fields, allow) in reviewed {
+        for _ in 0..4 {
+            let start = Instant::now();
+            assert_eq!(allowed(&server, labels.clone(), fields.clone()), allow);
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "{:?}",
+                start.elapsed()
+            );
+        }
+    }
+    let start = Instant::now();
+    assert!(allowed(&server, vec![not_restricted()], fields));
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
         "{:?}",
         start.elapsed()
     );

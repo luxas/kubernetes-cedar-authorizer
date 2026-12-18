@@ -101,3 +101,54 @@ forbid (
     resource has stored &&
     resource.stored.metadata.labels.hasTag("frozen")
 };
+
+// e2e-version-lister-danger may list the configmaps with the label "team", but not one whose data has the key
+// "danger". A list in any version (*) may return the objects in v1, so the forbid applies there too.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-lister-danger" &&
+    resource has stored &&
+    resource.stored.metadata.labels.hasTag("team")
+};
+
+// e2e-version-reader-danger may list every configmap but one whose data has the key "danger".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-reader-danger"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    (principal.username == "e2e-version-lister-danger" || principal.username == "e2e-version-reader-danger") &&
+    resource has stored.v1.data &&
+    resource.stored.v1.data.hasTag("danger")
+};
+
+// e2e-version-getter may get every configmap; e2e-version-getter-danger too, but not one whose stored data has the
+// key "danger": a get is a read of the stored object.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"get",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-getter" || principal.username == "e2e-version-getter-danger"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"get",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-getter-danger" &&
+    resource has stored.v1.data &&
+    resource.stored.v1.data.hasTag("danger")
+};

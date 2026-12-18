@@ -13,8 +13,9 @@
 //!
 //! `Ok(true)` is `Holds`, `Ok(false)` is `Fails`. **Every other outcome is `NoAnswer`** and never allows a read: an
 //! error, `unknown`, a timeout, a pool that cannot give a solver, a residual that does not compile. A solver that timed
-//! out or errored is discarded (`mark_failed`) so that its late answer cannot be read as the answer to the next query.
-//! No counterexample is asked for.
+//! out or errored is discarded (`mark_failed`) so that its late answer cannot be read as the answer to the next query;
+//! after an error the query is asked once more on another solver, within the same deadline. No counterexample is asked
+//! for.
 //!
 //! Limits, stated: the solver quantifies over objects that satisfy the schema, so an object the schema types more
 //! narrowly than the stored data (a CRD that preserves unknown fields) is outside what a `Holds` covers. One compiled
@@ -38,7 +39,14 @@ use tokio::time::Instant;
 
 /// How long a solver that timed out may still be running: cvc5 of `SolverPool` is started with `--tlimit=60000`
 /// and the pool cannot change it, and a discarded solver is not killed.
+/// shortcut: the pool hides the cvc5 process, so a timed-out one is left to its time limit instead of killed; kill it
+/// when cedar-policy-symcc gives a way to.
 pub const DISCARDED_SOLVER_LIFETIME: Duration = Duration::from_secs(60);
+
+/// The age at which the solvers of a `SolverPool` are retired. `--tlimit=60000` limits the whole cvc5 process, not
+/// one query: a warm solver older than a minute answers no more. A pool is replaced by a new one at this age, so no
+/// solver is handed out past it, and a query on one ends (`2 * QUERY_TIMEOUT + 500 ms` at most) well inside the limit.
+pub const SOLVER_RETIREMENT_AGE: Duration = Duration::from_secs(40);
 
 /// The number of solvers the webhook runs at most, and the slots of the oracle: one number for both.
 pub const SOLVER_SLOTS: usize = 4;
@@ -73,19 +81,49 @@ impl<Source: SolverSource> SolverSource for Arc<Source> {
     }
 }
 
-/// The `SolverPool` of `cedar-policy-symcc`: warm cvc5 processes, at most `max_solvers` at once.
+/// The `SolverPool` of `cedar-policy-symcc`: warm cvc5 processes, at most `max_solvers` at once. The pool is replaced
+/// by a new one at `SOLVER_RETIREMENT_AGE`; the solvers of the old one finish their queries and are then dropped with
+/// it (an idle cvc5 exits when its input closes).
 pub struct PoolSource {
-    pool: SolverPool,
+    config: SolverPoolConfig,
+    retire_after: Duration,
+    /// The pool, and when it was made: no solver of it is older.
+    pool: tokio::sync::Mutex<(Arc<SolverPool>, Instant)>,
 }
 
 impl PoolSource {
     /// `CVC5` names the cvc5 binary (default `cvc5` on `PATH`).
     pub async fn new(config: SolverPoolConfig) -> Result<PoolSource, String> {
+        Self::retiring_after(config, SOLVER_RETIREMENT_AGE).await
+    }
+
+    async fn retiring_after(
+        config: SolverPoolConfig,
+        retire_after: Duration,
+    ) -> Result<PoolSource, String> {
+        let pool = Self::pool(&config).await?;
         Ok(PoolSource {
-            pool: SolverPool::new(config)
+            config,
+            retire_after,
+            pool: tokio::sync::Mutex::new((pool, Instant::now())),
+        })
+    }
+
+    async fn pool(config: &SolverPoolConfig) -> Result<Arc<SolverPool>, String> {
+        Ok(Arc::new(
+            SolverPool::new(config.clone())
                 .await
                 .map_err(|error| error.to_string())?,
-        })
+        ))
+    }
+
+    /// The pool to take a solver from: a new one when the current one is `retire_after` old.
+    async fn current(&self) -> Result<Arc<SolverPool>, String> {
+        let mut current = self.pool.lock().await;
+        if current.1.elapsed() >= self.retire_after {
+            *current = (Self::pool(&self.config).await?, Instant::now());
+        }
+        Ok(current.0.clone())
     }
 }
 
@@ -93,7 +131,11 @@ impl SolverSource for PoolSource {
     type Solver = PooledSolver;
 
     async fn acquire(&self) -> Result<PooledSolver, String> {
-        self.pool.acquire().await.map_err(|error| error.to_string())
+        self.current()
+            .await?
+            .acquire()
+            .await
+            .map_err(|error| error.to_string())
     }
 
     fn discard(solver: &mut PooledSolver) {
@@ -215,10 +257,22 @@ impl<Source: SolverSource> SymccOracle<Source> {
         (Instant::now() + self.query_timeout).min(deadline)
     }
 
+    /// Run one query; a solver that answers with an error (a pooled cvc5 past its time limit, a dead pipe) is discarded
+    /// and the query asked once more, on another solver, within the same deadline.
+    async fn run(&self, query: Query<'_>, deadline: Instant) -> QueryAnswer {
+        match self.run_once(query, deadline).await {
+            Attempt::Answered(answer) => answer,
+            Attempt::Errored => match self.run_once(query, deadline).await {
+                Attempt::Answered(answer) => answer,
+                Attempt::Errored => QueryAnswer::NoAnswer,
+            },
+        }
+    }
+
     /// Run one query on a solver, every step bounded by `step_deadline`; a solver that timed out or errored is
     /// discarded and, after a timeout, its slot held for the time it may keep running. No step outlives `deadline`, so
     /// the future is never cancelled from outside with a solver in an unknown state.
-    async fn run(&self, query: Query<'_>, deadline: Instant) -> QueryAnswer {
+    async fn run_once(&self, query: Query<'_>, deadline: Instant) -> Attempt {
         // no slot (solvers that timed out may still be running) must not hold a read for ever either
         let Ok(Ok(permit)) = tokio::time::timeout_at(
             self.step_deadline(deadline),
@@ -226,18 +280,18 @@ impl<Source: SolverSource> SymccOracle<Source> {
         )
         .await
         else {
-            return QueryAnswer::NoAnswer;
+            return Attempt::Answered(QueryAnswer::NoAnswer);
         };
         // a pool with no free solver must not hold a read for ever
         let Ok(Ok(solver)) =
             tokio::time::timeout_at(self.step_deadline(deadline), self.source.acquire()).await
         else {
-            return QueryAnswer::NoAnswer;
+            return Attempt::Answered(QueryAnswer::NoAnswer);
         };
         // (`CedarSymCompiler::new` takes the solver and cannot fail today; if it did, the solver would be dropped
         // with it)
         let Ok(compiler) = CedarSymCompiler::new(solver) else {
-            return QueryAnswer::NoAnswer;
+            return Attempt::Answered(QueryAnswer::NoAnswer);
         };
         // the guard owns the solver and the slot: whatever ends this function (a timeout, an error, the future being
         // dropped, a panic), a solver that was not seen to finish its query is discarded and its slot held while cvc5
@@ -262,21 +316,21 @@ impl<Source: SolverSource> SymccOracle<Source> {
         match outcome {
             Ok(Ok(true)) => {
                 running.finish();
-                QueryAnswer::Holds
+                Attempt::Answered(QueryAnswer::Holds)
             }
             Ok(Ok(false)) => {
                 running.finish();
-                QueryAnswer::Fails
+                Attempt::Answered(QueryAnswer::Fails)
             }
             Ok(Err(_)) => {
                 // the solver answered with an error: it is in an unknown state and is discarded, but it is not running
                 // (assumes that the verifier returns an error only when cvc5 is not solving: a dead pipe, `unknown`, an
                 // encoding error. None of the pinned cedar-policy-symcc returns one while the solver runs.)
                 running.discard_now();
-                QueryAnswer::NoAnswer
+                Attempt::Errored
             }
             // a timeout: dropping the guard discards the solver and holds the slot
-            Err(_) => QueryAnswer::NoAnswer,
+            Err(_) => Attempt::Answered(QueryAnswer::NoAnswer),
         }
     }
 
@@ -367,7 +421,41 @@ impl<Source: SolverSource> Drop for Running<Source> {
     }
 }
 
+/// How one query on one solver ended.
+enum Attempt {
+    /// An answer, or no answer that another solver would not change (a timeout, no slot, no solver).
+    Answered(QueryAnswer),
+    /// The solver answered with an error.
+    Errored,
+}
+
+#[derive(Clone, Copy)]
 enum Query<'q> {
     Forbid(&'q CompiledPolicy),
     Permit(&'q CompiledPolicySet, &'q CompiledPolicySet),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pool is replaced at its retirement age, so that no solver is handed out past it.
+    #[tokio::test]
+    async fn the_pool_is_replaced_at_its_retirement_age() {
+        crate::cvc5::require_cvc5();
+        let config = SolverPoolConfig {
+            min_solvers: 1,
+            max_solvers: 1,
+            acquire_timeout: Some(Duration::from_secs(5)),
+        };
+        let source = PoolSource::retiring_after(config, Duration::from_millis(300))
+            .await
+            .unwrap();
+        let first = source.current().await.unwrap();
+        assert!(Arc::ptr_eq(&first, &source.current().await.unwrap()));
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let second = source.current().await.unwrap();
+        assert!(!Arc::ptr_eq(&first, &second));
+        drop(source.acquire().await.unwrap());
+    }
 }

@@ -21,7 +21,7 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfi
 
 /// The number of cases that run in the files: `simple` 41, `conditional` 12, `demo` 15, `names` 26, `namespace` 2,
 /// `rbac` 14, `selectors` 3, `subresource` 4, `versions` 13.
-const RUNNING_CASES: usize = 130;
+const RUNNING_CASES: usize = 136;
 
 fn sets() -> Vec<PolicySet> {
     let paths = case_files(Path::new(TESTFILES)).unwrap();

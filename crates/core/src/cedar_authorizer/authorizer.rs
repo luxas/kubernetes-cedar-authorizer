@@ -262,7 +262,8 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
             // If the apiVersion is an any match, resource.request and resource.namespaceMetadata are nil, but unlike
             // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The stored
             // object of a read has its metadata, which is beside the versions and the same in each: it still narrows
-            // what the read selects.
+            // what the read selects. Each declared version may be the one the object is served in, so a forbid on a
+            // typed field stays open.
             StarWildcardStringSelector::Any => {
                 if let (Some(stored), true) = (
                     &stored,
@@ -371,11 +372,12 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         // return NoOpinion responses (a conditional response is basically a NoOpinion with some extra
                         // data). If Cedar can start returning "actual" Deny responses in the future, the forbid
                         // question would tell a forbid that applies apart from no permit that holds.
-                        (QueryAnswer::Fails, _) | (QueryAnswer::Holds, QueryAnswer::Fails) => {
-                            DetailedDecision::Deny(vec![PolicyId::from(
-                                "conditional_authorization",
-                            )])
-                        }
+                        (QueryAnswer::Fails, _) => DetailedDecision::Deny(vec![PolicyId::from(
+                            "conditional_authorization",
+                        )]),
+                        // no forbid applies, and no permit holds for every selected object: the reason names no
+                        // forbid
+                        (QueryAnswer::Holds, QueryAnswer::Fails) => DetailedDecision::NoOpinion,
                         (QueryAnswer::NoAnswer, _)
                         | (QueryAnswer::Holds, QueryAnswer::NoAnswer) => {
                             return Err(AuthorizerError::Evaluation(
@@ -729,8 +731,9 @@ fn object(
     Ok(Attr::Record(fields))
 }
 
-/// The stored object of a read in any version: its kind and metadata, no typed version. None when the versions have no
-/// metadata.
+/// The stored object of a read in any version: its kind and metadata, and each declared version, which may or may not be
+/// there: the object is served in one of them, and a forbid on a typed field of any of them may apply. None when the
+/// versions have no metadata.
 fn metadata_only(
     versions: &ObjectVersions,
     kind: Option<&str>,
@@ -743,14 +746,21 @@ fn metadata_only(
             "schema should have kind annotation registered at GVR resource entity".to_string(),
         )
     })?;
-    Ok(Some(Attr::Record(BTreeMap::from([
+    let mut fields = BTreeMap::from([
         ("apiVersion".to_string(), Attr::UnknownString),
         ("kind".to_string(), Attr::String(kind.to_string())),
         (
             "metadata".to_string(),
             Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
         ),
-    ]))))
+    ]);
+    for (name, entity_type) in &versions.attributes {
+        // (an `Err` is one of the three above, which are no versions)
+        if let (false, Ok(entity_type)) = (fields.contains_key(name), entity_type) {
+            fields.insert(name.clone(), Attr::MaybeUnknownEntity(entity_type.clone()));
+        }
+    }
+    Ok(Some(Attr::Record(fields)))
 }
 
 /// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.

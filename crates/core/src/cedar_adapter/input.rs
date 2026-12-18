@@ -400,7 +400,9 @@ impl<'s> Encoder<'s> {
                     self.record(fields, &empty)?
                 }
             },
-            Attr::UnknownString | Attr::UnknownEntity(_) if self.concrete.is_some() => {
+            Attr::UnknownString | Attr::UnknownEntity(_) | Attr::MaybeUnknownEntity(_)
+                if self.concrete.is_some() =>
+            {
                 return Err(AuthorizerError::Evaluation(format!(
                     "{} is not known",
                     self.path.join(".")
@@ -410,6 +412,8 @@ impl<'s> Encoder<'s> {
                 self.present.push(self.path.clone());
                 marker("present")
             }
+            // Whether it exists is not known either: a residual keeps its `has`, and it is no present path.
+            Attr::MaybeUnknownEntity(_) => marker("unknown"),
             Attr::Object(object) => {
                 let path = self.path.join(".");
                 let (Some(converter), Some(ty)) = (self.concrete.as_mut(), ty) else {

@@ -18,4 +18,6 @@ pub use oracle::{
     PoolConfig, PoolSource, Question, SolverSource, SymccOracle, DISCARDED_SOLVER_LIFETIME,
     QUERY_TIMEOUT, SOLVER_SLOTS,
 };
-pub use selection::{selection, MAX_REQUIREMENT_VALUES, MAX_SELECTOR_REQUIREMENTS};
+pub use selection::{
+    selection, MAX_FIELD_REQUIREMENTS, MAX_LABEL_REQUIREMENTS, MAX_REQUIREMENT_VALUES,
+};
