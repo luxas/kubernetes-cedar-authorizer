@@ -180,6 +180,11 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
+`make kind` runs `make certs`, which writes throwaway certificates to `localdev/mount/certs`: a CA, the
+webhook's server certificate and the API server's client certificate. The webhook runs as a static pod on
+the control-plane node, listens on `127.0.0.1:8443`, and requires a client certificate of that CA. The
+policies are the `*.cedar` files of `localdev/mount/policies`.
+
 `make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
 `tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
 Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
@@ -214,6 +219,46 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 ```
 
 Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
+
+### Running the webhook
+
+The webhook serves `POST /authorize` (SubjectAccessReview), `POST /conditionsreview`
+(AuthorizationConditionsReview), `GET /healthz` and `GET /readyz`, over HTTP/1.1 and TLS. It reads its settings
+from the environment at start:
+
+| Variable | Meaning |
+|---|---|
+| `LISTEN_ADDR` | Address to listen on. Default `127.0.0.1:8443` (loopback). |
+| `PORT` | Alias kept from earlier versions: `PORT=<n>` alone means `LISTEN_ADDR=127.0.0.1:<n>`. Setting both is an error. Earlier versions listened on `0.0.0.0:$PORT`; to listen on other interfaces, set `LISTEN_ADDR`. |
+| `TLS_CERT_PATH`, `TLS_KEY_PATH` | The server certificate and key (PEM). |
+| `CEDAR_CLIENT_CA_FILE` | CA certificates (PEM). If set, a client must present a certificate one of them signed, or the TLS handshake fails. |
+| `CEDAR_ALLOW_UNAUTHENTICATED` | `1` allows a non-loopback `LISTEN_ADDR` without `CEDAR_CLIENT_CA_FILE`; any client that reaches the address is then served. Without it, a non-loopback address without a client CA is a start-up error. |
+| `CEDAR_SCHEMA_FILE` | The Cedar schema. |
+| `CEDAR_POLICY_DIR` | A directory of `*.cedar` files, read in file name order. A directory without any policy is a start-up error. |
+| `CEDAR_POLICY_FILE` | Alias kept from earlier versions: one policy file. Setting both is an error. |
+| `KUBECONFIG` | The credential for the Namespace lookup (below). |
+
+`/conditionsreview` trusts the residual policy in the request, so only the API server may reach it: keep the
+loopback address or set `CEDAR_CLIENT_CA_FILE`. A client certificate is checked against the CA only: any
+certificate that CA signs may call, so use a CA that only the API server's certificate comes from.
+
+The id of a policy is `policy<n>` in a policy file and `<file stem>.policy<n>` in a policy directory, with `n`
+counting from 0.
+
+Limits: request bodies up to 8 MiB (413 above), 32 MiB of request bodies in flight over all connections (a request
+that finds less left than its announced length, or than 8 MiB if it announces none, is answered 503 at once), 256
+connections (more are closed at once), 10 s for the TLS handshake and for the request headers, and 30 s for the body
+(408). Bodies take at most twice the 32 MiB in memory (a body that arrives in several chunks is copied once), so
+64 MiB plus the process and the evaluations, inside the 256 Mi limit of the static pod in `localdev`. SIGTERM and
+SIGINT stop the server. A review that cannot be evaluated is HTTP 500, with the error as the body.
+
+Any setting that cannot be used (an unreadable file, a policy the engine refuses, a bad address) ends the process
+with an error that names it, before the socket is bound.
+
+The API server's authorization configuration for this webhook should use `failurePolicy: Deny`: the answers that
+are not a decision (400 for a body that is no review, 413, 408, 503, 500) are then a Deny; with
+`failurePolicy: NoOpinion` they would be NoOpinion where a forbid could apply. The conditions endpoint fails closed
+in the API server either way.
 
 ### The Namespace of a write
 
