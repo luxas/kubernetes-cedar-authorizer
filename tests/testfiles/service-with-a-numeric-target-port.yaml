@@ -17,13 +17,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy0
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"team"}}}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy0
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels)
-              : false) : false) : false) : false) : false) : false) : false)'
       allowed:
       - body:
           apiVersion: v1

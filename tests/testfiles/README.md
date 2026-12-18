@@ -47,9 +47,8 @@ A `run` has, in this order:
   one of `In`, `NotIn`, `Exists` and `DoesNotExist`, and another key fails). `non_resource` has `path`. The fields
   under `resource` and `non_resource` are read without type hints, so quote a string that YAML reads as a boolean or
   a number (`'n'`, `'1'`).
-- `cedar` and `cel`: the decision of the webhook with each `AUTHORIZATION_RESPONSE_TYPE`, one of `allow`, `deny`,
-  `no_opinion`, `conditional` and `http_error`, compared for equality. `cel` absent or null is the decision of
-  `cedar`; it is stated only where the two differ, which is only when both are conditional. `http_error` is the
+- `cedar`: the decision of the webhook, one of `allow`, `deny`, `no_opinion`, `conditional` and `http_error`,
+  compared for equality. `http_error` is the
   exact body of an answer HTTP 500 (`{http_error: 'invalid field selector requirement: ...'}`); any other answer fails the case.
   An unconditional decision states the exact `reason` and `evaluation_error` of the answer, leaving out an empty one
   (`{no_opinion: {reason: ...}}`). A conditional decision is the exact `ConditionsMap` of
@@ -78,8 +77,8 @@ A `run` has, in this order:
   has bodies or `sar_only`, never both; a file with `kind_e2e_skipped` gives its reason once and has no `sar_only`.
   The files fail to load otherwise. Both suites count the live cases with it (`SAR_ONLY_CASES`).
 
-The integration tests post the SubjectAccessReview of every case to the webhook, once with the response type `cedar`
-and once with `cel`, as a client that handles conditional decisions (`spec.authorizationOptions`).
+The integration tests post the SubjectAccessReview of every case to the webhook as a client that handles conditional
+decisions (`spec.authorizationOptions`).
 
 A `cedar` condition is the residual policy in Cedar's JSON policy format, of the type
 `kubernetes.cedarpolicy.com/residual-policy`. It reads what was unknown through the request's paths

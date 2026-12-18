@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cedar_adapter::{
-    self, ActionCapability, ConditionFormat, DetailedDecision, ObjectVersions, RequestKind,
-    ResourceType,
+    self, ActionCapability, DetailedDecision, ObjectVersions, RequestKind, ResourceType,
 };
 use crate::cedar_authorizer::verdict::{respond, AllowCause, NoOpinionCause, Unsupported, Verdict};
 use crate::k8s_authorizer::{
@@ -53,22 +52,15 @@ type BuiltResource = (
 pub struct CedarKubeAuthorizer<S: SelectorCheck> {
     policies: cedar_adapter::PolicySet,
     selector_check: S,
-    condition_format: ConditionFormat,
 }
 
 impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     // TODO: Add possibility to dynamically update the schema and policies later as well.
-    /// `selector_check` decides the reads that are authorized by their selectors; `condition_format` is the
-    /// language of the conditions of a conditional answer.
-    pub fn new(
-        policies: cedar_adapter::PolicySet,
-        selector_check: S,
-        condition_format: ConditionFormat,
-    ) -> Self {
+    /// `selector_check` decides the reads that are authorized by their selectors.
+    pub fn new(policies: cedar_adapter::PolicySet, selector_check: S) -> Self {
         Self {
             policies,
             selector_check,
-            condition_format,
         }
     }
 
@@ -401,7 +393,7 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
                 if action_capability.supports_conditional_decision(resource_attrs) {
                     // The namespace entity of the request is read by its path: a conditions review fills it from
-                    // the looked-up Namespace, and the API server has it as `namespaceObject`.
+                    // the looked-up Namespace.
                     let residuals = residuals.with_the_namespace_by_its_path()?;
                     if residuals.read_an_unknown_entity() {
                         // The conditions would read another entity of which only the id is known.
@@ -743,7 +735,6 @@ impl<S: SelectorCheck> KubernetesAuthorizer for CedarKubeAuthorizer<S> {
             return respond(
                 &action_str,
                 Verdict::NoOpinion(NoOpinionCause::UnknownAction),
-                self.condition_format,
             );
         }
 
@@ -764,14 +755,13 @@ impl<S: SelectorCheck> KubernetesAuthorizer for CedarKubeAuthorizer<S> {
                         break;
                     }
                 }
-                respond("*", Verdict::all_of(verdicts), self.condition_format)
+                respond("*", Verdict::all_of(verdicts))
             }
             // The rule is in `crate::decision`.
             _ => respond(
                 &action_str,
                 self.is_authorized_for_action(&attrs, &action_str, kind)
                     .await?,
-                self.condition_format,
             ),
         }
     }
@@ -891,7 +881,7 @@ mod builder_tests {
     use std::sync::Arc;
 
     use super::CedarKubeAuthorizer;
-    use crate::cedar_adapter::{self, ConditionFormat, RequestKind, Schema, SchemaFormat};
+    use crate::cedar_adapter::{self, RequestKind, Schema, SchemaFormat};
     use crate::k8s_authorizer::{
         AuthorizerError, CombinedResource, EmptyWildcardStringSelector, NonResourceAttributes,
         RequestType, ResourceAttributes, StarWildcardStringSelector, UserInfo,
@@ -919,7 +909,7 @@ mod builder_tests {
     fn authorizer_on(schema: &str) -> CedarKubeAuthorizer<NoSelectorCheck> {
         let schema = Schema::parse(schema, SchemaFormat::Cedar).unwrap();
         let policies = cedar_adapter::PolicySet::from_str("", Arc::new(schema)).unwrap();
-        CedarKubeAuthorizer::new(policies, NoSelectorCheck, ConditionFormat::Cedar)
+        CedarKubeAuthorizer::new(policies, NoSelectorCheck)
     }
 
     fn user(name: &str) -> UserInfo {
@@ -987,7 +977,7 @@ mod builder_tests {
         .unwrap();
         let policies = cedar_adapter::PolicySet::from_str("", Arc::new(schema)).unwrap();
         build_with(
-            CedarKubeAuthorizer::new(policies, NoSelectorCheck, ConditionFormat::Cedar),
+            CedarKubeAuthorizer::new(policies, NoSelectorCheck),
             action,
             request_type,
         )

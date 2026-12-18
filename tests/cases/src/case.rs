@@ -1,12 +1,11 @@
 //! The case files in `tests/testfiles`, read by both test suites (the format is in `tests/testfiles/README.md`).
 //!
 //! A file `<name>.yaml` names its schema and lists cases; it runs against the policy set `<name>.cedar` beside it.
-//! Every case has a `request`, from which its SubjectAccessReview is built, and the decision of the webhook for each
-//! response type (`cedar`, and `cel`, which defaults to `cedar`). With `allowed` and `denied`, the kind suite also
-//! sends the request itself as the user, once with each body.
+//! Every case has a `request`, from which its SubjectAccessReview is built, and the decision of the webhook
+//! (`cedar`). With `allowed` and `denied`, the kind suite also sends the request itself as the user, once with each
+//! body.
 //!
-//! The integration suite posts the SubjectAccessReview of every case to the webhook, once for each response
-//! type. The kind suite runs the files whose schema is the one of the cluster: it posts the SubjectAccessReview to
+//! The integration suite posts the SubjectAccessReview of every case to the webhook. The kind suite runs the files whose schema is the one of the cluster: it posts the SubjectAccessReview to
 //! the API server, and for a case with bodies sends the request too, once with each body.
 
 use std::collections::{BTreeMap, HashSet};
@@ -80,11 +79,8 @@ fn some_non_empty<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::
 #[serde(from = "RunFields")]
 pub struct Run {
     pub request: Request,
-    /// The decision with `AUTHORIZATION_RESPONSE_TYPE=cedar`, the default.
+    /// The decision of the webhook.
     pub cedar: Decision,
-    /// The decision with `AUTHORIZATION_RESPONSE_TYPE=cel`: absent or null in the file, the one of `cedar`. It
-    /// differs from `cedar` only when both are conditional.
-    pub cel: Decision,
     /// Kind only, a deviation: the decision the API server gives when it differs from the webhook's, because an
     /// authorizer behind the webhook (RBAC) decides.
     pub on_kind: Option<Decision>,
@@ -121,8 +117,6 @@ pub enum SarOnly {
 struct RunFields {
     request: Request,
     cedar: Decision,
-    #[serde(default)]
-    cel: Option<Decision>,
     on_kind: Option<Decision>,
     #[serde(default)]
     allowed: Vec<Perform>,
@@ -134,7 +128,6 @@ struct RunFields {
 impl From<RunFields> for Run {
     fn from(f: RunFields) -> Run {
         Run {
-            cel: f.cel.unwrap_or_else(|| f.cedar.clone()),
             request: f.request,
             cedar: f.cedar,
             on_kind: f.on_kind,
@@ -152,13 +145,9 @@ impl Run {
         allowed.chain(self.denied.iter().map(|p| (Outcome::Denied, p)))
     }
 
-    /// Fails unless an unconditional decision is the same for both response types, the request is valid, a
-    /// performed request can be sent, every create without a subresource (a setup step or the request) has
+    /// Fails unless the request is valid, a performed request can be sent, every create without a subresource (a setup step or the request) has
     /// `body.metadata.name`, and the bodies agree with the decision (`check_outcomes`).
     fn check(&self) -> Result<(), String> {
-        if !(self.cel.is_conditional() && self.cedar.is_conditional()) && self.cel != self.cedar {
-            return Err("an unconditional decision is the same for cel and cedar".into());
-        }
         self.request.check()?;
         for (_, p) in self.performs() {
             let request = self.request.step(p)?;
@@ -621,7 +610,7 @@ mod tests {
         Ok(run)
     }
 
-    const ALLOW: &str = "cel: {allow: {}}\ncedar: {allow: {}}\n";
+    const ALLOW: &str = "cedar: {allow: {}}\n";
 
     #[test]
     fn the_case_files_are_valid() {
@@ -649,19 +638,16 @@ mod tests {
         let request = "request: {user: u, verb: get, resource: {version: v1, resource: pods}}";
         assert_eq!(
             load(&format!(
-                "    run:\n      {request}\n      cel: {{allow: {{}}}}\n      cedar: {{allow: {{}}}}\n      \
-                 allowed: [{{}}]\n"
+                "    run:\n      {request}\n      cedar: {{allow: {{}}}}\n      allowed: [{{}}]\n"
             )),
             Ok(())
         );
         let malformed = |indent: &str| {
-            format!(
-                "{indent}{request}\n{indent}cel: {{allow: {{}}}}\n{indent}cedar: {{deny: {{}}}}\n"
-            )
+            format!("{indent}{request}\n{indent}cedar: {{allow: {{}}}}\n{indent}denied: [{{}}]\n")
         };
         let err = load(&format!("    run:\n{}", malformed("      "))).unwrap_err();
         assert!(
-            err.ends_with("case c: an unconditional decision is the same for cel and cedar"),
+            err.ends_with("case c: allow needs allowed bodies and no denied ones"),
             "{err}"
         );
         // a pending case is checked too
@@ -670,11 +656,14 @@ mod tests {
             malformed("        ")
         );
         let err = load(&pending).unwrap_err();
-        assert!(err.ends_with("the same for cel and cedar"), "{err}");
+        assert!(
+            err.ends_with("allow needs allowed bodies and no denied ones"),
+            "{err}"
+        );
         // a performed request that the kind suite cannot send
         let err = load(
             "    run:\n      request: {user: u, verb: '*', resource: {version: v1, resource: pods}}\n      \
-             allowed: [{}]\n      cel: {allow: {}}\n      cedar: {allow: {}}\n",
+             allowed: [{}]\n      cedar: {allow: {}}\n",
         )
         .unwrap_err();
         assert!(
@@ -1017,26 +1006,19 @@ mod tests {
         .is_ok());
     }
 
+    /// The CEL conditions are gone: a `cel` decision fails to load.
     #[test]
-    fn an_unconditional_decision_is_the_same_for_both_types() {
+    fn a_cel_decision_fails_to_load() {
         let request = "request: {user: u, verb: get, resource: {version: v1, resource: pods}}\n";
-        assert!(run(&format!(
-            "{request}cel: {{allow: {{}}}}\ncedar: {{deny: {{}}}}\n"
-        ))
-        .is_err());
-        assert!(run(&format!("{request}cel: {{allow: {{}}}}\n")).is_err());
-        assert!(run(&format!(
-            "{request}cel: {{conditional: []}}\ncedar: {{conditional: []}}\n"
-        ))
-        .is_err());
+        let err = run(&format!("{request}cel: {{allow: {{}}}}\n{ALLOW}")).unwrap_err();
+        assert!(err.contains("unknown field `cel`"), "{err}");
     }
 
     #[test]
     fn a_stated_reason_is_not_empty() {
         let request = "request: {user: u, verb: get, resource: {version: v1, resource: pods}}\n";
-        let decisions = |reason: &str| {
-            format!("{request}cel: {{no_opinion: {{reason: {reason}}}}}\ncedar: {{no_opinion: {{reason: {reason}}}}}\n")
-        };
+        let decisions =
+            |reason: &str| format!("{request}cedar: {{no_opinion: {{reason: {reason}}}}}\n");
         assert!(run(&decisions("why")).is_ok());
         assert!(run(&decisions("''")).is_err());
     }
@@ -1133,55 +1115,26 @@ mod tests {
     fn an_http_error_is_a_decision_of_its_own() {
         let request = "request: {user: u, verb: gett, resource: {version: v1, resource: pods}}\n";
         let r = run(&format!(
-            "{request}cel: {{http_error: 'verb gett is not supported'}}\n\
-             cedar: {{http_error: 'verb gett is not supported'}}\n"
+            "{request}cedar: {{http_error: 'verb gett is not supported'}}\n"
         ))
         .unwrap();
         assert_eq!(
-            r.cel,
+            r.cedar,
             Decision::HttpError("verb gett is not supported".into())
         );
-        assert!(!r.cel.is_conditional());
-        assert!(run(&format!(
-            "{request}cel: {{http_error: a}}\ncedar: {{http_error: b}}\n"
-        ))
-        .is_err());
+        assert!(!r.cedar.is_conditional());
     }
 
     #[test]
     fn a_pending_case_needs_a_reason() {
         let case = |status: &str| {
             serde_saphyr::from_str::<Case>(&format!(
-                "id: a\ntitle: t\nstatus:\n  pending:\n{status}    run:\n      request: {{user: u, verb: get, resource: {{version: v1, resource: pods}}}}\n      cel: {{allow: {{}}}}\n      cedar: {{allow: {{}}}}\n"
+                "id: a\ntitle: t\nstatus:\n  pending:\n{status}    run:\n      request: {{user: u, verb: get, resource: {{version: v1, resource: pods}}}}\n      cedar: {{allow: {{}}}}\n"
             ))
         };
         assert!(case("    reason: why\n").is_ok());
         assert!(case("    reason: ''\n").is_err());
         assert!(case("").is_err());
-    }
-
-    #[test]
-    fn the_cel_decision_defaults_to_the_cedar_one() {
-        let request = "request: {user: u, verb: get, resource: {version: v1, resource: pods}}\n";
-        for cedar in [
-            "{allow: {reason: r}}",
-            "{no_opinion: {}}",
-            "{conditional: {allow: [{id: a, type: t, condition: c}]}}",
-        ] {
-            let want: Decision = serde_saphyr::from_str(cedar).unwrap();
-            for cel in ["", "cel: null\n", "cel: ~\n"] {
-                let r = run(&format!("{request}cedar: {cedar}\n{cel}")).unwrap();
-                assert_eq!((&r.cedar, &r.cel), (&want, &want), "{cedar} {cel:?}");
-            }
-        }
-        // a stated cel is kept
-        let r = run(&format!(
-            "{request}cedar: {{conditional: {{allow: [{{id: a, type: t, condition: c}}]}}}}\ncel: {{conditional: {{allow: [{{id: b, type: t, condition: c}}]}}}}\n"
-        ))
-        .unwrap();
-        assert_ne!(r.cel, r.cedar);
-        // cedar is required
-        assert!(run(&format!("{request}cel: {{allow: {{}}}}\n")).is_err());
     }
 
     #[test]

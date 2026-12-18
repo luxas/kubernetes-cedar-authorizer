@@ -1,40 +1,9 @@
-//! Writes the residual policies of a conditional answer as the conditions a SubjectAccessReview carries.
-
-use super::cel::DefaultEntityToCelVariableMapper;
-use super::{AuthorizationConditions, PolicySet};
-use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
-
-/// The language the conditions are written in.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ConditionFormat {
-    /// Each residual policy as Cedar policy text.
-    #[default]
-    Cedar,
-    /// Each residual policy as a CEL expression over the variables of a ValidatingAdmissionPolicy.
-    Cel,
-}
-
-impl ConditionFormat {
-    /// `policies` are the residual policies; they read what is unknown through the paths of the request.
-    pub(crate) fn write(
-        self,
-        policies: &PolicySet,
-    ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
-        match self {
-            ConditionFormat::Cedar => super::residual_policy_set_to_conditions_chain(policies),
-            ConditionFormat::Cel => {
-                let mut entity_uid_mapper = DefaultEntityToCelVariableMapper::new([]);
-                let cel_conditions =
-                    AuthorizationConditions::from_policy_set(policies, &mut entity_uid_mapper)?;
-                Ok(cel_conditions.to_conditions_chain())
-            }
-        }
-    }
-}
+//! Tests of the conditions a SubjectAccessReview carries: the residual policies in Cedar's JSON policy format
+//! (`residual_policy_set_to_conditions_chain`).
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::cedar_adapter::{residual_policy_set_to_conditions_chain, PolicySet};
     use crate::k8s_authorizer::SubjectAccessReviewConditionEffect;
     use cedar_policy_core::extensions::Extensions;
     use cedar_policy_core::validator::json_schema::Fragment;
@@ -53,7 +22,7 @@ mod tests {
             schema,
         )
         .unwrap();
-        let conditions = ConditionFormat::Cedar.write(&policies).unwrap();
+        let conditions = residual_policy_set_to_conditions_chain(&policies).unwrap();
         // The order of the chain is the order of the policy set, which is not the order of the text.
         let mut written: Vec<_> = conditions
             .iter()
@@ -108,7 +77,7 @@ mod tests {
             schema,
         )
         .unwrap();
-        let mut conditions = ConditionFormat::Cedar.write(&policies).unwrap();
+        let mut conditions = residual_policy_set_to_conditions_chain(&policies).unwrap();
         conditions.sort_by(|a, b| a.id.cmp(&b.id));
         assert_eq!(conditions.len(), 2);
         assert_eq!(conditions[0].condition, "");
@@ -134,7 +103,7 @@ mod tests {
                 schema.clone(),
             )
             .unwrap();
-            ConditionFormat::Cedar.write(&policies).unwrap()[0]
+            residual_policy_set_to_conditions_chain(&policies).unwrap()[0]
                 .condition
                 .clone()
         };
