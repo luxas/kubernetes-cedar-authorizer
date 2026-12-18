@@ -1,0 +1,172 @@
+# Writes in a version the schema does not declare, on the generated schema. Policies: versions.cedar.
+schema: generated.cedarschema
+kind_e2e_skipped: 'its schema is the generated one, not the schema of the kind cluster'
+cases:
+- id: versions-a-permit-without-a-condition-allows-a-write-in-v3
+  title: a permit that reads no field of the object allows a create in an undeclared version
+  status:
+    run:
+      request:
+        user: e2e-version-any
+        verb: create
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy0")]
+- id: versions-a-permit-without-a-condition-allows-a-write-in-v1
+  title: the same in the declared version
+  status:
+    run:
+      request:
+        user: e2e-version-any
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy0")]
+- id: versions-a-permit-on-the-v1-object-does-not-allow-in-v3
+  title: a permit on request.v1 does not find it in an undeclared version
+  status:
+    run:
+      request:
+        user: e2e-version-data
+        verb: create
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
+- id: versions-a-permit-on-the-labels-is-conditional-in-v3
+  title: a permit on request.metadata.labels reads the metadata in an undeclared version
+  status:
+    run:
+      request:
+        user: e2e-version-labels
+        verb: create
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"team"}}}}}}}}}}}}]}'
+      cel:
+        conditional:
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels)
+              : false) : false) : false) : false) : false) : false) : false)'
+- id: versions-a-permit-on-the-labels-is-conditional-in-v1
+  title: the same in the declared version
+  status:
+    run:
+      request:
+        user: e2e-version-labels
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"team"}}}}}}}}}}}}]}'
+      cel:
+        conditional:
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels)
+              : false) : false) : false) : false) : false) : false) : false)'
+- id: versions-a-forbid-on-the-labels-applies-in-v3
+  title: a forbid on request.metadata.labels keeps a permit from allowing in an undeclared version
+  status:
+    run:
+      request:
+        user: e2e-version-frozen
+        verb: create
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy4
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"frozen"}}}}}}}}}}}}]}'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy3
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
+      cel:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy4
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''frozen'' in object.metadata.labels)
+              : false) : false) : false) : false) : false) : false) : false)'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy3
+            type: authorizer.kubernetes.io/cel
+            condition: 'true'
+- id: versions-a-forbid-on-the-v1-object-does-not-apply-in-v3
+  title: a forbid on request.v1 does not apply in an undeclared version, so the permit allows
+  status:
+    run:
+      request:
+        user: e2e-version-danger
+        verb: create
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy5")]
+- id: versions-a-forbid-on-the-v1-object-applies-in-v1
+  title: the same forbid applies in the declared version
+  status:
+    run:
+      request:
+        user: e2e-version-danger
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy6
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy5
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
+      cel:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy6
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data) : false)
+              : false) : false) : false) : false) : false) : false)'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy5
+            type: authorizer.kubernetes.io/cel
+            condition: 'true'
