@@ -80,10 +80,11 @@ async fn run() -> Result<(), String> {
     let namespaces = namespaces::Namespaces::from_env()
         .await
         .map_err(|error| format!("KUBECONFIG: {error}"))?;
-    if !config.listen_address.ip().is_loopback() && config.client_ca_file.is_none() {
-        // Printed even when RUST_LOG filters the log out.
+    if config.client_ca_file.is_none() {
+        // Printed even when RUST_LOG filters the log out, also on loopback: an empty CEDAR_CLIENT_CA_FILE counts as
+        // unset, and a manifest that sets it to "" would otherwise serve without client certificates silently.
         let message = format!(
-            "CEDAR_ALLOW_UNAUTHENTICATED=1: any client that reaches {} is served",
+            "CEDAR_CLIENT_CA_FILE is not set: any client that reaches {} is served",
             config.listen_address
         );
         eprintln!("WARNING: {message}");
