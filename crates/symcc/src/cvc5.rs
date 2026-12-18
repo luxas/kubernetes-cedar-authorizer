@@ -18,7 +18,7 @@ pub fn require_cvc5() {
         });
     let stdout = String::from_utf8_lossy(&out.stdout);
     let first_line = stdout.lines().next().unwrap_or_default();
-    // The first line looks like "This is cvc5 version 1.4.1 [git ea1b484 on branch HEAD]".
+    // The first line looks like "cvc5 1.4.1 [git 2b2e844 on branch HEAD]" (1.3.1 printed "This is cvc5 version ...").
     let version = first_line
         .split_whitespace()
         .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
