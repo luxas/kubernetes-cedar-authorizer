@@ -170,3 +170,98 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy5
             type: authorizer.kubernetes.io/cel
             condition: 'true'
+- id: versions-a-read-by-label-selector-is-decided-in-v3
+  title: a list in an undeclared version is decided from its label selector, as the stored object shows its labels
+  status:
+    run:
+      request:
+        user: e2e-version-lister
+        verb: list
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: team
+            operator: Exists
+      cedar:
+        allow:
+          reason: 'action list: the policies allow every object that the selectors select'
+- id: versions-a-read-by-label-selector-is-decided-in-v1
+  title: the same in the declared version
+  status:
+    run:
+      request:
+        user: e2e-version-lister
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: team
+            operator: Exists
+      cedar:
+        allow:
+          reason: 'action list: the policies allow every object that the selectors select'
+- id: versions-a-forbid-on-the-stored-labels-applies-in-v3
+  title: a forbid on stored.metadata.labels keeps a permit from allowing an update in an undeclared version
+  status:
+    run:
+      request:
+        user: e2e-version-stored-frozen
+        verb: update
+        resource:
+          version: v3
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy9
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"frozen"}}}}}}}}}}]}'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy8
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
+      cel:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy9
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false)
+              : false) : false) : false) : false)'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy8
+            type: authorizer.kubernetes.io/cel
+            condition: 'true'
+- id: versions-a-permit-without-a-condition-allows-any-version
+  title: a permit that reads no field of the object allows a create in any version (*), as kubectl auth can-i asks
+  status:
+    run:
+      request:
+        user: e2e-version-any
+        verb: create
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy0")]
+- id: versions-a-permit-on-the-labels-is-no-opinion-in-any-version
+  title: a permit on request.metadata.labels is NoOpinion for any version (*), as no object is shown
+  status:
+    run:
+      request:
+        user: e2e-version-labels
+        verb: create
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
