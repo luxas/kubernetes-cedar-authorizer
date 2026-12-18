@@ -2,9 +2,9 @@
 //!
 //! `kca-parity <base binary> <head binary> [--all-types]`, run from the repository root (see `run.sh`).
 //!
-//! For every policy set of `tests/testfiles` and both values of `AUTHORIZATION_RESPONSE_TYPE` (a build without CEL
-//! conditions ignores it) it starts both binaries with the same
-//! schema and policies, and sends each:
+//! For every policy set of `tests/testfiles` it starts both binaries with the same schema and policies and
+//! `AUTHORIZATION_RESPONSE_TYPE=cedar` (a build without CEL conditions refuses any other value at start; a base with
+//! them answers `cedar` conditions to it), and sends each:
 //! - the SubjectAccessReview of every case of the set;
 //! - variants of those: the verb, the group, the resource and the version as `*`, and without a name, a
 //!   namespace and selectors;
@@ -445,7 +445,8 @@ fn main() {
         let schema_file = set.schema_file.clone().unwrap_or(PathBuf::from(SCHEMA));
         let schema = std::fs::read_to_string(&schema_file).expect("the schema");
         let requests = requests(set, &schema, all_types);
-        for response_type in ["cedar", "cel"] {
+        {
+            let response_type = "cedar";
             let start = |binary: &Path, name: &str, cvc5: Option<&str>| {
                 Server::start(
                     binary,
