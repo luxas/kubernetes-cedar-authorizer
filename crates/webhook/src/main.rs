@@ -101,7 +101,33 @@ async fn run() -> Result<(), String> {
             "not required"
         },
     );
-    let service = Arc::new(service::Service::new(policies, namespaces));
+    // The solver of the reads (cvc5 through the solver pool), one warm solver now and the schema compiled once. A
+    // read the solver cannot answer (no cvc5, a schema it does not compile) is an HTTP 500, as before.
+    let pool = |min_solvers| {
+        kca_symcc::PoolSource::new(kca_symcc::PoolConfig {
+            min_solvers,
+            max_solvers: kca_symcc::SOLVER_SLOTS,
+            ..Default::default()
+        })
+    };
+    let source = match pool(1).await {
+        Ok(source) => source,
+        Err(error) => {
+            warn!("No warm read solver ({error}): a read that needs one starts cvc5 then");
+            pool(0).await?
+        }
+    };
+    let reads = kca_symcc::SelectorChecker::new(kca_symcc::SymccOracle::new(
+        source,
+        kca_symcc::QUERY_TIMEOUT,
+        kca_symcc::SOLVER_SLOTS,
+    ));
+    if !reads.warm(policies.schema_ref()) {
+        warn!(
+            "The schema does not compile for the read solver: a read that needs it is an HTTP 500"
+        );
+    }
+    let service = Arc::new(service::Service::new(policies, reads, namespaces));
     // PID 1 in a container gets SIGTERM, not SIGINT.
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|error| error.to_string())?;

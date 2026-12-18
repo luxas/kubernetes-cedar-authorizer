@@ -378,3 +378,31 @@ fn a_cel_response_type_is_refused_at_start() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("CEL conditions were removed"), "{stdout}");
 }
+
+/// A read the solver cannot answer (here a "cvc5" that exits at once) is an HTTP 500, so that the API server's
+/// `failurePolicy` decides; with the solver the same read is allowed.
+#[test]
+fn a_read_the_solver_cannot_answer_is_a_500() {
+    cvc5::require_cvc5();
+    let review = serde_json::json!({
+        "apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview",
+        "spec": {"user": "system:serviceaccount:foo:contour", "resourceAttributes": {
+            "verb": "list", "version": "v1", "resource": "secrets",
+            "labelSelector": {"requirements": [
+                {"key": "allowed-ingress", "operator": "In", "values": ["contour", "*"]},
+                {"key": "clearancelevel", "operator": "Exists"},
+                {"key": "clearancelevel", "operator": "NotIn", "values": ["supersecret", "confidential"]},
+            ]},
+            "fieldSelector": {"requirements": [
+                {"key": "metadata.namespace", "operator": "NotIn", "values": ["supersecret"]},
+            ]},
+        }},
+    })
+    .to_string();
+    let (code, body) = server::Server::start(&[]).post("/authorize", &review);
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains(r#""allowed":true"#), "{body}");
+    let (code, body) = server::Server::start(&[("CVC5", "false")]).post("/authorize", &review);
+    assert_eq!(code, 500, "{body}");
+    assert!(body.contains("the solver gave no answer"), "{body}");
+}
