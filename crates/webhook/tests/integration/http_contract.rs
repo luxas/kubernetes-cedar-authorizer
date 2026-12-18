@@ -222,6 +222,35 @@ fn a_service_account_name_without_a_name_is_a_500() {
     assert!(body.contains("system:serviceaccount:"), "{body}");
 }
 
+/// A resource whose plural has a hyphen (`foo-bars`, as a CRD may have) is refused by the parser of the review,
+/// which takes only the letters a to z, before the schema is asked: HTTP 500, for a user no policy names and for
+/// `superadmin`, whom `simple.cedar` allows everything. Without the hyphen, `superadmin` is allowed.
+#[test]
+fn a_resource_with_a_hyphen_in_its_plural_is_a_500() {
+    cvc5::require_cvc5();
+    let server = server::Server::start(&[]);
+    let spec = |user: &str, resource: &str| SubjectAccessReviewSpec {
+        user: Some(user.into()),
+        resource_attributes: Some(ResourceAttributes {
+            verb: Some("get".into()),
+            group: Some(String::new()),
+            version: Some("v1".into()),
+            resource: Some(resource.into()),
+            namespace: Some("default".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for user in ["nobody", "superadmin"] {
+        let (code, body) = post_review(&server, spec(user, "foo-bars"));
+        assert_eq!(code, 500, "{user}: {body}");
+        assert!(body.contains("must be lowercase ascii"), "{user}: {body}");
+    }
+    let (code, body) = post_review(&server, spec("superadmin", "foobars"));
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains(r#""allowed":true"#), "{body}");
+}
+
 /// A residual forbid that the engine cannot read (here a Bool attribute of the object, read without a
 /// comparison) is answered with HTTP 500, not read as false: a forbid read as false would let the permit allow.
 #[test]
