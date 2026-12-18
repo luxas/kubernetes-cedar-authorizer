@@ -109,7 +109,7 @@ impl Server {
 
     /// The HTTP status and the normalized `status` of the review (or the body, if it is no review).
     fn ask(&self, spec: &SubjectAccessReviewSpec) -> (u16, Value) {
-        let body = serde_json::to_string(&kca_cases::sar::request(spec.clone())).unwrap();
+        let body = kca_cases::sar::conditional_request(spec.clone()).to_string();
         let response = self
             .client
             .post(format!("https://127.0.0.1:{}/authorize", self.port))
@@ -120,7 +120,10 @@ impl Server {
         let code = response.status().as_u16();
         let text = response.text().unwrap_or_default();
         let answer = match serde_json::from_str::<Value>(&text) {
-            Ok(mut review) => review.get_mut("status").map(Value::take).unwrap_or(review),
+            Ok(mut review) => review
+                .get_mut("status")
+                .map(|status| with_one_shape_of_conditions(status.take()))
+                .unwrap_or(review),
             Err(_) => Value::String(text),
         };
         (code, normalized(answer))
@@ -132,6 +135,74 @@ impl Drop for Server {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// The domain the condition ids have from Kubernetes v1.38.0-rc.0 on.
+const CONDITION_ID_PREFIX: &str = "kubernetes.cedarpolicy.com/";
+/// The type of a CEL condition: `conditional_authz_4`, and v1.38.0-rc.0.
+const OLD_CEL_CONDITION_TYPE: &str = "k8s.io/authorization-cel";
+const CEL_CONDITION_TYPE: &str = "authorizer.kubernetes.io/cel";
+
+/// The conditions of a status as `conditions`: a list of `{id, effect, type, condition}`, from either shape. The
+/// `conditionsChain` of the `conditional_authz_4` branch (one set with `id`, `effect`, `type`, `condition`) and the
+/// `conditionalDecision` of v1.38.0-rc.0 (a `ConditionsMap`: the effect is the list, the id has a domain) say the same
+/// conditions. A condition of the old shape is written as v1.38.0-rc.0 writes it: its id gets the domain, and the
+/// CEL type its new name. A condition of the new shape is compared as it is, so a missing domain or an old type in
+/// it is a difference.
+fn with_one_shape_of_conditions(mut status: Value) -> Value {
+    let Some(fields) = status.as_object_mut() else {
+        return status;
+    };
+    let one = |c: &Value, effect: &str| {
+        serde_json::json!({
+            "id": c["id"],
+            "effect": effect,
+            "type": c["type"],
+            "condition": c["condition"],
+        })
+    };
+    let mut conditions = vec![];
+    if let Some(chain) = fields.remove("conditionsChain") {
+        for set in chain.as_array().into_iter().flatten() {
+            for c in set["conditions"].as_array().into_iter().flatten() {
+                let mut c = c.clone();
+                c["id"] = format!(
+                    "{CONDITION_ID_PREFIX}{}",
+                    c["id"].as_str().unwrap_or_default()
+                )
+                .into();
+                if c["type"] == OLD_CEL_CONDITION_TYPE {
+                    c["type"] = CEL_CONDITION_TYPE.into();
+                }
+                conditions.push(one(&c, c["effect"].as_str().unwrap_or_default()));
+            }
+        }
+    }
+    if let Some(decision) = fields.remove("conditionalDecision") {
+        for (list, effect) in [
+            ("denyConditions", "DenyRequest"),
+            ("noOpinionConditions", "DenyNoOpinion"),
+            ("allowConditions", "Allow"),
+        ] {
+            for c in decision["conditionsMap"][list]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                conditions.push(one(c, effect));
+            }
+        }
+        if decision["type"] != "ConditionsMap" {
+            fields.insert(
+                "conditionalDecisionType".to_string(),
+                decision["type"].clone(),
+            );
+        }
+    }
+    if !conditions.is_empty() {
+        fields.insert("conditions".to_string(), Value::Array(conditions));
+    }
+    status
 }
 
 fn is_uuid(text: &[u8]) -> bool {
@@ -181,11 +252,37 @@ fn with_sorted_policy_ids(text: &str) -> String {
     out
 }
 
-/// Uuids replaced, the policy ids of a reason sorted, and every list of objects that have an `id` sorted by it
-/// (the server fixes no order).
+/// The error of an entity that has an attribute its type does not declare names one of those attributes, and which
+/// one is not fixed from run to run (two runs of the same build differ): the name is replaced by `<attribute>`.
+fn without_the_unordered_attribute(text: &str) -> String {
+    const OPEN: &str = "attribute `";
+    if !text.contains("` should not exist") {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(OPEN) {
+        let after = &rest[start + OPEN.len()..];
+        match after.find("` on `") {
+            Some(end) => {
+                out.push_str(&rest[..start + OPEN.len()]);
+                out.push_str("<attribute>");
+                rest = &after[end..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Uuids replaced, the policy ids of a reason sorted, the attribute an error names at random replaced, and every
+/// list of objects that have an `id` sorted by it (the server fixes no order).
 fn normalized(value: Value) -> Value {
     match value {
-        Value::String(text) => Value::String(with_sorted_policy_ids(&without_uuids(&text))),
+        Value::String(text) => Value::String(with_sorted_policy_ids(&without_uuids(
+            &without_the_unordered_attribute(&text),
+        ))),
         Value::Array(items) => {
             let mut items: Vec<Value> = items.into_iter().map(normalized).collect();
             if items.iter().all(|item| item.get("id").is_some()) {
@@ -434,6 +531,63 @@ mod tests {
                 named("", "pods", "status"),
                 named("apps", "deployments", "")
             ]
+        );
+    }
+
+    #[test]
+    fn a_conditions_chain_and_a_conditions_map_with_the_same_conditions_compare_equal() {
+        let chain = serde_json::json!({
+            "allowed": false,
+            "reason": "",
+            "conditionsChain": [{"allowed": false, "denied": false, "conditions": [
+                {"id": "policy1", "effect": "DenyNoOpinion", "type": "k8s.io/authorization-cel", "condition": "a"},
+                {"id": "policy0", "effect": "Allow", "type": "k8s.io/authorization-cel", "condition": "b"}
+            ]}]
+        });
+        let map = serde_json::json!({
+            "allowed": false,
+            "reason": "",
+            "conditionalDecision": {"type": "ConditionsMap", "conditionsMap": {
+                "allowConditions": [
+                    {"id": "kubernetes.cedarpolicy.com/policy0", "type": "authorizer.kubernetes.io/cel", "condition": "b"}
+                ],
+                "noOpinionConditions": [
+                    {"id": "kubernetes.cedarpolicy.com/policy1", "type": "authorizer.kubernetes.io/cel", "condition": "a"}
+                ]
+            }}
+        });
+        let one = |status| normalized(with_one_shape_of_conditions(status));
+        assert_eq!(one(chain.clone()), one(map.clone()));
+        // Another effect is another answer.
+        let mut other = map.clone();
+        other["conditionalDecision"]["conditionsMap"]["denyConditions"] =
+            other["conditionalDecision"]["conditionsMap"]["noOpinionConditions"].take();
+        assert_ne!(one(chain.clone()), one(other));
+        // So is an id without the domain, and the old type, in the new shape.
+        let mut bare = map.clone();
+        bare["conditionalDecision"]["conditionsMap"]["allowConditions"][0]["id"] = "policy0".into();
+        assert_ne!(one(chain.clone()), one(bare));
+        let mut old_type = map;
+        old_type["conditionalDecision"]["conditionsMap"]["allowConditions"][0]["type"] =
+            OLD_CEL_CONDITION_TYPE.into();
+        assert_ne!(one(chain), one(old_type));
+    }
+
+    #[test]
+    fn the_attribute_an_error_names_at_random_does_not_count() {
+        let error = |attribute: &str| {
+            Value::String(format!(
+                "attribute `{attribute}` on `io::k8s::authentication::groups::\"0b7f7f0e-3c5e-4f58-9d0a-2f6a0c0d1e2f\"` should not exist"
+            ))
+        };
+        assert_eq!(
+            normalized(error("resourceCombined")),
+            normalized(error("apiGroup"))
+        );
+        // Other errors keep their text.
+        assert_ne!(
+            normalized(Value::String("attribute `a` on `b` is missing".into())),
+            normalized(Value::String("attribute `c` on `b` is missing".into()))
         );
     }
 }

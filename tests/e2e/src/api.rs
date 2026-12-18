@@ -13,10 +13,7 @@ use kube::config::{KubeConfigOptions, Kubeconfig};
 use kube::core::{ApiResource, DynamicObject};
 use kube::{Client, Config, Error};
 
-use k8s_openapi::api::authorization::v1::{
-    SelfSubjectAccessReview, SelfSubjectAccessReviewSpec, SubjectAccessReviewSpec,
-};
-use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use k8s_openapi::api::authorization::v1::SubjectAccessReviewSpec;
 use kca_cases::case::{Step, Verb, NAMESPACE};
 use kca_cases::sar::{self, Answer};
 
@@ -81,26 +78,15 @@ impl Api {
         .await
     }
 
-    /// Creates a SelfSubjectAccessReview as the user and the groups of the spec. It is the only review of the API
-    /// server that shows `conditionsChain`.
-    pub async fn self_review(&self, spec: &SubjectAccessReviewSpec) -> Result<Answer> {
-        let review = SelfSubjectAccessReview {
-            metadata: ObjectMeta::default(),
-            spec: SelfSubjectAccessReviewSpec {
-                resource_attributes: spec.resource_attributes.clone(),
-                non_resource_attributes: spec.non_resource_attributes.clone(),
-            },
-            status: None,
-        };
-        let user = spec
-            .user
-            .as_deref()
-            .context("a SelfSubjectAccessReview needs the user of the spec")?;
-        let client = self.impersonating(user, spec.groups.as_deref().unwrap_or_default())?;
+    /// Creates the SubjectAccessReview as the admin, as a client that handles conditional decisions
+    /// (`spec.authorizationOptions`): the API server then answers the decision of its authorizers as it is, a
+    /// conditional one in `status.conditionalDecision`.
+    pub async fn conditional_review(&self, spec: &SubjectAccessReviewSpec) -> Result<Answer> {
+        let body = serde_json::to_vec(&sar::conditional_request(spec.clone()))?;
         post_review(
-            &client,
-            "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
-            serde_json::to_vec(&review)?,
+            &self.admin,
+            "/apis/authorization.k8s.io/v1/subjectaccessreviews",
+            body,
         )
         .await
     }
@@ -115,7 +101,7 @@ impl Api {
 }
 
 /// Posts a review and decodes the status of the answer as text: the types of `kube` and `k8s-openapi` would drop
-/// `conditionsChain`.
+/// `conditionalDecision`.
 async fn post_review(client: &Client, path: &str, body: Vec<u8>) -> Result<Answer> {
     let request = kube::core::Request::new(path).create(&PostParams::default(), body)?;
     let text = tokio::time::timeout(Duration::from_secs(60), client.request_text(request))
