@@ -2,8 +2,6 @@ use cedar_policy_core::entities::Schema;
 use cedar_policy_core::validator::json_schema::{CommonTypeId, NamespaceDefinition};
 use cedar_policy_core::validator::{json_schema, RawName, ValidatorSchema};
 use cedar_policy_symcc::solver::Solver;
-use k8s_openapi::apimachinery::pkg::apis::meta::v1 as metav1;
-use kube::core::GroupVersion;
 use smol_str::{SmolStr, ToSmolStr};
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -17,18 +15,21 @@ use crate::cedar_authorizer::entitybuilder::PartialValue;
 use crate::cedar_authorizer::kube_invariants::{self};
 use crate::cedar_authorizer::kube_invariants::{ActionCapability, DetailedDecision};
 use crate::cedar_authorizer::symcc;
+use crate::cedar_authorizer::ConditionFormat;
 use crate::k8s_authorizer::{
     Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer, Reason,
     ResourceAttributes, Response, Verb,
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
 use crate::k8s_authorizer::{StarWildcardStringSelector, UserInfo};
-use kca_schema::core::{
+use crate::names::{
     K8S_NONRESOURCE_NS, K8S_NS, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT,
     PRINCIPAL_UNAUTHENTICATEDUSER, PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
 };
 
-use super::entitybuilder::{BuiltEntity, EntityBuilder, RecordBuilder, RecordBuilderImpl};
+use super::entitybuilder::{
+    BuiltEntity, EntityBuilder, ObjectMeta, RecordBuilder, RecordBuilderImpl,
+};
 use super::kube_invariants::SchemaError;
 
 static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse().unwrap());
@@ -57,24 +58,28 @@ static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse
 pub struct CedarKubeAuthorizer<F: symcc::SolverFactory<C>, C: Solver> {
     policies: kube_invariants::PolicySet,
     symcc_evaluator: symcc::SymbolicEvaluator<F, C>,
+    condition_format: ConditionFormat,
 }
 
 impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     // TODO: Add possibility to dynamically update the schema and policies later as well.
+    /// `condition_format` is the language of the conditions of a conditional answer.
     pub fn new(
         policies: kube_invariants::PolicySet,
         symcc_factory: F,
+        condition_format: ConditionFormat,
     ) -> Result<Self, SchemaError> {
         Ok(Self {
             symcc_evaluator: symcc::SymbolicEvaluator::new(policies.schema(), symcc_factory)?,
             policies,
+            condition_format,
         })
     }
 
     fn construct_principal(user: &UserInfo) -> Result<BuiltEntity, AuthorizerError> {
         // If the principal is any, it must match any user and use partial evaluation. Disregard any existing attributes.
-        if UserInfo::is_any_username(&user.name) {
-            return Ok(EntityBuilder::new().build(PRINCIPAL_UNAUTHENTICATEDUSER.name.name()));
+        if crate::reading::is_any_username(&user.name) {
+            return Ok(EntityBuilder::new().build(PRINCIPAL_UNAUTHENTICATEDUSER.clone()));
         }
 
         // Build the principal entity without the username attribute; username is added in finish_building_principal.
@@ -90,7 +95,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
             .with_attr("uid", user.uid.as_ref())
             .with_attr("extra", user.extra.clone());
 
-        let mut principal_type = PRINCIPAL_USER.name.name();
+        let mut principal_type = PRINCIPAL_USER.clone();
 
         if let Some(sa_nsname_str) = user.name.strip_prefix("system:serviceaccount:") {
             let parts: Vec<&str> = sa_nsname_str.split(':').collect();
@@ -108,7 +113,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                 entity_builder.add_attr("nodeName", node_name);
             }*/
 
-            principal_type = PRINCIPAL_SERVICEACCOUNT.name.name();
+            principal_type = PRINCIPAL_SERVICEACCOUNT.clone();
         } else if let Some(nodename) = user.name.strip_prefix("system:node:") {
             if nodename.is_empty() {
                 return Err(AuthorizerError::InvalidPrincipal(
@@ -116,7 +121,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     "expected format: 'system:node:<name>'".to_string(),
                 ));
             }
-            principal_type = PRINCIPAL_NODE.name.name();
+            principal_type = PRINCIPAL_NODE.clone();
             // TODO: Add some validation here
             entity_builder.add_attr("nodeName", nodename);
         }
@@ -142,7 +147,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                             }
                         },
                     )
-                    .build(RESOURCE_NONRESOURCEURL.name.name()),
+                    .build(RESOURCE_NONRESOURCEURL.clone()),
                 None,
             )),
             RequestType::Resource(resource_attrs) => {
@@ -185,83 +190,84 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     _ => None,
                 };
                 match (&resource_attrs.api_group, &typed_resource) {
-                    (StarWildcardStringSelector::Exact(api_group), Some(resource)) => match self
-                        .find_schema_entity_for_api_group_and_resource(api_group, resource)
-                        // A typed entity the action does not apply to (in the schema, get on pods/log is
-                        // connect, not get) is authorized as the untyped k8s::Resource.
-                        .filter(|(ns_name, _, id, entity_type)| {
-                            self.action_applies_to(action_entity_uid, ns_name, id)
-                                && self.versions_are_entities(ns_name, entity_type)
-                        }) {
-                        Some((
-                            resource_type_namespace_name,
-                            _,
-                            typed_resource_entity_id,
-                            resource_type,
-                        )) => {
-                            let record = entity_to_record(resource_type)?;
+                    (StarWildcardStringSelector::Exact(api_group), Some(resource)) => {
+                        match self
+                            .find_schema_entity_for_api_group_and_resource(api_group, resource)
+                            // A typed entity the action does not apply to (in the schema, get on pods/log is
+                            // connect, not get) is authorized as the untyped k8s::Resource.
+                            .filter(|(ns_name, _, id, entity_type)| {
+                                self.action_applies_to(action_entity_uid, ns_name, id)
+                                    && self.versions_are_entities(ns_name, entity_type)
+                            }) {
+                            Some((
+                                resource_type_namespace_name,
+                                _,
+                                typed_resource_entity_id,
+                                resource_type,
+                            )) => {
+                                let record = entity_to_record(resource_type)?;
 
-                            // Only populate the namespace field if there is such an attribute in the schema.
-                            // The namespace is never set for a cluster-scoped resource
-                            // If the SAR specifies some exact namespace for a cluster-scoped resource,
-                            // the SAR value is ignored. TODO: Check if this is the case also for k8s RBAC.
-                            if record.attributes.contains_key("namespace") {
-                                resource_builder.add_attr(
-                                    "namespace",
-                                    match &resource_attrs.namespace {
-                                        EmptyWildcardStringSelector::Any => PartialValue::Unknown,
-                                        EmptyWildcardStringSelector::Exact(ns_name) => {
-                                            PartialValue::Known(ns_name.to_smolstr())
+                                // Only populate the namespace field if there is such an attribute in the schema.
+                                // The namespace is never set for a cluster-scoped resource
+                                // If the SAR specifies some exact namespace for a cluster-scoped resource,
+                                // the SAR value is ignored. TODO: Check if this is the case also for k8s RBAC.
+                                if record.attributes.contains_key("namespace") {
+                                    resource_builder.add_attr(
+                                        "namespace",
+                                        match &resource_attrs.namespace {
+                                            EmptyWildcardStringSelector::Any => {
+                                                PartialValue::Unknown
+                                            }
+                                            EmptyWildcardStringSelector::Exact(ns_name) => {
+                                                PartialValue::Known(ns_name.to_smolstr())
+                                            }
+                                        },
+                                    );
+                                }
+
+                                match &resource_attrs.api_version {
+                                    StarWildcardStringSelector::Exact(api_version) => {
+                                        let api_group_version =
+                                            api_group_version(api_group, api_version);
+
+                                        // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
+                                        // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
+                                        // then authorization would become state-dependent, and return varying results for the same SAR, depending on mutable etcd state.
+                                        // In practice, the Node authorizer is state-dependent, but that is a specialized use-case, and we need to be careful to expose such things
+                                        // to the policy author in a way that could be confusing. The general idea would be that authorization is stateless, and must return cacheable
+                                        // responses, but then the enforcement point (e.g. the API server) is able to allow/deny individual requests based on data in etcd.
+                                        // In the future, one could consider adding the ability to operate on namespace metadata for list, watch, deletecollection verbs as well,
+                                        // those cannot be supported before the API server is able to enforce conditions for such requests.
+                                        // It might also be unintuitive that the precondition on namespace metadata existing, is that the API version is an exact match.
+                                        // Given these specific circumstances when this field is available, it is hard to say whether it is more confusing than helpful.
+                                        if record.attributes.contains_key("namespaceMetadata")
+                                            && action_capability
+                                                .supports_conditional_decision(resource_attrs)
+                                        {
+                                            resource_builder
+                                                .add_attr::<&str, PartialValue<ObjectMeta>>(
+                                                    "namespaceMetadata",
+                                                    PartialValue::Unknown,
+                                                );
                                         }
-                                    },
-                                );
-                            }
 
-                            match &resource_attrs.api_version {
-                                StarWildcardStringSelector::Exact(api_version) => {
-                                    let api_group_version: SmolStr =
-                                        GroupVersion::gv(api_group, api_version)
-                                            .api_version()
-                                            .into();
+                                        match (
+                                            record.attributes.contains_key("request"),
+                                            action_capability.has_request_object(),
+                                        ) {
+                                            (true, true) => {
+                                                let kind = get_kind_from_record(resource_type)?;
+                                                let (versioned_ns_name, versioned_record) = self
+                                                    .versioned_record(
+                                                        resource_type_namespace_name,
+                                                        record,
+                                                        "request",
+                                                    )?;
+                                                let specific_version_attr = versioned_record
+                                                    .attributes
+                                                    .get(api_version.as_str());
 
-                                    // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
-                                    // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
-                                    // then authorization would become state-dependent, and return varying results for the same SAR, depending on mutable etcd state.
-                                    // In practice, the Node authorizer is state-dependent, but that is a specialized use-case, and we need to be careful to expose such things
-                                    // to the policy author in a way that could be confusing. The general idea would be that authorization is stateless, and must return cacheable
-                                    // responses, but then the enforcement point (e.g. the API server) is able to allow/deny individual requests based on data in etcd.
-                                    // In the future, one could consider adding the ability to operate on namespace metadata for list, watch, deletecollection verbs as well,
-                                    // those cannot be supported before the API server is able to enforce conditions for such requests.
-                                    // It might also be unintuitive that the precondition on namespace metadata existing, is that the API version is an exact match.
-                                    // Given these specific circumstances when this field is available, it is hard to say whether it is more confusing than helpful.
-                                    if record.attributes.contains_key("namespaceMetadata")
-                                        && action_capability
-                                            .supports_conditional_decision(resource_attrs)
-                                    {
-                                        resource_builder
-                                            .add_attr::<&str, PartialValue<&metav1::ObjectMeta>>(
-                                                "namespaceMetadata",
-                                                PartialValue::Unknown,
-                                            );
-                                    }
-
-                                    match (
-                                        record.attributes.contains_key("request"),
-                                        action_capability.has_request_object(),
-                                    ) {
-                                        (true, true) => {
-                                            let kind = get_kind_from_record(resource_type)?;
-                                            let (versioned_ns_name, versioned_record) = self
-                                                .versioned_record(
-                                                    resource_type_namespace_name,
-                                                    record,
-                                                    "request",
-                                                )?;
-                                            let specific_version_attr = versioned_record
-                                                .attributes
-                                                .get(api_version.as_str());
-
-                                            resource_builder.add_attr(
+                                                resource_builder.add_attr(
                                                 "request",
                                                     RecordBuilderImpl::new()
                                                     // TODO: Use partialvalue here and unknown/unset instead of this Option<Unknown> style
@@ -273,36 +279,36 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                                     // thus failing all authz requests.
                                                     .with_attr("kind", Some(kind))
                                                     // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
-                                                    .with_attr::<&str, PartialValue<&metav1::ObjectMeta>>("metadata", match specific_version_attr {
+                                                    .with_attr::<&str, PartialValue<ObjectMeta>>("metadata", match specific_version_attr {
                                                         // Connect options (PodExecOptions) have no metadata.
                                                         Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
                                                         _ => PartialValue::Unset,
                                                     })
                                                 );
-                                        }
-                                        // For verbs that do not carry request data, make "resource has request" return false.
-                                        (true, false) => (),
-                                        // If the type does not have a request, ok, don't add anything.
-                                        (false, _) => (),
-                                    };
+                                            }
+                                            // For verbs that do not carry request data, make "resource has request" return false.
+                                            (true, false) => (),
+                                            // If the type does not have a request, ok, don't add anything.
+                                            (false, _) => (),
+                                        };
 
-                                    match (
-                                        record.attributes.contains_key("stored"),
-                                        action_capability.has_stored_object(),
-                                    ) {
-                                        (true, true) => {
-                                            let kind = get_kind_from_record(resource_type)?;
-                                            let (versioned_ns_name, versioned_record) = self
-                                                .versioned_record(
-                                                    resource_type_namespace_name,
-                                                    record,
-                                                    "stored",
-                                                )?;
-                                            let specific_version_attr = versioned_record
-                                                .attributes
-                                                .get(api_version.as_str());
+                                        match (
+                                            record.attributes.contains_key("stored"),
+                                            action_capability.has_stored_object(),
+                                        ) {
+                                            (true, true) => {
+                                                let kind = get_kind_from_record(resource_type)?;
+                                                let (versioned_ns_name, versioned_record) = self
+                                                    .versioned_record(
+                                                        resource_type_namespace_name,
+                                                        record,
+                                                        "stored",
+                                                    )?;
+                                                let specific_version_attr = versioned_record
+                                                    .attributes
+                                                    .get(api_version.as_str());
 
-                                            resource_builder.add_attr(
+                                                resource_builder.add_attr(
                                                 "stored",
                                                 RecordBuilderImpl::new()
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
@@ -310,38 +316,40 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     .with_attr("kind", Some(kind))
                                                     // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
-                                                    .with_attr::<&str, PartialValue<&metav1::ObjectMeta>>("metadata", match specific_version_attr {
+                                                    .with_attr::<&str, PartialValue<ObjectMeta>>("metadata", match specific_version_attr {
                                                         // Connect options (PodExecOptions) have no metadata.
                                                         Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
                                                         _ => PartialValue::Unset,
                                                     })
                                                 );
+                                            }
+                                            // For verbs that do not have stored data, make "resource has stored" return false.
+                                            (true, false) => (),
+                                            // If the type does not have a stored object, ok, don't add anything.
+                                            (false, _) => (),
                                         }
-                                        // For verbs that do not have stored data, make "resource has stored" return false.
-                                        (true, false) => (),
-                                        // If the type does not have a stored object, ok, don't add anything.
-                                        (false, _) => (),
                                     }
+                                    // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
+                                    // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
+                                    StarWildcardStringSelector::Any => (),
                                 }
-                                // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
-                                // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
-                                StarWildcardStringSelector::Any => (),
-                            }
 
-                            Ok((
-                                resource_builder.build(
-                                    Name::unqualified_name(typed_resource_entity_id)
-                                        .qualify_with_name(resource_type_namespace_name.as_ref()),
-                                ),
-                                Some(record.attributes.contains_key("namespace")),
-                            ))
+                                Ok((
+                                    resource_builder.build(
+                                        Name::unqualified_name(typed_resource_entity_id)
+                                            .qualify_with_name(
+                                                resource_type_namespace_name.as_ref(),
+                                            ),
+                                    ),
+                                    Some(record.attributes.contains_key("namespace")),
+                                ))
+                            }
+                            // Untyped k8s::Resource case, due to to the resource requested not being in the schema,
+                            // e.g. due to discovery not being up to date, or the requested resource begin "virtual".
+                            None => self
+                                .finish_building_untyped_resource(resource_builder, resource_attrs),
                         }
-                        // Untyped k8s::Resource case, due to to the resource requested not being in the schema,
-                        // e.g. due to discovery not being up to date, or the requested resource begin "virtual".
-                        None => {
-                            self.finish_building_untyped_resource(resource_builder, resource_attrs)
-                        }
-                    },
+                    }
                     // Untyped k8s::Resource case, due to multiple possible resource type matches.
                     _ => self.finish_building_untyped_resource(resource_builder, resource_attrs),
                 }
@@ -372,7 +380,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     },
                 )
                 // None here means that we don't know whether the resource is namespace-scoped or cluster-scoped.
-                .build(RESOURCE_RESOURCE.name.name()),
+                .build(RESOURCE_RESOURCE.clone()),
             None,
         ))
     }
@@ -702,7 +710,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                     .get_action_capabilities(&K8S_NS, &action_str);
                 if action_capability.supports_selectors(resource_attrs) {
                     // Populate the resource attributes from the field selectors, if present.
-                    resource_attrs.default_from_selectors()?;
+                    crate::reading::default_from_selectors(resource_attrs)?;
                 } else {
                     resource_attrs.field_selector = None;
                     resource_attrs.label_selector = None;
@@ -804,8 +812,8 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                         conditional_policies,
                         unknown_jsonpaths_to_uid,
                     ) => Ok(Response::conditional(
-                        conditional_policies,
-                        unknown_jsonpaths_to_uid,
+                        self.condition_format
+                            .write(&conditional_policies, &unknown_jsonpaths_to_uid)?,
                     )),
                     DetailedDecision::NoOpinion => Ok(Response::no_opinion()
                         .with_reason(Reason::no_allow_policy_match(&action_str))),
@@ -899,11 +907,86 @@ fn get_kind_from_record(
         })
 }
 
+/// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
+fn api_group_version(api_group: &str, api_version: &str) -> SmolStr {
+    if api_group.is_empty() {
+        api_version.to_smolstr()
+    } else {
+        format!("{api_group}/{api_version}").into()
+    }
+}
+
+#[cfg(test)]
 mod test {
+    #[test]
+    fn the_api_version_names_the_group_unless_it_is_the_core_group() {
+        assert_eq!(super::api_group_version("", "v1"), "v1");
+        assert_eq!(super::api_group_version("apps", "v1"), "apps/v1");
+    }
+
+    use crate::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
+    use crate::k8s_authorizer::Decision;
+    use cedar_policy_symcc::solver::LocalSolver;
+
+    /// cvc5 (`$CVC5`, default `cvc5` on `PATH`) through the solver of cedar-policy-symcc. The webhook has its own,
+    /// which ends the process when the solver is dropped.
+    struct Cvc5;
+
+    impl SolverFactory<LocalSolver> for Cvc5 {
+        fn new_solver(&self) -> Result<LocalSolver, SolverFactoryError> {
+            Ok(LocalSolver::cvc5()?)
+        }
+    }
+
+    /// The cvc5 version the test runs against, as the webhook's tests check it (`kca-webhook`'s `cvc5.rs`).
+    const REQUIRED_CVC5_VERSION: &str = "1.3.1";
+
+    /// Panics with a clear message unless cvc5 (`$CVC5`, default `cvc5` on `PATH`) is installed and is
+    /// version 1.3.1.
+    fn require_cvc5() {
+        let bin = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".into());
+        let out = std::process::Command::new(&bin)
+            .arg("--version")
+            .output()
+            .unwrap_or_else(|e| {
+                panic!(
+                    "cvc5 not found: put it on PATH or set CVC5 (tried `{bin}`: {e}); \
+                     version {REQUIRED_CVC5_VERSION} is required"
+                )
+            });
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let first_line = stdout.lines().next().unwrap_or_default();
+        // The first line looks like "This is cvc5 version 1.3.1 [git ea1b484 on branch HEAD]".
+        let version = first_line
+            .split_whitespace()
+            .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()));
+        assert_eq!(
+            version,
+            Some(REQUIRED_CVC5_VERSION),
+            "cvc5 {REQUIRED_CVC5_VERSION} is required, but `{bin} --version` printed `{first_line}`"
+        );
+    }
+
+    /// The conditions are compared by effect and text: the ids of the expected policies are those of their own
+    /// policy set.
+    fn without_ids(decision: Decision) -> Decision {
+        match decision {
+            Decision::Conditional(conditions) => Decision::Conditional(
+                conditions
+                    .into_iter()
+                    .map(|c| crate::k8s_authorizer::SubjectAccessReviewCondition {
+                        id: String::new(),
+                        ..c
+                    })
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
 
     #[tokio::test]
     async fn test_is_authorized() {
-        crate::cvc5::require_cvc5();
+        require_cvc5();
         use crate::cedar_authorizer::kube_invariants;
         use crate::k8s_authorizer::test_utils::{AttributesBuilder, SelectorBuilder};
         use crate::k8s_authorizer::Selector;
@@ -915,7 +998,7 @@ mod test {
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
 
-        use crate::cedar_authorizer::symcc::LocalSolverFactory;
+        use crate::cedar_authorizer::ConditionFormat;
         use std::collections::HashMap;
         use std::str::FromStr;
         use std::sync::Arc;
@@ -933,7 +1016,16 @@ mod test {
             super::kube_invariants::PolicySet::new(policies.as_ref(), Arc::new(schema.clone()))
                 .unwrap();
 
-        let authorizer = super::CedarKubeAuthorizer::new(policies, LocalSolverFactory).unwrap();
+        let authorizer =
+            super::CedarKubeAuthorizer::new(policies, Cvc5, ConditionFormat::Cedar).unwrap();
+        let cedar_conditions = |text: &str| {
+            ConditionFormat::Cedar
+                .write(
+                    &kube_invariants::PolicySet::from_str(text, Arc::new(schema.clone())).unwrap(),
+                    &HashMap::new(),
+                )
+                .unwrap()
+        };
 
         // TODO: Fix validation problem with nonresourceurl and any verb.
         let test_cases = vec![
@@ -968,7 +1060,7 @@ mod test {
                     CombinedResource::ResourceOnly { resource: "pods".to_string() },
                     EmptyWildcardStringSelector::Exact("foo".to_string()),
                     EmptyWildcardStringSelector::Any)
-                .build(), Response::conditional(kube_invariants::PolicySet::from_str(r#"permit(
+                .build(), Response::conditional(cedar_conditions(r#"permit(
     principal,
     action,
     resource
@@ -976,12 +1068,7 @@ mod test {
 (meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162" has "labels") &&
 (meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).hasTag("serviceaccounts-allowed") &&
 (meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).getTag("serviceaccounts-allowed") == "true"
-};"#, Arc::new(schema.clone())).unwrap(), HashMap::from([
-    ("resource.name".to_string(), r#"meta::UnknownString::"894be946-2420-41af-9902-c6ccb35583a0""#.parse().unwrap()),
-    ("resource.namespaceMetadata".to_string(), r#"meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162""#.parse().unwrap()),
-    ("resource.request.v1".to_string(), r#"core::V1Pod::"c17f9822-22a6-43ed-b424-69af5729c0c9""#.parse().unwrap()),
-    ("resource.request.metadata".to_string(), r#"meta::V1ObjectMeta::"e992f331-9712-4493-a888-92bc4b7d9a2d""#.parse().unwrap()),
-]))),
+};"#))),
             ("serviceaccount cannot create pods in another namespace",
             AttributesBuilder::resource("system:serviceaccount:foo:bar", Verb::Create,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1275,19 +1362,21 @@ mod test {
                     EmptyWildcardStringSelector::Any,
                     EmptyWildcardStringSelector::Exact("oidc:group-1".to_string()))
                     .with_group("oidc-front-proxy")
-                    .build(), Response::conditional(kube_invariants::PolicySet::from_str(r#"permit(
+                    .build(), Response::conditional(cedar_conditions(r#"permit(
     principal,
     action,
     resource
 ) when {
   ((context["impersonatedPrincipal"])["username"]) like "oidc:*"
-};"#, Arc::new(schema.clone())).unwrap(), HashMap::new())),
+};"#))),
         ];
 
         for (description, attrs, expected_resp) in test_cases {
             println!("{description}");
-            let resp = authorizer.is_authorized_response(attrs).await;
-            // An error (for example a solver failure) is turned into NoOpinion by the conversion; it must not pass.
+            let resp = authorizer
+                .is_authorized(attrs)
+                .await
+                .unwrap_or_else(|e| panic!("{description}: {e:?}"));
             assert!(
                 resp.errors.is_empty(),
                 "got errors: {:?} (decision {})",
@@ -1295,9 +1384,11 @@ mod test {
                 resp.decision
             );
             assert_eq!(
-                expected_resp.decision, resp.decision,
-                "got {} with reason: {}, errors: {:?}",
-                resp.decision, resp.reason, resp.errors
+                without_ids(expected_resp.decision),
+                without_ids(resp.decision),
+                "{description}: reason: {}, errors: {:?}",
+                resp.reason,
+                resp.errors
             );
         }
     }

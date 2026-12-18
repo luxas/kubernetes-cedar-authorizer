@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/k8s-apiserver-authz", "crates/schema", "crates/webhook"]
+members = [
+    "crates/k8s-apiserver-authz",
+    "crates/core",
+    "crates/schema",
+    "crates/webhook",
+]
 # Packages of their own, with their own lock files: the kind harness, the cases both test suites read, and the
 # tool that compares two builds.
 exclude = ["tests/e2e", "tests/cases", "tests/parity"]

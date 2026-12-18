@@ -1495,7 +1495,6 @@ dependencies = [
  "k8s-openapi",
  "serde",
  "serde_json",
- "thiserror 2.0.16",
 ]
 
 [[package]]
@@ -1521,6 +1520,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "kca-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cedar-policy",
+ "cedar-policy-core",
+ "cedar-policy-symcc",
+ "itertools 0.14.0",
+ "k8s-apiserver-authz",
+ "k8s-openapi",
+ "nonempty",
+ "rand 0.9.2",
+ "serde",
+ "serde_json",
+ "smol_str",
+ "thiserror 2.0.16",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "kca-schema"
 version = "0.1.0"
 dependencies = [
@@ -1542,36 +1562,27 @@ dependencies = [
 name = "kca-webhook"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "axum",
  "axum-server",
  "cedar-policy",
  "cedar-policy-core",
  "cedar-policy-symcc",
- "itertools 0.14.0",
- "k8s-apiserver-authz",
  "k8s-openapi",
  "kca-cases",
- "kca-schema",
- "kube",
- "nonempty",
+ "kca-core",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",
  "opentelemetry_sdk",
- "rand 0.9.2",
  "rcgen",
  "reqwest",
  "rustls",
- "serde",
  "serde_json",
- "smol_str",
  "thiserror 2.0.16",
  "tokio",
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "uuid",
 ]
 
 [[package]]

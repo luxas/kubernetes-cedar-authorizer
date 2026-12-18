@@ -12,7 +12,7 @@ use cedar_policy_core::ast::{InternalName, Name, UnreservedId};
 use cedar_policy_core::validator::json_schema::{self, EntityTypeKind, Fragment};
 
 use crate::k8s_authorizer::ResourceAttributes;
-use kca_schema::core::{K8S_NONRESOURCE_NS, K8S_NS};
+use crate::names::{K8S_NONRESOURCE_NS, K8S_NS};
 
 use super::err::SchemaError;
 
@@ -344,7 +344,7 @@ impl ActionCapability {
         // because of the 'resource.resourceCombined like "*/scale"' expressions.
         // https://github.com/upbound/kubernetes-cedar-authorizer/issues/38
         // However, that could also be solved without symcc, by manual traversal for the specific use-case.
-        if !resource_attrs.is_typed_resource() {
+        if !crate::reading::is_typed_resource(resource_attrs) {
             return false;
         }
 
@@ -363,7 +363,7 @@ impl ActionCapability {
         // because of the 'resource.resourceCombined like "*/scale"' expressions.
         // https://github.com/upbound/kubernetes-cedar-authorizer/issues/38
         // However, that could also be solved without symcc, by manual traversal for the specific use-case.
-        resource_attrs.is_typed_resource() && self.selectors
+        crate::reading::is_typed_resource(resource_attrs) && self.selectors
     }
 
     pub fn has_request_object(&self) -> bool {
@@ -406,9 +406,9 @@ mod test {
     #[test]
     fn test_rewrite_schema() {
         use super::Schema;
+        use crate::names::K8S_NS;
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
-        use kca_schema::core::K8S_NS;
         use std::collections::HashMap;
         let (mut schema, _) = Fragment::from_cedarschema_str(
             include_str!("testfiles/rewrite-schema/before.cedarschema"),
