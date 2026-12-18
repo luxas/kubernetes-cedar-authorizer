@@ -27,7 +27,8 @@ spec:
     - name: RUST_BACKTRACE
       value: "full"
     # TCP probes: the kubelet has no client certificate of the webhook's CA, and the webhook binds its port only
-    # after the schema and the policies are loaded.
+    # after the schema and the policies are loaded. A TCP probe cannot see a process whose accept loop is stuck (the
+    # kernel still completes the handshake); that is the price of probing without a client certificate.
     livenessProbe:
       failureThreshold: 8
       tcpSocket:
@@ -54,7 +55,8 @@ spec:
     resources:
       limits:
         cpu: 500m
-        memory: 256Mi
+        # one 8 MiB review takes about 730 MiB, the worst case about 905 MiB (README, "Memory")
+        memory: 1280Mi
       requests:
         cpu: 250m
         memory: 128Mi

@@ -94,7 +94,7 @@ impl Config {
     }
 }
 
-/// The policies of the `*.cedar` files of a directory, in the order of the file names. The id of a policy is
+/// The policies of the `*.cedar` files of a directory. The id of a policy is
 /// `<file stem>.policy<n>`, with `n` counting from 0 in that file (Cedar's own numbering of one file). A directory
 /// without any policy is an error: an empty directory, or a mount that failed, would otherwise answer NoOpinion to
 /// everything.
@@ -118,6 +118,7 @@ pub fn policies_of_directory(directory: &Path) -> Result<cedar_policy::PolicySet
         }
         files.push(path);
     }
+    // Sorted only so that runs read the files alike: the answers do not depend on the order of the policies.
     files.sort();
     let mut policies = cedar_policy::PolicySet::new();
     for file in files {
