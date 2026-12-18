@@ -367,7 +367,7 @@ impl Cluster {
         let make = format!(
             "kubeadm kubeconfig user --org system:authorizers \
              --client-name system:authorizer:kubernetes-cedar-authorizer --validity-period 48h \
-             > {NODE_DIR}/{WEBHOOK_CREDENTIAL} && chmod 644 {NODE_DIR}/{WEBHOOK_CREDENTIAL}"
+             > {NODE_DIR}/{WEBHOOK_CREDENTIAL} && chmod 600 {NODE_DIR}/{WEBHOOK_CREDENTIAL}"
         );
         sh(
             &["docker", "exec", &self.node, "sh", "-c", &make],
