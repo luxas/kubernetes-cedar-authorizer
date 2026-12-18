@@ -1,0 +1,169 @@
+# The `cedar:` condition texts of the conditional cases before the conditions named the request's paths: Cedar text
+# that names the unknown object by a generated entity id (`core::V1Secret::"<uuid1>"`). Copied by script from the case
+# files of the commit before. The integration test condition_texts_agree evaluates each one, and the text its case
+# records now, on the objects of the case (objects.yaml): the results must be the same.
+- file: condition-on-the-object-after-a-patch
+  case: cond-update-configmap-request-object
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w11"))))
+    };
+- file: condition-on-the-object-after-a-patch
+  case: cond-patch-configmap-request-object
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w12"))))
+    };
+- file: condition-on-the-request-object
+  case: cond-create-secret-type
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
+    };
+- file: condition-on-the-stored-object
+  case: cond-update-stored-type
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
+    };
+- file: condition-on-the-stored-object
+  case: cond-delete-stored-type
+  id: kubernetes.cedarpolicy.com/policy1
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
+    };
+- file: forbid-condition
+  case: cond-create-configmap-data
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
+    };
+- file: forbid-condition
+  case: cond-create-configmap-data
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w8"))))
+    };
+- file: forbid-condition
+  case: cond-create-configmap-data
+  id: kubernetes.cedarpolicy.com/policy1
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
+    };
+- file: forbid-condition
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
+    };
+- file: forbid-condition
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w10"))))
+    };
+- file: forbid-condition
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  id: kubernetes.cedarpolicy.com/policy1
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
+    };
+- file: forbid-condition
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  id: kubernetes.cedarpolicy.com/policy2
+  condition: |-
+    forbid(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
+    };
+- file: forbid-condition
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  id: kubernetes.cedarpolicy.com/policy3
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true
+    };
+- file: owner-label-in-the-body-and-in-a-label-selector
+  case: demo-configmap-create
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
+    };
+- file: secret-type-in-the-body-and-in-a-field-selector
+  case: demo-secret-create
+  id: kubernetes.cedarpolicy.com/policy0
+  condition: |-
+    permit(
+      principal,
+      action,
+      resource
+    ) when {
+      true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth"))))
+    };

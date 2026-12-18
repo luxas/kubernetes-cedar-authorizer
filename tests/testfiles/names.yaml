@@ -1,0 +1,95 @@
+schema: generated.cedarschema
+kind_e2e_skipped: 'its schema is the generated one, in which the namespace is an entity, not the schema of the kind cluster'
+cases:
+- id: names-a-permit-on-the-name-allows-that-name
+  title: a permit on resource.name allows the configmap of that name
+  status:
+    run:
+      request:
+        user: e2e-name-reader
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: names-a-permit-on-the-name-does-not-allow-another-name
+  title: a permit on resource.name does not allow another configmap
+  status:
+    run:
+      request:
+        user: e2e-name-reader
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-2
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: names-a-permit-on-the-namespace-name-does-not-allow
+  title: a permit on resource.namespace.name does not allow, because the name of the namespace entity is not known
+  status:
+    run:
+      request:
+        user: e2e-namespace-reader
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        no_opinion:
+          reason: 'action get: the answer depends on conditions, which the verb get cannot carry'
+- id: names-a-forbid-on-the-name-applies
+  title: a forbid on resource.name keeps the broad permit from allowing that configmap
+  status:
+    run:
+      request:
+        user: e2e-name-forbidden
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        no_opinion:
+          reason: 'action get: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy3")])'
+- id: names-a-forbid-on-the-name-leaves-another-name-allowed
+  title: a forbid on resource.name leaves the other configmaps allowed by the broad permit
+  status:
+    run:
+      request:
+        user: e2e-name-forbidden
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-2
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: names-a-forbid-on-the-namespace-name-applies
+  title: a forbid on resource.namespace.name keeps the broad permit from allowing, because the name of the namespace 
+    entity is not known
+  status:
+    run:
+      request:
+        user: e2e-namespace-forbidden
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        no_opinion:
+          reason: 'action get: a forbid policy matches on conditions (forbid policies [PolicyID("policy5")]), which the verb get
+            cannot carry'

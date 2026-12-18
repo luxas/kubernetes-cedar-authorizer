@@ -1,23 +1,28 @@
-//! Turns the engine's data about a request into what the fork evaluates, and evaluates it: an entity for each
-//! known object, a `meta::UnknownString` entity for each string attribute that the schema rewrite turned into an
-//! entity, and an entity of a generated id, without data, for each unknown object. The map from the path of each
-//! unknown to its id comes with the residual policies.
+//! Turns the engine's data about a request into the partial entities of the pin, and evaluates the policies on
+//! them. An attribute that is not known is the pin's marker `present` (it exists, its value is unknown); an
+//! attribute that the data does not list is the marker `absent`, so a known entity has exactly the attributes it
+//! lists. The residual policies read what is unknown through the request's paths (`resource.request.v1`, ...).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt::Display;
 
-use cedar_policy_core::ast::{Eid, EntityType, EntityUID, Literal, Name, Value};
+use cedar_policy_core::ast::{
+    Eid, EntityType, EntityUID, Expr, ExprKind, Literal, Name, Value, Var,
+};
+use cedar_policy_core::entities::TCComputation;
 use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
 use cedar_policy_core::tpe::request::PartialRequest;
-use cedar_policy_core::tpe::value::PartialRecord;
+use cedar_policy_core::validator::types::{Attributes, EntityKind, Type};
 use cedar_policy_core::validator::ValidatorSchema;
-use smol_str::{SmolStr, ToSmolStr};
+use serde_json::{json, Map, Value as Json};
+use smol_str::ToSmolStr;
 use uuid::Uuid;
 
+use super::partial_json::marker;
 use super::{ConditionFormat, PolicySet, RequestKind};
 use crate::decision::PolicyId;
 use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
-use crate::names::{ENTITY_UNKNOWNSTRING, MAP_STRINGSTRINGSET};
+use crate::names::MAP_STRINGSTRINGSET;
 use crate::partial_input::{Attr, EntityData, PartialInput};
 
 /// The answer of the policies to one action.
@@ -33,11 +38,11 @@ pub enum DetailedDecision {
     NoOpinion,
 }
 
-/// The residual policies of a conditional answer, with what they are about: the path of each unknown and the types
-/// of the request.
+/// The residual policies of a conditional answer, with the types of the request. The residuals read what is
+/// unknown through the paths of the request (`resource.stored.v1`).
 pub struct Residuals {
     policies: PolicySet,
-    unknowns: HashMap<String, EntityUID>,
+    present: Vec<Vec<String>>,
     principal_type: EntityType,
     action: EntityUID,
     resource_type: EntityType,
@@ -49,12 +54,7 @@ impl Residuals {
         &self,
         format: ConditionFormat,
     ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
-        format.write(&self.policies, &self.unknowns)
-    }
-
-    /// The id that stands for each unknown, by its path (for example `resource.stored.v1`).
-    pub fn unknowns(&self) -> &HashMap<String, EntityUID> {
-        &self.unknowns
+        format.write(&self.policies)
     }
 
     /// The types of the request, as the symbolic compiler needs them.
@@ -66,24 +66,33 @@ impl Residuals {
         )
     }
 
-    /// Whether the conditions read an unknown whose path starts with `prefix` (for example `resource.stored`).
-    pub fn reads(&self, prefix: &str) -> bool {
-        let text = self.policies.to_string();
-        self.unknowns
-            .iter()
-            .any(|(path, uid)| path.starts_with(prefix) && text.contains(&uid.to_string()))
+    /// The paths below `resource` (without it) of the objects that exist and are not known, such as
+    /// `["stored", "v1"]`: the residuals read them, and a partial evaluation knew that they exist.
+    pub fn present_paths(&self) -> &[Vec<String>] {
+        &self.present
+    }
+
+    /// The entity type of the resource of the request.
+    pub fn resource_type(&self) -> String {
+        self.resource_type.to_string()
+    }
+
+    /// Whether the conditions read below `path` (for example `resource.stored`), which is then not known.
+    pub fn reads(&self, path: &str) -> bool {
+        path.strip_prefix("resource.")
+            .is_some_and(|attr| self.policies.reads_resource_attr(attr))
     }
 
     pub fn into_policies(self) -> PolicySet {
         self.policies
     }
 
-    /// Residual policies with no unknowns, of a `k8s::User` getting a `core::pods`.
+    /// Residual policies of a `k8s::User` getting a `core::pods`, with no object known to exist.
     #[cfg(test)]
     pub(crate) fn of_policies(policies: PolicySet) -> Self {
         Self {
             policies,
-            unknowns: HashMap::new(),
+            present: Vec::new(),
             principal_type: "k8s::User".parse().unwrap(),
             action: r#"k8s::Action::"get""#.parse().unwrap(),
             resource_type: "core::pods".parse().unwrap(),
@@ -108,8 +117,7 @@ impl Display for Residuals {
 }
 
 impl PolicySet {
-    /// The request and the entities of what is known of the request, with the encoders of the principal and of the
-    /// resource (their unknowns by path).
+    /// The request and the entities of what is known of the request, and the paths of the unknowns of the resource.
     fn request_and_entities(
         &self,
         input: &PartialInput,
@@ -122,14 +130,9 @@ impl PolicySet {
             }
         };
         let schema = self.schema();
-
-        let mut principal = Encoder::new(HashSet::new());
-        let principal_entity_uid = principal.entity(&input.principal)?;
-        let mut resource = Encoder::new(schema.rewritten_attributes(kind));
-        let resource_entity_uid = resource.entity(&input.resource)?;
+        let validator_schema: &ValidatorSchema = schema.as_ref().as_ref();
 
         // An action the schema does not have is an error of the request.
-        let validator_schema: &ValidatorSchema = schema.as_ref().as_ref();
         if validator_schema.get_action_id(&action_entity_uid).is_none() {
             return Err(AuthorizerError::Evaluation(format!(
                 "the schema has no action {}",
@@ -137,31 +140,24 @@ impl PolicySet {
             )));
         }
 
+        let mut encoder = Encoder::new(validator_schema);
+        let principal_entity_uid = encoder.entity(&input.principal)?;
+        let resource_entity_uid = encoder.entity(&input.resource)?;
+
         let req = PartialRequest::new_with_concrete_context(
             principal_entity_uid.clone().into(),
             action_entity_uid.clone(),
             resource_entity_uid.clone().into(),
             None, // TODO: Username might be populated here in the future.
-            schema.as_ref().as_ref(),
+            validator_schema,
         )?;
 
-        // Note: There must be no duplicate UIDs in the entities, as we do not deduplicate them.
-        // As of writing, no such duplicate entities between principal and resource is known.
         // The action entities are the ones of the schema.
-        let entities = principal
-            .entities
-            .into_values()
-            .chain(resource.entities.into_values())
-            .map(|entity| {
-                debug_entity(&entity);
-                entity.into_partial(validator_schema)
-            })
-            .collect::<Result<Vec<_>, AuthorizerError>>()?;
-        let entities = PartialEntities::from_entities(entities.into_iter(), validator_schema)?;
+        let (entities, present) = encoder.into_entities()?;
         Ok(BuiltRequest {
             req,
             entities,
-            resource: resource.unknowns,
+            present,
             principal_entity_uid,
             action_entity_uid,
             resource_entity_uid,
@@ -189,7 +185,7 @@ impl PolicySet {
         let BuiltRequest {
             req,
             entities,
-            resource,
+            present,
             principal_entity_uid,
             action_entity_uid,
             resource_entity_uid,
@@ -202,10 +198,14 @@ impl PolicySet {
             super::residual::Decided::Deny(ids) => DetailedDecision::Deny(ids),
             super::residual::Decided::NoOpinion => DetailedDecision::NoOpinion,
             super::residual::Decided::Conditional(policies) => {
+                // Partial evaluation names the request's principal and resource by their uids; the residuals read
+                // them as the variables, so that a condition is about the request's paths.
+                let policies = policies.map_conditions(|e| {
+                    with_variables(e, &principal_entity_uid, &resource_entity_uid)
+                })?;
                 DetailedDecision::Conditional(Box::new(Residuals {
                     policies,
-                    // The principal's attributes are all known, or all unknown without a path (any user).
-                    unknowns: prefixed("resource", resource).collect(),
+                    present,
                     principal_type: principal_entity_uid.entity_type().clone(),
                     action: action_entity_uid,
                     resource_type: resource_entity_uid.entity_type().clone(),
@@ -215,175 +215,192 @@ impl PolicySet {
     }
 }
 
-/// What is built of a request: the request, the entities, and the unknowns of the resource by path (the principal has
-/// none).
+/// The entities of the request, as the pin's partial entity JSON, and the maps of string sets (the `extra` of a
+/// user), which are concrete entities: their tags are all known.
+struct Encoder<'s> {
+    schema: &'s ValidatorSchema,
+    entities: Vec<Json>,
+    maps: Vec<cedar_policy_core::ast::Entity>,
+    /// The paths of the `present` markers of the last top-level entity.
+    present: Vec<Vec<String>>,
+    path: Vec<String>,
+}
+
+/// What is built of a request: the request, the entities, and the paths of the `present` markers of the resource.
 struct BuiltRequest {
     req: PartialRequest,
     entities: PartialEntities,
-    resource: HashMap<String, EntityUID>,
+    present: Vec<Vec<String>>,
     principal_entity_uid: EntityUID,
     action_entity_uid: EntityUID,
     resource_entity_uid: EntityUID,
 }
 
-/// The entities of one entity of the request and of what it refers to, and the ids of its unknowns by path.
-struct Encoder {
-    /// The attributes of the top-level entity whose string values are `meta::UnknownString` entities.
-    rewritten: HashSet<&'static str>,
-    entities: HashMap<EntityUID, Built>,
-    unknowns: HashMap<String, EntityUID>,
-}
-
-/// An entity as the encoder builds it: what it knows of its attributes and tags, or none of them.
-struct Built {
-    uid: EntityUID,
-    attrs: Option<BTreeMap<SmolStr, Value>>,
-    tags: Option<BTreeMap<SmolStr, Value>>,
-}
-
-impl Built {
-    /// An entity with neither attributes nor tags is wholly unknown; any other is a concrete entity, made partial
-    /// by the pin (its unset optional attributes are absent, its ancestors none).
-    fn into_partial(self, schema: &ValidatorSchema) -> Result<PartialEntity, AuthorizerError> {
-        match (self.attrs, self.tags) {
-            (None, None) => Ok(PartialEntity::new(
-                self.uid,
-                PartialRecord::unknown(),
-                None,
-                PartialRecord::unknown(),
-                schema,
-            )?),
-            (attrs, tags) => {
-                let entity = cedar_policy_core::ast::Entity::new(
-                    self.uid,
-                    attrs
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|(k, v)| (k, v.into())),
-                    HashSet::new(),
-                    HashSet::new(),
-                    tags.unwrap_or_default()
-                        .into_iter()
-                        .map(|(k, v)| (k, v.into())),
-                    cedar_policy_core::extensions::Extensions::all_available(),
-                )?;
-                Ok(PartialEntity::from_entity(entity, schema)?)
-            }
-        }
-    }
-}
-
-impl Encoder {
-    fn new(rewritten: HashSet<&'static str>) -> Self {
+impl<'s> Encoder<'s> {
+    fn new(schema: &'s ValidatorSchema) -> Self {
         Self {
-            rewritten,
-            entities: HashMap::new(),
-            unknowns: HashMap::new(),
+            schema,
+            entities: Vec::new(),
+            maps: Vec::new(),
+            present: Vec::new(),
+            path: Vec::new(),
         }
     }
 
-    /// The top-level entity of `data`.
+    /// The top-level entity of `data`. With attributes, it is known: it has the attributes it lists and no
+    /// ancestors. Without, nothing is known of it.
     fn entity(&mut self, data: &EntityData) -> Result<EntityUID, AuthorizerError> {
-        let attrs = data
-            .attrs
-            .as_ref()
-            .map(|attrs| {
-                attrs
-                    .iter()
-                    .map(|(key, value)| {
-                        let rewritten = self.rewritten.contains(key.as_str());
-                        Ok((key.to_smolstr(), self.value(key, value, rewritten)?))
-                    })
-                    .collect::<Result<BTreeMap<_, _>, AuthorizerError>>()
-            })
-            .transpose()?;
-        Ok(self.insert(parse_type(&data.entity_type)?, attrs, None))
+        let entity_type = parse_type(&data.entity_type)?;
+        let uid = new_uid(entity_type);
+        self.present.clear();
+        let mut entity = Map::new();
+        entity.insert("uid".to_string(), uid_json(&uid));
+        if let Some(attrs) = &data.attrs {
+            let declared = self
+                .schema
+                .get_entity_type(uid.entity_type())
+                .map(|t| t.attributes().clone())
+                .unwrap_or_default();
+            entity.insert("attrs".to_string(), self.record(attrs, &declared)?);
+            entity.insert("parents".to_string(), json!([]));
+        }
+        self.entities.push(Json::Object(entity));
+        Ok(uid)
     }
 
-    /// `path` is the path of the value below the top-level entity.
-    fn value(
+    /// A record of known fields: every field the type declares and the data does not list is absent.
+    fn record(
         &mut self,
-        path: &str,
-        value: &Attr,
-        rewritten: bool,
-    ) -> Result<Value, AuthorizerError> {
+        fields: &BTreeMap<String, Attr>,
+        declared: &Attributes,
+    ) -> Result<Json, AuthorizerError> {
+        let mut record = Map::new();
+        for key in declared.keys() {
+            if !fields.contains_key(key.as_str()) {
+                record.insert(key.to_string(), marker("absent"));
+            }
+        }
+        for (key, value) in fields {
+            let ty = declared.get_attr(key).map(|at| at.attr_type.as_ref());
+            self.path.push(key.clone());
+            let value = self.value(value, ty);
+            self.path.pop();
+            record.insert(key.clone(), value?);
+        }
+        Ok(Json::Object(record))
+    }
+
+    fn value(&mut self, value: &Attr, ty: Option<&Type>) -> Result<Json, AuthorizerError> {
         Ok(match value {
-            Attr::String(s) if rewritten => {
-                let attrs = BTreeMap::from([(SmolStr::new("value"), string(s))]);
-                self.insert(parse_type(ENTITY_UNKNOWNSTRING)?, Some(attrs), None)
-                    .into()
-            }
-            Attr::String(s) => string(s),
-            Attr::StringSet(set) => {
-                Value::set_of_lits(set.iter().map(|s| Literal::String(s.to_smolstr())), None)
-            }
+            Attr::String(s) => match ty.and_then(single_entity_type) {
+                // A string where the schema declares an entity (the namespace of the generated schema): the
+                // entity of that type with the string as its id, of which nothing else is known.
+                Some(entity_type) => {
+                    let uid =
+                        EntityUID::from_components(entity_type.clone(), Eid::new(s.as_str()), None);
+                    self.entities.push(json!({ "uid": uid_json(&uid) }));
+                    json!({ "__entity": uid_json(&uid) })
+                }
+                None => Json::String(s.clone()),
+            },
+            Attr::StringSet(set) => Json::Array(set.iter().cloned().map(Json::String).collect()),
             Attr::StringSetMap(map) => {
+                let uid = new_uid(parse_type(MAP_STRINGSTRINGSET)?);
                 let keys =
                     Value::set_of_lits(map.keys().map(|k| Literal::String(k.to_smolstr())), None);
-                let tags = map
-                    .iter()
-                    .map(|(k, v)| {
-                        (
-                            k.to_smolstr(),
-                            Value::set_of_lits(
-                                v.iter().map(|s| Literal::String(s.to_smolstr())),
-                                None,
-                            ),
-                        )
-                    })
-                    .collect();
-                self.insert(
-                    parse_type(MAP_STRINGSTRINGSET)?,
-                    Some(BTreeMap::from([(SmolStr::new("keys"), keys)])),
-                    Some(tags),
-                )
-                .into()
+                let tags = map.iter().map(|(k, v)| {
+                    (
+                        k.to_smolstr(),
+                        Value::set_of_lits(v.iter().map(|s| Literal::String(s.to_smolstr())), None)
+                            .into(),
+                    )
+                });
+                self.maps.push(cedar_policy_core::ast::Entity::new(
+                    uid.clone(),
+                    [("keys".into(), keys.into())],
+                    Default::default(),
+                    Default::default(),
+                    tags,
+                    cedar_policy_core::extensions::Extensions::all_available(),
+                )?);
+                json!({ "__entity": uid_json(&uid) })
             }
-            Attr::Record(fields) => Value::record(
-                fields
-                    .iter()
-                    .map(|(key, value)| {
-                        Ok((
-                            key.to_smolstr(),
-                            self.value(&format!("{path}.{key}"), value, false)?,
-                        ))
-                    })
-                    .collect::<Result<BTreeMap<_, _>, AuthorizerError>>()?,
-                None,
-            ),
-            Attr::UnknownString => self.unknown(path, ENTITY_UNKNOWNSTRING)?.into(),
-            Attr::UnknownEntity(entity_type) => self.unknown(path, entity_type)?.into(),
+            Attr::Record(fields) => match ty {
+                Some(Type::Record { attrs, .. }) => {
+                    let attrs = attrs.clone();
+                    self.record(fields, &attrs)?
+                }
+                _ => {
+                    let empty = Attributes::default();
+                    self.record(fields, &empty)?
+                }
+            },
+            Attr::UnknownString | Attr::UnknownEntity(_) => {
+                self.present.push(self.path.clone());
+                marker("present")
+            }
         })
     }
 
-    fn insert(
-        &mut self,
-        entity_type: Name,
-        attrs: Option<BTreeMap<SmolStr, Value>>,
-        tags: Option<BTreeMap<SmolStr, Value>>,
-    ) -> EntityUID {
-        let uid = new_uid(entity_type);
-        self.entities.insert(
-            uid.clone(),
-            Built {
-                uid: uid.clone(),
-                attrs,
-                tags,
-            },
-        );
-        uid
-    }
-
-    /// An entity of a generated id that is not in the entities: everything about it is unknown.
-    fn unknown(&mut self, path: &str, entity_type: &str) -> Result<EntityUID, AuthorizerError> {
-        let uid = new_uid(parse_type(entity_type)?);
-        self.unknowns.insert(path.to_string(), uid.clone());
-        Ok(uid)
+    fn into_entities(self) -> Result<(PartialEntities, Vec<Vec<String>>), AuthorizerError> {
+        let mut entities = super::partial_json::partial_entities(self.entities, self.schema)?;
+        let maps = self
+            .maps
+            .into_iter()
+            .map(|e| Ok((e.uid().clone(), PartialEntity::from_entity(e, self.schema)?)))
+            .collect::<Result<Vec<_>, AuthorizerError>>()?;
+        entities.add_entities(maps.into_iter(), self.schema, TCComputation::ComputeNow)?;
+        Ok((entities, self.present))
     }
 }
 
-fn string(s: &str) -> Value {
-    Literal::String(s.to_smolstr()).into()
+/// `expr` with the uid of the principal and of the resource replaced by the variables.
+fn with_variables(expr: &Expr, principal: &EntityUID, resource: &EntityUID) -> Expr {
+    let map = |e: &Expr| with_variables(e, principal, resource);
+    match expr.expr_kind() {
+        ExprKind::Lit(Literal::EntityUID(uid)) if uid.as_ref() == resource => {
+            Expr::var(Var::Resource)
+        }
+        ExprKind::Lit(Literal::EntityUID(uid)) if uid.as_ref() == principal => {
+            Expr::var(Var::Principal)
+        }
+        ExprKind::Lit(lit) => Expr::val(lit.clone()),
+        ExprKind::And { left, right } => Expr::and(map(left), map(right)),
+        ExprKind::Or { left, right } => Expr::or(map(left), map(right)),
+        ExprKind::BinaryApp { op, arg1, arg2 } => Expr::binary_app(*op, map(arg1), map(arg2)),
+        ExprKind::ExtensionFunctionApp { fn_name, args } => {
+            Expr::call_extension_fn(fn_name.clone(), args.iter().map(map).collect())
+        }
+        ExprKind::GetAttr { expr, attr } => Expr::get_attr(map(expr), attr.clone()),
+        ExprKind::HasAttr { expr, attr } => Expr::has_attr(map(expr), attr.clone()),
+        ExprKind::ExtHasAttr { expr, attrs } => Expr::extended_has_attr(map(expr), attrs.clone()),
+        ExprKind::If {
+            test_expr,
+            then_expr,
+            else_expr,
+        } => Expr::ite(map(test_expr), map(then_expr), map(else_expr)),
+        ExprKind::Is { expr, entity_type } => Expr::is_entity_type(map(expr), entity_type.clone()),
+        ExprKind::Like { expr, pattern } => Expr::like(map(expr), pattern.clone()),
+        ExprKind::Record(attrs) => Expr::record(attrs.iter().map(|(k, v)| (k.clone(), map(v))))
+            .expect("the keys of a record are unique"),
+        ExprKind::Set(items) => Expr::set(items.iter().map(map)),
+        ExprKind::UnaryApp { op, arg } => Expr::unary_app(*op, map(arg)),
+        ExprKind::Var(var) => Expr::var(*var),
+        ExprKind::Slot(slot) => Expr::slot(*slot),
+        ExprKind::Unknown(unknown) => Expr::unknown(unknown.clone()),
+    }
+    .with_maybe_source_loc(expr.source_loc().cloned())
+}
+
+fn single_entity_type(ty: &Type) -> Option<&EntityType> {
+    match ty {
+        Type::Entity(EntityKind::Entity(lub)) => lub.get_single_entity(),
+        _ => None,
+    }
+}
+
+fn uid_json(uid: &EntityUID) -> Json {
+    json!({ "type": uid.entity_type().to_string(), "id": uid.eid().escaped().to_string() })
 }
 
 fn parse_type(entity_type: &str) -> Result<Name, AuthorizerError> {
@@ -398,42 +415,6 @@ fn new_uid(entity_type: Name) -> EntityUID {
         Eid::new(Uuid::new_v4().to_smolstr()),
         None,
     )
-}
-
-fn prefixed(
-    top_level: &'static str,
-    unknowns: HashMap<String, EntityUID>,
-) -> impl Iterator<Item = (String, EntityUID)> {
-    unknowns
-        .into_iter()
-        .map(move |(path, uid)| (format!("{top_level}.{path}"), uid))
-}
-
-fn debug_entity(entity: &Built) {
-    match cedar_policy_core::ast::Entity::new(
-        entity.uid.clone(),
-        entity
-            .attrs
-            .clone()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(k, v)| (k, v.into())),
-        HashSet::new(),
-        HashSet::new(),
-        entity
-            .tags
-            .clone()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(k, v)| (k, v.into())),
-        cedar_policy_core::extensions::Extensions::all_available(),
-    ) {
-        Ok(entity) => match entity.to_json_value() {
-            Ok(s) => println!("{}", serde_json::to_string_pretty(&s).unwrap()),
-            Err(e) => println!("Error: {e:?}"),
-        },
-        Err(e) => println!("Error: {e:?}"),
-    }
 }
 
 #[cfg(test)]
@@ -613,10 +594,7 @@ when { resource.path == "/healthz" };"#,
             env.resource().to_string(),
             "k8s::nonresource::NonResourceURL"
         );
-        assert_eq!(
-            residuals.unknowns().keys().collect::<Vec<_>>(),
-            vec!["resource.path"]
-        );
+        assert_eq!(residuals.present_paths(), [vec!["path".to_string()]]);
     }
 
     /// An action the schema does not have is an error of the request, not a panic.
