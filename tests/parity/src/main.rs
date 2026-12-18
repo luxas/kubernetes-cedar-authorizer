@@ -2,7 +2,8 @@
 //!
 //! `kca-parity <base binary> <head binary> [--all-types]`, run from the repository root (see `run.sh`).
 //!
-//! For every policy set of `tests/testfiles` and both response types it starts both binaries with the same
+//! For every policy set of `tests/testfiles` and both values of `AUTHORIZATION_RESPONSE_TYPE` (a build without CEL
+//! conditions ignores it) it starts both binaries with the same
 //! schema and policies, and sends each:
 //! - the SubjectAccessReview of every case of the set;
 //! - variants of those: the verb, the group, the resource and the version as `*`, and without a name, a

@@ -194,11 +194,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy10
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy10
@@ -217,15 +212,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy12
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy11
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy12
@@ -248,11 +234,6 @@ cases:
       resource: configmaps
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy10
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy10
@@ -270,15 +251,6 @@ cases:
       resource: configmaps
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy12
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy11
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy12
@@ -308,11 +280,6 @@ cases:
     name: nw-1
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy10
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy10
@@ -343,11 +310,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy10
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy10
@@ -368,15 +330,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy12
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy11
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy12
@@ -417,15 +370,6 @@ cases:
     name: nw-4
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy12
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy11
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy12
@@ -476,15 +420,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy18
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? has(((''k'' in object.metadata.labels) ? namespaceObject.value : namespaceObject.value).metadata) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy17
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy18

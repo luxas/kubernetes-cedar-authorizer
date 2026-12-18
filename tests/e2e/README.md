@@ -16,11 +16,8 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 
 ## What runs
 
-- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE` set by `--response-type` (default `cel`). With
-  `cel` the API server evaluates the conditions itself. With `cedar` it sends them in an
+- The webhook runs as a static pod. For a write it answers `cedar` conditions, which the API server sends back in an
   `AuthorizationConditionsReview` to `/conditionsreview`, where the webhook evaluates them on the object of the write.
-  The two runs check the same cases, each against the case's conditions of its response type. The CI workflow in
-  this tree runs `cel` only; a workflow that runs both is pending until it is pushed.
 - A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
   decision this webhook did not write, a Namespace it cannot read) is answered with an `evaluationError`; the API
   server then fails the write with HTTP 500, not 403.
@@ -36,8 +33,7 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
   The webhook reads its policies once at start, so it is restarted once per set. A file with a
   `<name>.cedarschema` beside it (`simple`, 41 cases) needs a schema of its own and runs only in the integration tests;
   the harness lists it and does not run it. `namespace` (2 cases) runs against the generated schema with
-  `namespaceMetadata`, with `--response-type cedar` only: its CEL condition reads `resource.namespaceMetadata`, which
-  is no variable of a ValidatingAdmissionPolicy.
+  `namespaceMetadata`.
 - Every case sends its SubjectAccessReview to the API server and must get the case's `answer` (a conditional answer shows
   as no opinion there, and is checked in the same review sent with `spec.authorizationOptions`, whose
   `status.conditionalDecision` has the `ConditionsMap` of the webhook). A case with a `request`
