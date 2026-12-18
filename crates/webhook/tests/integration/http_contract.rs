@@ -412,3 +412,64 @@ fn a_read_the_solver_cannot_answer_is_a_500() {
     assert_eq!(code, 500, "{body}");
     assert!(body.contains("the solver gave no answer"), "{body}");
 }
+
+/// Reads whose solvers time out cost only themselves: their solvers are killed and their slots freed at once, so a
+/// read after them is answered. The "cvc5" here hangs while the file `hang` exists (the warm solver and those of four
+/// reads at the same time, every slot), then is cvc5.
+#[test]
+fn a_read_after_reads_that_timed_out_is_answered() {
+    cvc5::require_cvc5();
+    let real = std::env::var("CVC5").unwrap_or_else(|_| "cvc5".to_string());
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("timed-out-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("cvc5");
+    let hang = dir.join("hang");
+    std::fs::write(&hang, "").unwrap();
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ -e '{hang}' ]; then exec sleep 30; fi\nexec '{real}' \"$@\"\n",
+            hang = hang.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let review = serde_json::json!({
+        "apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview",
+        "spec": {"user": "system:serviceaccount:foo:contour", "resourceAttributes": {
+            "verb": "list", "version": "v1", "resource": "secrets",
+            "labelSelector": {"requirements": [
+                {"key": "allowed-ingress", "operator": "In", "values": ["contour", "*"]},
+                {"key": "clearancelevel", "operator": "Exists"},
+                {"key": "clearancelevel", "operator": "NotIn", "values": ["supersecret", "confidential"]},
+            ]},
+            "fieldSelector": {"requirements": [
+                {"key": "metadata.namespace", "operator": "NotIn", "values": ["supersecret"]},
+            ]},
+        }},
+    })
+    .to_string();
+    let server = server::Server::start(&[("CVC5", script.to_str().unwrap())]);
+    let timed_out = std::thread::scope(|scope| {
+        let reads: Vec<_> = (0..4)
+            .map(|_| scope.spawn(|| server.post("/authorize", &review)))
+            .collect();
+        reads
+            .into_iter()
+            .map(|read| read.join().unwrap())
+            .filter(|(code, body)| *code == 500 && body.contains("the solver gave no answer"))
+            .count()
+    });
+    assert_eq!(timed_out, 4);
+    std::fs::remove_file(&hang).unwrap();
+    let start = std::time::Instant::now();
+    let (code, body) = server.post("/authorize", &review);
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains(r#""allowed":true"#), "{body}");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(4),
+        "{:?}",
+        start.elapsed()
+    );
+}

@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(count("rbac"), (14, 14, false));
         assert_eq!(count("selectors"), (3, 3, false));
         assert_eq!(count("subresource"), (4, 4, false));
-        assert_eq!(count("versions"), (16, 16, false));
+        assert_eq!(count("versions"), (22, 22, false));
         assert_eq!(sets.len(), 9);
     }
 

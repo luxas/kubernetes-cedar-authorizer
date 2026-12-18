@@ -280,12 +280,21 @@ A `get`, `list`, `watch` or `deletecollection` whose policies partial evaluation
 objects it can return: the selection, which holds for the objects of the request's name and namespace and of every
 selector requirement the schema can express. The webhook asks cvc5 two questions about it: no forbid applies to (or
 errors on) a selected object, and some permit holds for each. Both must hold for an Allow; otherwise the answer is no
-opinion. A requirement the schema cannot express is left out, which can only make an allow harder. At most 16 label
-requirements and 16 field requirements are read, and a requirement with more than 16 values is left out.
+opinion. A requirement the schema cannot express is left out, which can only make an allow harder. At most 8 label
+requirements and 16 field requirements are read (the first ones), a requirement with more than 16 values is left
+out, and so is one that would pass 32 values over all requirements (the label ones counted first; `Exists` and
+`DoesNotExist` count one). A requirement is left out whole, never one value of it. A read in any version (`*`) is
+judged on every version its objects may be returned in: a forbid on a typed field of any declared version applies to
+it.
 
 The solver runs as a pool of at most 4 cvc5 processes (`CVC5`, default `cvc5` on `PATH`), with 2 s per question and
 the schema compiled once at start. A read the solver does not answer (a timeout, an error, no cvc5) is HTTP 500, so
-the API server's `failurePolicy` decides; a timed-out solver is discarded and its slot held for 60 s. The webhook's
+the API server's `failurePolicy` decides. A solver that timed out is killed and its slot is free at once, so a slow
+read costs only itself; a solver that answers with an error is killed and the question asked once more on another.
+No cvc5 process is used past 40 s of age, before its 60 s time limit ends it. Measured on the generated schema with 23
+forbids open on a list (release build): the hardest selection within the limits is answered in about 0.6 s (median),
+and any read there has a tail of 1 to 1.4 s, once 2 s (an HTTP 500), that the forbids cause, not the selection. The 4 solvers answer about 40 light reads a second; a
+burst of more than about 80 reads at once waits past the 2 s for a solver, and those reads are HTTP 500. The webhook's
 `timeout` in the authorization configuration must leave room for two questions (the local flow and the kind harness
 use 10s).
 

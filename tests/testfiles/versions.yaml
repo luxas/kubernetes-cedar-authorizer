@@ -1,4 +1,4 @@
-# Writes in a version the schema does not declare, on the generated schema. Policies: versions.cedar.
+# Writes in a version the schema does not declare, and reads in any version, on the generated schema. Policies: versions.cedar.
 cases:
 - id: versions-a-permit-without-a-condition-allows-a-write-in-v3
   title: a permit that reads no field of the object allows a create in an undeclared version
@@ -279,3 +279,79 @@ cases:
         type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
           {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-by-label-in-v1-from-allow
+  title: a forbid on stored.v1.data keeps a permit on the labels from allowing a list in v1
+  sar:
+    user: e2e-version-lister-danger
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      labelSelector:
+        requirements:
+        - key: team
+          operator: Exists
+  answer: no_opinion
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-by-label-in-any-version-from-allow
+  title: the same in any version (*), as the objects may be returned in v1 and the forbid applies there
+  sar:
+    user: e2e-version-lister-danger
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+      labelSelector:
+        requirements:
+        - key: team
+          operator: Exists
+  answer: no_opinion
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-in-v1-from-allow
+  title: a forbid on stored.v1.data keeps a permit without a condition from allowing a list in v1
+  sar:
+    user: e2e-version-reader-danger
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-in-any-version-from-allow
+  title: the same in any version (*)
+  sar:
+    user: e2e-version-reader-danger
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: versions-a-forbid-on-the-stored-object-keeps-a-get-from-allow
+  title: a forbid on stored.v1.data keeps a permit from allowing a get, which reads the stored object
+  sar:
+    user: e2e-version-getter-danger
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: versions-a-get-without-a-forbid-on-the-stored-object-is-allowed
+  title: the same permit without the forbid allows the get
+  sar:
+    user: e2e-version-getter
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: allow

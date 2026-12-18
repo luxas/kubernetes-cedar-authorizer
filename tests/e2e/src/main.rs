@@ -30,7 +30,7 @@ const E2E: &str = env!("CARGO_MANIFEST_DIR");
 
 /// The live cases that run on kind: every file but `simple`.
 #[cfg(test)]
-const LIVE_ON_KIND: usize = 92;
+const LIVE_ON_KIND: usize = 98;
 
 #[derive(Parser)]
 #[command(
@@ -220,7 +220,7 @@ fn runs_on_kind(set: &PolicySet) -> bool {
 mod tests {
     use super::*;
 
-    /// Every file but `simple` (a schema of its own) runs on kind, `namespace` included, with 86 live cases.
+    /// Every file but `simple` (a schema of its own) runs on kind, `namespace` included, with `LIVE_ON_KIND` live cases.
     #[test]
     fn the_files_that_run_on_kind() {
         let all = load_files(&case_files(&Path::new(E2E).join("../testfiles")).unwrap()).unwrap();

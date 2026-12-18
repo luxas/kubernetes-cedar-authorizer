@@ -33,8 +33,9 @@ pub enum Attr {
     /// The marker "unknown" for an object of this entity type: the object of a write, the stored object, the
     /// metadata of the namespace.
     UnknownEntity(String),
-    /// Like [`Attr::UnknownEntity`], for an attribute that may also be absent: a typed version of the object of a
-    /// request in any version (`*`), which the object may or may not be in.
+    /// Like [`Attr::UnknownEntity`], for an attribute that may also be absent: a typed version of an object of a
+    /// request in any version (`*`), the object of a write or the stored object, which the object may or may not
+    /// be in.
     MaybeUnknownEntity(String),
     /// A Kubernetes object, as JSON, where the schema declares its type: the object of a write in a conditions
     /// review.

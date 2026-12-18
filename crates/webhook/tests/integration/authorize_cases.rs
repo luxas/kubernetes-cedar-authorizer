@@ -20,8 +20,8 @@ use kca_symcc::cvc5;
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
 /// The number of cases that run in the files: `simple` 41, `conditional` 12, `demo` 15, `names` 26, `namespace` 2,
-/// `rbac` 14, `selectors` 3, `subresource` 4, `versions` 16.
-const RUNNING_CASES: usize = 133;
+/// `rbac` 14, `selectors` 3, `subresource` 4, `versions` 22.
+const RUNNING_CASES: usize = 139;
 
 fn sets() -> Vec<PolicySet> {
     let paths = case_files(Path::new(TESTFILES)).unwrap();
