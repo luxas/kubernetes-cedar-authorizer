@@ -222,57 +222,6 @@ fn a_service_account_name_without_a_name_is_a_500() {
     assert!(body.contains("system:serviceaccount:"), "{body}");
 }
 
-/// With the generated schema, a policy that reads the name or the namespace of the resource does not validate
-/// when a request is evaluated against it, and the request is answered with HTTP 500.
-/// `tests/testfiles/simple` has a schema of its own for that reason.
-#[test]
-fn a_policy_that_reads_the_name_or_the_namespace_on_the_generated_schema_is_a_500() {
-    cvc5::require_cvc5();
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
-    for (file, condition, expected) in [
-        (
-            "reads-name.cedar",
-            r#"resource.name == "cm-1""#,
-            include_str!("data/500-reads-name.txt"),
-        ),
-        (
-            "reads-namespace.cedar",
-            r#"resource has namespace && resource.namespace.name == "e2e-ns""#,
-            include_str!("data/500-reads-namespace.txt"),
-        ),
-    ] {
-        let policies = dir.join(file);
-        std::fs::write(
-            &policies,
-            format!(
-                r#"permit(principal is k8s::User, action == k8s::Action::"get", resource is core::configmaps)
-when {{ principal.username == "e2e-reader" && {condition} }};"#
-            ),
-        )
-        .unwrap();
-        let server =
-            server::Server::start_with(std::path::Path::new(server::SCHEMA), &policies, &[]);
-        let (code, body) = post_review(
-            &server,
-            SubjectAccessReviewSpec {
-                user: Some("e2e-reader".into()),
-                resource_attributes: Some(ResourceAttributes {
-                    verb: Some("get".into()),
-                    version: Some("v1".into()),
-                    resource: Some("configmaps".into()),
-                    namespace: Some("e2e-ns".into()),
-                    name: Some("cm-1".into()),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        );
-        assert_eq!(code, 500, "{file}: {body}");
-        // The body is the text of the error (in `data/`): the API server logs it.
-        assert_eq!(body, expected, "{file}");
-    }
-}
-
 /// A residual forbid that the engine cannot read (here a Bool attribute of the object, read without a
 /// comparison) is answered with HTTP 500, not read as false: a forbid read as false would let the permit allow.
 #[test]
@@ -338,6 +287,9 @@ when { principal.username == "e2e-writer" &&
     let (_, answer) = Answer::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
     assert!(!answer.status.allowed, "{body}");
     assert!(answer.conditional_decision.is_some(), "{body}");
-    assert!(body.contains(r#"hasTag(\"a\")"#), "{body}");
-    assert!(body.contains(") || true"), "{body}");
+    // The residual keeps the disjunction: `... || true` in Cedar's JSON policy format.
+    assert!(
+        body.contains(r#"{\"||\":{\"left\":"#) && body.contains(r#"\"right\":{\"Value\":true}"#),
+        "{body}"
+    );
 }

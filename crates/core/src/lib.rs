@@ -22,4 +22,3 @@ mod reading;
 pub mod request;
 pub mod review;
 pub mod selector;
-pub(crate) mod util;

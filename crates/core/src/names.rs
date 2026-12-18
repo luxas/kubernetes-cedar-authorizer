@@ -17,5 +17,4 @@ pub const RESOURCE_RESOURCE: &str = "k8s::Resource";
 pub const RESOURCE_NONRESOURCEURL: &str = "k8s::nonresource::NonResourceURL";
 
 pub const ENTITY_OBJECTMETA: &str = "meta::V1ObjectMeta";
-pub const ENTITY_UNKNOWNSTRING: &str = "meta::UnknownString";
 pub const MAP_STRINGSTRINGSET: &str = "meta::StringToStringSetMap";
