@@ -13,6 +13,8 @@ kca-core = { path = "../core" }
 kca-symcc = { path = "../symcc" }
 axum = { workspace = true }
 axum-server = { workspace = true }
+k8s-openapi = { workspace = true }
+kube = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry-otlp = { workspace = true }
 opentelemetry-stdout = { workspace = true }
@@ -29,7 +31,6 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 cedar-policy = { workspace = true }
 kca-cases = { path = "../../tests/cases" }
-k8s-openapi = { workspace = true }
 rcgen = { workspace = true }
 reqwest = { workspace = true }
 serde_yaml = "0.9"

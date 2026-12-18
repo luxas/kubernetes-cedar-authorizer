@@ -1,7 +1,9 @@
 //! The case files in `tests/testfiles`, read by both test suites.
 //!
 //! A file `<name>.yaml` lists cases and runs against the policy set `<name>.cedar` beside it, with the schema
-//! `<name>.cedarschema` when that exists beside it, else the generated `localdev/mount/e2e.cedarschema`.
+//! `<name>.cedarschema` when that exists beside it, else the generated `localdev/mount/e2e.cedarschema`. A file that
+//! sets `namespace_metadata: true` runs against the generated schema with `namespaceMetadata` on every resource type
+//! that has a namespace (`build.rs`).
 //!
 //! A case has one of two variants:
 //! - `request`: a real request of `user` (with `groups`) to the API server, with its real `outcome`. The
@@ -32,8 +34,13 @@ pub const NAMESPACE: &str = "e2e-ns";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CaseFile {
+    #[serde(default)]
+    namespace_metadata: bool,
     cases: Vec<Case>,
 }
+
+/// The generated schema with `namespaceMetadata`, written by `build.rs`.
+const NAMESPACE_METADATA_SCHEMA: &str = concat!(env!("OUT_DIR"), "/namespace-metadata.cedarschema");
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -167,8 +174,10 @@ pub struct Case {
 pub struct PolicySet {
     pub name: String,
     pub policy_file: PathBuf,
-    /// The schema beside the cases, if there is one: the file is for the integration tests only.
+    /// The schema beside the cases, or the generated one with `namespaceMetadata`; none for the generated one.
     pub schema_file: Option<PathBuf>,
+    /// The schema is the generated one with `namespaceMetadata`: it fits the kind cluster.
+    pub namespace_metadata: bool,
     pub cases: Vec<Case>,
 }
 
@@ -190,8 +199,11 @@ pub fn case_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 
 /// Reads the cases of a file without validating them.
 pub fn parse(text: &str) -> Result<Vec<Case>, String> {
-    let file: CaseFile = serde_yaml::from_str(text).map_err(|e| e.to_string())?;
-    Ok(file.cases)
+    Ok(parse_file(text)?.cases)
+}
+
+fn parse_file(text: &str) -> Result<CaseFile, String> {
+    serde_yaml::from_str(text).map_err(|e| e.to_string())
 }
 
 /// Loads the files. Fails on a malformed case, a missing policy file and a repeated id.
@@ -200,7 +212,10 @@ pub fn load_files(paths: &[PathBuf]) -> Result<Vec<PolicySet>, String> {
     for path in paths {
         let p = path.display();
         let text = std::fs::read_to_string(path).map_err(|e| format!("{p}: {e}"))?;
-        let cases = parse(&text).map_err(|e| format!("{p}: {e}"))?;
+        let CaseFile {
+            namespace_metadata,
+            cases,
+        } = parse_file(&text).map_err(|e| format!("{p}: {e}"))?;
         for c in &cases {
             validate_case(c).map_err(|e| format!("{p}: {e}"))?;
         }
@@ -211,11 +226,21 @@ pub fn load_files(paths: &[PathBuf]) -> Result<Vec<PolicySet>, String> {
                 policy_file.display()
             ));
         }
-        let schema_file = Some(path.with_extension("cedarschema")).filter(|f| f.is_file());
+        let own = Some(path.with_extension("cedarschema")).filter(|f| f.is_file());
+        let schema_file = match (own, namespace_metadata) {
+            (Some(_), true) => {
+                return Err(format!(
+                    "{p}: namespace_metadata and a schema beside it are exclusive"
+                ))
+            }
+            (own, false) => own,
+            (None, true) => Some(PathBuf::from(NAMESPACE_METADATA_SCHEMA)),
+        };
         sets.push(PolicySet {
             name: path.file_stem().unwrap().to_string_lossy().into_owned(),
             policy_file,
             schema_file,
+            namespace_metadata,
             cases,
         });
     }
@@ -366,12 +391,32 @@ mod tests {
         assert_eq!(count("simple"), (41, 41, true));
         assert_eq!(count("conditional"), (12, 12, false));
         assert_eq!(count("demo"), (15, 15, false));
-        assert_eq!(count("names"), (21, 21, false));
+        assert_eq!(count("names"), (25, 25, false));
+        assert_eq!(count("namespace"), (2, 2, true));
         assert_eq!(count("rbac"), (14, 14, false));
         assert_eq!(count("selectors"), (3, 3, false));
         assert_eq!(count("subresource"), (4, 4, false));
         assert_eq!(count("versions"), (16, 16, false));
-        assert_eq!(sets.len(), 8);
+        assert_eq!(sets.len(), 9);
+    }
+
+    /// The schema of `namespace_metadata: true` is the generated one with `namespaceMetadata` on the resource types
+    /// that have a namespace, and not on the principal ServiceAccount.
+    #[test]
+    fn the_schema_with_namespace_metadata_adds_it_to_the_namespaced_types() {
+        let schema = std::fs::read_to_string(NAMESPACE_METADATA_SCHEMA).unwrap();
+        let entity = |name: &str| {
+            let start = schema.find(&format!("  entity {name} = {{")).unwrap();
+            schema[start..start + schema[start..].find("};").unwrap()].to_string()
+        };
+        assert!(entity("configmaps").contains(r#""namespaceMetadata"?: meta::V1ObjectMeta,"#));
+        assert!(!entity("nodes").contains("namespaceMetadata"));
+        assert!(!entity("ServiceAccount").contains("namespaceMetadata"));
+        let generated = include_str!("../../../localdev/mount/e2e.cedarschema");
+        assert_eq!(
+            schema.lines().count() - generated.lines().count(),
+            schema.matches("namespaceMetadata").count()
+        );
     }
 
     #[test]
