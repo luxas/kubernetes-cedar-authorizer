@@ -1,0 +1,268 @@
+# Policies that read the name or the namespace of the resource, on the generated schema. Policies: names.cedar.
+cases:
+- id: names-a-permit-on-the-name-allows-that-name
+  title: a permit on resource.name allows the configmap of that name
+  sar:
+    user: e2e-name-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: allow
+- id: names-a-permit-on-the-name-does-not-allow-another-name
+  title: a permit on resource.name does not allow another configmap
+  sar:
+    user: e2e-name-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-2
+  answer: no_opinion
+- id: names-a-permit-on-the-namespace-name-does-not-allow
+  title: a permit on resource.namespace.name does not allow, because the name of the namespace entity is not known
+  sar:
+    user: e2e-namespace-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: names-a-forbid-on-the-name-applies
+  title: a forbid on resource.name keeps the broad permit from allowing that configmap
+  sar:
+    user: e2e-name-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: names-a-forbid-on-the-name-leaves-another-name-allowed
+  title: a forbid on resource.name leaves the other configmaps allowed by the broad permit
+  sar:
+    user: e2e-name-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-2
+  answer: allow
+- id: names-a-forbid-on-the-namespace-name-applies
+  title: a forbid on resource.namespace.name keeps the broad permit from allowing, because the name of the namespace entity is not known
+  sar:
+    user: e2e-namespace-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: names-a-permit-on-the-namespace-entity-allows-its-configmaps
+  title: a permit on resource.namespace == k8s::Namespace::"e2e-ns" allows a get in that namespace
+  sar:
+    user: e2e-namespace-equal
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: allow
+- id: names-a-permit-on-the-namespace-entity-does-not-allow-another
+  title: the same permit does not allow a get in another namespace
+  sar:
+    user: e2e-namespace-equal
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: other
+      name: cm-1
+  answer: no_opinion
+- id: names-a-permit-on-namespace-in-allows-its-configmaps
+  title: a permit on resource.namespace in k8s::Namespace::"e2e-ns" allows a get in that namespace
+  sar:
+    user: e2e-namespace-in
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: allow
+- id: names-a-list-selecting-the-namespace-entity-is-allowed
+  title: a list across namespaces whose field selector selects e2e-ns is allowed by the permit on the namespace entity
+  sar:
+    user: e2e-namespace-lister
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: In
+          values:
+          - e2e-ns
+  answer: allow
+- id: names-a-list-selecting-another-namespace-is-not-allowed
+  title: a list whose field selector selects another namespace is not allowed by the permit on the namespace entity
+  sar:
+    user: e2e-namespace-lister
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: In
+          values:
+          - other
+  answer: no_opinion
+- id: names-a-list-leaving-out-a-namespace-entity-is-allowed
+  title: a list whose field selector leaves out kube-system is allowed by a permit on every namespace entity but that one
+  sar:
+    user: e2e-namespace-excluder
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - kube-system
+  answer: allow
+- id: names-a-list-not-leaving-out-the-namespace-is-not-allowed
+  title: a list whose field selector leaves out another namespace is not allowed by the same permit
+  sar:
+    user: e2e-namespace-excluder
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - other
+  answer: no_opinion
+- id: names-a-list-of-every-namespace-is-not-allowed
+  title: a list across namespaces without a selector is not allowed by the same permit
+  sar:
+    user: e2e-namespace-lister
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: configmaps
+  answer: no_opinion
+- id: names-a-write-on-the-namespace-name-is-no-opinion
+  title: a create under a permit on resource.namespace.name is NoOpinion, not a condition on the namespace entity
+  sar:
+    user: e2e-namespace-writer
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: names-a-forbid-on-the-namespace-name-keeps-a-write-from-allow
+  title: a create under a broad permit and a forbid on resource.namespace.name is NoOpinion
+  sar:
+    user: e2e-namespace-write-forbidden
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: names-a-write-in-any-namespace-on-the-namespace-name-is-no-op
+  title: a create without a namespace under a permit on resource.namespace.name is NoOpinion, not a condition on the namespace
+  sar:
+    user: e2e-namespace-writer
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+  answer: no_opinion
+- id: names-a-forbid-on-the-namespace-name-in-any-namespace-is-no-op
+  title: a create without a namespace under a broad permit and a forbid on resource.namespace.name is NoOpinion
+  sar:
+    user: e2e-namespace-write-forbidden
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+  answer: no_opinion
+- id: names-a-write-on-a-fixed-entity-is-no-opinion
+  title: a create under a permit on an attribute of a fixed entity (k8s::User::"alice".username) is NoOpinion
+  sar:
+    user: e2e-fixed-entity-writer
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: names-a-forbid-on-a-fixed-entity-under-an-if-keeps-a-write-from-allow
+  title: a create under a broad permit and a forbid that reads a fixed namespace entity through an if is NoOpinion
+  sar:
+    user: e2e-if-entity-forbidden
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: names-a-namespace-in-the-selector-of-nodes-is-ignored
+  title: a list of nodes by label is allowed whatever namespace its field selector names, as nodes have none
+  sar:
+    user: e2e-node-lister
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: nodes
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: In
+          values:
+          - x
+      labelSelector:
+        requirements:
+        - key: pool
+          operator: Exists
+  answer: allow

@@ -75,6 +75,47 @@ impl std::fmt::Display for CELExpression {
     }
 }
 
+/// The path of an attribute of the request's resource (`resource.request.v1.type` as its segments), if `expr` is one.
+fn request_path(expr: &cedar_ast::Expr) -> Option<Vec<String>> {
+    match expr.expr_kind() {
+        cedar_ast::ExprKind::Var(cedar_ast::Var::Resource) => Some(vec!["resource".to_string()]),
+        cedar_ast::ExprKind::GetAttr { expr, attr } => {
+            let mut path = request_path(expr)?;
+            path.push(attr.to_string());
+            Some(path)
+        }
+        _ => None,
+    }
+}
+
+/// The CEL variable of a ValidatingAdmissionPolicy that stands for the longest prefix of the path that has one, with
+/// the rest of the path after it: the object of the write is `object`, the stored object `oldObject`, and so on. A
+/// path without such a prefix stays as it is.
+fn cel_of_request_path(path: &[String]) -> String {
+    let segments: Vec<&str> = path.iter().map(String::as_str).collect();
+    let (variable, rest): (&str, &[&str]) = match segments.as_slice() {
+        // shortcut: the text an unknown string namespace has always had. A Namespace object has no `value`; its
+        // name is `request.namespace`. Upgrade in a change of its own, since it changes what the API server enforces.
+        ["resource", "namespace"] => ("namespaceObject.value", &[]),
+        ["resource", "namespace", "metadata", rest @ ..] => ("namespaceObject.metadata", rest),
+        ["resource", "namespace", "name", rest @ ..] => ("namespaceObject.metadata.name", rest),
+        ["resource", "namespace", rest @ ..] => ("namespaceObject", rest),
+        ["resource", "request", "metadata", rest @ ..] => ("object.metadata", rest),
+        ["resource", "stored", "metadata", rest @ ..] => ("oldObject.metadata", rest),
+        ["resource", "request", version, rest @ ..] if version.starts_with('v') => ("object", rest),
+        ["resource", "stored", version, rest @ ..] if version.starts_with('v') => {
+            ("oldObject", rest)
+        }
+        ["resource", "name", rest @ ..] => ("request.name", rest),
+        ["resource", "apiGroup", rest @ ..] => ("request.requestResource.group", rest),
+        _ => return path.join("."),
+    };
+    std::iter::once(variable)
+        .chain(rest.iter().copied())
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 // TODO: Improve the Rust CEL library to support marshalling an AST to a String.
 // It is required to store the original "call expression" of macros, either in a SourceInfo
 // struct like the Go library (https://github.com/google/cel-go/blob/8e7beb65e9a70f501fd743c3b70b2a0a2fadac52/parser/unparser.go#L450)
@@ -171,11 +212,14 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
         cedar_ast::ExprKind::ExtensionFunctionApp { fn_name, .. } => Err(
             CedarToCelError::UnsupportedExtensionFunction(fn_name.to_string()),
         ),
-        cedar_ast::ExprKind::GetAttr { expr, attr } => Ok(CELExpression::new_unchecked(format!(
-            "{}.{}",
-            cedar_to_cel(expr, entity_uid_mapper)?,
-            attr
-        ))),
+        cedar_ast::ExprKind::GetAttr { expr, attr } => match request_path(cedar_expr) {
+            Some(path) => Ok(CELExpression::new_unchecked(cel_of_request_path(&path))),
+            None => Ok(CELExpression::new_unchecked(format!(
+                "{}.{}",
+                cedar_to_cel(expr, entity_uid_mapper)?,
+                attr
+            ))),
+        },
         cedar_ast::ExprKind::ExtHasAttr { expr, attrs } => cedar_to_cel(
             &super::fork::construct_exprs_extended_has::<cedar_ast::ExprBuilder<()>>(
                 expr.as_ref().clone(),
@@ -184,11 +228,20 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
             ),
             entity_uid_mapper,
         ),
-        cedar_ast::ExprKind::HasAttr { expr, attr } => Ok(CELExpression::new_unchecked(format!(
-            "has({}.{})",
-            cedar_to_cel(expr, entity_uid_mapper)?,
-            attr
-        ))),
+        cedar_ast::ExprKind::HasAttr { expr, attr } => match request_path(expr) {
+            Some(mut path) => {
+                path.push(attr.to_string());
+                Ok(CELExpression::new_unchecked(format!(
+                    "has({})",
+                    cel_of_request_path(&path)
+                )))
+            }
+            None => Ok(CELExpression::new_unchecked(format!(
+                "has({}.{})",
+                cedar_to_cel(expr, entity_uid_mapper)?,
+                attr
+            ))),
+        },
 
         cedar_ast::ExprKind::If {
             test_expr,
@@ -441,5 +494,39 @@ mod has_tag_tests {
         let expr: cedar_ast::Expr = r#"resource.labels.hasTag("owner")"#.parse().unwrap();
         let cel = cedar_to_cel(&expr, &mut DefaultEntityToCelVariableMapper::new([])).unwrap();
         assert_eq!(cel.as_str(), "('owner' in resource.labels)");
+    }
+
+    /// The request's paths are written as the variables of a ValidatingAdmissionPolicy, each as it was written
+    /// when the unknown values were entities.
+    #[test]
+    fn a_request_path_is_written_as_its_cel_variable() {
+        for (cedar, cel) in [
+            (
+                r#"resource.namespace == "ns""#,
+                "(namespaceObject.value == 'ns')",
+            ),
+            (
+                r#"resource.namespace.name == "ns""#,
+                "(namespaceObject.metadata.name == 'ns')",
+            ),
+            (r#"resource.name == "n""#, "(request.name == 'n')"),
+            (
+                r#"resource.apiGroup == "apps""#,
+                "(request.requestResource.group == 'apps')",
+            ),
+            (r#"resource.request.v1.type == "t""#, "(object.type == 't')"),
+            (
+                r#"resource.stored.v1.type == "t""#,
+                "(oldObject.type == 't')",
+            ),
+            (
+                r#"resource.request.metadata.name == "n""#,
+                "(object.metadata.name == 'n')",
+            ),
+        ] {
+            let expr: cedar_ast::Expr = cedar.parse().unwrap();
+            let text = cedar_to_cel(&expr, &mut DefaultEntityToCelVariableMapper::new([])).unwrap();
+            assert_eq!(text.as_str(), cel, "{cedar}");
+        }
     }
 }

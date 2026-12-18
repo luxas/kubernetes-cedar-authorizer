@@ -1,44 +1,7 @@
-/*
-    Rewrites of the AST to support partially-unknown attributes of simple values, when Cedar TPE only supports that through entity references.
-
-    The attributes that can be partially unknown of resources are:
-    Of k8s::Resource:
-    - (simple) resource.apiGroup                (during SubjectAccessReviews for *)
-    - (simple) resource.resourceCombined        (during SubjectAccessReviews for *)
-    - (simple) resource.name                    (during SubjectAccessReviews for *, or list/watch/deletecollection without fieldSelector .metadata.name)
-    - (entityref) resource.namespace            (during SubjectAccessReviews for *, or cluster-wide list/watch/deletecollection for a namespaced resource)
-
-    Of typed resources, e.g. core::secrets:
-    - (simple) resource.name                    (during list/watch/deletecollection (without fieldSelector .metadata.name), and creates)
-    - (entityref) resource.namespace            (during cluster-wide list/watch/deletecollection (without fieldSelector .metadata.namespace) for a namespaced resource)
-      Note: Kubernetes disallows POST /api/v1/pods, i.e. a cluster-wide create request for a namespaced resource, so we always have the
-      namespace available for creates if applicable.
-    - (entityref) resource.request              (during create/update/patch requests)
-    - (entityref) resource.stored               (during update/patch/delete/deletecollection requests)
-
-    We will thus:
-    - For each entity that is a resource accessible from some action in the Cedar k8s namespace, which also has the
-      attribute resource.apiGroup, resource.resourceCombined, and resource.name, we will create a new entityref
-
-
-
-
-    For the general case, if we have a policy which:
-    - is relevant both in a request environment which this code cares about (i.e. has a resource type which is rewritten)
-        and in a request environment which is not rewritten, and
-    - actually references the rewritten value, e.g. resource.apiGroup
-    - then we need to guard the change with an "if" statement as follows:
-        resource.apiGroup => if (resource is k8s::Resource || resource is core::secrets) { resource.apiGroup.value } else { resource.apiGroup }
-        (or the other way, depending on which set of resource types is bigger)
-    - This means that the policy will typecheck afterwards in our rewritten policies, as well as all other ones.
-
-    If a policy does not match any request environments that are NOT rewritten, then we can remove the if statement and just substitute
-      resource.apiGroup => resource.apiGroup.value
-
-    In our case, we will rewrite the same fields for all resource types, and we can enforce the invariant that policies cannot apply to
-      any non-rewritten resource types for now.
-*/
-
+//! The adapter to Cedar: the schema and the policies as written, with the start-up refusals; partial evaluation of
+//! the builder's data (`input.rs`); the residual policies; and the two condition writers. An attribute that is not
+//! known at authorization is the pin's partial marker (`present`); a residual reads it through the request's path, and
+//! a `cedar` condition is that residual in Cedar's JSON policy format.
 pub mod cel;
 mod conditions;
 mod err;
@@ -59,12 +22,19 @@ pub use resource_types::{ObjectVersions, RequestKind, ResourceType};
 pub use schema::ActionCapability;
 pub use schema::{Schema, SchemaFormat};
 
-use crate::k8s_authorizer::{SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect};
+use crate::k8s_authorizer::{
+    AuthorizerError, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect,
+};
 use cedar_policy_core::ast;
 use serde::{Deserialize, Serialize};
 
-/// Condition type for Cedar policies
-pub const CEDAR_CONDITION_TYPE: &str = "cedarpolicy.com/authorization-cedar";
+/// The type of a Cedar condition: the residual policy, over the paths of the request, in Cedar's JSON policy format.
+pub const CEDAR_CONDITION_TYPE: &str = "kubernetes.cedarpolicy.com/residual-policy";
+
+/// The greatest length of the text of one condition, in bytes (the API server's limit). A residual policy whose
+/// JSON is longer is written without text: a condition without text evaluates as an error, which closes its effect
+/// (a forbid without text keeps a permit from allowing), and it is not dropped from the map.
+pub const MAXIMUM_CONDITION_BYTES: usize = 10240;
 
 /// Go `ConditionTypeAuthorizationCEL`: the type of a CEL condition, which the API server evaluates itself.
 pub const CEL_CONDITION_TYPE: &str = "authorizer.kubernetes.io/cel";
@@ -90,21 +60,27 @@ pub(crate) fn is_label_key_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
-/// Convert a policy set to a conditions chain without converting to CEL expressions.
-/// Returns serialized Cedar policies as conditions.
+/// The text of a condition: the residual policy's JSON, or no text when that is longer than the limit.
+fn condition_text(json: String) -> String {
+    match json.len() <= MAXIMUM_CONDITION_BYTES {
+        true => json,
+        false => String::new(),
+    }
+}
+
+/// The residual policies as conditions, each in Cedar's JSON policy format. A residual that cannot be written as
+/// JSON is an error.
 pub fn residual_policy_set_to_conditions_chain(
     policy_set: &PolicySet,
-) -> Option<Vec<SubjectAccessReviewCondition>> {
-    if policy_set.is_empty() {
-        return None;
-    }
-    // Convert each policy to a SubjectAccessReviewCondition
-    let conditions: Vec<SubjectAccessReviewCondition> = policy_set
+) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
+    policy_set
         .as_ref()
         .policies()
         .map(|policy| {
-            // Serialize the entire policy as a Cedar policy string
-            let policy_string = policy.to_string();
+            let policy_string = condition_text(
+                serde_json::to_string(&cedar_policy_core::est::Policy::from(policy.clone()))
+                    .map_err(|e| AuthorizerError::Evaluation(e.to_string()))?,
+            );
 
             // Map Cedar effect to Kubernetes condition effect
             let effect = match policy.effect() {
@@ -114,16 +90,15 @@ pub fn residual_policy_set_to_conditions_chain(
                 ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyNoOpinion,
             };
 
-            SubjectAccessReviewCondition {
+            Ok(SubjectAccessReviewCondition {
                 id: condition_id(policy.id()),
                 effect,
                 r#type: CEDAR_CONDITION_TYPE.to_string(),
                 condition: policy_string,
                 description: None,
-            }
+            })
         })
-        .collect();
-    Some(conditions)
+        .collect()
 }
 
 #[derive(Debug, Serialize, Deserialize)]

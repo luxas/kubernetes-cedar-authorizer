@@ -1,6 +1,6 @@
 // Policies without conditions on the request body: the guide's RBAC-like examples. They only use the
-// principal, the action and the resource type: this core cannot validate a policy that compares
-// resource.name or resource.namespace with the generated schema, and then answers HTTP 500 to every request.
+// principal, the action and the resource type. Policies that read resource.name or resource.namespace on the
+// generated schema are in names.cedar.
 
 // Members of cm-readers can read configmaps.
 permit(

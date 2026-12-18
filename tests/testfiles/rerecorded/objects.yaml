@@ -1,0 +1,163 @@
+# The objects of the conditional cases, for the test condition_texts_agree: each condition of a case is evaluated
+# on each object with its text before the conditions named the request's paths (before-request-paths.yaml, where
+# the object is the entity <uuid1>) and with its text now (where the object is resource.<path>); the results must
+# be the same. For each case there are objects that make each of its conditions true and objects that make it
+# false: the value it compares with, another value, and the key or the map absent.
+- file: conditional
+  case: cond-create-opaque-allowed
+  path: request.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-create-basic-auth-forbidden
+  path: request.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-update-stored-opaque-allowed
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-update-stored-basic-auth-forbidden
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-delete-stored-opaque-allowed
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-delete-stored-basic-auth-forbidden
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: conditional
+  case: cond-forbid-request-body
+  path: request.v1
+  objects:
+  - data:
+      danger: '1'
+  - data:
+      danger: '2'
+  - data:
+      team: e2e-w8
+  - data:
+      team: other
+  - data: {}
+  - {}
+- file: conditional
+  case: cond-create-data-key-allowed
+  path: request.v1
+  objects:
+  - data:
+      danger: '1'
+  - data:
+      danger: '2'
+  - data:
+      team: e2e-w9
+  - data:
+      team: other
+  - data: {}
+  - {}
+- file: conditional
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  path: request.v1
+  objects:
+  - data:
+      danger: '1'
+  - data:
+      danger: '2'
+  - data:
+      team: e2e-w10
+  - data:
+      team: other
+  - data: {}
+  - {}
+- file: conditional
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  path: request.v1
+  objects:
+  - data:
+      danger: '1'
+  - data:
+      danger: '2'
+  - data:
+      team: other
+  - data: {}
+  - {}
+- file: demo
+  case: demo-secret-basic-auth-create-allowed
+  path: request.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: demo
+  case: demo-secret-opaque-create-forbidden
+  path: request.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/tls
+  - {}
+- file: demo
+  case: demo-configmap-owner-label-create-allowed
+  path: request.metadata
+  objects:
+  - labels:
+      owner: e2e-alice
+  - labels:
+      owner: bob
+  - labels: {}
+  - {}
+- file: demo
+  case: demo-configmap-other-owner-create-forbidden
+  path: request.metadata
+  objects:
+  - labels:
+      owner: e2e-alice
+  - labels:
+      owner: bob
+  - labels: {}
+  - {}
+- file: demo
+  case: demo-configmap-no-label-create-forbidden
+  path: request.metadata
+  objects:
+  - labels:
+      owner: e2e-alice
+  - labels:
+      owner: bob
+  - labels: {}
+  - {}
+- file: simple
+  case: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
+  path: namespaceMetadata
+  objects:
+  - labels:
+      serviceaccounts-allowed: 'true'
+  - labels:
+      serviceaccounts-allowed: 'false'
+  - labels: {}
+  - {}

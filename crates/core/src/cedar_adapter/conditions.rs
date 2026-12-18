@@ -1,9 +1,5 @@
 //! Writes the residual policies of a conditional answer as the conditions a SubjectAccessReview carries.
 
-use std::collections::HashMap;
-
-use cedar_policy_core::ast::EntityUID;
-
 use super::cel::DefaultEntityToCelVariableMapper;
 use super::{AuthorizationConditions, PolicySet};
 use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
@@ -19,59 +15,17 @@ pub enum ConditionFormat {
 }
 
 impl ConditionFormat {
-    /// `policies` are the residual policies; `jsonpaths_to_uid` says which unknown entity stands for which path
-    /// of the request (for example `resource.request.metadata`).
+    /// `policies` are the residual policies; they read what is unknown through the paths of the request.
     pub(crate) fn write(
         self,
         policies: &PolicySet,
-        jsonpaths_to_uid: &HashMap<String, EntityUID>,
     ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
         match self {
-            ConditionFormat::Cedar => {
-                Ok(super::residual_policy_set_to_conditions_chain(policies).unwrap_or_default())
-            }
+            ConditionFormat::Cedar => super::residual_policy_set_to_conditions_chain(policies),
             ConditionFormat::Cel => {
-                let uid_to_celvar = jsonpaths_to_uid.iter().map(|(jsonpath, uid)| {
-                    (
-                        uid.clone(),
-                        match jsonpath.as_str() {
-                            "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
-                            "resource.namespace" => "namespaceObject".to_string(),
-                            "resource.request.metadata" => "object.metadata".to_string(),
-                            "resource.stored.metadata" => "oldObject.metadata".to_string(),
-                            _ => match (
-                                jsonpath.strip_prefix("resource.request.v"),
-                                jsonpath.strip_prefix("resource.stored.v"),
-                            ) {
-                                (Some(_), None) => "object".to_string(),
-                                (None, Some(_)) => "oldObject".to_string(),
-                                _ => jsonpath.clone(),
-                            },
-                        },
-                    )
-                });
-                let fixup_mappings = HashMap::from([
-                    (
-                        "resource.name.value".to_string(),
-                        "request.name".to_string(),
-                    ),
-                    // TODO: Figure out if how to deal with implicit conversions from e.g. v1beta1 deployments to v1 deployments
-                    // That is the difference between CEL's request.reuestResource and request.resource
-                    (
-                        "resource.apiGroup.value".to_string(),
-                        "request.requestResource.group".to_string(),
-                    ),
-                    // TODO: Split resourceCombined into resource and subresource
-                    (
-                        "namespaceObject.name".to_string(),
-                        "namespaceObject.metadata.name".to_string(),
-                    ),
-                ]);
-                let mut entity_uid_mapper = DefaultEntityToCelVariableMapper::new(uid_to_celvar);
+                let mut entity_uid_mapper = DefaultEntityToCelVariableMapper::new([]);
                 let cel_conditions =
                     AuthorizationConditions::from_policy_set(policies, &mut entity_uid_mapper)?;
-                let cel_conditions =
-                    cel_conditions.map_cel_exprs(|c| c.rename_variables(&fixup_mappings));
                 Ok(cel_conditions.to_conditions_chain())
             }
         }
@@ -99,9 +53,7 @@ mod tests {
             schema,
         )
         .unwrap();
-        let conditions = ConditionFormat::Cedar
-            .write(&policies, &HashMap::new())
-            .unwrap();
+        let conditions = ConditionFormat::Cedar.write(&policies).unwrap();
         // The order of the chain is the order of the policy set, which is not the order of the text.
         let mut written: Vec<_> = conditions
             .iter()
@@ -110,7 +62,10 @@ mod tests {
                     c.id.as_str(),
                     c.effect.clone(),
                     c.r#type.as_str(),
-                    c.condition.split('(').next().unwrap(),
+                    serde_json::from_str::<serde_json::Value>(&c.condition).unwrap()["effect"]
+                        .as_str()
+                        .unwrap()
+                        .to_string(),
                 )
             })
             .collect();
@@ -121,16 +76,71 @@ mod tests {
                 (
                     "kubernetes.cedarpolicy.com/policy0",
                     SubjectAccessReviewConditionEffect::Allow,
-                    "cedarpolicy.com/authorization-cedar",
-                    "permit"
+                    "kubernetes.cedarpolicy.com/residual-policy",
+                    "permit".to_string()
                 ),
                 (
                     "kubernetes.cedarpolicy.com/policy1",
                     SubjectAccessReviewConditionEffect::DenyNoOpinion,
-                    "cedarpolicy.com/authorization-cedar",
-                    "forbid"
+                    "kubernetes.cedarpolicy.com/residual-policy",
+                    "forbid".to_string()
                 ),
             ]
         );
+    }
+
+    /// A residual policy whose JSON is longer than the API server takes is written without text: the condition then
+    /// evaluates as an error, which closes its effect, and it is not dropped from the map.
+    #[test]
+    fn a_residual_over_the_limit_is_a_condition_without_text() {
+        let (schema, _) = Fragment::from_cedarschema_str(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(crate::cedar_adapter::Schema::new(schema).unwrap());
+        let long = "x".repeat(super::super::MAXIMUM_CONDITION_BYTES);
+        let policies = PolicySet::from_str(
+            &format!(
+                "permit(principal, action, resource) when {{ principal has uid && principal.uid == \"{long}\" }};\n\
+                 forbid(principal, action, resource) when {{ principal has uid && principal.uid == \"short\" }};"
+            ),
+            schema,
+        )
+        .unwrap();
+        let mut conditions = ConditionFormat::Cedar.write(&policies).unwrap();
+        conditions.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(conditions.len(), 2);
+        assert_eq!(conditions[0].condition, "");
+        assert!(!conditions[1].condition.is_empty());
+        assert!(conditions[1].condition.len() <= super::super::MAXIMUM_CONDITION_BYTES);
+    }
+
+    /// The limit is inclusive: a text of exactly 10,240 bytes is kept, one byte more is dropped.
+    #[test]
+    fn a_residual_of_exactly_the_limit_keeps_its_text() {
+        let (schema, _) = Fragment::from_cedarschema_str(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(crate::cedar_adapter::Schema::new(schema).unwrap());
+        let text = |n: usize| {
+            let long = "x".repeat(n);
+            let policies = PolicySet::from_str(
+                &format!(
+                    "permit(principal, action, resource) when {{ principal has uid && principal.uid == \"{long}\" }};"
+                ),
+                schema.clone(),
+            )
+            .unwrap();
+            ConditionFormat::Cedar.write(&policies).unwrap()[0]
+                .condition
+                .clone()
+        };
+        let base = text(0).len();
+        let limit = super::super::MAXIMUM_CONDITION_BYTES;
+        assert_eq!(text(limit - base).len(), limit);
+        assert_eq!(text(limit - base + 1), "");
     }
 }

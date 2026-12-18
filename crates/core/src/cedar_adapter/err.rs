@@ -9,10 +9,6 @@ pub enum SchemaError {
     SchemaError(Box<cedar_policy_core::validator::SchemaError>),
     #[error(transparent)]
     PolicySetError(#[from] cedar_policy_core::ast::PolicySetError),
-    #[error("Schema rewrite error: {0}")]
-    SchemaRewriteError(String),
-    #[error("Resource type {0} not found in schema")]
-    MissingResourceType(String),
     #[error("Policy {0} could error, although not allowed to")]
     PolicyCouldError(ast::PolicyID),
     #[error("Policy {0} contains the disallowed expression 'is k8s::Resource'")]

@@ -308,7 +308,13 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
                 // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
                 if action_capability.supports_conditional_decision(resource_attrs) {
-                    DetailedDecision::Conditional(residuals)
+                    if residuals.read_an_unknown_entity() {
+                        // The conditions would read an entity of which only the id is known (the namespace of the
+                        // generated schema): neither response type could evaluate them alike.
+                        DetailedDecision::NoOpinion
+                    } else {
+                        DetailedDecision::Conditional(residuals)
+                    }
                 } else if action_capability.supports_selectors(resource_attrs) {
                     // Return the conditions as-is to a not-allowed SubjectAccessReview that did not populate the field selectors or label selectors,
                     // such that the caller can know what their permissions are through e.g. SelfSubjectAccessReview.
