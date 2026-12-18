@@ -260,10 +260,11 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 }
             }
             // If the apiVersion is an any match, resource.namespaceMetadata is nil, but unlike the untyped case
-            // (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The objects of a write are
-            // in one of the versions, which one is not known: each declared version may be there, so a forbid on the
-            // object of the write or on the stored object stays open. The stored object of a read has its metadata,
-            // which is beside the versions and the same in each: it still narrows what the read selects.
+            // (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The objects of a request
+            // are in one of the versions, which one is not known: each declared version may be there, so a forbid on
+            // the object of a write, on the stored object or on a typed field of a read's object stays open. The
+            // metadata of a read's object is beside the versions and the same in each: it still narrows what the read
+            // selects.
             StarWildcardStringSelector::Any => {
                 if let (Some(request), true) = (&request, action_capability.has_request_object()) {
                     resource.set("request", object_in_any_version(request, kind.as_deref())?);
@@ -378,11 +379,12 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         // return NoOpinion responses (a conditional response is basically a NoOpinion with some extra
                         // data). If Cedar can start returning "actual" Deny responses in the future, the forbid
                         // question would tell a forbid that applies apart from no permit that holds.
-                        (QueryAnswer::Fails, _) | (QueryAnswer::Holds, QueryAnswer::Fails) => {
-                            DetailedDecision::Deny(vec![PolicyId::from(
-                                "conditional_authorization",
-                            )])
-                        }
+                        (QueryAnswer::Fails, _) => DetailedDecision::Deny(vec![PolicyId::from(
+                            "conditional_authorization",
+                        )]),
+                        // no forbid applies, and no permit holds for every selected object: the reason names no
+                        // forbid
+                        (QueryAnswer::Holds, QueryAnswer::Fails) => DetailedDecision::NoOpinion,
                         (QueryAnswer::NoAnswer, _)
                         | (QueryAnswer::Holds, QueryAnswer::NoAnswer) => {
                             return Err(AuthorizerError::Evaluation(
@@ -767,8 +769,9 @@ fn object_in_any_version(
     Ok(Attr::Record(fields))
 }
 
-/// The stored object of a read in any version: its kind and metadata, no typed version. None when the versions have no
-/// metadata.
+/// The stored object of a read in any version, as [`object_in_any_version`] makes it: the object is served in one
+/// of the versions, and a forbid on a typed field of any of them may apply. None when the versions have no metadata:
+/// a read is narrowed by the metadata.
 fn metadata_only(
     versions: &ObjectVersions,
     kind: Option<&str>,
@@ -776,19 +779,7 @@ fn metadata_only(
     if !versions.has_metadata {
         return Ok(None);
     }
-    let kind = kind.ok_or_else(|| {
-        AuthorizerError::UnexpectedSchemaShape(
-            "schema should have kind annotation registered at GVR resource entity".to_string(),
-        )
-    })?;
-    Ok(Some(Attr::Record(BTreeMap::from([
-        ("apiVersion".to_string(), Attr::UnknownString),
-        ("kind".to_string(), Attr::String(kind.to_string())),
-        (
-            "metadata".to_string(),
-            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
-        ),
-    ]))))
+    object_in_any_version(versions, kind).map(Some)
 }
 
 /// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.

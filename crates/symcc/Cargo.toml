@@ -4,8 +4,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
-# The check of the reads that are decided from the objects they select, with Cedar's symbolic compiler and the solver
-# pool of cedar-policy-symcc.
+# The check of the reads that are decided from the objects they select, with Cedar's symbolic compiler and a pool of
+# cvc5 processes.
 [dependencies]
 kca-core = { path = "../core" }
 cedar-policy = { workspace = true }

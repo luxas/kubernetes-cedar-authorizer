@@ -92,9 +92,59 @@ impl<Source: SolverSource> SelectorCheck for SelectorChecker<Source> {
         schema: &cedar_adapter::Schema,
         open: OpenRead<'_>,
     ) -> (QueryAnswer, QueryAnswer) {
-        match question(schema, open) {
+        self.answer(schema, question(schema, open)).await
+    }
+}
+
+impl<Source: SolverSource> SelectorChecker<Source> {
+    /// The answers to a question. No question (residuals that cannot be read) is no answer to either query, never a
+    /// `Holds` that would allow the read.
+    async fn answer(
+        &self,
+        schema: &cedar_adapter::Schema,
+        question: Option<Question>,
+    ) -> (QueryAnswer, QueryAnswer) {
+        match question {
             Some(question) => self.oracle.answer(schema.as_ref(), &question).await,
             None => (QueryAnswer::NoAnswer, QueryAnswer::NoAnswer),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use cedar_policy_symcc::solver::LocalSolver;
+    use kca_core::cedar_adapter::{Schema, SchemaFormat};
+    use kca_core::selector::QueryAnswer;
+
+    use super::SelectorChecker;
+    use crate::oracle::{SolverSource, SymccOracle};
+
+    struct NoSolver;
+
+    impl SolverSource for NoSolver {
+        type Solver = LocalSolver;
+        async fn acquire(&self) -> Result<LocalSolver, String> {
+            Err("no solver".into())
+        }
+        fn discard(_: &mut LocalSolver) {}
+    }
+
+    /// A question that cannot be built (today unreachable: the resource type of a residual always parses) gives no
+    /// answer to either query.
+    #[tokio::test]
+    async fn a_question_that_cannot_be_built_gives_no_answer() {
+        let schema = Schema::parse(
+            include_str!("../../../tests/testfiles/simple.cedarschema"),
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        let checker = SelectorChecker::new(SymccOracle::new(NoSolver, Duration::from_secs(1), 1));
+        assert_eq!(
+            checker.answer(&schema, None).await,
+            (QueryAnswer::NoAnswer, QueryAnswer::NoAnswer)
+        );
     }
 }
