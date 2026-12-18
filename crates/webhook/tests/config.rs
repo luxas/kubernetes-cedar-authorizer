@@ -99,7 +99,7 @@ fn the_policies_come_from_a_directory_or_from_one_file() {
 }
 
 #[test]
-fn the_policies_of_a_directory_are_read_in_file_name_order_with_ids_per_file() {
+fn the_policies_of_a_directory_have_ids_per_file() {
     let dir = directory("ids");
     std::fs::write(
         dir.join("b.cedar"),
@@ -182,4 +182,21 @@ fn an_entry_named_cedar_that_is_not_a_readable_file_is_refused() {
     std::os::unix::fs::symlink(dir.join("missing"), dir.join("dangling.cedar")).unwrap();
     let error = config::policies_of_directory(&dir).unwrap_err();
     assert!(error.contains("dangling.cedar"), "{error}");
+}
+
+/// A template in a policy directory is refused at start: it would otherwise be dropped without a word.
+#[test]
+fn a_template_in_a_policy_directory_is_refused() {
+    let dir = directory("template");
+    std::fs::write(dir.join("a.cedar"), "permit(principal, action, resource);").unwrap();
+    std::fs::write(
+        dir.join("t.cedar"),
+        "permit(principal == ?principal, action, resource);",
+    )
+    .unwrap();
+    let error = config::policies_of_directory(&dir).unwrap_err();
+    assert!(
+        error.contains("t.cedar") && error.contains("template"),
+        "{error}"
+    );
 }
