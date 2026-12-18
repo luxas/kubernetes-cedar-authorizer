@@ -16,10 +16,10 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 
 ## What runs
 
-- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server evaluates CEL conditions
-  itself. It sends the conditions of other types in an `AuthorizationConditionsReview` to `/conditionsreview`, which
-  answers the decision they fail closed to for now. Conditions in Cedar form are covered by the integration tests
-  (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
+- The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE` set by `--response-type` (default `cel`). With
+  `cel` the API server evaluates the conditions itself. With `cedar` it sends them in an
+  `AuthorizationConditionsReview` to `/conditionsreview`, where the webhook evaluates them on the object of the write.
+  The two runs check the same cases, each against the case's conditions of its response type; the CI runs both.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
