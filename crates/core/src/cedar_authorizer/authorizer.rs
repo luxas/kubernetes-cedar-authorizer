@@ -529,9 +529,9 @@ fn object(
         Attr::String(api_group_version.to_string()),
     );
     fields.insert("kind".to_string(), Attr::String(kind.to_string()));
-    // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists
-    // in the schema. Connect options (PodExecOptions) have no metadata.
-    if version.is_some() && versions.has_metadata {
+    // The metadata is shown in every version, declared or not, and the typed version only in a declared one: the
+    // version alone never denies. Connect options (PodExecOptions) have no metadata.
+    if versions.has_metadata {
         fields.insert(
             "metadata".to_string(),
             Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
@@ -836,8 +836,10 @@ mod builder_tests {
         assert_eq!(attrs["stored"], deployment);
     }
 
+    /// A version the type does not declare shows `apiVersion`, `kind` and `metadata`, and no typed version: the
+    /// version alone never denies.
     #[test]
-    fn a_version_the_type_does_not_declare_has_no_object_nor_metadata() {
+    fn a_version_the_type_does_not_declare_has_metadata_and_no_typed_object() {
         let (entity, _) = build(
             "create",
             &resource(Some(""), pods(), Some("ns1"), None, Some("v2")),
@@ -847,6 +849,7 @@ mod builder_tests {
             Attr::Record(BTreeMap::from([
                 ("apiVersion".to_string(), string("v2")),
                 ("kind".to_string(), string("Pod")),
+                ("metadata".to_string(), unknown("meta::V1ObjectMeta")),
             ]))
         );
     }
