@@ -301,6 +301,49 @@ mod tests {
         ));
     }
 
+    /// A non-resource review without a path is for any path; one with a path is for that path.
+    #[test]
+    fn a_non_resource_review_without_a_path_is_for_any_path() {
+        let path_of = |path: Option<&str>| {
+            let mut r = review(ReviewResourceAttributes::default());
+            r.spec.resource_attributes = None;
+            r.spec.non_resource_attributes = Some(ReviewNonResourceAttributes {
+                verb: Some("get".into()),
+                path: path.map(String::from),
+            });
+            match Attributes::from_subject_access_review(&r)
+                .unwrap()
+                .request_type
+            {
+                RequestType::NonResource(attributes) => attributes.path,
+                RequestType::Resource(_) => panic!("expected a non-resource request"),
+            }
+        };
+        assert!(matches!(path_of(None), StarWildcardStringSelector::Any));
+        assert!(matches!(
+            path_of(Some("/healthz")),
+            StarWildcardStringSelector::Exact(p) if p == "/healthz"
+        ));
+    }
+
+    /// A verb has at most 64 characters.
+    #[test]
+    fn a_verb_longer_than_64_characters_is_refused() {
+        let with_verb = |verb: String| {
+            Attributes::from_subject_access_review(&review(ReviewResourceAttributes {
+                verb: Some(verb),
+                version: Some("v1".into()),
+                resource: Some("pods".into()),
+                ..Default::default()
+            }))
+        };
+        assert!(with_verb("a".repeat(64)).is_ok());
+        assert!(matches!(
+            with_verb("a".repeat(65)),
+            Err(ParseError::InvalidVerb(..))
+        ));
+    }
+
     #[test]
     fn the_anonymous_user_is_any_user() {
         assert!(UserInfo::is_any_username("system:anonymous"));
