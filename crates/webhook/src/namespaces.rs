@@ -16,6 +16,11 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 pub struct Namespaces(Option<kube::Client>);
 
 impl Namespaces {
+    /// No source: every lookup fails.
+    pub fn none() -> Self {
+        Self(None)
+    }
+
     /// The client of the kubeconfig at `KUBECONFIG`; without that variable, no source, so that the webhook never
     /// picks up another credential of its environment.
     pub async fn from_env() -> Result<Self, Box<dyn std::error::Error>> {

@@ -11,8 +11,10 @@ path = "src/main.rs"
 [dependencies]
 kca-core = { path = "../core" }
 kca-symcc = { path = "../symcc" }
-axum = { workspace = true }
-axum-server = { workspace = true }
+cedar-policy = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
 k8s-openapi = { workspace = true }
 kube = { workspace = true }
 opentelemetry = { workspace = true }
@@ -22,14 +24,13 @@ opentelemetry_sdk = { workspace = true }
 rustls = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 tokio = { workspace = true }
+tokio-rustls = { workspace = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
-cedar-policy = { workspace = true }
 kca-cases = { path = "../../tests/cases" }
 rcgen = { workspace = true }
 reqwest = { workspace = true }
