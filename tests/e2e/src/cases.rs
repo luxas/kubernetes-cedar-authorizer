@@ -7,8 +7,7 @@
 //!    (RBAC) decides. That review does not say it handles conditional decisions, so a conditional answer shows as no
 //!    opinion (the decision the conditions fail closed to). A conditional case also sends the review as a client
 //!    that handles them: the `ConditionsMap` of the webhook (authorizer `cedar`) in its `status.conditionalDecision`
-//!    must be the case's one of the response type the webhook runs with (`--response-type`: `cel`, and the API
-//!    server evaluates the conditions itself, or `cedar`, and it asks `/conditionsreview`). For an
+//!    must be the case's one; the API server asks `/conditionsreview` to evaluate it on a write. For an
 //!    `on_kind: allow` case it is Allow: RBAC allows after the webhook, so every outcome is Allow.
 //! 3. A case with a `request` sends it as the user, and the real outcome (and message and items) must be the
 //!    expected one, which shows that the SubjectAccessReview agrees with the request.
@@ -41,10 +40,9 @@ fn head(s: &str) -> String {
 
 /// Runs the case. Returns None when it passed, else the problems. An error means the setup, the
 /// SubjectAccessReview or the request could not be sent at all.
-/// `cedar`: the webhook answers `cedar` conditions, else `cel` ones.
-pub async fn run_case(a: &Api, c: &Case, cedar: bool) -> Result<Option<String>> {
+pub async fn run_case(a: &Api, c: &Case) -> Result<Option<String>> {
     let mut problems = vec![];
-    let result = steps(a, c, cedar, &mut problems).await;
+    let result = steps(a, c, &mut problems).await;
     for s in &c.cleanup {
         if let Err(e) = admin_step(a, s).await {
             // a failed cleanup must not hide the result
@@ -59,7 +57,7 @@ pub async fn run_case(a: &Api, c: &Case, cedar: bool) -> Result<Option<String>> 
     })
 }
 
-async fn steps(a: &Api, c: &Case, cedar: bool, problems: &mut Vec<String>) -> Result<()> {
+async fn steps(a: &Api, c: &Case, problems: &mut Vec<String>) -> Result<()> {
     for s in &c.setup {
         admin_step(a, s).await?;
     }
@@ -83,11 +81,7 @@ async fn steps(a: &Api, c: &Case, cedar: bool, problems: &mut Vec<String>) -> Re
         ));
     }
     if want.kind == Kind::Conditional {
-        let want_map = match cedar {
-            true => want.cedar.as_ref(),
-            false => want.cel.as_ref(),
-        }
-        .expect("validated");
+        let want_map = want.cedar.as_ref().expect("validated");
         let own = a.conditional_review(&spec).await?;
         if c.on_kind == Some(Kind::Allow) {
             // observed on v1.38.0-rc.0: when RBAC allows after the webhook, every outcome of the union is Allow (the

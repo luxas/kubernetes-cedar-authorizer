@@ -59,6 +59,5 @@ evaluation_error!(
     cedar_policy_core::ast::EntityAttrEvaluationError,
     EarlyEvaluationError,
     SchemaError,
-    super::cel::CedarToCelError,
     serde_json::Error,
 );

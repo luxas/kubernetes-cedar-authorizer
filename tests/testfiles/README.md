@@ -15,11 +15,11 @@ A case has an `id`, a `title`, one of two variants, and an `answer`:
   apart. `setup` and `cleanup` are steps of the admin around it (kind only). Selectors are `key=value`.
 - `sar`: only a SubjectAccessReview spec, with its own user and groups.
 - `answer`: `allow`, `deny` or `no_opinion`, or for `conditional` the exact `conditionsMap` of
-  `status.conditionalDecision` for both response types: `{kind: conditional, cel: {allowConditions: [...],
-  noOpinionConditions: [...]}, cedar: {...}}`. `reason_contains` is optional.
+  `status.conditionalDecision`: `{kind: conditional, cedar: {allowConditions: [...], noOpinionConditions: [...]}}`.
+  `reason_contains` is optional.
 
-The integration tests post the SubjectAccessReview of every case to the webhook, once with the response type `cedar`
-and once with `cel`, as a client that handles conditional decisions (`spec.authorizationOptions`). The kind tests post it to the API server and, for a `request`, send the request too.
+The integration tests post the SubjectAccessReview of every case to the webhook as a client that handles conditional
+decisions (`spec.authorizationOptions`). The kind tests post it to the API server and, for a `request`, send the request too.
 The conditions are compared with each list sorted by `id` and the uuid in a Cedar condition numbered
 (`<uuid1>`), because the server does not fix either. `on_kind` (kind only) is the kind the API server gives where an
 authorizer behind the webhook decides. `status: pending` with a `reason` keeps a case out of both suites.
