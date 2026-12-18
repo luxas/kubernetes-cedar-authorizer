@@ -272,7 +272,7 @@ fn versioned_record<'a>(
 }
 
 /// The name a type reference in the schema points to, qualified with the namespace the reference is in.
-fn referenced_name(
+pub(super) fn referenced_name(
     ty: &json_schema::Type<RawName>,
     ns_name: &Option<Name>,
 ) -> Option<InternalName> {
