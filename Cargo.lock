@@ -1493,7 +1493,6 @@ dependencies = [
  "itertools 0.14.0",
  "k8s-apiserver-authz",
  "k8s-openapi",
- "nonempty",
  "serde_json",
  "smol_str",
  "thiserror 2.0.16",
@@ -1528,11 +1527,9 @@ dependencies = [
  "cedar-policy-symcc",
  "itertools 0.14.0",
  "kca-core",
- "nonempty",
+ "serde_json",
  "smol_str",
- "thiserror 2.0.16",
  "tokio",
- "tracing",
 ]
 
 [[package]]

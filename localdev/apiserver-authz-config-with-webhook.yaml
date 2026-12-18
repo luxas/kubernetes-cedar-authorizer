@@ -8,7 +8,8 @@ authorizers:
   webhook:
     authorizedTTL: 10s
     unauthorizedTTL: 10s
-    timeout: 3s
+    # A read the solver decides takes up to twice its 2s per query and half a second (crates/symcc).
+    timeout: 10s
     subjectAccessReviewVersion: v1
     matchConditionSubjectAccessReviewVersion: v1
     # NOTE: NoOpinion is just for development. 
