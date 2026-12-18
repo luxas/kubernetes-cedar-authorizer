@@ -1,7 +1,8 @@
 // Subresources that the policies name by resourceCombined: create pods/status (create does not apply to
 // core::pods_status), get pods/foo (not in the schema), and connect pods/exec (the typed core::pods_exec).
 // create pods/status: create does not apply to core::pods_status (the schema has it for get, patch and update), so the
-// request is authorized as an untyped resource.
+// request is authorized as an untyped resource. Were it typed, the request validation against the schema would refuse
+// it (HTTP 500), which fails the case.
 permit (
   principal is k8s::User,
   action in [k8s::Action::"create", k8s::Action::"get"],
