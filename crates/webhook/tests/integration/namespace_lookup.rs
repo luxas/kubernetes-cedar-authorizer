@@ -95,7 +95,8 @@ fn a_write_whose_conditions_do_not_read_the_namespace_needs_no_lookup() {
 }
 
 /// A 404, a lookup that does not answer, a 403 (the webhook's RBAC is missing), a 500, and no credential: the failure
-/// decision, NoOpinion with the error. The lookup that does not answer ends at the webhook's timeout of 2s.
+/// decision, NoOpinion with the error. The lookup that does not answer ends at the webhook's timeout of 2s, below the
+/// 10s of the review.
 #[test]
 fn a_failed_lookup_is_the_failure_decision() {
     cvc5::require_cvc5();

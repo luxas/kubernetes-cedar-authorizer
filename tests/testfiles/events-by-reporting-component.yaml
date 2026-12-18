@@ -1,0 +1,79 @@
+schema: e2e.cedarschema
+kind_e2e_skipped: 'its reads select Events by reportingComponent, and the kind suite creates no Events'
+cases:
+- id: a-list-of-the-events-without-a-reporting-component-is-no-opinion
+  title: a list with reportingComponent= selects the events whose reportingComponent is "", which the forbid keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-event-reader
+        verb: list
+        resource:
+          version: v1
+          resource: events
+          namespace: e2e-ns
+          field_selector:
+          - key: reportingComponent
+            operator: In
+            values:
+            - ''
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: a-watch-of-the-events-without-a-reporting-component-is-no-opinion
+  title: a watch with reportingComponent= selects the events whose reportingComponent is "", which the forbid keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-event-reader
+        verb: watch
+        resource:
+          version: v1
+          resource: events
+          namespace: e2e-ns
+          field_selector:
+          - key: reportingComponent
+            operator: In
+            values:
+            - ''
+      cedar:
+        no_opinion:
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
+- id: a-deletecollection-of-the-events-without-a-reporting-component-is-no-opinion
+  title: a deletecollection with reportingComponent= selects the events whose reportingComponent is "", which the forbid keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-event-reader
+        verb: deletecollection
+        resource:
+          version: v1
+          resource: events
+          namespace: e2e-ns
+          field_selector:
+          - key: reportingComponent
+            operator: In
+            values:
+            - ''
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+- id: a-list-of-the-events-of-a-reporting-component-is-allowed
+  title: a list with reportingComponent=kubelet selects no event that the forbid names, so it is allowed
+  status:
+    run:
+      request:
+        user: e2e-event-reader
+        verb: list
+        resource:
+          version: v1
+          resource: events
+          namespace: e2e-ns
+          field_selector:
+          - key: reportingComponent
+            operator: In
+            values:
+            - 'kubelet'
+      cedar:
+        allow:
+          reason: 'action list: the policies allow every object that the selectors select'
