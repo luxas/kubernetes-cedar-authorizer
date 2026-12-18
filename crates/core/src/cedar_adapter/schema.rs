@@ -432,15 +432,6 @@ impl ActionCapability {
             always_conditional_decision_supported: true,
         }
     }
-
-    pub fn with_conditional_decision() -> Self {
-        Self {
-            selectors: false,
-            request_object: false,
-            stored_object: false,
-            always_conditional_decision_supported: true,
-        }
-    }
 }
 
 mod test {

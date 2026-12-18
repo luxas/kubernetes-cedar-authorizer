@@ -104,6 +104,33 @@ fn a_verb_the_schema_does_not_declare_is_a_500() {
     assert!(body.contains("frobnicate"), "{body}");
 }
 
+/// Constrained impersonation is not supported: its verb is a verb the schema does not declare. The same request
+/// with the verb `impersonate` is allowed by `simple.cedar`, so treating the old verb as `impersonate` fails here.
+#[test]
+fn constrained_impersonation_is_a_500() {
+    cvc5::require_cvc5();
+    let server = server::Server::start(&[]);
+    let spec = |verb: &str| SubjectAccessReviewSpec {
+        user: Some("anything".into()),
+        groups: Some(vec!["oidc-front-proxy".into()]),
+        resource_attributes: Some(ResourceAttributes {
+            verb: Some(verb.into()),
+            group: Some("authentication.k8s.io".into()),
+            version: Some("v1".into()),
+            resource: Some("users".into()),
+            name: Some("oidc:user-1".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let (code, body) = post_review(&server, spec("constrainedimpersonate"));
+    assert_eq!(code, 500, "{body}");
+    assert_eq!(body, "verb constrainedimpersonate is not supported");
+    let (code, body) = post_review(&server, spec("impersonate"));
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains(r#""allowed":true"#), "{body}");
+}
+
 #[test]
 fn a_service_account_name_without_a_name_is_a_500() {
     let server = server::Server::start(&[]);
