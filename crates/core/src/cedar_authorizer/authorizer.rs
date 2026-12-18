@@ -172,20 +172,20 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
         });
 
         // A subresource has its own entity type in the schema, named resource_subresource
-        // (e.g. core::serviceaccounts_token). typed_resource turns the "/" of "resource/subresource" into "_".
+        // (e.g. core::serviceaccounts_token).
         let typed_resource = match &resource_attrs.resource {
-            CombinedResource::ResourceOnly { resource } => Some(resource.clone()),
+            CombinedResource::ResourceOnly { resource } => Some((resource.as_str(), "")),
             CombinedResource::ResourceSubresource {
                 resource,
                 subresource,
-            } => Some(format!("{resource}/{subresource}")),
+            } => Some((resource.as_str(), subresource.as_str())),
             _ => None,
         };
-        let resource_type = match (&resource_attrs.api_group, &typed_resource) {
-            (StarWildcardStringSelector::Exact(api_group), Some(typed_resource)) => self
+        let resource_type = match (&resource_attrs.api_group, typed_resource) {
+            (StarWildcardStringSelector::Exact(api_group), Some((resource, subresource))) => self
                 .policies
                 .schema_ref()
-                .typed_resource(action, api_group, typed_resource)?,
+                .typed_resource(action, api_group, resource, subresource),
             _ => None,
         };
         let Some(resource_type) = resource_type else {
