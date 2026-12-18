@@ -194,7 +194,7 @@ async fn execute(
         cl.set_policies(&set.policy_file).await?;
         for _ in 0..args.repeat {
             for c in set.runnable() {
-                let msg = run_case(&a, c).await?;
+                let msg = run_case(&a, c, args.response_type == "cedar").await?;
                 println!(
                     "{} {}{}",
                     if msg.is_none() { "PASS" } else { "FAIL" },

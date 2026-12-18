@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value as Json};
 use smol_str::ToSmolStr;
 use uuid::Uuid;
 
+use super::object::Converter;
 use super::{ConditionFormat, PolicySet, RequestKind};
 use crate::decision::PolicyId;
 use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
@@ -171,10 +172,71 @@ impl PolicySet {
     }
 }
 
+/// A request of which everything is known, as a conditions review has it: the principal, the action, and the
+/// resource with the objects of the write.
+pub struct ConcreteInput {
+    request: cedar_policy::Request,
+    entities: cedar_policy::Entities,
+}
+
+impl ConcreteInput {
+    /// Evaluates a condition: a residual policy in Cedar's JSON policy format, as the conditions of a conditional
+    /// answer have it. True if the policy is satisfied; an error if its text is not a policy or evaluating it fails.
+    /// The policy is alone in its set, so that its own error is seen.
+    pub fn evaluate(&self, condition: &str) -> Result<bool, String> {
+        let json: Json = serde_json::from_str(condition).map_err(|e| e.to_string())?;
+        let policy =
+            cedar_policy::Policy::from_json(Some(cedar_policy::PolicyId::new("condition")), json)
+                .map_err(|e| e.to_string())?;
+        let policies =
+            cedar_policy::PolicySet::from_policies([policy]).map_err(|e| e.to_string())?;
+        let response =
+            cedar_policy::Authorizer::new().is_authorized(&self.request, &policies, &self.entities);
+        if let Some(error) = response.diagnostics().errors().next() {
+            return Err(error.to_string());
+        }
+        let satisfied = response.diagnostics().reason().next().is_some();
+        Ok(satisfied)
+    }
+}
+
+impl PolicySet {
+    /// The request of a conditions review. Its data must be known: an unknown value is an error.
+    pub fn concrete_input(&self, input: &PartialInput) -> Result<ConcreteInput, AuthorizerError> {
+        let action: EntityUID = format!(r#"k8s::Action::"{}""#, input.action).parse()?;
+        let schema = self.schema();
+        let validator_schema: &ValidatorSchema = schema.as_ref().as_ref();
+        if validator_schema.get_action_id(&action).is_none() {
+            return Err(AuthorizerError::UnsupportedVerb(input.action.clone()));
+        }
+        let mut encoder = Encoder::new(validator_schema);
+        encoder.concrete = Some(Converter::new(validator_schema));
+        let (principal, _) = encoder.entity(&input.principal)?;
+        let (resource, _) = encoder.entity(&input.resource)?;
+        let mut entities = encoder.entities;
+        entities.extend(encoder.concrete.map(|c| c.children).unwrap_or_default());
+        // Without the schema: the converter typed the objects by it, and an attribute a policy reads that the data
+        // lacks is an error of that policy, not of the whole review.
+        let entities = cedar_policy::Entities::from_json_value(Json::Array(entities), None)
+            .map_err(|e| AuthorizerError::Evaluation(e.to_string()))?;
+        let request = cedar_policy::Request::new(
+            principal.into(),
+            action.into(),
+            resource.into(),
+            cedar_policy::Context::empty(),
+            None,
+        )
+        .map_err(|e| AuthorizerError::Evaluation(e.to_string()))?;
+        Ok(ConcreteInput { request, entities })
+    }
+}
+
 /// The entities of the request, as the pin's partial entity JSON, and the maps of string sets (the `extra` of a
-/// user), which are concrete entities: their tags are all known.
+/// user), which are concrete entities: their tags are all known. Or, for a conditions review, as Cedar's entity JSON
+/// of a request of which everything is known (`concrete`): no markers, and the objects converted by the schema.
 struct Encoder<'s> {
     schema: &'s ValidatorSchema,
+    concrete: Option<Converter<'s>>,
     entities: Vec<Json>,
     maps: Vec<cedar_policy_core::ast::Entity>,
     /// The entities of which only the uid is known (the namespace of the generated schema), each listed once.
@@ -188,6 +250,7 @@ impl<'s> Encoder<'s> {
     fn new(schema: &'s ValidatorSchema) -> Self {
         Self {
             schema,
+            concrete: None,
             entities: Vec::new(),
             maps: Vec::new(),
             stubs: HashSet::new(),
@@ -214,6 +277,11 @@ impl<'s> Encoder<'s> {
                 .unwrap_or_default();
             entity.insert("attrs".to_string(), self.record(attrs, &declared)?);
             entity.insert("parents".to_string(), json!([]));
+        } else if self.concrete.is_some() {
+            return Err(AuthorizerError::Evaluation(format!(
+                "nothing is known of the {}",
+                data.entity_type
+            )));
         }
         self.entities.push(Json::Object(entity));
         Ok((uid, std::mem::take(&mut self.present)))
@@ -226,9 +294,11 @@ impl<'s> Encoder<'s> {
         declared: &Attributes,
     ) -> Result<Json, AuthorizerError> {
         let mut record = Map::new();
-        for key in declared.keys() {
-            if !fields.contains_key(key.as_str()) {
-                record.insert(key.to_string(), marker("absent"));
+        if self.concrete.is_none() {
+            for key in declared.keys() {
+                if !fields.contains_key(key.as_str()) {
+                    record.insert(key.to_string(), marker("absent"));
+                }
             }
         }
         for (key, value) in fields {
@@ -236,13 +306,16 @@ impl<'s> Encoder<'s> {
             self.path.push(key.clone());
             let value = self.value(value, ty);
             self.path.pop();
-            record.insert(key.clone(), value?);
+            if let Some(value) = value? {
+                record.insert(key.clone(), value);
+            }
         }
         Ok(Json::Object(record))
     }
 
-    fn value(&mut self, value: &Attr, ty: Option<&Type>) -> Result<Json, AuthorizerError> {
-        Ok(match value {
+    /// The value of an attribute; `None` leaves it out (an object that is `null`).
+    fn value(&mut self, value: &Attr, ty: Option<&Type>) -> Result<Option<Json>, AuthorizerError> {
+        Ok(Some(match value {
             Attr::String(s) => match ty.and_then(single_entity_type) {
                 // A string where the schema declares an entity (the namespace of the generated schema): the
                 // entity of that type with the string as its id, of which nothing else is known.
@@ -250,13 +323,27 @@ impl<'s> Encoder<'s> {
                     let uid =
                         EntityUID::from_components(entity_type.clone(), Eid::new(s.as_str()), None);
                     if self.stubs.insert(uid.clone()) {
-                        self.entities.push(json!({ "uid": uid_json(&uid) }));
+                        self.entities.push(match self.concrete {
+                            // Its attributes are not known: reading one is an error.
+                            Some(_) => json!({ "uid": uid_json(&uid), "attrs": {}, "parents": [] }),
+                            None => json!({ "uid": uid_json(&uid) }),
+                        });
                     }
                     json!({ "__entity": uid_json(&uid) })
                 }
                 None => Json::String(s.clone()),
             },
             Attr::StringSet(set) => Json::Array(set.iter().cloned().map(Json::String).collect()),
+            Attr::StringSetMap(map) if self.concrete.is_some() => {
+                let uid = new_uid(parse_type(MAP_STRINGSTRINGSET)?);
+                self.entities.push(json!({
+                    "uid": uid_json(&uid),
+                    "attrs": { "keys": map.keys().collect::<Vec<_>>() },
+                    "parents": [],
+                    "tags": map,
+                }));
+                json!({ "__entity": uid_json(&uid) })
+            }
             Attr::StringSetMap(map) => {
                 let uid = new_uid(parse_type(MAP_STRINGSTRINGSET)?);
                 let keys =
@@ -288,11 +375,28 @@ impl<'s> Encoder<'s> {
                     self.record(fields, &empty)?
                 }
             },
+            Attr::UnknownString | Attr::UnknownEntity(_) if self.concrete.is_some() => {
+                return Err(AuthorizerError::Evaluation(format!(
+                    "{} is not known",
+                    self.path.join(".")
+                )))
+            }
             Attr::UnknownString | Attr::UnknownEntity(_) => {
                 self.present.push(self.path.clone());
                 marker("present")
             }
-        })
+            Attr::Object(object) => {
+                let path = self.path.join(".");
+                let (Some(converter), Some(ty)) = (self.concrete.as_mut(), ty) else {
+                    return Err(AuthorizerError::Evaluation(format!(
+                        "resource.{path}: an object where no object is converted"
+                    )));
+                };
+                return converter
+                    .value(object, ty, &format!("resource.{path}"))
+                    .map_err(AuthorizerError::Evaluation);
+            }
+        }))
     }
 
     fn into_entities(self) -> Result<PartialEntities, AuthorizerError> {
