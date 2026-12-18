@@ -49,11 +49,10 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 
 - It starts a fresh cluster of its own (`kubernetes-cedar-authorizer-e2e`, credentials in
   `<workdir>/kubernetes-cedar-authorizer-e2e/kubeconfig.yaml`; a cluster of that name is deleted first unless
-  `--reuse`) with
-  `AUTHORIZATION_RESPONSE_TYPE=cel`: the API server evaluates CEL conditions itself. It sends the conditions of
-  other types in an `AuthorizationConditionsReview` to `/conditionsreview`, which answers the decision they fail
-  closed to for now. Conditions in Cedar form are covered by the integration tests
-  (`crates/webhook/tests/integration/authorize_cases.rs`), which run the same cases.
+  `--reuse`) with `AUTHORIZATION_RESPONSE_TYPE` set by `--response-type` (default `cel`). With `cel` the API server
+  evaluates the conditions itself. With `cedar` it sends them in an `AuthorizationConditionsReview` to
+  `/conditionsreview`, where the webhook evaluates them on the object of the write. Each run checks the cases
+  against their decisions of its response type.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its
@@ -104,5 +103,4 @@ deletion leaves).
 - Run the other 5 sets of the cases of the old unit test `test_is_authorized` on kind: they are written for no particular cluster, and
   on kind the Node authorizer, RBAC and the `matchConditions` of the webhook decide their users, so they have
   `kind_e2e_skipped`.
-- Handle the `AuthorizationConditionsReview` of the API server in the webhook, so that the kind tests can run with
-  `AUTHORIZATION_RESPONSE_TYPE=cedar`.
+- Run the kind tests in CI once per response type (the workflow runs them with `cel` only).
