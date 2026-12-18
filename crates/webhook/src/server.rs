@@ -28,14 +28,21 @@ use crate::service::{Reply, Service};
 /// The greatest request body: an `AuthorizationConditionsReview` carries two objects, and the API server accepts
 /// objects up to about 3 MiB.
 pub const MAXIMUM_BODY_BYTES: usize = 8 * 1024 * 1024;
-/// The most request-body bytes buffered at once, over all connections. A request reserves the length it announces
-/// (the cap, if it announces none) before its body is read and gives it back after the reply; a request that finds
-/// too little left is answered 503 at once. Reading a body in several chunks copies it once, so the bodies take at
-/// most twice this much memory (64 MiB).
-pub const MAXIMUM_BUFFERED_BYTES: usize = 32 * 1024 * 1024;
+/// The most bytes of bodies that are not large, in flight at once over all connections. Such a request reserves the
+/// length it announces before its body is read and gives it back after the reply; a request that finds too little
+/// left is answered 503 at once. It is more than a large body's threshold, so a lone request within the limits is
+/// always read. The bound is on memory: a review is parsed and evaluated in about 100 times its body (measured in
+/// the README), so these bodies take about 100 MiB.
+pub const MAXIMUM_BUFFERED_BYTES: usize = 1024 * 1024;
+/// A body above this size, or of no announced length, is a large one: at most one large body is read, parsed and
+/// evaluated at a time (a request that finds another one in flight is answered 503 at once). It does not count
+/// against `MAXIMUM_BUFFERED_BYTES`: one 8 MiB review takes about 730 MiB.
+pub const LARGE_BODY_BYTES: usize = 256 * 1024;
 /// Connections beyond this many are closed at once.
 pub const MAXIMUM_CONNECTIONS: usize = 256;
-pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Short, because a connection holds its slot while it shakes hands: clients that never finish the handshake hold
+/// the slots for at most this long.
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 pub const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 pub const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -103,9 +110,48 @@ fn empty(status: u16) -> Response<Full<Bytes>> {
     respond(Reply::text(status, ""))
 }
 
-async fn handle(
-    service: Arc<Service>,
-    budget: Arc<Semaphore>,
+/// The reply of a review that ran in its own task: HTTP 500 if the task panicked or was cancelled.
+fn joined(reply: Result<Reply, tokio::task::JoinError>) -> Response<Full<Bytes>> {
+    match reply {
+        Ok(reply) => respond(reply),
+        Err(error) => {
+            tracing::error!("a review did not finish: {error}");
+            empty(500)
+        }
+    }
+}
+
+/// The budgets of the bodies in flight: the bytes of those that are not large, and the one large body.
+#[derive(Clone)]
+struct Budget {
+    bytes: Arc<Semaphore>,
+    large: Arc<Semaphore>,
+}
+
+/// What the server asks of a review: the service, or a stand-in of a test.
+pub trait Reviewer: Send + Sync + 'static {
+    fn authorize(&self, body: &[u8]) -> impl std::future::Future<Output = Reply> + Send;
+    fn conditions_review(&self, body: &[u8]) -> impl std::future::Future<Output = Reply> + Send;
+}
+
+impl Reviewer for Service {
+    fn authorize(&self, body: &[u8]) -> impl std::future::Future<Output = Reply> + Send {
+        Service::authorize(self, body)
+    }
+    fn conditions_review(&self, body: &[u8]) -> impl std::future::Future<Output = Reply> + Send {
+        Service::conditions_review(self, body)
+    }
+}
+
+/// A permit of the budget, held until the reply is built, whatever the way out.
+enum Reservation {
+    Bytes(#[allow(dead_code)] tokio::sync::OwnedSemaphorePermit),
+    Large(#[allow(dead_code)] tokio::sync::OwnedSemaphorePermit),
+}
+
+async fn handle<R: Reviewer>(
+    service: Arc<R>,
+    budget: Budget,
     request: Request<Incoming>,
 ) -> Response<Full<Bytes>> {
     let (parts, body) = request.into_parts();
@@ -123,9 +169,14 @@ async fn handle(
             if announced.is_some_and(|length| length > MAXIMUM_BODY_BYTES) {
                 return empty(413);
             }
-            let reserved = announced.unwrap_or(MAXIMUM_BODY_BYTES);
-            // Held until the reply is built, whatever the way out.
-            let Ok(_reservation) = budget.try_acquire_many_owned(reserved as u32) else {
+            let reservation = match announced {
+                Some(length) if length <= LARGE_BODY_BYTES => budget
+                    .bytes
+                    .try_acquire_many_owned(length as u32)
+                    .map(Reservation::Bytes),
+                _ => budget.large.try_acquire_owned().map(Reservation::Large),
+            };
+            let Ok(reservation) = reservation else {
                 return empty(503);
             };
             let collected = tokio::time::timeout(
@@ -138,10 +189,20 @@ async fn handle(
                 Ok(Err(_)) => return empty(413),
                 Err(_) => return empty(408),
             };
-            respond(match path {
-                "/authorize" => service.authorize(&bytes).await,
-                _ => service.conditions_review(&bytes).await,
-            })
+            // In a task of its own: a panic is a 500, and the reservations go with the work, also when the client
+            // goes away first.
+            let authorize = path == "/authorize";
+            joined(
+                tokio::spawn(async move {
+                    let reply = match authorize {
+                        true => service.authorize(&bytes).await,
+                        false => service.conditions_review(&bytes).await,
+                    };
+                    drop(reservation);
+                    reply
+                })
+                .await,
+            )
         }
         (_, "/readyz" | "/healthz" | "/authorize" | "/conditionsreview") => empty(405),
         _ => empty(404),
@@ -152,12 +213,15 @@ async fn handle(
 pub async fn serve(
     listener: TcpListener,
     tls: ServerConfig,
-    service: Arc<Service>,
+    service: Arc<impl Reviewer>,
     shutdown: impl std::future::Future<Output = ()>,
 ) -> std::io::Result<()> {
     let acceptor = TlsAcceptor::from(Arc::new(tls));
     let connections = Arc::new(Semaphore::new(MAXIMUM_CONNECTIONS));
-    let budget = Arc::new(Semaphore::new(MAXIMUM_BUFFERED_BYTES));
+    let budget = Budget {
+        bytes: Arc::new(Semaphore::new(MAXIMUM_BUFFERED_BYTES)),
+        large: Arc::new(Semaphore::new(1)),
+    };
     tokio::pin!(shutdown);
     loop {
         let (stream, _) = tokio::select! {
@@ -196,5 +260,19 @@ pub async fn serve(
                 .header_read_timeout(HEADER_TIMEOUT);
             let _ = http.serve_connection(io, service_fn).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A review whose task panics is answered 500.
+    #[tokio::test]
+    async fn a_review_that_panics_is_a_500() {
+        let reply = tokio::spawn(async { panic!("a review panics") }).await;
+        assert_eq!(joined(reply).status(), 500);
+        let reply = tokio::spawn(async { Reply::text(200, "ok") }).await;
+        assert_eq!(joined(reply).status(), 200);
     }
 }
