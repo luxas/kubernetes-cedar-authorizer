@@ -164,7 +164,7 @@ impl Schema {
     }
 
     /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did, so that partial
-    /// evaluation leaves the same residuals and the CEL writer sees `has` of one attribute only.
+    /// evaluation leaves the same residuals.
     pub(super) fn desugar_extended_has(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
             ExprKind::And { left, right } => Expr::and(

@@ -21,13 +21,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy0
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w11"}}}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy0
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
-              ? (object.data[''team''] == ''e2e-w11'') : false) : false) : false) : false) : false) : false) : false)'
       allowed:
       - name: request-team-allowed
         setup:
@@ -91,13 +84,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy0
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w12"}}}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy0
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
-              ? (object.data[''team''] == ''e2e-w12'') : false) : false) : false) : false) : false) : false) : false)'
       allowed:
       - name: patched-team-allowed
         setup:

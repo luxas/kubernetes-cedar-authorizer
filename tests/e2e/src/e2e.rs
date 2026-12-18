@@ -117,7 +117,6 @@ pub async fn run(args: E2eArgs) -> Result<u8> {
         return Ok(0);
     }
 
-    let response_type = args.webhook.response_type.clone();
     let mut cfg = crate::config(
         args.name.clone(),
         &args.workdir,
@@ -136,7 +135,6 @@ pub async fn run(args: E2eArgs) -> Result<u8> {
         args.repeat,
         args.reuse,
         &sets,
-        &response_type,
         &kubeconfig,
         &mut cl,
         &mut results,
@@ -277,7 +275,6 @@ async fn execute(
     repeat: u32,
     reuse: bool,
     sets: &[PolicySet],
-    response_type: &str,
     kubeconfig: &Path,
     cl: &mut cluster::Cluster,
     results: &mut BTreeMap<String, Vec<Option<String>>>,
@@ -310,11 +307,7 @@ async fn execute(
         cl.set_policies(&set.policy_file).await?;
         for _ in 0..repeat {
             for (c, run) in set.runnable() {
-                let want = if response_type == "cedar" {
-                    &run.cedar
-                } else {
-                    &run.cel
-                };
+                let want = &run.cedar;
                 // the user too: a case without one gets a random user
                 let user = &run.request.user;
                 let msg = run_case(&a, &c.id, run, want)

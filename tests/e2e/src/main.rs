@@ -64,9 +64,6 @@ struct WebhookArgs {
         default_value = "kindest/node:v1.38.0-conditional-authorization"
     )]
     node_image: String,
-    /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)
-    #[arg(long, default_value = "cel")]
-    response_type: String,
 }
 
 #[derive(Args)]
@@ -117,7 +114,6 @@ fn config(
         webhook_image: webhook.webhook_image,
         policy_file,
         schema_file,
-        response_type: webhook.response_type,
     })
 }
 
