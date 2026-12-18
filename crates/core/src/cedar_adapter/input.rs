@@ -525,9 +525,8 @@ fn with_literals(expr: &Expr, to: &impl Fn(&EntityUID) -> Option<Expr>) -> Expr 
 /// Whether `expr` reads an attribute or a tag of an expression for which `of` holds.
 fn reads_an_attribute_of(expr: &Expr, of: impl Fn(&Expr) -> bool) -> bool {
     expr.subexpressions().any(|e| match e.expr_kind() {
-        ExprKind::GetAttr { expr, .. }
-        | ExprKind::HasAttr { expr, .. }
-        | ExprKind::ExtHasAttr { expr, .. } => of(expr),
+        // (`has a.b`, `ExtHasAttr`, is desugared when the policies are loaded, so a residual has none)
+        ExprKind::GetAttr { expr, .. } | ExprKind::HasAttr { expr, .. } => of(expr),
         ExprKind::BinaryApp {
             op: BinaryOp::GetTag | BinaryOp::HasTag,
             arg1,
@@ -560,15 +559,17 @@ fn is_the_namespace(expr: &Expr) -> bool {
     }
 }
 
-/// Whether a `cedar` condition reads an attribute or a tag of `resource.namespace`: on the generated schema, the
-/// namespace entity, which a conditions review fills from the looked-up Namespace. False for a text that is no policy.
+/// Whether `resource.namespace` occurs anywhere in a `cedar` condition: on the generated schema, the namespace entity,
+/// which a conditions review fills from the looked-up Namespace. Anywhere, not only as the direct operand of an
+/// attribute read: `(if c then resource.namespace else ...) has metadata` reads it too, and leaving the entity without
+/// attributes there would make a forbid guarded by `has` not apply. False for a text that is no policy.
 pub fn reads_the_namespace(condition: &str) -> bool {
     let Ok(policy) = serde_json::from_str::<cedar_policy_core::est::Policy>(condition) else {
         return false;
     };
     policy
         .try_into_ast_policy(None)
-        .is_ok_and(|policy| reads_an_attribute_of(&policy.condition(), is_the_namespace))
+        .is_ok_and(|policy| policy.condition().subexpressions().any(is_the_namespace))
 }
 
 /// The namespace entity of `resource`, when its `namespace` is a known string and its type declares an entity there
@@ -626,6 +627,7 @@ mod tests {
     use crate::cedar_adapter::{Schema, SchemaFormat};
     use crate::k8s_authorizer::AuthorizerError;
     use crate::partial_input::{Attr, EntityData, PartialInput};
+    use serde_json::json;
 
     fn policies(text: &str) -> PolicySet {
         let schema = Schema::parse(
@@ -721,6 +723,47 @@ mod tests {
         assert!(matches!(
             policies.evaluate(&input("other"), RequestKind::Resource),
             Ok(DetailedDecision::NoOpinion)
+        ));
+    }
+
+    /// At a conditions review only the namespace entity of the request gets the looked-up Namespace: another namespace
+    /// entity of the request (here the principal's) keeps no attributes.
+    #[test]
+    fn only_the_namespace_of_the_request_gets_the_looked_up_namespace() {
+        let schema = Schema::parse(
+            r#"namespace k8s {
+  entity Namespace = { "name": String };
+  entity User = { "username": String, "namespace": Namespace };
+  entity Resource = { "namespace": Namespace };
+  action "get" appliesTo { principal: [User], resource: [Resource], context: {} };
+}"#,
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        let policies =
+            PolicySet::from_str("permit(principal, action, resource);", Arc::new(schema)).unwrap();
+        let namespaced = |name: &str| [("namespace", Attr::String(name.to_string()))];
+        let mut principal = EntityData::new("k8s::User", namespaced("other"));
+        principal.set("username", Attr::String("sa".to_string()));
+        let input = PartialInput {
+            principal,
+            action: "get".to_string(),
+            resource: EntityData::new("k8s::Resource", namespaced("ns")),
+        };
+        let concrete = policies
+            .concrete_input(&input, Some(&json!({"name": "ns"})))
+            .unwrap();
+        let holds = |text: &str| {
+            let policy: cedar_policy::Policy = text.parse().unwrap();
+            concrete
+                .evaluate(&policy.to_json().unwrap().to_string())
+                .unwrap()
+        };
+        assert!(holds(
+            r#"permit(principal, action, resource) when { resource.namespace has name };"#
+        ));
+        assert!(!holds(
+            r#"permit(principal, action, resource) when { principal.namespace has name };"#
         ));
     }
 

@@ -23,8 +23,8 @@ use crate::support::server;
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
-/// The number of such cases: `conditional` 11, `demo` 5, `names` 4, `namespace` 2.
-const REVIEWED_CASES: usize = 22;
+/// The number of such cases: `conditional` 11, `demo` 5, `names` 5, `namespace` 2.
+const REVIEWED_CASES: usize = 23;
 
 /// The object a step names: its body, or the body of the setup step that created an object of that name.
 fn stored_object(case: &Case, step: &Step) -> Option<Value> {

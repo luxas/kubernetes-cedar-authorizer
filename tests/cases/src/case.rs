@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(count("simple"), (41, 41, true));
         assert_eq!(count("conditional"), (12, 12, false));
         assert_eq!(count("demo"), (15, 15, false));
-        assert_eq!(count("names"), (25, 25, false));
+        assert_eq!(count("names"), (26, 26, false));
         assert_eq!(count("namespace"), (2, 2, true));
         assert_eq!(count("rbac"), (14, 14, false));
         assert_eq!(count("selectors"), (3, 3, false));

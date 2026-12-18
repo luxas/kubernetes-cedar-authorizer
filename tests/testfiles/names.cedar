@@ -181,3 +181,23 @@ permit (
     resource has stored &&
     resource.stored.metadata.labels.hasTag("pool")
 };
+
+// e2e-if-namespace-forbidden may create every configmap but where a forbid reads the namespace of the write through
+// an `if`: the conditions review looks the Namespace up, which has metadata, so the forbid applies.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-if-namespace-forbidden"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-if-namespace-forbidden" &&
+    resource has request &&
+    (if resource.request.metadata.labels.hasTag("k") then resource.namespace else resource.namespace) has metadata
+};
