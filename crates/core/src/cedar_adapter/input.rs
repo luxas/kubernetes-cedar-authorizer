@@ -19,7 +19,7 @@ use smol_str::ToSmolStr;
 use uuid::Uuid;
 
 use super::object::Converter;
-use super::{ConditionFormat, PolicySet, RequestKind};
+use super::{PolicySet, RequestKind};
 use crate::decision::PolicyId;
 use crate::k8s_authorizer::{AuthorizerError, SubjectAccessReviewCondition};
 use crate::names::MAP_STRINGSTRINGSET;
@@ -51,12 +51,9 @@ pub struct Residuals {
 }
 
 impl Residuals {
-    /// The conditions of a SubjectAccessReview, in the format the engine was built with.
-    pub fn conditions(
-        &self,
-        format: ConditionFormat,
-    ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
-        format.write(&self.policies)
+    /// The conditions of a SubjectAccessReview: each residual policy in Cedar's JSON policy format.
+    pub fn conditions(&self) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
+        super::residual_policy_set_to_conditions_chain(&self.policies)
     }
 
     /// The types of the request, as the symbolic compiler needs them.
@@ -94,8 +91,7 @@ impl Residuals {
     /// `k8s::User::"alice".username`), also as a branch of an `if`: an entity of which the request knows only the id,
     /// and which is not its namespace, which
     /// [`Self::with_the_namespace_by_its_path`] names by its path. No condition can evaluate it: a conditions review
-    /// looks up the namespace of the request only, and the CEL of a literal names no variable of a
-    /// ValidatingAdmissionPolicy.
+    /// looks up the namespace of the request only.
     /// shortcut: such a write is answered NoOpinion; upgrade when a policy needs another namespace than the request's.
     pub fn read_an_unknown_entity(&self) -> bool {
         self.policies.as_ref().policies().any(|policy| {

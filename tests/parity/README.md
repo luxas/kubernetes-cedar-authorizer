@@ -12,7 +12,8 @@ need different versions), and no cluster. The exit code is 0 if no answer differ
 Use it for a change that should not change any answer, or to see exactly which answers a change changes. The cases
 in `tests/testfiles` check the answers someone wrote down; this checks that nothing else moved.
 
-What is sent, for every policy set of `tests/testfiles` and for both response types:
+What is sent, for every policy set of `tests/testfiles` and for both values of `AUTHORIZATION_RESPONSE_TYPE` (`cedar`
+and `cel`; a build without CEL conditions ignores it and answers `cedar` conditions to both):
 
 - the SubjectAccessReview of every case of the set;
 - variants of those: the verb, the group, the resource and the version as `*`, and without a name, a namespace and

@@ -2,11 +2,10 @@
 //! `tests/testfiles` (see `kca_cases::case` for the format; the kind suite in `tests/e2e` runs the same files).
 //!
 //! For each case file the server starts with the policies `<name>.cedar` and the schema beside them or the
-//! generated one, once for each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The
-//! SubjectAccessReview of each case (its `sar`, or the one derived from its `request`) is posted as a client that
-//! handles conditional decisions (`spec.authorizationOptions`, as the API server sends it), and the answer must be
-//! the case's `answer`: the kind, the reason, and for a conditional answer the exact `conditionsMap` of
-//! `status.conditionalDecision` for that response type.
+//! generated one. The SubjectAccessReview of each case (its `sar`, or the one derived from its `request`) is posted
+//! as a client that handles conditional decisions (`spec.authorizationOptions`, as the API server sends it), and the
+//! answer must be the case's `answer`: the kind, the reason, and for a conditional answer the exact `conditionsMap`
+//! of `status.conditionalDecision`.
 //!
 //! Not covered: a request with the verb `*` that is conditional for one action and allowed for the others
 //! (the fixture policies have no such case).
@@ -23,22 +22,6 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfi
 /// The number of cases that run in the files: `simple` 41, `conditional` 12, `demo` 15, `names` 26, `namespace` 2,
 /// `rbac` 14, `selectors` 3, `subresource` 4, `versions` 16.
 const RUNNING_CASES: usize = 133;
-
-/// The value of `AUTHORIZATION_RESPONSE_TYPE`.
-#[derive(Clone, Copy)]
-enum ResponseType {
-    Cedar,
-    Cel,
-}
-
-impl ResponseType {
-    fn env(self) -> &'static str {
-        match self {
-            ResponseType::Cedar => "cedar",
-            ResponseType::Cel => "cel",
-        }
-    }
-}
 
 fn sets() -> Vec<PolicySet> {
     let paths = case_files(Path::new(TESTFILES)).unwrap();
@@ -57,8 +40,8 @@ fn ask(server: &server::Server, case: &Case) -> Result<Answer, String> {
     Ok(answer)
 }
 
-/// Compares the answer with what the case expects for the response type. Returns the problems.
-fn check(case: &Case, answer: &Answer, response_type: ResponseType) -> Vec<String> {
+/// Compares the answer with what the case expects. Returns the problems.
+fn check(case: &Case, answer: &Answer) -> Vec<String> {
     let want = case.answer.as_ref().expect("validated");
     let mut problems = vec![];
     if answer.kind() != want.kind {
@@ -69,10 +52,7 @@ fn check(case: &Case, answer: &Answer, response_type: ResponseType) -> Vec<Strin
             problems.push(format!("reason {:?} lacks {text:?}", answer.reason()));
         }
     }
-    let want_map = match response_type {
-        ResponseType::Cedar => &want.cedar,
-        ResponseType::Cel => &want.cel,
-    };
+    let want_map = &want.cedar;
     let got_map = answer
         .conditional_decision
         .as_ref()
@@ -87,7 +67,7 @@ fn check(case: &Case, answer: &Answer, response_type: ResponseType) -> Vec<Strin
 }
 
 /// Runs every case of every file and returns how many ran.
-fn run(response_type: ResponseType) -> usize {
+fn run() -> usize {
     let mut failures = vec![];
     let mut ran = 0;
     for set in sets() {
@@ -95,15 +75,11 @@ fn run(response_type: ResponseType) -> usize {
             .schema_file
             .clone()
             .unwrap_or_else(|| PathBuf::from(server::SCHEMA));
-        let server = server::Server::start_with(
-            &schema,
-            &set.policy_file,
-            &[("AUTHORIZATION_RESPONSE_TYPE", response_type.env())],
-        );
+        let server = server::Server::start_with(&schema, &set.policy_file, &[]);
         for case in set.runnable() {
             ran += 1;
             let problems = match ask(&server, case) {
-                Ok(answer) => check(case, &answer, response_type),
+                Ok(answer) => check(case, &answer),
                 Err(e) => vec![e],
             };
             for p in problems {
@@ -120,17 +96,9 @@ fn run(response_type: ResponseType) -> usize {
 }
 
 #[test]
-fn cases_with_the_default_response_type() {
+fn every_case_gets_its_answer() {
     cvc5::require_cvc5();
-    let ran = run(ResponseType::Cedar);
-    println!("cases run (cedar): {ran}");
-    assert_eq!(ran, RUNNING_CASES);
-}
-
-#[test]
-fn cases_with_the_cel_response_type() {
-    cvc5::require_cvc5();
-    let ran = run(ResponseType::Cel);
-    println!("cases run (cel): {ran}");
+    let ran = run();
+    println!("cases run: {ran}");
     assert_eq!(ran, RUNNING_CASES);
 }

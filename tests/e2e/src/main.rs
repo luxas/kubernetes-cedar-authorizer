@@ -3,8 +3,7 @@
 //! The case files are tests/testfiles/<name>.yaml, shared with the integration tests (see `kca_cases::case`; how a
 //! case runs on kind is in `cases.rs`). A file runs against the policy set <name>.cedar beside it, and the webhook is
 //! restarted once per policy set. A file with a schema of its own runs only when that schema is the generated
-//! one with `namespaceMetadata` (`namespace_metadata: true`), and only with `--response-type cedar`: the CEL writer
-//! names no variable of a ValidatingAdmissionPolicy for `resource.namespaceMetadata`. A case with
+//! one with `namespaceMetadata` (`namespace_metadata: true`). A case with
 //! `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted as passed.
 //!
 //! Exit codes: 0 every live case passed, 1 a live case failed, 2 setup error.
@@ -49,9 +48,6 @@ struct Args {
     /// run every live case this many times; all must pass
     #[arg(long, default_value_t = 1)]
     repeat: u32,
-    /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)
-    #[arg(long, default_value = "cel")]
-    response_type: String,
     /// leave the cluster running
     #[arg(long)]
     keep: bool,
@@ -94,11 +90,9 @@ async fn run(args: Args) -> Result<u8> {
     let all = load_files(&paths).map_err(anyhow::Error::msg)?;
     // A file with a schema of its own (the fixture `simple`) does not fit the cluster, unless that schema is the
     // generated one with namespaceMetadata.
-    // shortcut: such a file needs cedar conditions; drop the response-type test when CEL leaves.
-    let cedar = args.response_type == "cedar";
     let (sets, own_schema): (Vec<_>, Vec<_>) = all
         .into_iter()
-        .partition(|s| s.schema_file.is_none() || (s.namespace_metadata && cedar));
+        .partition(|s| s.schema_file.is_none() || s.namespace_metadata);
     let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
     let live = cases.iter().filter(|c| c.status == Status::Run).count();
     let pending: Vec<_> = cases
@@ -106,7 +100,7 @@ async fn run(args: Args) -> Result<u8> {
         .filter(|c| c.status == Status::Pending)
         .collect();
     println!(
-        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own, or namespaceMetadata under cel): {}",
+        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own): {}",
         cases.len(),
         sets.len(),
         pending.len(),
@@ -132,7 +126,6 @@ async fn run(args: Args) -> Result<u8> {
         &args.node_image,
         &args.webhook_image,
         &schema,
-        &args.response_type,
     );
     let mut results: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new(); // case id -> one entry per repetition, None = pass
     let mut reviews = 0; // SubjectAccessReviews sent to the API server
@@ -201,7 +194,7 @@ async fn execute(
             .await?;
         for _ in 0..args.repeat {
             for c in set.runnable() {
-                let msg = run_case(&a, c, args.response_type == "cedar").await?;
+                let msg = run_case(&a, c).await?;
                 println!(
                     "{} {}{}",
                     if msg.is_none() { "PASS" } else { "FAIL" },

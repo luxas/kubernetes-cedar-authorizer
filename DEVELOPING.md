@@ -12,7 +12,7 @@ cargo test --workspace --locked --all-targets
 
 The integration tests under `crates/webhook/tests/integration/` start the real binary over TLS:
 `authorize_cases.rs` sends the SubjectAccessReview of every case in `tests/testfiles` (the same cases
-as the kind tests, see `tests/testfiles/README.md`) once for each response type and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
+as the kind tests, see `tests/testfiles/README.md`) and checks the answers, and `http_contract.rs` checks the probes and the request and response shape.
 The end-to-end tests on kind are described in [tests/e2e/README.md](./tests/e2e/README.md) (`make e2e`).
 
 To check that a change does not change any answer, or to see which answers it changes, compare the build of this tree
