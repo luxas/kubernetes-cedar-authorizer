@@ -1,0 +1,74 @@
+# Policies that read the name or the namespace of the resource, on the generated schema. Policies: names.cedar.
+cases:
+- id: names-a-permit-on-the-name-allows-that-name
+  title: a permit on resource.name allows the configmap of that name
+  sar:
+    user: e2e-name-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: allow
+- id: names-a-permit-on-the-name-does-not-allow-another-name
+  title: a permit on resource.name does not allow another configmap
+  sar:
+    user: e2e-name-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-2
+  answer: no_opinion
+- id: names-a-permit-on-the-namespace-name-does-not-allow
+  title: a permit on resource.namespace.name does not allow, because the name of the namespace entity is not known
+  sar:
+    user: e2e-namespace-reader
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: names-a-forbid-on-the-name-applies
+  title: a forbid on resource.name keeps the broad permit from allowing that configmap
+  sar:
+    user: e2e-name-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion
+- id: names-a-forbid-on-the-name-leaves-another-name-allowed
+  title: a forbid on resource.name leaves the other configmaps allowed by the broad permit
+  sar:
+    user: e2e-name-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-2
+  answer: allow
+- id: names-a-forbid-on-the-namespace-name-applies
+  title: a forbid on resource.namespace.name keeps the broad permit from allowing, because the name of the namespace entity is not known
+  sar:
+    user: e2e-namespace-forbidden
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer: no_opinion

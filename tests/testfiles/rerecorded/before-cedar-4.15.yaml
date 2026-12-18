@@ -1,7 +1,7 @@
-# The `cedar:` condition texts of the conditional cases as Cedar luxas/cedar@792e6d2 printed them, before PR 9
-# moved the workspace to cedar-policy/cedar@ea938ca. Copied by script from the case files of the parent commit.
-# The integration test condition_texts_agree checks that each one parses, with the pinned Cedar, to the same policy
-# as the text its case records now.
+# The `cedar:` condition texts of the conditional cases as Cedar luxas/cedar@792e6d2 printed them, before the
+# workspace moved to cedar-policy/cedar@ea938ca (Cedar 4.15). Copied by script from the case files of the commit
+# before the move. The integration test condition_texts_agree checks that each one parses, with the pinned Cedar, to
+# the same policy as its text in before-request-paths.yaml.
 - file: conditional
   case: cond-create-opaque-allowed
   id: kubernetes.cedarpolicy.com/policy0

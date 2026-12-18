@@ -22,6 +22,13 @@ The conditions are compared with each list sorted by `id` and the uuid in a Ceda
 (`<uuid1>`), because the server does not fix either. `on_kind` (kind only) is the kind the API server gives where an
 authorizer behind the webhook decides. `status: pending` with a `reason` keeps a case out of both suites.
 
-`rerecorded/` keeps condition texts as they were before a PR re-recorded them (`before-pr9.yaml`: before the move to
-cedar-policy/cedar@ea938ca, whose printer writes the same policy differently). The integration test
-`condition_texts_agree` checks that each old text and the text its case records now are the same policy.
+A `cedar` condition is the residual policy in Cedar's JSON policy format, of the type
+`kubernetes.cedarpolicy.com/residual-policy`. It reads what was unknown through the request's paths
+(`resource.request.v1`, `resource.stored.v1`, `resource.namespaceMetadata`).
+
+`rerecorded/` keeps condition texts as they were before they were re-recorded: `before-cedar-4.15.yaml` before the
+move to cedar-policy/cedar@ea938ca, whose printer writes the same policy differently, and `before-request-paths.yaml`
+before the conditions named the request's paths instead of generated entity ids. The integration test
+`condition_texts_agree` checks that the texts of `before-cedar-4.15.yaml` and `before-request-paths.yaml` are the same
+policies, and that each text of `before-request-paths.yaml` evaluates as the text its case records now on the
+objects of `rerecorded/objects.yaml`.

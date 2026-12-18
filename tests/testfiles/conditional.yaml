@@ -33,15 +33,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}
 - id: cond-create-basic-auth-forbidden
   title: create forbidden when the secret has another type
   user: e2e-w2
@@ -72,15 +66,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}
 - id: cond-create-not-writer-forbidden
   title: create forbidden for a user outside the writers group
   user: e2e-nw
@@ -145,15 +133,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy1
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}
 - id: cond-update-stored-basic-auth-forbidden
   title: update forbidden when the stored secret has another type
   user: e2e-w5
@@ -201,15 +183,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy1
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}
 - id: cond-delete-stored-opaque-allowed
   title: delete allowed when the stored secret is not of type basic-auth
   user: e2e-w6
@@ -248,15 +224,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"!":{"arg":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"kubernetes.io/basic-auth"}}}}}}}}}}}}}}]}
 - id: cond-delete-stored-basic-auth-forbidden
   title: delete forbidden when the stored secret is of type basic-auth
   user: e2e-w7
@@ -295,15 +265,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"!":{"arg":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"kubernetes.io/basic-auth"}}}}}}}}}}}}}}]}
 - id: cond-forbid-request-body
   title: a forbid on the request body (data key danger) denies a create the permit
     allows
@@ -344,36 +308,18 @@ cases:
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-          };
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w8"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w8"}}}}}}}}}}}}]}
       - id: kubernetes.cedarpolicy.com/policy4
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}
 - id: cond-create-data-key-allowed
   title: create allowed when data has the key team equal to the user name
   user: e2e-w9
@@ -413,36 +359,18 @@ cases:
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-          };
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w9"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w9"}}}}}}}}}}}}]}
       - id: kubernetes.cedarpolicy.com/policy4
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role
     that grants the create allows it
@@ -532,36 +460,18 @@ cases:
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-          };
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy3
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w10"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w10"}}}}}}}}}}}}]}
       - id: kubernetes.cedarpolicy.com/policy4
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}
 - id: cond-permit-that-is-true-beside-a-forbid-allowed
   title: a permit that does not read the object is written as true beside the forbid on the request body
   user: e2e-w11
@@ -596,23 +506,11 @@ cases:
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          forbid(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-          };
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy6
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}

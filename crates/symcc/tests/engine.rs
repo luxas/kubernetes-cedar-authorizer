@@ -126,9 +126,9 @@ mod test {
     action,
     resource
 ) when {
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162" has "labels") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).hasTag("serviceaccounts-allowed") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).getTag("serviceaccounts-allowed") == "true"
+(resource.namespaceMetadata has "labels") &&
+(resource.namespaceMetadata["labels"]).hasTag("serviceaccounts-allowed") &&
+(resource.namespaceMetadata["labels"]).getTag("serviceaccounts-allowed") == "true"
 };"#))),
             ("serviceaccount cannot create pods in another namespace",
             AttributesBuilder::resource("system:serviceaccount:foo:bar", Verb::Create,

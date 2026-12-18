@@ -22,9 +22,7 @@ use itertools::Itertools;
 /// 3. Only static policies are allowed for now, i.e. policies that do not contain any slots. A template is refused,
 ///    linked or not.
 ///
-/// In addition, this policy set rewrites policies to be compatible with Typed Partial Evaluation, for use-cases where
-/// some attributes are unknown, but some are known, using the rewrite documented in:
-/// https://github.com/cedar-policy/rfcs/blob/main/text/0095-type-aware-partial-evaluation.md#contingent-authorization-with-entity-based-unknown-values
+/// The policies are kept as written, with `has a.b` desugared into `has` steps.
 // TODO: Consider if it's worth taking the schema as a reference here, or just owning it.
 #[derive(Clone)]
 pub struct PolicySet {
@@ -67,11 +65,11 @@ impl PolicySet {
             // TODO: This is not yet implemented.
         }
 
-        // Rewrite the policies to be compatible with Typed Partial Evaluation, according to rewrites in the schema.
+        // The policies as written, with `has a.b` desugared.
         let substituted_policies = ast::PolicySet::try_from_iter(policies.policies().map(|p| {
             ast::Policy::from_when_clause(
                 p.effect(),
-                schema.rewrite_expr(&p.condition()),
+                schema.desugar_extended_has(&p.condition()),
                 p.id().clone(),
                 p.loc().cloned(),
             )
@@ -89,6 +87,22 @@ impl PolicySet {
             .parse()
             .map_err(|e: cedar_policy::ParseErrors| SchemaError::Parse(e.to_string()))?;
         Self::new(policies.as_ref(), schema)
+    }
+
+    /// The same policies with each condition mapped by `f`.
+    pub(super) fn map_conditions(&self, f: impl Fn(&Expr) -> Expr) -> Result<Self, SchemaError> {
+        let policies = ast::PolicySet::try_from_iter(self.policies.policies().map(|p| {
+            // A residual policy has no scope constraints: its whole condition is the `when` clause.
+            let when = p
+                .non_scope_constraints()
+                .cloned()
+                .unwrap_or_else(|| Expr::val(true));
+            ast::Policy::from_when_clause(p.effect(), f(&when), p.id().clone(), p.loc().cloned())
+        }))?;
+        Ok(Self {
+            policies,
+            schema: self.schema.clone(),
+        })
     }
 
     pub fn schema(&self) -> Arc<super::Schema> {

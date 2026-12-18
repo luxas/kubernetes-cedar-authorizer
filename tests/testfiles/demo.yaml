@@ -31,15 +31,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"kubernetes.io/basic-auth"}}}}}}}}}}}}]}
 - id: demo-secret-opaque-create-forbidden
   title: 'README: alice cannot create a generic secret'
   user: e2e-alice
@@ -68,15 +62,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"kubernetes.io/basic-auth"}}}}}}}}}}}}]}
 - id: demo-secret-other-user-forbidden
   title: 'bob cannot create a basic-auth secret: the policy names alice'
   user: e2e-bob
@@ -193,15 +181,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}},"right":{"Value":"e2e-alice"}}}}}}}}}}}}]}
 - id: demo-configmap-other-owner-create-forbidden
   title: alice cannot create a configmap labelled owner=bob
   user: e2e-alice
@@ -229,15 +211,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}},"right":{"Value":"e2e-alice"}}}}}}}}}}}}]}
 - id: demo-configmap-no-label-create-forbidden
   title: alice cannot create a configmap without the owner label
   user: e2e-alice
@@ -263,15 +239,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}},"right":{"Value":"e2e-alice"}}}}}}}}}}}}]}
 - id: demo-configmap-list-label-selector-allowed
   title: alice lists configmaps with the label selector owner=e2e-alice
   user: e2e-alice

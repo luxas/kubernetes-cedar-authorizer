@@ -75,15 +75,9 @@ cases:
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy4
-        type: cedarpolicy.com/authorization-cedar
+        type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
-          permit(
-            principal,
-            action,
-            resource
-          ) when {
-            true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("serviceaccounts-allowed") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("serviceaccounts-allowed") == "true"))))
-          };
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"serviceaccounts-allowed"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"serviceaccounts-allowed"}}},"right":{"Value":"true"}}}}}}}}}}}}]}
 - id: serviceaccount-cannot-create-pods-status-by-the-pods-policy
   title: the subresource is part of the request, so a policy on resourceCombined == "pods" does
     not match a create on pods/status
