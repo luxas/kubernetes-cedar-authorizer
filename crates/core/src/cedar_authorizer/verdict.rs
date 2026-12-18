@@ -26,8 +26,8 @@ pub enum NoOpinionCause {
     /// These forbids are true. That is NoOpinion: the policies do not allow the request, and the authorizers after
     /// this one decide. (A forbid mode that answers Deny would choose here.)
     Forbidden(Vec<PolicyId>),
-    /// The selector check: the selectors also select objects that the policies do not allow. One solver question
-    /// cannot tell a forbid from a missing permit.
+    /// The selector check: a forbid applies to (or errors on) an object that the selectors select. Which forbid is
+    /// not known.
     NotEverySelectedObject,
     /// The answer depends on conditions that the request cannot carry.
     ConditionsUnsupported {

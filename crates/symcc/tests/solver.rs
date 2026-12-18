@@ -1,4 +1,4 @@
-//! The read decision through the engine with the real solver (cvc5 through the `SolverPool`) and with solvers that
+//! The read decision through the engine with the real solver (cvc5 through `PoolSource`) and with solvers that
 //! fail. Needs cvc5 at the version the repository tests with (`CVC5`, or `cvc5` on `PATH`).
 //!
 //! The schema is `simple.cedarschema` here (the schema of the old fixture `tests/testfiles/simple`) with `name` and `namespace` in the object metadata, so that the
@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use cedar_policy_symcc::solver::LocalSolver;
-use cedar_policy_symcc::solver_pool::SolverPoolConfig;
 use kca_core::cedar_adapter::{PolicySet, Schema, SchemaFormat};
 use kca_core::cedar_authorizer::CedarKubeAuthorizer;
 use kca_core::k8s_authorizer::{
@@ -18,7 +17,9 @@ use kca_core::k8s_authorizer::{
     SelectorPredicate, UserInfo, Verb,
 };
 use kca_core::selector::QueryAnswer;
-use kca_symcc::{cvc5, PoolSource, Question, SelectorChecker, SolverSource, SymccOracle};
+use kca_symcc::{
+    cvc5, PoolConfig, PoolSource, Question, SelectorChecker, SolverSource, SymccOracle,
+};
 use tokio::process::Command;
 
 fn schema() -> Schema {
@@ -145,6 +146,32 @@ async fn subset_holds_every_selected_object_is_allowed() {
     let authorizer = authorizer(&[TIER_A], oracle().await);
     let selector = vec![requirement("tier", "In", &["a"])];
     assert_eq!(decide(&authorizer, list("ns", selector)).await, "Allow");
+}
+
+/// A read that no forbid applies to and that some permit allows for some selected objects but not all: the selection
+/// is not all allowed. One that no permit allows for any selected object: no allow policy matched. Neither names a
+/// forbid.
+#[tokio::test]
+async fn the_reason_of_a_read_says_whether_a_permit_holds_for_some_selected_object() {
+    let reason = |policies: &'static [&'static str], tiers: &'static [&'static str]| async move {
+        let response = authorizer(policies, oracle().await)
+            .is_authorized(list("ns", vec![requirement("tier", "In", tiers)]))
+            .await
+            .unwrap();
+        assert_eq!(response.decision, Decision::NoOpinion);
+        response.reason.to_string()
+    };
+    assert_eq!(
+        reason(&[TIER_A], &["a", "b"]).await,
+        "action list: the selectors also select objects that the policies do not allow"
+    );
+    assert_eq!(
+        reason(&[TIER_A], &["b"]).await,
+        "no allow policy matched action list"
+    );
+    assert!(reason(&[PERMIT_LIST, FORBID_RESTRICTED], &["a", "b"])
+        .await
+        .contains("the selectors also select objects that the policies do not allow"));
 }
 
 #[tokio::test]
@@ -290,6 +317,46 @@ async fn a_list_in_any_version_is_narrowed_by_its_labels() {
         "Allow"
     );
     assert_eq!(decide(&authorizer, any(vec![])).await, "NoOpinion");
+}
+
+/// A list in any version may return its objects in v1, so a forbid on a typed field of v1 keeps it from Allow there as
+/// in v1, with a permit on the labels and with a permit without a condition. A forbid on the labels applies in both.
+/// The typed version may also be absent: the object may be returned in a version the schema does not declare.
+#[tokio::test]
+async fn a_forbid_on_a_typed_field_applies_to_a_list_in_any_version() {
+    let forbid_tls = r#"forbid (principal is k8s::User, action == k8s::Action::"list", resource is core::secrets) when {
+  resource has stored.v1 && resource.stored.v1.type == "kubernetes.io/tls"
+};"#;
+    let in_version = |version: &str| {
+        let mut attributes = list("ns", vec![requirement("tier", "In", &["a"])]);
+        let RequestType::Resource(resource) = &mut attributes.request_type else {
+            unreachable!()
+        };
+        resource.api_version = version.parse().unwrap();
+        attributes
+    };
+    // (the first two were Allow in any version while its stored object had no typed version)
+    for policies in [
+        &[TIER_A, forbid_tls][..],
+        &[PERMIT_LIST, forbid_tls][..],
+        &[PERMIT_LIST, FORBID_RESTRICTED][..],
+    ] {
+        let authorizer = authorizer(policies, oracle().await);
+        for version in ["v1", "*"] {
+            assert_eq!(
+                decide(&authorizer, in_version(version)).await,
+                "NoOpinion",
+                "{policies:?} in {version}"
+            );
+        }
+    }
+    // the object may be returned in another version than v1: a permit that needs v1 allows the read in v1 only
+    let in_v1 = r#"permit (principal is k8s::User, action == k8s::Action::"list", resource is core::secrets) when {
+  resource has stored.v1
+};"#;
+    let authorizer = authorizer(&[in_v1], oracle().await);
+    assert_eq!(decide(&authorizer, in_version("v1")).await, "Allow");
+    assert_eq!(decide(&authorizer, in_version("*")).await, "NoOpinion");
 }
 
 /// A requirement the schema cannot express (an undeclared field) is left out: the read is judged as the broader one,
@@ -468,10 +535,9 @@ async fn a_read_with_only_permits_open_is_an_error_when_the_solver_fails_never_a
 async fn a_timeout_leaves_no_stale_verdict_for_the_next_read() {
     cvc5::require_cvc5();
     let source = Arc::new(
-        PoolSource::new(SolverPoolConfig {
+        PoolSource::new(PoolConfig {
             min_solvers: 1,
             max_solvers: 1,
-            acquire_timeout: Some(Duration::from_secs(20)),
         })
         .await
         .unwrap(),
@@ -523,10 +589,10 @@ impl SolverSource for CountingSleep {
     fn discard(_: &mut LocalSolver) {}
 }
 
-/// A solver that timed out may still run: its slot stays taken, so no more solvers than slots are started, and the
-/// read that finds no slot gives no answer within its own deadline.
+/// A solver that timed out is discarded (the pool kills it) and its slot is free at once: the next read gets the slot,
+/// starts a solver of its own, and gives no answer within its own deadline.
 #[tokio::test]
-async fn the_slot_of_a_solver_that_timed_out_stays_taken() {
+async fn the_slot_of_a_solver_that_timed_out_is_free_at_once() {
     let started = Arc::new(AtomicUsize::new(0));
     let authorizer = authorizer(
         &[TIER_A],
@@ -547,8 +613,8 @@ async fn the_slot_of_a_solver_that_timed_out_stays_taken() {
     );
     assert_eq!(
         started.load(Ordering::SeqCst),
-        1,
-        "the second read started a solver"
+        2,
+        "the second read did not get the slot"
     );
 }
 
@@ -564,7 +630,8 @@ impl SolverSource for ErroringCounting {
     fn discard(_: &mut LocalSolver) {}
 }
 
-/// A solver that answered with an error is not running: its slot is free for the next read at once.
+/// A solver that answered with an error is not running: its slot is free for the next read at once. (Each read asks
+/// twice: the query is asked once more on another solver after an error.)
 #[tokio::test]
 async fn a_solver_that_errors_does_not_keep_its_slot() {
     let started = Arc::new(AtomicUsize::new(0));
@@ -582,11 +649,132 @@ async fn a_solver_that_errors_does_not_keep_its_slot() {
             "Error"
         );
     }
-    assert_eq!(started.load(Ordering::SeqCst), 3);
+    assert_eq!(started.load(Ordering::SeqCst), 6);
 }
 
-/// The two questions share one deadline: a forbid and a permit question against solvers that never answer end within
-/// twice the query timeout and half a second.
+static ERROR_DISCARDS: AtomicUsize = AtomicUsize::new(0);
+
+/// Each solver is `false`, which errors at once; counts the discards.
+struct ErroringDiscards;
+
+impl SolverSource for ErroringDiscards {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        LocalSolver::from_command(&mut Command::new("false")).map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {
+        ERROR_DISCARDS.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// A solver that answered with an error is discarded, not given back: the first and the one the query is asked again
+/// on.
+#[tokio::test]
+async fn a_solver_that_answered_with_an_error_is_discarded() {
+    let authorizer = authorizer(
+        &[TIER_A, FORBID_RESTRICTED],
+        SymccOracle::new(ErroringDiscards, Duration::from_secs(5), 2),
+    );
+    assert_eq!(
+        decide(
+            &authorizer,
+            list("ns", vec![requirement("tier", "In", &["a"])])
+        )
+        .await,
+        "Error"
+    );
+    assert_eq!(ERROR_DISCARDS.load(Ordering::SeqCst), 2);
+}
+
+/// The first solver errors at once (a pooled cvc5 past its time limit); the others are cvc5.
+struct FirstFails(Arc<AtomicUsize>);
+
+impl SolverSource for FirstFails {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        let solver = match self.0.fetch_add(1, Ordering::SeqCst) {
+            0 => LocalSolver::from_command(&mut Command::new("false")),
+            _ => LocalSolver::cvc5(),
+        };
+        solver.map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {}
+}
+
+/// A solver that errors before it answers is replaced, and the read is answered on the next one within its deadline.
+#[tokio::test]
+async fn a_read_whose_first_solver_fails_is_answered_on_another() {
+    cvc5::require_cvc5();
+    for policies in [&[TIER_A][..], &[TIER_A, FORBID_RESTRICTED][..]] {
+        let started = Arc::new(AtomicUsize::new(0));
+        let authorizer = authorizer(
+            policies,
+            SymccOracle::new(FirstFails(started.clone()), Duration::from_secs(30), 4),
+        );
+        let selector = vec![
+            requirement("tier", "In", &["a"]),
+            requirement("restricted", "DoesNotExist", &[]),
+        ];
+        assert_eq!(
+            decide(&authorizer, list("ns", selector)).await,
+            "Allow",
+            "{policies:?}"
+        );
+        assert!(started.load(Ordering::SeqCst) >= 2);
+    }
+}
+
+static ALTERNATING_ACQUIRES: AtomicUsize = AtomicUsize::new(0);
+static ALTERNATING_DISCARDS: AtomicUsize = AtomicUsize::new(0);
+
+/// The first solver is cvc5 (answers at once), the others never answer; each is slow to be handed out.
+struct Alternating(Duration);
+
+impl SolverSource for Alternating {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        tokio::time::sleep(self.0).await;
+        let solver = match ALTERNATING_ACQUIRES.fetch_add(1, Ordering::SeqCst) {
+            0 => LocalSolver::cvc5(),
+            _ => LocalSolver::from_command(Command::new("sleep").args(["30"])),
+        };
+        solver.map_err(|error| error.to_string())
+    }
+    fn discard(_: &mut LocalSolver) {
+        ALTERNATING_DISCARDS.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// The query timeout is 2 s and the whole answer's deadline 4.5 s. The forbid query is answered at about 1.6 s; the
+/// permit query gets its solver at about 3.2 s and hangs: the whole deadline falls inside it, before its own 2 s are
+/// up (5.2 s), and the solver is discarded, not given back.
+#[tokio::test]
+async fn the_deadline_of_the_whole_answer_falls_inside_a_query_and_the_solver_is_discarded() {
+    cvc5::require_cvc5();
+    let authorizer = authorizer(
+        &[TIER_A, FORBID_RESTRICTED],
+        SymccOracle::new(
+            Alternating(Duration::from_millis(1600)),
+            Duration::from_secs(2),
+            4,
+        ),
+    );
+    let selector = vec![
+        requirement("tier", "In", &["a"]),
+        requirement("restricted", "DoesNotExist", &[]),
+    ];
+    let start = Instant::now();
+    assert_eq!(decide(&authorizer, list("ns", selector)).await, "Error");
+    assert!(
+        start.elapsed() < Duration::from_millis(4850),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(ALTERNATING_DISCARDS.load(Ordering::SeqCst), 1);
+}
+
+/// The questions share one deadline: a read against solvers that never answer ends within twice the query timeout
+/// and half a second.
 #[tokio::test]
 async fn the_whole_answer_has_one_deadline() {
     let authorizer = authorizer(
@@ -644,7 +832,7 @@ async fn contradictory_selectors_are_not_allowed_without_a_permit() {
         oracle
             .answer(schema.as_ref(), &question(&[], &[], empty))
             .await,
-        (QueryAnswer::Holds, QueryAnswer::Fails)
+        (QueryAnswer::Holds, QueryAnswer::Never)
     );
     assert_eq!(
         oracle
@@ -652,6 +840,67 @@ async fn contradictory_selectors_are_not_allowed_without_a_permit() {
             .await,
         (QueryAnswer::Holds, QueryAnswer::Holds)
     );
+}
+
+/// A permit question that fails says whether a permit holds for some selected object (`Fails`) or for none (`Never`).
+#[tokio::test]
+async fn a_failing_permit_question_tells_some_from_none() {
+    let oracle = oracle().await;
+    let schema = schema();
+    let a = r#"resource.name == "a""#;
+    let a_or_b = r#"resource.name == "a" || resource.name == "b""#;
+    let c = r#"resource.name == "c""#;
+    assert_eq!(
+        oracle
+            .answer(schema.as_ref(), &question(&[], &[a], a_or_b))
+            .await,
+        (QueryAnswer::Holds, QueryAnswer::Fails)
+    );
+    assert_eq!(
+        oracle
+            .answer(schema.as_ref(), &question(&[], &[c], a_or_b))
+            .await,
+        (QueryAnswer::Holds, QueryAnswer::Never)
+    );
+}
+
+static THIRD_ACQUIRES: AtomicUsize = AtomicUsize::new(0);
+
+/// cvc5 for the first query; no solver for any after it.
+struct NoThirdSolver;
+
+impl SolverSource for NoThirdSolver {
+    type Solver = LocalSolver;
+    async fn acquire(&self) -> Result<LocalSolver, String> {
+        match THIRD_ACQUIRES.fetch_add(1, Ordering::SeqCst) {
+            0 => LocalSolver::cvc5().map_err(|error| error.to_string()),
+            _ => Err("no solver".to_string()),
+        }
+    }
+    fn discard(_: &mut LocalSolver) {}
+}
+
+/// The third query only picks the reason: without an answer to it, a read whose permit question failed is NoOpinion
+/// with the reason that the selection is not all allowed, never an error, even where no permit holds for any
+/// selected object.
+#[tokio::test]
+async fn no_answer_to_the_third_query_keeps_the_decision_and_the_weaker_reason() {
+    cvc5::require_cvc5();
+    let authorizer = authorizer(
+        &[TIER_A],
+        SymccOracle::new(NoThirdSolver, Duration::from_secs(30), 4),
+    );
+    let response = authorizer
+        .is_authorized(list("ns", vec![requirement("tier", "In", &["b"])]))
+        .await
+        .unwrap();
+    assert_eq!(response.decision, Decision::NoOpinion);
+    assert_eq!(
+        response.reason.to_string(),
+        "action list: the selectors also select objects that the policies do not allow"
+    );
+    // no forbid is left, so the forbid question takes no solver: the permit query had the first, the third none
+    assert_eq!(THIRD_ACQUIRES.load(Ordering::SeqCst), 2);
 }
 
 /// A permit that errors on an object does not allow it, but takes nothing from another permit that does.

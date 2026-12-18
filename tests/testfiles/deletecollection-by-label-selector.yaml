@@ -54,5 +54,5 @@ cases:
             - e2e-someone-else
       cedar:
         no_opinion:
-          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+          reason: no allow policy matched action deletecollection
       sar_only: a verb the kind suite cannot perform
