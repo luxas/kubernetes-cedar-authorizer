@@ -330,7 +330,7 @@ impl PolicySet {
             .merge_policyset(other.as_ref(), rename_duplicates)
     }
 
-    pub fn tpe<'a>(
+    pub(super) fn tpe<'a>(
         &'a self,
         request: &'a PartialRequest,
         entities: &'a PartialEntities,
