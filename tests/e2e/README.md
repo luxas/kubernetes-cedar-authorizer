@@ -19,7 +19,11 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
 - The webhook runs as a static pod with `AUTHORIZATION_RESPONSE_TYPE` set by `--response-type` (default `cel`). With
   `cel` the API server evaluates the conditions itself. With `cedar` it sends them in an
   `AuthorizationConditionsReview` to `/conditionsreview`, where the webhook evaluates them on the object of the write.
-  The two runs check the same cases, each against the case's conditions of its response type; the CI runs both.
+  The two runs check the same cases, each against the case's conditions of its response type. The CI workflow in
+  this tree runs `cel` only; a workflow that runs both is pending until it is pushed.
+- A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
+  decision this webhook did not write) is answered with an `evaluationError`; the API server then fails the write
+  with HTTP 500, not 403.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the

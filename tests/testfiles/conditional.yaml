@@ -514,3 +514,40 @@ cases:
         type: kubernetes.cedarpolicy.com/residual-policy
         condition: |-
           {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: cond-create-service-with-a-numeric-target-port-allowed
+  title: create allowed for a service with the label team, whose targetPort is a number
+  user: e2e-w12
+  request:
+    verb: create
+    resource: services
+    body:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: cs-12
+        labels:
+          team: a
+      spec:
+        selector:
+          app: cs-12
+        ports:
+        - port: 80
+          targetPort: 8080
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: services
+    name: cs-12
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy7
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy7
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"team"}}}}}}}}}}}}]}

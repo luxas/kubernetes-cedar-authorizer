@@ -108,7 +108,7 @@ fn a_conditional_answer_is_a_conditions_map_only_for_a_client_that_handles_it() 
 
 /// `/conditionsreview` evaluates the `cedar` conditions of the webhook's answer on the object of the admission
 /// request, and answers with the uid of the admission request. A decision with a condition the webhook did not
-/// write is Deny.
+/// write gets the failure decision of its map (NoOpinion without a Deny condition).
 #[test]
 fn a_conditions_review_evaluates_the_conditions_on_the_object() {
     cvc5::require_cvc5();
@@ -157,7 +157,7 @@ fn a_conditions_review_evaluates_the_conditions_on_the_object() {
     for (decision, secret_type, want) in [
         (decision, "Opaque", "Allow"),
         (decision, "kubernetes.io/basic-auth", "NoOpinion"),
-        (&not_written, "Opaque", "Deny"),
+        (&not_written, "Opaque", "NoOpinion"),
     ] {
         let (code, body) = server.post("/conditionsreview", &review(decision, secret_type));
         assert_eq!(code, 200, "{body}");
