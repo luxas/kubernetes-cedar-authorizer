@@ -192,6 +192,18 @@ cases:
       namespace: ''
       name: node-1
   answer: allow
+- id: a-node-can-get-its-own-node-object-when-a-namespace-is-set
+  title: a namespace in the request for a cluster-scoped resource is ignored
+  sar:
+    user: system:node:node-1
+    resourceAttributes:
+      verb: get
+      group: ''
+      version: '*'
+      resource: nodes
+      namespace: some-namespace
+      name: node-1
+  answer: allow
 - id: a-node-cannot-get-other-nodes
   title: a node cannot get other nodes
   sar:

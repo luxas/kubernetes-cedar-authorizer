@@ -1,0 +1,46 @@
+[package]
+name = "kca-webhook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "kubernetes_cedar_authorizer"
+
+[[bin]]
+name = "kubernetes-cedar-authorizer"
+path = "src/main.rs"
+
+[dependencies]
+k8s-apiserver-authz = { path = "../k8s-apiserver-authz" }
+kca-schema = { path = "../schema" }
+anyhow = { workspace = true }
+axum = { workspace = true }
+axum-server = { workspace = true }
+cedar-policy = { workspace = true }
+cedar-policy-core = { workspace = true }
+cedar-policy-symcc = { workspace = true }
+itertools = { workspace = true }
+k8s-openapi = { workspace = true }
+kube = { workspace = true }
+nonempty = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+opentelemetry-stdout = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+rand = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+smol_str = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+kca-cases = { path = "../../tests/cases" }
+rcgen = { workspace = true }
+reqwest = { workspace = true }

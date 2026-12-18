@@ -230,6 +230,12 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 
 Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
 
+## Layout
+
+- `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the attributes of a request, selectors, and the SubjectAccessReview types. Until the engine has a crate of its own, it also holds the webhook's own reading of a review into those attributes (see its crate doc).
+- `crates/schema` (`kca-schema`): generates the Cedar schema from the API server's OpenAPI and discovery data (`schema_gen`).
+- `crates/webhook` (`kca-webhook`): the webhook server, binary `kubernetes-cedar-authorizer`, with the authorization code.
+
 ## Frequently Asked Questions
 
 ### How does this project differ from the [Cedar Access Control for Kubernetes] project?

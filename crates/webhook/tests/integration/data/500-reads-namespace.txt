@@ -1,0 +1,58 @@
+TPE error: Failed validation: [
+    UnsafeOptionalAttributeAccess(
+        UnsafeOptionalAttributeAccess {
+            source_loc: None,
+            policy_id: PolicyID(
+                "policy0",
+            ),
+            attribute_access: EntityLUB(
+                EntityLUB {
+                    lub_elements: {
+                        EntityType(
+                            Name(
+                                InternalName {
+                                    id: Id(
+                                        "UnknownString",
+                                    ),
+                                    path: [
+                                        Id(
+                                            "meta",
+                                        ),
+                                    ],
+                                },
+                            ),
+                        ),
+                    },
+                },
+                [
+                    "value",
+                ],
+            ),
+        },
+    ),
+    UnexpectedType(
+        UnexpectedType {
+            source_loc: None,
+            policy_id: PolicyID(
+                "policy0",
+            ),
+            expected: [
+                EntityOrRecord(
+                    AnyEntity,
+                ),
+                EntityOrRecord(
+                    Record {
+                        attrs: Attributes {
+                            attrs: {},
+                        },
+                        open_attributes: OpenAttributes,
+                    },
+                ),
+            ],
+            actual: Primitive {
+                primitive_type: String,
+            },
+            help: None,
+        },
+    ),
+]
