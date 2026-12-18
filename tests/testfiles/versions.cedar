@@ -71,3 +71,33 @@ forbid (
     resource has request.v1.data &&
     resource.request.v1.data.hasTag("danger")
 };
+
+// e2e-version-lister may list the configmaps with the label "team": decided from the label selector of the list.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-lister" &&
+    resource has stored &&
+    resource.stored.metadata.labels.hasTag("team")
+};
+
+// e2e-version-stored-frozen may update every configmap but one whose stored object has the label "frozen".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"update",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-stored-frozen"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"update",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-stored-frozen" &&
+    resource has stored &&
+    resource.stored.metadata.labels.hasTag("frozen")
+};

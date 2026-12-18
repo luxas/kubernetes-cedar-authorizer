@@ -24,9 +24,10 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
   policies in `tests/testfiles/` (see its README for the format): the cases in `<name>.yaml` run against the policy set
-  `<name>.cedar` beside them (`subresource` holds the cases of the subresource lookups against the generated schema). The webhook reads its policies once at start, so it is restarted once per set (five
-  sets). A file with a `<name>.cedarschema` beside it (`simple`, 38 cases) needs a schema of its own and runs only in the
-  integration tests; the harness lists it and does not run it.
+  `<name>.cedar` beside them (`subresource` holds the cases of the subresource lookups against the generated schema).
+  The webhook reads its policies once at start, so it is restarted once per set (seven sets). A file with a
+  `<name>.cedarschema` beside it (`simple`, 41 cases) needs a schema of its own and runs only in the integration tests;
+  the harness lists it and does not run it.
 - Every case sends its SubjectAccessReview to the API server and must get the case's `answer` (a conditional answer shows
   as no opinion there, and is checked in the same review sent with `spec.authorizationOptions`, whose
   `status.conditionalDecision` has the `ConditionsMap` of the webhook). A case with a `request`
