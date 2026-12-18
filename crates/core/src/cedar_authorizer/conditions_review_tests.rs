@@ -10,12 +10,12 @@ use serde_json::{json, Value};
 use super::CedarKubeAuthorizer;
 use crate::cedar_adapter::{self, Schema, SchemaFormat};
 use crate::k8s_authorizer::{
-    AdmissionRequest, AdmissionUserInfo, Attributes, AuthorizerError, Condition,
-    ConditionsAwareDecision, ConditionsMap, Decision, GroupVersionResource, KubernetesAuthorizer,
-    RequestType, ResourceAttributes, UserInfo, Verb,
+    AdmissionRequest, AdmissionUserInfo, Attributes, Condition, ConditionsAwareDecision,
+    ConditionsMap, Decision, GroupVersionResource, KubernetesAuthorizer, RequestType,
+    ResourceAttributes, UserInfo, Verb,
 };
 use crate::namespaces::{LookupError, NamespaceSource, NoNamespaceSource};
-use crate::selector::{OpenRead, SelectorCheck};
+use crate::selector::{OpenRead, QueryAnswer, SelectorCheck};
 
 struct NoSelectorCheck;
 
@@ -24,7 +24,7 @@ impl SelectorCheck for NoSelectorCheck {
         &self,
         _schema: &Schema,
         _open: OpenRead<'_>,
-    ) -> Result<bool, AuthorizerError> {
+    ) -> (QueryAnswer, QueryAnswer) {
         unreachable!("no read is evaluated here")
     }
 }

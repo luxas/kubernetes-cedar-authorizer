@@ -141,8 +141,21 @@ async fn start_with_client_cas(test: &str, client_cas: Option<&[&str]>) -> (Sock
     .unwrap();
     cfg.client_ca_file = client_cas.map(|_| dir.join("clients.crt"));
     let tls = server::tls_config(&cfg).unwrap();
+    // a pool that starts no solver: these tests send no read
+    let source = kca_symcc::PoolSource::new(kca_symcc::PoolConfig {
+        min_solvers: 0,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let reads = kca_symcc::SelectorChecker::new(kca_symcc::SymccOracle::new(
+        source,
+        kca_symcc::QUERY_TIMEOUT,
+        kca_symcc::SOLVER_SLOTS,
+    ));
     let svc = Arc::new(service::Service::new(
         config::load(&cfg).unwrap(),
+        reads,
         Namespaces::none(),
     ));
     (serving(tls, svc).await, dir)
