@@ -1,0 +1,73 @@
+// Writes in a version the schema does not declare (v3; the generated schema declares v1 for configmaps). The object
+// shows apiVersion, kind and metadata in every version, and its typed version only in a declared one, so the
+// version alone never denies: a policy that reads no field of the object answers as in v1, and one that reads
+// request.v1 does not find it.
+
+// e2e-version-any may create every configmap.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-any"
+};
+
+// e2e-version-data may create a configmap whose data has the key "team".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-data" &&
+    resource has request.v1.data &&
+    resource.request.v1.data.hasTag("team")
+};
+
+// e2e-version-labels may create a configmap with the label "team".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-labels" &&
+    resource has request.metadata.labels &&
+    resource.request.metadata.labels.hasTag("team")
+};
+
+// e2e-version-frozen may create every configmap but one with the label "frozen".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-frozen"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-frozen" &&
+    resource has request.metadata.labels &&
+    resource.request.metadata.labels.hasTag("frozen")
+};
+
+// e2e-version-danger may create every configmap but one whose data has the key "danger".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-danger"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-danger" &&
+    resource has request.v1.data &&
+    resource.request.v1.data.hasTag("danger")
+};

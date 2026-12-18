@@ -194,8 +194,13 @@ fn evaluate(policy: cedar_policy::Policy, entities: &cedar_policy::Entities) -> 
 #[test]
 fn the_cedar_texts_rerecorded_for_request_paths_evaluate_alike_on_the_objects() {
     let old = before("before-request-paths.yaml");
-    let now = recorded_now();
-    // Every Cedar condition recorded now has its text of before, and the other way round.
+    // The case files of the re-record; a file added after it (`versions`) was recorded with paths from the start.
+    let files: BTreeSet<&String> = old.iter().map(|b| &b.file).collect();
+    let now: BTreeMap<_, _> = recorded_now()
+        .into_iter()
+        .filter(|((file, _, _), _)| files.contains(file))
+        .collect();
+    // Every Cedar condition recorded now in those files has its text of before, and the other way round.
     assert_eq!(keys(&old), now.keys().cloned().collect());
     let objects: Vec<Objects> = serde_yaml::from_str(
         &std::fs::read_to_string(Path::new(TESTFILES).join("rerecorded/objects.yaml")).unwrap(),
