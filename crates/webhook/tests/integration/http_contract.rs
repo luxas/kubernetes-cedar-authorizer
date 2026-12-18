@@ -2,10 +2,17 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
+use std::path::Path;
+
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
 use kca_cases::sar::{self, Answer};
 use kca_symcc::cvc5;
+
+const CONDITIONAL_POLICIES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/testfiles/conditional.cedar"
+);
 
 #[test]
 fn healthz_answers_200() {
@@ -99,34 +106,60 @@ fn a_conditional_answer_is_a_conditions_map_only_for_a_client_that_handles_it() 
     assert_eq!(answer.status.denied, None, "{body}");
 }
 
-/// `/conditionsreview` answers the decision the conditions fail closed to, with the uid of the admission request.
+/// `/conditionsreview` evaluates the `cedar` conditions of the webhook's answer on the object of the admission
+/// request, and answers with the uid of the admission request. A decision with a condition the webhook did not
+/// write gets the failure decision of its map (NoOpinion without a Deny condition).
 #[test]
-fn a_conditions_review_is_answered_with_the_failure_decision() {
-    let server = server::Server::start(&[]);
-    let review = |lists: serde_json::Value| {
+fn a_conditions_review_evaluates_the_conditions_on_the_object() {
+    cvc5::require_cvc5();
+    let server = server::Server::start_with(
+        Path::new(server::SCHEMA),
+        Path::new(CONDITIONAL_POLICIES),
+        &[],
+    );
+    let (code, body) = post_conditional_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("e2e-w1".into()),
+            groups: Some(vec!["writers".into()]),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("create".into()),
+                version: Some("v1".into()),
+                resource: Some("secrets".into()),
+                namespace: Some("e2e-ns".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 200, "{body}");
+    let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let decision = &answer["status"]["conditionalDecision"];
+    let review = |decision: &serde_json::Value, secret_type: &str| {
         serde_json::json!({
             "apiVersion": "authorization.k8s.io/v1alpha1",
             "kind": "AuthorizationConditionsReview",
             "request": {
-                "decision": {"type": "ConditionsMap", "conditionsMap": lists},
-                "admissionRequest": {"uid": "u-1"}
+                "decision": decision,
+                "admissionRequest": {
+                    "uid": "u-1",
+                    "resource": {"group": "", "version": "v1", "resource": "secrets"},
+                    "namespace": "e2e-ns", "operation": "CREATE",
+                    "userInfo": {"username": "e2e-w1", "groups": ["writers"]},
+                    "object": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "s"}, "type": secret_type}
+                }
             }
         })
         .to_string()
     };
-    let condition =
-        serde_json::json!([{"id": "kubernetes.cedarpolicy.com/policy0", "condition": "c"}]);
-    for (lists, want) in [
-        (
-            serde_json::json!({"allowConditions": condition}),
-            "NoOpinion",
-        ),
-        (
-            serde_json::json!({"allowConditions": condition, "denyConditions": condition}),
-            "Deny",
-        ),
+    let not_written = serde_json::json!({"type": "ConditionsMap", "conditionsMap": {"allowConditions": [
+        {"id": "kubernetes.cedarpolicy.com/policy0", "condition": "c"}]}});
+    for (decision, secret_type, want) in [
+        (decision, "Opaque", "Allow"),
+        (decision, "kubernetes.io/basic-auth", "NoOpinion"),
+        (&not_written, "Opaque", "NoOpinion"),
     ] {
-        let (code, body) = server.post("/conditionsreview", &review(lists));
+        let (code, body) = server.post("/conditionsreview", &review(decision, secret_type));
         assert_eq!(code, 200, "{body}");
         let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(answer["kind"], "AuthorizationConditionsReview", "{body}");
