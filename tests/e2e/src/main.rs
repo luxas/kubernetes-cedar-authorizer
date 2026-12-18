@@ -2,8 +2,10 @@
 //!
 //! The case files are tests/testfiles/<name>.yaml, shared with the integration tests (see `kca_cases::case`; how a
 //! case runs on kind is in `cases.rs`). A file runs against the policy set <name>.cedar beside it, and the webhook is
-//! restarted once per policy set. A case with `status: pending` is not run and needs a `reason`; it is listed in the
-//! summary and never counted as passed.
+//! restarted once per policy set. A file with a schema of its own runs only when that schema is the generated
+//! one with `namespaceMetadata` (`namespace_metadata: true`), and only with `--response-type cedar`: the CEL writer
+//! names no variable of a ValidatingAdmissionPolicy for `resource.namespaceMetadata`. A case with
+//! `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted as passed.
 //!
 //! Exit codes: 0 every live case passed, 1 a live case failed, 2 setup error.
 
@@ -90,9 +92,13 @@ async fn run(args: Args) -> Result<u8> {
         paths
     };
     let all = load_files(&paths).map_err(anyhow::Error::msg)?;
-    // A file with a schema of its own (the fixture `simple`) cannot run against the generated schema of the cluster.
-    let (sets, own_schema): (Vec<_>, Vec<_>) =
-        all.into_iter().partition(|s| s.schema_file.is_none());
+    // A file with a schema of its own (the fixture `simple`) does not fit the cluster, unless that schema is the
+    // generated one with namespaceMetadata.
+    // shortcut: such a file needs cedar conditions; drop the response-type test when CEL leaves.
+    let cedar = args.response_type == "cedar";
+    let (sets, own_schema): (Vec<_>, Vec<_>) = all
+        .into_iter()
+        .partition(|s| s.schema_file.is_none() || (s.namespace_metadata && cedar));
     let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
     let live = cases.iter().filter(|c| c.status == Status::Run).count();
     let pending: Vec<_> = cases
@@ -100,7 +106,7 @@ async fn run(args: Args) -> Result<u8> {
         .filter(|c| c.status == Status::Pending)
         .collect();
     println!(
-        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own): {}",
+        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own, or namespaceMetadata under cel): {}",
         cases.len(),
         sets.len(),
         pending.len(),
@@ -191,7 +197,8 @@ async fn execute(
         if set.runnable().next().is_none() {
             continue;
         }
-        cl.set_policies(&set.policy_file).await?;
+        cl.set_policies(&set.policy_file, set.schema_file.as_deref())
+            .await?;
         for _ in 0..args.repeat {
             for c in set.runnable() {
                 let msg = run_case(&a, c, args.response_type == "cedar").await?;

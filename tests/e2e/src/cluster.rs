@@ -3,7 +3,9 @@
 //! The cluster runs the kind node image of Kubernetes v1.38.0-rc.0, built from the release tarball (make
 //! node-image, `localdev/versions.env`). The webhook runs as a static pod and answers the API server's
 //! SubjectAccessReviews on https://127.0.0.1:8443/authorize and its AuthorizationConditionsReviews on
-//! https://127.0.0.1:8443/conditionsreview.
+//! https://127.0.0.1:8443/conditionsreview. At a conditions review that needs it, the webhook reads the Namespace
+//! of the write from the API server, as the user `system:authorizer:kubernetes-cedar-authorizer`, with the
+//! kubeconfig `WEBHOOK_CREDENTIAL` and the RBAC objects of the local flow (`localdev/webhook-rbac.yaml`).
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -19,6 +21,8 @@ use tokio::process::Command;
 const NODE_DIR: &str = "/kca";
 const MANIFEST: &str = "/etc/kubernetes/manifests/cedar-authorizer-webhook.json";
 const PARKED: &str = "/root/cedar-authorizer-webhook.json";
+/// The kubeconfig of the webhook as a client of the API server, in `NODE_DIR`.
+const WEBHOOK_CREDENTIAL: &str = "webhook-credential.yaml";
 
 pub struct Output {
     pub ok: bool,
@@ -328,6 +332,7 @@ impl Cluster {
             &kind_env,
         )
         .await?;
+        self.webhook_credential().await?;
         let env = BTreeMap::from([
             ("TLS_CERT_PATH", format!("{NODE_DIR}/certs/server.crt")),
             ("TLS_KEY_PATH", format!("{NODE_DIR}/certs/server.key")),
@@ -337,6 +342,7 @@ impl Cluster {
             ),
             ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
             ("AUTHORIZATION_RESPONSE_TYPE", self.response_type.clone()),
+            ("KUBECONFIG", format!("{NODE_DIR}/{WEBHOOK_CREDENTIAL}")),
             ("PORT", "8443".to_string()),
         ]);
         let manifest = self.workdir.join("webhook-pod.json");
@@ -353,6 +359,46 @@ impl Cluster {
         )
         .await?;
         self.wait_webhook(240).await
+    }
+
+    /// The webhook's credential, as the local flow makes it (Makefile, `make kind`): a kubeconfig of the user
+    /// `system:authorizer:kubernetes-cedar-authorizer` from kubeadm, and the RBAC objects that let it get Namespaces.
+    async fn webhook_credential(&self) -> Result<()> {
+        let make = format!(
+            "kubeadm kubeconfig user --org system:authorizers \
+             --client-name system:authorizer:kubernetes-cedar-authorizer --validity-period 48h \
+             > {NODE_DIR}/{WEBHOOK_CREDENTIAL} && chmod 644 {NODE_DIR}/{WEBHOOK_CREDENTIAL}"
+        );
+        sh(
+            &["docker", "exec", &self.node, "sh", "-c", &make],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        std::fs::write(
+            self.hostdir.join("webhook-rbac.yaml"),
+            include_str!("../../../localdev/webhook-rbac.yaml"),
+        )?;
+        let rbac = format!("{NODE_DIR}/webhook-rbac.yaml");
+        sh(
+            &[
+                "docker",
+                "exec",
+                &self.node,
+                "kubectl",
+                "--kubeconfig",
+                "/etc/kubernetes/admin.conf",
+                "apply",
+                "-f",
+                &rbac,
+            ],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        Ok(())
     }
 
     /// The body of the answer to a request that the node makes to the webhook, None when it did not answer.
@@ -395,9 +441,18 @@ impl Cluster {
         bail!("the webhook did not become ready on https://127.0.0.1:8443/readyz inside the node")
     }
 
-    /// Loads another policy set: the webhook reads its policies once at start, so it is restarted.
-    pub async fn set_policies(&mut self, policy_file: &Path) -> Result<()> {
+    /// Loads another policy set, with the schema of its own or the generated one: the webhook reads them once at
+    /// start, so it is restarted.
+    pub async fn set_policies(
+        &mut self,
+        policy_file: &Path,
+        schema_file: Option<&Path>,
+    ) -> Result<()> {
         std::fs::copy(policy_file, self.hostdir.join("policy.cedar"))?;
+        std::fs::copy(
+            schema_file.unwrap_or(&self.schema_file),
+            self.hostdir.join("schema.cedarschema"),
+        )?;
         sh(
             &["docker", "exec", &self.node, "mv", MANIFEST, PARKED],
             true,

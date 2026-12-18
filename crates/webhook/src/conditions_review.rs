@@ -5,17 +5,19 @@
 //! evaluates them itself.
 //!
 //! The webhook evaluates the `cedar` conditions it wrote at authorization on the object of the admission request
-//! (`CedarKubeAuthorizer::evaluate_conditions`), and answers Allow, Deny or NoOpinion.
+//! (`CedarKubeAuthorizer::evaluate_conditions`), with the Namespace of the write when they need it
+//! (`namespaces.rs`), and answers Allow, Deny or NoOpinion.
 
 use std::sync::Arc;
 
 use axum::{extract::Json, extract::State, http::StatusCode};
 use kca_core::k8s_authorizer::{AuthorizationConditionsResponse, AuthorizationConditionsReview};
 
+use crate::namespaces::Namespaces;
 use crate::CedarKubeAuthorizer;
 
 pub async fn conditions_review_handler(
-    State(authorizer): State<Arc<CedarKubeAuthorizer>>,
+    State((authorizer, namespaces)): State<(Arc<CedarKubeAuthorizer>, Arc<Namespaces>)>,
     Json(review): Json<AuthorizationConditionsReview>,
 ) -> Result<Json<AuthorizationConditionsReview>, (StatusCode, &'static str)> {
     let request = review.request.ok_or((
@@ -23,7 +25,9 @@ pub async fn conditions_review_handler(
         "an AuthorizationConditionsReview without a request",
     ))?;
     let admission = request.admission_request.as_ref();
-    let decision = authorizer.evaluate_conditions(&request.decision, admission);
+    let decision = authorizer
+        .evaluate_conditions(&request.decision, admission, namespaces.as_ref())
+        .await;
     Ok(Json(AuthorizationConditionsReview {
         api_version: review.api_version,
         kind: review.kind,

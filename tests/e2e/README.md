@@ -22,16 +22,22 @@ runs its own unit tests; the case files are checked by `cargo test` in `tests/ca
   The two runs check the same cases, each against the case's conditions of its response type. The CI workflow in
   this tree runs `cel` only; a workflow that runs both is pending until it is pushed.
 - A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
-  decision this webhook did not write) is answered with an `evaluationError`; the API server then fails the write
-  with HTTP 500, not 403.
+  decision this webhook did not write, a Namespace it cannot read) is answered with an `evaluationError`; the API
+  server then fails the write with HTTP 500, not 403.
+- At a conditions review whose conditions read the Namespace of the write, the webhook reads it from the API server
+  as `system:authorizer:kubernetes-cedar-authorizer`: the harness makes that user's kubeconfig with
+  `kubeadm kubeconfig user`, applies `localdev/webhook-rbac.yaml` (`get` on `namespaces`) and sets `KUBECONFIG` in the
+  static pod, as `make kind` does.
 - Only users named `e2e-*` reach the webhook (`matchConditions`); `failurePolicy` is `Deny`. The control
   plane never depends on it.
 - The schema is `localdev/mount/e2e.cedarschema`. The cases are shared with the integration tests and sit with the
   policies in `tests/testfiles/` (see its README for the format): the cases in `<name>.yaml` run against the policy set
   `<name>.cedar` beside them (`subresource` holds the cases of the subresource lookups against the generated schema).
-  The webhook reads its policies once at start, so it is restarted once per set (seven sets). A file with a
+  The webhook reads its policies once at start, so it is restarted once per set. A file with a
   `<name>.cedarschema` beside it (`simple`, 41 cases) needs a schema of its own and runs only in the integration tests;
-  the harness lists it and does not run it.
+  the harness lists it and does not run it. `namespace` (2 cases) runs against the generated schema with
+  `namespaceMetadata`, with `--response-type cedar` only: its CEL condition reads `resource.namespaceMetadata`, which
+  is no variable of a ValidatingAdmissionPolicy.
 - Every case sends its SubjectAccessReview to the API server and must get the case's `answer` (a conditional answer shows
   as no opinion there, and is checked in the same review sent with `spec.authorizationOptions`, whose
   `status.conditionalDecision` has the `ConditionsMap` of the webhook). A case with a `request`

@@ -1671,6 +1671,7 @@ dependencies = [
  "kca-cases",
  "kca-core",
  "kca-symcc",
+ "kube",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",

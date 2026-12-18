@@ -17,7 +17,7 @@ pub use conditions::ConditionFormat;
 pub use fork::construct_exprs_extended_has;
 
 pub use err::*;
-pub use input::{ConcreteInput, DetailedDecision, Residuals};
+pub use input::{reads_the_namespace, ConcreteInput, DetailedDecision, Residuals};
 pub use policyset::PolicySet;
 pub use resource_types::{ObjectVersions, RequestKind, ResourceType};
 pub use schema::ActionCapability;
