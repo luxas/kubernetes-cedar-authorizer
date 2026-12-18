@@ -26,8 +26,8 @@ use super::resource_types::referenced_name;
 const NUMERIC_STRING_TYPES: [&str; 2] = ["meta::V1IntOrString", "meta::V1Quantity"];
 
 /// Where the schema declares an int-or-string or a quantity: the attributes of an entity type (by their path below
-/// it, through the records written in the entity type) and the entity types whose tags are one. Read once from the
-/// schema, since its resolved types no longer tell these strings from the others.
+/// it, through the records and sets written in the entity type) and the entity types whose tags are one. Read once
+/// from the schema, since its resolved types no longer tell these strings from the others.
 /// shortcut: a record common type is not looked into; the generated schema declares these fields on entity types.
 #[derive(Clone, Debug, Default)]
 pub(super) struct NumericStrings {
@@ -55,18 +55,26 @@ impl NumericStrings {
                 }
                 let mut pending = vec![(&standard.shape.0, Vec::new())];
                 while let Some((ty, path)) = pending.pop() {
-                    if is_numeric(ty) {
-                        numeric.attributes.insert((name.clone(), path));
-                    } else if let json_schema::Type::Type {
-                        ty: TypeVariant::Record(record),
-                        ..
-                    } = ty
-                    {
-                        for (attribute, declared) in &record.attributes {
-                            let mut path = path.clone();
-                            path.push(attribute.to_string());
-                            pending.push((&declared.ty, path));
+                    match ty {
+                        _ if is_numeric(ty) => {
+                            numeric.attributes.insert((name.clone(), path));
                         }
+                        json_schema::Type::Type {
+                            ty: TypeVariant::Record(record),
+                            ..
+                        } => {
+                            for (attribute, declared) in &record.attributes {
+                                let mut path = path.clone();
+                                path.push(attribute.to_string());
+                                pending.push((&declared.ty, path));
+                            }
+                        }
+                        // The elements of a set have the path of the set (`Set<meta::V1Quantity>`).
+                        json_schema::Type::Type {
+                            ty: TypeVariant::Set { element },
+                            ..
+                        } => pending.push((element, path)),
+                        _ => {}
                     }
                 }
             }
@@ -368,7 +376,8 @@ mod tests {
   type V1Quantity = String;
   entity StringToV1QuantityMap = { "keys": Set<String> } tags V1Quantity;
 }
-entity Port = { "name"?: String, "targetPort"?: meta::V1IntOrString, "limits"?: meta::StringToV1QuantityMap };"#,
+entity Port = { "name"?: String, "targetPort"?: meta::V1IntOrString, "limits"?: meta::StringToV1QuantityMap,
+               "validValues"?: Set<meta::V1Quantity>, "names"?: Set<String> };"#,
             SchemaFormat::Cedar,
         )
         .unwrap();
@@ -400,6 +409,9 @@ entity Port = { "name"?: String, "targetPort"?: meta::V1IntOrString, "limits"?: 
             .find(|c| c["uid"]["type"] == "meta::StringToV1QuantityMap")
             .unwrap();
         assert_eq!(limits["tags"]["cpu"], "1.5");
+        let (_, children) = port(json!({"validValues": [1, "2Gi"]})).unwrap();
+        assert_eq!(children[0]["attrs"]["validValues"], json!(["1", "2Gi"]));
+        assert!(port(json!({"names": [1]})).is_err());
         let (_, children) = port(json!({"targetPort": "http"})).unwrap();
         assert_eq!(children[0]["attrs"]["targetPort"], "http");
         assert!(port(json!({"name": 8080})).is_err());
