@@ -9,12 +9,12 @@ work=${PARITY_WORKDIR:-tests/parity/.work}
 mkdir -p "${work}"
 work=$(cd "${work}" && pwd)
 
-# The base commit, in a worktree of its own. Its target directory is kept between runs.
-git worktree remove --force "${work}/base" 2> /dev/null || true
-git worktree prune
-git worktree add --detach --force "${work}/base" "${base}" > /dev/null
-trap 'git worktree remove --force "${work}/base"' EXIT
-(cd "${work}/base" && CARGO_TARGET_DIR="${work}/base-target" \
+# The base commit, in a worktree of its own with a name of its own, so that two runs on one repository do not
+# remove each other's worktree. Its target directory is kept between runs of one work directory.
+tree=$(mktemp -d "${work}/base.XXXXXX")
+git worktree add --detach --force "${tree}" "${base}" > /dev/null
+trap 'git worktree remove --force "${tree}"' EXIT
+(cd "${tree}" && CARGO_TARGET_DIR="${work}/base-target" \
     cargo build --locked --bin kubernetes-cedar-authorizer)
 cp "${work}/base-target/debug/kubernetes-cedar-authorizer" "${work}/base-binary"
 
