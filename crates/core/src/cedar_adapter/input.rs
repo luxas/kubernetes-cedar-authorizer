@@ -440,6 +440,51 @@ mod tests {
         ));
     }
 
+    /// A known entity has known ancestors, and the schemas declare none: `principal in` another entity is false.
+    /// This is the one answer the move to this Cedar changes on purpose. Before, the ancestors of a known entity
+    /// were unknown, and such a policy was a condition on a generated id that the API server cannot resolve.
+    #[test]
+    fn a_known_user_is_in_no_other_entity() {
+        for policy in [
+            r#"permit(principal is k8s::User, action, resource) when { principal in k8s::User::"someone-else" };"#,
+            r#"permit(principal in k8s::User::"someone-else", action, resource);"#,
+        ] {
+            assert!(
+                matches!(decide(policy, user(None)), DetailedDecision::NoOpinion),
+                "{policy}"
+            );
+        }
+    }
+
+    /// A permit whose evaluation errors (an overflow) is an error of the request: it neither allows nor is dropped.
+    #[test]
+    fn a_permit_that_errors_is_an_error() {
+        let policies = policies(
+            "permit(principal is k8s::User, action, resource) when { 9223372036854775807 + 1 > 0 };",
+        );
+        assert!(policies
+            .evaluate(&get(user(None), healthz()), RequestKind::NonResource)
+            .is_err());
+    }
+
+    /// A residual permit that is false whatever its unknowns are does not allow and is no condition.
+    #[test]
+    fn a_residual_permit_that_folds_to_false_is_no_opinion() {
+        let policies = policies(
+            r#"permit(principal, action == k8s::nonresource::Action::"get", resource)
+when { if resource.path == "/a" then false else false };"#,
+        );
+        assert!(matches!(
+            policies
+                .evaluate(
+                    &get(user(None), Attr::UnknownString),
+                    RequestKind::NonResource
+                )
+                .unwrap(),
+            DetailedDecision::NoOpinion
+        ));
+    }
+
     /// The `extra` of a user is a map entity: `hasTag` and `getTag` read its keys and values.
     #[test]
     fn a_policy_reads_the_extra_of_the_user() {

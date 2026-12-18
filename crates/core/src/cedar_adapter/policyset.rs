@@ -377,6 +377,12 @@ mod test {
             load(extension_call),
             Err(SchemaError::PolicyCouldError(_))
         ));
+        // Also inside a `has` of a path (`ExtHasAttr`).
+        let in_a_path = r#"forbid(principal, action, resource) when { (if 1 + 1 == 2 then resource else resource) has stored.v1 };"#;
+        assert!(matches!(
+            load(in_a_path),
+            Err(SchemaError::PolicyCouldError(_))
+        ));
         assert!(load(r#"permit(principal, action, resource) when { 1 + 1 == 2 };"#).is_ok());
         assert!(
             load(r#"forbid(principal, action, resource) when { principal has username };"#).is_ok()
@@ -406,6 +412,13 @@ mod test {
 
         assert!(matches!(
             load(r#"permit(principal, action, resource) when { resource is k8s::Resource };"#),
+            Err(SchemaError::IsK8sResourceDisallowed(_))
+        ));
+        // Also inside a `has` of a path (`ExtHasAttr`).
+        assert!(matches!(
+            load(
+                r#"permit(principal, action, resource) when { (if resource is k8s::Resource then resource else resource) has stored.v1 };"#
+            ),
             Err(SchemaError::IsK8sResourceDisallowed(_))
         ));
     }
