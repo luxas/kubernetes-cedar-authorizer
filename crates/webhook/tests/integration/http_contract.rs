@@ -333,3 +333,45 @@ when { principal.username == "e2e-writer" &&
         "{body}"
     );
 }
+
+/// A deployment that still asks for CEL conditions is refused at start, with an error that says why.
+#[test]
+fn a_cel_response_type_is_refused_at_start() {
+    // an empty value too
+    for value in ["cel", ""] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kubernetes-cedar-authorizer"))
+            .env("AUTHORIZATION_RESPONSE_TYPE", value)
+            .env("CEDAR_SCHEMA_FILE", "/nonexistent.cedarschema")
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{value:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("CEL conditions were removed"),
+            "{value:?}: {stdout}"
+        );
+    }
+}
+
+/// `cedar`, in any letter case, and no value at all pass the check of the response type: the binary goes on and fails
+/// only later, at the schema file that does not exist.
+#[test]
+fn the_cedar_response_type_and_none_are_accepted_at_start() {
+    for value in [Some("cedar"), Some("CEDAR"), Some("Cedar"), None] {
+        let mut command =
+            std::process::Command::new(env!("CARGO_BIN_EXE_kubernetes-cedar-authorizer"));
+        command.env("CEDAR_SCHEMA_FILE", "/nonexistent.cedarschema");
+        match value {
+            Some(value) => command.env("AUTHORIZATION_RESPONSE_TYPE", value),
+            None => command.env_remove("AUTHORIZATION_RESPONSE_TYPE"),
+        };
+        let output = command.output().unwrap();
+        assert!(!output.status.success(), "{value:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("Setup failed"), "{value:?}: {stdout}");
+        assert!(
+            !stdout.contains("CEL conditions were removed"),
+            "{value:?}: {stdout}"
+        );
+    }
+}
