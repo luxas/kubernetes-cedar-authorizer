@@ -51,10 +51,6 @@ impl Residuals {
         format.write(&self.policies, &self.unknowns)
     }
 
-    pub fn policies(&self) -> &PolicySet {
-        &self.policies
-    }
-
     /// The id that stands for each unknown, by its path (for example `resource.stored.v1`).
     pub fn unknowns(&self) -> &HashMap<String, EntityUID> {
         &self.unknowns
@@ -96,9 +92,9 @@ impl PolicySet {
         let schema = self.schema();
 
         let mut principal = Encoder::new(HashSet::new());
-        let principal_entity_uid = principal.entity(&input.principal, true)?;
+        let principal_entity_uid = principal.entity(&input.principal)?;
         let mut resource = Encoder::new(schema.rewritten_attributes(kind));
-        let resource_entity_uid = resource.entity(&input.resource, true)?;
+        let resource_entity_uid = resource.entity(&input.resource)?;
 
         let code_schema = cedar_policy_core::validator::CoreSchema::new(schema.as_ref().as_ref());
         let action_entity = PartialEntity {
@@ -107,7 +103,7 @@ impl PolicySet {
             ancestors: Some(
                 code_schema
                     .action(&action_entity_uid)
-                    .expect("INVARIANT: action existence in the schema is checked in is_authorized")
+                    .ok_or_else(|| AuthorizerError::UnsupportedVerb(input.action.clone()))?
                     .ancestors()
                     .cloned()
                     .collect(),
@@ -147,9 +143,8 @@ impl PolicySet {
             super::residual::Decided::Conditional(policies) => {
                 DetailedDecision::Conditional(Box::new(Residuals {
                     policies,
-                    unknowns: prefixed("principal", principal.unknowns)
-                        .chain(prefixed("resource", resource.unknowns))
-                        .collect(),
+                    // The principal's attributes are all known, or all unknown without a path (any user).
+                    unknowns: prefixed("resource", resource.unknowns).collect(),
                     principal_type: principal_entity_uid.entity_type().clone(),
                     action: action_entity_uid,
                     resource_type: resource_entity_uid.entity_type().clone(),
@@ -176,7 +171,8 @@ impl Encoder {
         }
     }
 
-    fn entity(&mut self, data: &EntityData, top_level: bool) -> Result<EntityUID, AuthorizerError> {
+    /// The top-level entity of `data`.
+    fn entity(&mut self, data: &EntityData) -> Result<EntityUID, AuthorizerError> {
         let attrs = data
             .attrs
             .as_ref()
@@ -184,7 +180,7 @@ impl Encoder {
                 attrs
                     .iter()
                     .map(|(key, value)| {
-                        let rewritten = top_level && self.rewritten.contains(key.as_str());
+                        let rewritten = self.rewritten.contains(key.as_str());
                         Ok((key.to_smolstr(), self.value(key, value, rewritten)?))
                     })
                     .collect::<Result<BTreeMap<_, _>, AuthorizerError>>()
@@ -332,5 +328,128 @@ fn debug_entity(entity: &PartialEntity) {
             Err(e) => println!("Error: {e:?}"),
         },
         Err(e) => println!("Error: {e:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use super::DetailedDecision;
+    use crate::cedar_adapter::{PolicySet, RequestKind, Schema, SchemaFormat};
+    use crate::k8s_authorizer::AuthorizerError;
+    use crate::partial_input::{Attr, EntityData, PartialInput};
+
+    fn policies(text: &str) -> PolicySet {
+        let schema = Schema::parse(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        PolicySet::from_str(text, Arc::new(schema)).unwrap()
+    }
+
+    fn user(extra: &[(&str, &[&str])]) -> EntityData {
+        EntityData::new(
+            "k8s::User",
+            [
+                ("username", Attr::String("lucas".to_string())),
+                ("groups", Attr::StringSet(Default::default())),
+                (
+                    "extra",
+                    Attr::StringSetMap(
+                        extra
+                            .iter()
+                            .map(|(k, v)| {
+                                (k.to_string(), v.iter().map(|s| s.to_string()).collect())
+                            })
+                            .collect::<BTreeMap<_, _>>(),
+                    ),
+                ),
+            ],
+        )
+    }
+
+    fn get(principal: EntityData, path: Attr) -> PartialInput {
+        PartialInput {
+            principal,
+            action: "get".to_string(),
+            resource: EntityData::new("k8s::nonresource::NonResourceURL", [("path", path)]),
+        }
+    }
+
+    fn healthz() -> Attr {
+        Attr::String("/healthz".to_string())
+    }
+
+    /// The `extra` of a user is a map entity: `hasTag` and `getTag` read its keys and values.
+    #[test]
+    fn a_policy_reads_the_extra_of_the_user() {
+        let policies = policies(
+            r#"permit(principal is k8s::User, action == k8s::nonresource::Action::"get", resource)
+when { principal.extra.hasTag("scopes") && principal.extra.getTag("scopes").contains("a") };"#,
+        );
+        let decide = |extra: &[(&str, &[&str])]| {
+            policies
+                .evaluate(&get(user(extra), healthz()), RequestKind::NonResource)
+                .unwrap()
+        };
+        assert!(matches!(
+            decide(&[("scopes", &["b", "a"])]),
+            DetailedDecision::Allow(_)
+        ));
+        assert!(matches!(
+            decide(&[("scopes", &["b"])]),
+            DetailedDecision::NoOpinion
+        ));
+        assert!(matches!(
+            decide(&[("other", &["a"])]),
+            DetailedDecision::NoOpinion
+        ));
+        assert!(matches!(decide(&[]), DetailedDecision::NoOpinion));
+    }
+
+    /// The residuals carry the types of the request, as the symbolic compiler needs them.
+    #[test]
+    fn the_residuals_carry_the_types_of_the_request() {
+        let policies = policies(
+            r#"permit(principal, action == k8s::nonresource::Action::"get", resource)
+when { resource.path == "/healthz" };"#,
+        );
+        let DetailedDecision::Conditional(residuals) = policies
+            .evaluate(
+                &get(user(&[]), Attr::UnknownString),
+                RequestKind::NonResource,
+            )
+            .unwrap()
+        else {
+            panic!("a request for any path is conditional on the path");
+        };
+        let env = residuals.request_env();
+        assert_eq!(env.principal().to_string(), "k8s::User");
+        assert_eq!(
+            env.action().to_string(),
+            r#"k8s::nonresource::Action::"get""#
+        );
+        assert_eq!(
+            env.resource().to_string(),
+            "k8s::nonresource::NonResourceURL"
+        );
+        assert_eq!(
+            residuals.unknowns().keys().collect::<Vec<_>>(),
+            vec!["resource.path"]
+        );
+    }
+
+    /// An action the schema does not have is an error of the request, not a panic.
+    #[test]
+    fn an_action_the_schema_does_not_have_is_an_error() {
+        let mut input = get(user(&[]), healthz());
+        input.action = "nosuchverb".to_string();
+        assert!(matches!(
+            policies("").evaluate(&input, RequestKind::NonResource),
+            Err(AuthorizerError::UnsupportedVerb(verb)) if verb == "nosuchverb"
+        ));
     }
 }
