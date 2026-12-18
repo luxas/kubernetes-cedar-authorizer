@@ -17,7 +17,7 @@ use crate::names::{
 };
 use crate::namespaces::NamespaceSource;
 use crate::partial_input::{Attr, EntityData, PartialInput};
-use crate::selector::{OpenRead, Selection, SelectorCheck};
+use crate::selector::{OpenRead, QueryAnswer, Selection, SelectorCheck};
 
 // TODO: When the k8s API server turns an update or patch into a create; it uses the authorizer to check whether the
 // create is allowed (unconditionally). It means that for a patch that is turned into a create:
@@ -259,9 +259,20 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                     );
                 }
             }
-            // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
-            // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
-            StarWildcardStringSelector::Any => (),
+            // If the apiVersion is an any match, resource.request and resource.namespaceMetadata are nil, but unlike
+            // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The stored
+            // object of a read has its metadata, which is beside the versions and the same in each: it still narrows
+            // what the read selects.
+            StarWildcardStringSelector::Any => {
+                if let (Some(stored), true) = (
+                    &stored,
+                    action_capability.supports_selectors(resource_attrs),
+                ) {
+                    if let Some(stored) = metadata_only(stored, kind.as_deref())? {
+                        resource.set("stored", stored);
+                    }
+                }
+            }
         }
 
         Ok((resource, Some(has_namespace)))
@@ -328,7 +339,7 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         _ => None,
                     };*/
 
-                    match self
+                    let answers = self
                         .selector_check
                         .all_selected_authorized(
                             self.policies.schema_ref(),
@@ -339,55 +350,37 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                                     label_selector: resource_attrs.label_selector.as_ref(),
                                     api_version: &resource_attrs.api_version,
                                     namespace_scoped: namespace_scoped.unwrap_or(true),
+                                    name: &resource_attrs.name,
+                                    namespace: &resource_attrs.namespace,
                                 },
                             },
                         )
-                        .await?
-                    {
-                        // TODO: Fill in these, although we don't know exactly which allow policy fired.
-                        // I guess we need an enum of e.g. "All" and "Some"
-                        true => DetailedDecision::Allow(vec![PolicyId::from(
-                            "conditional_authorization",
-                        )]),
-                        // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
-                        // We would need to split SymCC execution into two parts through the following equalities:
-                        // objectSelected(o) => isAuthorized(o)
-                        // objectSelected(o) => (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // !objectSelected(o) || (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // (!objectSelected(o) || !(deny1 || deny2 || ...)) && (!objectSelected(o) || (allow1 || allow2 || ...))
-                        // (objectSelected(o) => !(deny1 || deny2 || ...)) && (objectSelected(o) => (allow1 || allow2 || ...))
-                        false => {
-                            // Returning the conditional response is sound to do as long as the Cedar authorizer only can return NoOpinion responses
-                            // (as a conditional response is basically a NoOpinion with some extra data). However, some care might need to be taken
-                            // on the Kubernetes side to be able to include the conditions in the SAR reason.
-                            // If Cedar can start returning "actual" Deny responses in the future, then this would need to be changed.
-                            // Most likely, we'd make it valid to return a Deny response with conditions (that are added to the SAR reason).
-                            // In that case, there would need to be three SymCC executions, by splitting isAuthorized(o) into three (not two as above) parts:
-                            // objectSelected(o) => isAuthorized(o)
-                            // objectSelected(o) => (
-                            //   !(deny_shortcircuit1 || deny_shortcircuit2 || ...) &&
-                            //   !(deny_noopinion1 || deny_noopinion2 || ...) &&
-                            //   (allow1 || allow2 || ...)
-                            // )
-                            // (objectSelected(o) => !(deny_shortcircuit1 || deny_shortcircuit2 || ...)) &&
-                            // (objectSelected(o) => !(deny_noopinion1 || deny_noopinion2 || ...)) &&
-                            // (objectSelected(o) => (allow1 || allow2 || ...))
-                            //
-                            // If the first SymCC execution is false => Deny with reason "At least one of deny1_shortcircuit, ..., or denyN_shortcircuit denied the request with short-circuiting"
-                            // If the second SymCC execution is false => NoOpinion with reason "At least one of deny1_noopinion, ..., or denyN_noopinion denied the request"
-                            // If the third SymCC execution is false => NoOpinion with reason "no allow policy matched the request"
-                            // If the third SymCC execution is true => Allow with reason "At least one of allow1, ..., or allowN allowed the request"
-                            // One needs to do some performance benchmarking to see how costly this added precision is.
-                            //
-                            // TODO: Add an end to end test for this.
-                            /*if let Some((condition, unknown_jsonpaths_to_uid)) = conditional_response_contents_if_not_authorized {
-                                DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
-                            } else*/
-                            {
-                                DetailedDecision::Deny(vec![PolicyId::from(
-                                    "conditional_authorization",
-                                )])
-                            }
+                        .await;
+                    // Allowed only when no forbid applies to a selected object and some permit holds for each. A read
+                    // the solver does not answer is an error of the request (HTTP 500): the API server's
+                    // failurePolicy decides, never Allow.
+                    // TODO: Name the policies, although we don't know exactly which allow policy fired, or which deny
+                    // policy applies.
+                    match answers {
+                        (QueryAnswer::Holds, QueryAnswer::Holds) => {
+                            DetailedDecision::Allow(vec![PolicyId::from(
+                                "conditional_authorization",
+                            )])
+                        }
+                        // Returning the conditional response would be sound as long as the Cedar authorizer only can
+                        // return NoOpinion responses (a conditional response is basically a NoOpinion with some extra
+                        // data). If Cedar can start returning "actual" Deny responses in the future, the forbid
+                        // question would tell a forbid that applies apart from no permit that holds.
+                        (QueryAnswer::Fails, _) | (QueryAnswer::Holds, QueryAnswer::Fails) => {
+                            DetailedDecision::Deny(vec![PolicyId::from(
+                                "conditional_authorization",
+                            )])
+                        }
+                        (QueryAnswer::NoAnswer, _)
+                        | (QueryAnswer::Holds, QueryAnswer::NoAnswer) => {
+                            return Err(AuthorizerError::Evaluation(
+                                "the solver gave no answer for the objects of the read".to_string(),
+                            ))
                         }
                     }
                 } else {
@@ -736,6 +729,30 @@ fn object(
     Ok(Attr::Record(fields))
 }
 
+/// The stored object of a read in any version: its kind and metadata, no typed version. None when the versions have no
+/// metadata.
+fn metadata_only(
+    versions: &ObjectVersions,
+    kind: Option<&str>,
+) -> Result<Option<Attr>, AuthorizerError> {
+    if !versions.has_metadata {
+        return Ok(None);
+    }
+    let kind = kind.ok_or_else(|| {
+        AuthorizerError::UnexpectedSchemaShape(
+            "schema should have kind annotation registered at GVR resource entity".to_string(),
+        )
+    })?;
+    Ok(Some(Attr::Record(BTreeMap::from([
+        ("apiVersion".to_string(), Attr::UnknownString),
+        ("kind".to_string(), Attr::String(kind.to_string())),
+        (
+            "metadata".to_string(),
+            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+        ),
+    ]))))
+}
+
 /// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
 fn api_group_version(api_group: &str, api_version: &str) -> String {
     if api_group.is_empty() {
@@ -759,7 +776,7 @@ mod builder_tests {
         RequestType, ResourceAttributes, StarWildcardStringSelector, UserInfo,
     };
     use crate::partial_input::{Attr, EntityData};
-    use crate::selector::{OpenRead, SelectorCheck};
+    use crate::selector::{OpenRead, QueryAnswer, SelectorCheck};
 
     /// The builder tests evaluate nothing.
     struct NoSelectorCheck;
@@ -769,7 +786,7 @@ mod builder_tests {
             &self,
             _schema: &Schema,
             _open: OpenRead<'_>,
-        ) -> Result<bool, AuthorizerError> {
+        ) -> (QueryAnswer, QueryAnswer) {
             unreachable!("the builder tests do not evaluate")
         }
     }
@@ -958,8 +975,9 @@ mod builder_tests {
         );
     }
 
+    /// A get is a read: it has the stored object, as a list has.
     #[test]
-    fn a_get_has_no_object_and_a_list_has_the_stored_object() {
+    fn a_get_and_a_list_have_the_stored_object() {
         let (get, _) = build(
             "get",
             &resource(Some(""), pods(), Some("ns1"), Some("p1"), Some("v1")),
@@ -973,6 +991,7 @@ mod builder_tests {
                     ("resourceCombined", string("pods")),
                     ("name", string("p1")),
                     ("namespace", string("ns1")),
+                    ("stored", pod_object()),
                 ]
             )
         );

@@ -70,7 +70,7 @@ fn the_looked_up_namespace_decides() {
 }
 
 /// A 404, a lookup that does not answer, and no credential: the failure decision, NoOpinion with the error. The
-/// lookup that does not answer ends at the webhook's timeout of 2s, below the 3s of the local flow's review.
+/// lookup that does not answer ends at the webhook's timeout of 2s, below the 10s of the review.
 #[test]
 fn a_failed_lookup_is_the_failure_decision() {
     cvc5::require_cvc5();

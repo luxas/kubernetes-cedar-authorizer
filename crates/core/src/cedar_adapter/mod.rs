@@ -5,15 +5,12 @@
 #[cfg(test)]
 mod conditions;
 mod err;
-mod fork;
 mod input;
 mod object;
 mod policyset;
 mod residual;
 mod resource_types;
 mod schema;
-
-pub use fork::construct_exprs_extended_has;
 
 pub use err::*;
 pub use input::{reads_the_namespace, ConcreteInput, DetailedDecision, Residuals};
