@@ -2,7 +2,9 @@
 # on each object with its text before the conditions named the request's paths (before-request-paths.yaml, where
 # the object is the entity <uuid1>) and with its text now (where the object is resource.<path>); the results must
 # be the same. Written by script from the case files: the bodies of the request, the object a setup step creates
-# (stored), or for the service account case a Namespace with the label, one without and one without labels.
+# (stored), or for the service account case a Namespace with the label, one without and one without labels; the
+# objects that hold each comparison of the conditions; and for each, the object with every value changed and the
+# map absent, so that each condition that is not always true is made both true and false.
 - file: condition-on-the-object-after-a-patch
   case: cond-update-configmap-request-object
   path: request.v1
@@ -11,6 +13,15 @@
       team: e2e-w11
   - data:
       team: other
+  - data:
+      team: '1'
+  - data:
+      team: e2e-w11-other
+  - {}
+  - data:
+      team: other-other
+  - data:
+      team: 1-other
 - file: condition-on-the-object-after-a-patch
   case: cond-patch-configmap-request-object
   path: request.v1
@@ -19,6 +30,15 @@
       team: e2e-w12
   - data:
       team: other
+  - data:
+      team: '1'
+  - data:
+      team: e2e-w12-other
+  - {}
+  - data:
+      team: other-other
+  - data:
+      team: 1-other
 - file: condition-on-the-request-object
   case: cond-create-secret-type
   path: request.v1
@@ -27,6 +47,11 @@
   - type: kubernetes.io/basic-auth
     stringData:
       username: u
+  - type: Opaque-other
+  - {}
+  - type: kubernetes.io/basic-auth-other
+    stringData:
+      username: u-other
 - file: condition-on-the-stored-object
   case: cond-update-stored-type
   path: stored.v1
@@ -35,6 +60,11 @@
   - type: kubernetes.io/basic-auth
     stringData:
       username: u
+  - type: Opaque-other
+  - {}
+  - type: kubernetes.io/basic-auth-other
+    stringData:
+      username: u-other
 - file: condition-on-the-stored-object
   case: cond-delete-stored-type
   path: stored.v1
@@ -43,6 +73,13 @@
   - type: kubernetes.io/basic-auth
     stringData:
       username: u
+  - type: kubernetes.io/basic-auth
+  - type: Opaque-other
+  - {}
+  - type: kubernetes.io/basic-auth-other
+    stringData:
+      username: u-other
+  - type: kubernetes.io/basic-auth-other
 - file: forbid-condition
   case: cond-create-configmap-data
   path: request.v1
@@ -53,12 +90,34 @@
       danger: '0'
   - data:
       danger: '1'
+  - data:
+      team: '1'
+  - data:
+      team: e2e-w8-other
+  - {}
+  - data:
+      danger: 0-other
+  - data:
+      danger: 1-other
+  - data:
+      team: 1-other
 - file: forbid-condition
   case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   path: request.v1
   objects:
   - data:
       danger: '1'
+  - data:
+      team: '1'
+  - data:
+      team: e2e-w10
+  - data:
+      danger: 1-other
+  - {}
+  - data:
+      team: 1-other
+  - data:
+      team: e2e-w10-other
 - file: forbid-condition
   case: cond-permit-that-is-true-beside-a-forbid-allowed
   path: request.v1
@@ -67,6 +126,11 @@
       safe: '1'
   - data:
       danger: '1'
+  - data:
+      safe: 1-other
+  - {}
+  - data:
+      danger: 1-other
 - file: owner-label-in-the-body-and-in-a-label-selector
   case: demo-configmap-create
   path: request.metadata
@@ -78,6 +142,22 @@
     labels:
       owner: bob
   - name: cm-nolabel
+  - labels:
+      owner: '1'
+  - labels:
+      owner: e2e-alice
+  - name: cm-own-other
+    labels:
+      owner: e2e-alice-other
+  - {}
+  - name: cm-bobs-other
+    labels:
+      owner: bob-other
+  - name: cm-nolabel-other
+  - labels:
+      owner: 1-other
+  - labels:
+      owner: e2e-alice-other
 - file: secret-type-in-the-body-and-in-a-field-selector
   case: demo-secret-create
   path: request.v1
@@ -86,3 +166,10 @@
     stringData:
       username: u
   - type: Opaque
+  - type: kubernetes.io/basic-auth
+  - type: kubernetes.io/basic-auth-other
+    stringData:
+      username: u-other
+  - {}
+  - type: Opaque-other
+  - type: kubernetes.io/basic-auth-other
