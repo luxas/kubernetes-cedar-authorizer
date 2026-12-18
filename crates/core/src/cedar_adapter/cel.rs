@@ -229,6 +229,16 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
             entity_uid_mapper,
         ),
         cedar_ast::ExprKind::HasAttr { expr, attr } => match request_path(expr) {
+            // `resource.request has v1`: whether the object is in that version, which only a request in any version
+            // (`*`) leaves open. Its conditions are reported, never enforced: the API server authorizes a write in
+            // one version, where partial evaluation knows it.
+            // shortcut: written as true; write the apiVersion test if such conditions are ever enforced.
+            Some(path)
+                if matches!(path.as_slice(), [r, o] if r == "resource" && (o == "request" || o == "stored"))
+                    && attr.starts_with('v') =>
+            {
+                Ok(CELExpression::new_unchecked("true".to_string()))
+            }
             Some(mut path) => {
                 path.push(attr.to_string());
                 Ok(CELExpression::new_unchecked(format!(

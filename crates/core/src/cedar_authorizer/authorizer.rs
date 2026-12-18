@@ -265,9 +265,19 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                     );
                 }
             }
-            // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
-            // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
-            StarWildcardStringSelector::Any => (),
+            // If the apiVersion is an any match, resource.namespaceMetadata and the stored object of a read are nil,
+            // but unlike the untyped case (k8s::Resource), the specific resource entity type is used (e.g.
+            // core::pods). The objects of a write are in one of the versions, which one is not known: each declared
+            // version may be there, so a forbid on the object of the write or on the stored object stays open.
+            StarWildcardStringSelector::Any => {
+                if let (Some(request), true) = (&request, action_capability.has_request_object()) {
+                    resource.set("request", object_in_any_version(request, kind.as_deref())?);
+                }
+                if let (Some(stored), true) = (&stored, action_capability.writes_a_stored_object())
+                {
+                    resource.set("stored", object_in_any_version(stored, kind.as_deref())?);
+                }
+            }
         }
 
         Ok((resource, Some(has_namespace)))
@@ -535,13 +545,44 @@ fn object(
         Attr::String(api_group_version.to_string()),
     );
     fields.insert("kind".to_string(), Attr::String(kind.to_string()));
-    // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists
-    // in the schema. Connect options (PodExecOptions) have no metadata.
-    if version.is_some() && versions.has_metadata {
+    // The metadata is shown in every version, declared or not, and the typed version only in a declared one: the
+    // version alone never denies. Connect options (PodExecOptions) have no metadata.
+    if versions.has_metadata {
         fields.insert(
             "metadata".to_string(),
             Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
         );
+    }
+    Ok(Attr::Record(fields))
+}
+
+/// An object of a write in any version (`*`), the object of the request or the stored one: its kind, an unknown `apiVersion`, the metadata where the versions
+/// have it, and each declared version as an attribute that may or may not be there.
+fn object_in_any_version(
+    versions: &ObjectVersions,
+    kind: Option<&str>,
+) -> Result<Attr, AuthorizerError> {
+    let kind = kind.ok_or_else(|| {
+        AuthorizerError::UnexpectedSchemaShape(
+            "schema should have kind annotation registered at GVR resource entity".to_string(),
+        )
+    })?;
+    let mut fields = BTreeMap::from([
+        ("apiVersion".to_string(), Attr::UnknownString),
+        ("kind".to_string(), Attr::String(kind.to_string())),
+    ]);
+    if versions.has_metadata {
+        fields.insert(
+            "metadata".to_string(),
+            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+        );
+    }
+    for (name, entity_type) in &versions.attributes {
+        // (`apiVersion` and `kind` are `Err`, no entity types; `metadata` is an entity type, and skipped because it is
+        // in the fields already: none of the three is a version)
+        if let (false, Ok(entity_type)) = (fields.contains_key(name), entity_type) {
+            fields.insert(name.clone(), Attr::MaybeUnknownEntity(entity_type.clone()));
+        }
     }
     Ok(Attr::Record(fields))
 }
@@ -842,8 +883,10 @@ mod builder_tests {
         assert_eq!(attrs["stored"], deployment);
     }
 
+    /// A version the type does not declare shows `apiVersion`, `kind` and `metadata`, and no typed version: the
+    /// version alone never denies.
     #[test]
-    fn a_version_the_type_does_not_declare_has_no_object_nor_metadata() {
+    fn a_version_the_type_does_not_declare_has_metadata_and_no_typed_object() {
         let (entity, _) = build(
             "create",
             &resource(Some(""), pods(), Some("ns1"), None, Some("v2")),
@@ -853,6 +896,7 @@ mod builder_tests {
             Attr::Record(BTreeMap::from([
                 ("apiVersion".to_string(), string("v2")),
                 ("kind".to_string(), string("Pod")),
+                ("metadata".to_string(), unknown("meta::V1ObjectMeta")),
             ]))
         );
     }
