@@ -73,7 +73,6 @@ impl Server {
                 .env("TLS_KEY_PATH", &key)
                 .env("CEDAR_SCHEMA_FILE", schema)
                 .env("CEDAR_POLICY_FILE", policies)
-                .env_remove("AUTHORIZATION_RESPONSE_TYPE")
                 .env_remove("KUBECONFIG")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());

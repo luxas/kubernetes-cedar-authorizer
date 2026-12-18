@@ -45,8 +45,6 @@ permit (
 };
 
 // temporary hack to get around slow authorization on reads. 
-// The CEL environment is slow to create on each request and times out on
-// internal CRD list requests.
 permit (
     principal is k8s::User,
     action == k8s::Action::"list",

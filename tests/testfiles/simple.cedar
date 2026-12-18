@@ -53,11 +53,6 @@ when
     resource.namespaceMetadata.labels.getTag("serviceaccounts-allowed") == "true"
 };
 
-// CEL condition:
-// has(namespaceObject.labels) &&
-// has(namespaceObject.labels["serviceaccounts-allowed"]) &&
-// namespaceObject.labels["serviceaccounts-allowed"] == "true"
-
 permit (
     principal is k8s::Node,
     action in [k8s::Action::"get", k8s::Action::"list", k8s::Action::"watch"],

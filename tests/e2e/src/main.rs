@@ -3,8 +3,7 @@
 //! The case files are tests/testfiles/<name>.yaml, shared with the integration tests (see `kca_cases::case`; how a
 //! case runs on kind is in `cases.rs`). A file runs against the policy set <name>.cedar beside it, and the webhook is
 //! restarted once per policy set. A file with a schema of its own runs only when that schema is the generated
-//! one with `namespaceMetadata` (`namespace_metadata: true`), and only with `--response-type cedar`: the CEL writer
-//! names no variable of a ValidatingAdmissionPolicy for `resource.namespaceMetadata`. A case with
+//! one with `namespaceMetadata` (`namespace_metadata: true`). A case with
 //! `status: pending` is not run and needs a `reason`; it is listed in the summary and never counted as passed.
 //!
 //! Exit codes: 0 every live case passed, 1 a live case failed, 2 setup error.
@@ -29,6 +28,10 @@ use kca_cases::case::{case_files, load_files, PolicySet, Status, NAMESPACE};
 
 const E2E: &str = env!("CARGO_MANIFEST_DIR");
 
+/// The live cases that run on kind: every file but `simple`.
+#[cfg(test)]
+const LIVE_ON_KIND: usize = 93;
+
 #[derive(Parser)]
 #[command(
     about = "Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook."
@@ -49,9 +52,6 @@ struct Args {
     /// run every live case this many times; all must pass
     #[arg(long, default_value_t = 1)]
     repeat: u32,
-    /// AUTHORIZATION_RESPONSE_TYPE of the webhook (cel or cedar)
-    #[arg(long, default_value = "cel")]
-    response_type: String,
     /// leave the cluster running
     #[arg(long)]
     keep: bool,
@@ -94,11 +94,7 @@ async fn run(args: Args) -> Result<u8> {
     let all = load_files(&paths).map_err(anyhow::Error::msg)?;
     // A file with a schema of its own (the fixture `simple`) does not fit the cluster, unless that schema is the
     // generated one with namespaceMetadata.
-    // shortcut: such a file needs cedar conditions; drop the response-type test when CEL leaves.
-    let cedar = args.response_type == "cedar";
-    let (sets, own_schema): (Vec<_>, Vec<_>) = all
-        .into_iter()
-        .partition(|s| s.schema_file.is_none() || (s.namespace_metadata && cedar));
+    let (sets, own_schema): (Vec<_>, Vec<_>) = all.into_iter().partition(runs_on_kind);
     let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
     let live = cases.iter().filter(|c| c.status == Status::Run).count();
     let pending: Vec<_> = cases
@@ -106,7 +102,7 @@ async fn run(args: Args) -> Result<u8> {
         .filter(|c| c.status == Status::Pending)
         .collect();
     println!(
-        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own, or namespaceMetadata under cel): {}",
+        "{} cases in {} policy sets: {live} live, {} pending; not run on kind (a schema of their own): {}",
         cases.len(),
         sets.len(),
         pending.len(),
@@ -132,7 +128,6 @@ async fn run(args: Args) -> Result<u8> {
         &args.node_image,
         &args.webhook_image,
         &schema,
-        &args.response_type,
     );
     let mut results: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new(); // case id -> one entry per repetition, None = pass
     let mut reviews = 0; // SubjectAccessReviews sent to the API server
@@ -201,7 +196,7 @@ async fn execute(
             .await?;
         for _ in 0..args.repeat {
             for c in set.runnable() {
-                let msg = run_case(&a, c, args.response_type == "cedar").await?;
+                let msg = run_case(&a, c).await?;
                 println!(
                     "{} {}{}",
                     if msg.is_none() { "PASS" } else { "FAIL" },
@@ -214,4 +209,26 @@ async fn execute(
     }
     *reviews = a.reviews_sent();
     Ok(())
+}
+
+/// Whether the cases of a file run on kind: those of the generated schema, also with `namespaceMetadata`.
+fn runs_on_kind(set: &PolicySet) -> bool {
+    set.schema_file.is_none() || set.namespace_metadata
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every file but `simple` (a schema of its own) runs on kind, `namespace` included, with 86 live cases.
+    #[test]
+    fn the_files_that_run_on_kind() {
+        let all = load_files(&case_files(&Path::new(E2E).join("../testfiles")).unwrap()).unwrap();
+        let (on_kind, not): (Vec<_>, Vec<_>) = all.into_iter().partition(runs_on_kind);
+        let names = |sets: &[PolicySet]| sets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&not), ["simple"]);
+        assert!(names(&on_kind).contains(&"namespace".to_string()));
+        let live = on_kind.iter().flat_map(|s| s.runnable()).count();
+        assert_eq!(live, LIVE_ON_KIND);
+    }
 }

@@ -1,8 +1,7 @@
 //! `/conditionsreview`: the `AuthorizationConditionsReview` (`authorization.k8s.io/v1alpha1`) of Kubernetes
 //! v1.38.0-rc.0, which the API server sends to have the conditions of a conditional decision evaluated against the
 //! object of the request. The API server asks for conditional decisions only when this route is configured
-//! (`conditionsReview` in the authorization configuration). CEL conditions never come here: the API server
-//! evaluates them itself.
+//! (`conditionsReview` in the authorization configuration).
 //!
 //! The webhook evaluates the `cedar` conditions it wrote at authorization on the object of the admission request
 //! (`CedarKubeAuthorizer::evaluate_conditions`), with the Namespace of the write when they need it

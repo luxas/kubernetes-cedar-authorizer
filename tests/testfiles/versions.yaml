@@ -45,11 +45,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy2
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
@@ -68,11 +63,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy2
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
@@ -91,15 +81,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy4
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''frozen'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy3
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy4
@@ -134,15 +115,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy6
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data) : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy6
@@ -197,15 +169,6 @@ cases:
       name: cm-1
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy9
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy8
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy9
@@ -240,11 +203,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy2
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
@@ -263,15 +221,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy4
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''frozen'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy3
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy4
@@ -295,15 +244,6 @@ cases:
       namespace: e2e-ns
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy6
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((true ? has(object.data) : false) ? (''danger'' in object.data) : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy6
@@ -328,15 +268,6 @@ cases:
       name: cm-1
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy9
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy8
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy9
@@ -361,15 +292,6 @@ cases:
       name: cm-1
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy11
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy10
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy11

@@ -124,7 +124,6 @@ local-docker: certs image-build
 		 -e TLS_KEY_PATH=/kubernetes-cedar-authorizer/certs/server.key \
 		 -e CEDAR_SCHEMA_FILE=/kubernetes-cedar-authorizer/${SCHEMA_FILENAME} \
 		 -e CEDAR_POLICY_FILE=/kubernetes-cedar-authorizer/local.cedar \
-		 -e AUTHORIZATION_RESPONSE_TYPE=cel \
 		 -e RUST_BACKTRACE=full \
 		 -e TRACE_STDOUT=true \
 		 ${IMG}

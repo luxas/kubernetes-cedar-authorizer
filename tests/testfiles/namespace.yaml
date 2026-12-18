@@ -33,11 +33,6 @@ cases:
     name: nm-1
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy0
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels) ? (''configmaps-allowed'' in resource.namespaceMetadata.labels) : false) ? (resource.namespaceMetadata.labels[''configmaps-allowed''] == ''true'') : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
@@ -58,11 +53,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy0
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels) ? (''configmaps-allowed'' in resource.namespaceMetadata.labels) : false) ? (resource.namespaceMetadata.labels[''configmaps-allowed''] == ''true'') : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
