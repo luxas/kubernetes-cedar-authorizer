@@ -304,3 +304,33 @@ cases:
       cedar:
         allow:
           reason: 'action list: the policies allow every object that the selectors select'
+- id: names-a-write-on-a-fixed-entity-is-no-opinion
+  title: a create under a permit on an attribute of a fixed entity (k8s::User::"alice".username) is NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-fixed-entity-writer
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action create: the answer depends on conditions on an entity of which only the id is known, which nothing can
+            evaluate'
+- id: names-a-forbid-on-a-fixed-entity-under-an-if-keeps-a-write-from-allow
+  title: a create under a broad permit and a forbid that reads a fixed namespace entity through an if is NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-if-entity-forbidden
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action create: a forbid policy matches on conditions on an entity of which only the id is known (forbid policies
+            [PolicyID("policy15")]), which nothing can evaluate'
