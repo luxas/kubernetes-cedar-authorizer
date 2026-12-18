@@ -153,14 +153,14 @@ impl Schema {
         })
     }
 
-    pub fn get_namespace(
+    pub(super) fn get_namespace(
         &self,
         namespace: &Option<ast::Name>,
     ) -> Option<&json_schema::NamespaceDefinition<RawName>> {
         self.schema.0.get(namespace)
     }
 
-    pub fn get_action_capabilities(
+    pub(super) fn get_action_capabilities(
         &self,
         namespace: &Option<ast::Name>,
         action: &str,
@@ -181,7 +181,7 @@ impl Schema {
         rewrites.keys().map(String::as_str).collect()
     }
 
-    pub fn get_fragment(&self) -> &Fragment<RawName> {
+    pub(super) fn get_fragment(&self) -> &Fragment<RawName> {
         &self.schema
     }
 
@@ -279,7 +279,7 @@ impl Schema {
     /// However, the rewrite is only applied to the special case expression "resource.foo" is rewritten to "resource.foo.value", when
     /// "foo" is in the substitutions set.
     #[allow(clippy::only_used_in_recursion)] // TODO: Should be dependent on the actual rewrites, instead of using a static set.
-    pub fn rewrite_expr(&self, expr: &Expr) -> Expr {
+    pub(super) fn rewrite_expr(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
             ExprKind::And { left, right } => {
                 Expr::and(self.rewrite_expr(left), self.rewrite_expr(right))

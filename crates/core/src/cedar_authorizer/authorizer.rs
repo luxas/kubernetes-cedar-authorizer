@@ -641,7 +641,29 @@ mod builder_tests {
 
     /// The resource entity of `action` on the request, and whether it is namespaced.
     fn build(action: &str, request_type: &RequestType) -> (EntityData, Option<bool>) {
-        let authorizer = authorizer();
+        build_with(authorizer(), action, request_type)
+    }
+
+    /// As [`build`], with the generated schema of the kind tests: it has every verb and the group `apps`.
+    fn build_generated(action: &str, request_type: &RequestType) -> (EntityData, Option<bool>) {
+        let schema = Schema::parse(
+            include_str!("../../../../localdev/mount/e2e.cedarschema"),
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        let policies = cedar_adapter::PolicySet::from_str("", Arc::new(schema)).unwrap();
+        build_with(
+            CedarKubeAuthorizer::new(policies, NoSelectorCheck, ConditionFormat::Cedar),
+            action,
+            request_type,
+        )
+    }
+
+    fn build_with(
+        authorizer: CedarKubeAuthorizer<NoSelectorCheck>,
+        action: &str,
+        request_type: &RequestType,
+    ) -> (EntityData, Option<bool>) {
         let kind = match request_type {
             RequestType::Resource(_) => RequestKind::Resource,
             RequestType::NonResource(_) => RequestKind::NonResource,
@@ -766,6 +788,52 @@ mod builder_tests {
         assert_eq!(attrs["stored"], pod_object());
         assert!(!attrs.contains_key("request"));
         assert!(!attrs.contains_key("namespaceMetadata"));
+    }
+
+    /// An update and a patch have the object of the write and the stored object; a delete has the stored object
+    /// only.
+    #[test]
+    fn a_write_has_the_objects_its_verb_has() {
+        let p1 = resource(Some(""), pods(), Some("ns1"), Some("p1"), Some("v1"));
+        for verb in ["update", "patch"] {
+            let (entity, namespaced) = build_generated(verb, &p1);
+            assert_eq!(namespaced, Some(true), "{verb}");
+            let attrs = entity.attrs.unwrap();
+            assert_eq!(attrs["request"], pod_object(), "{verb}");
+            assert_eq!(attrs["stored"], pod_object(), "{verb}");
+        }
+        let (entity, _) = build_generated("delete", &p1);
+        let attrs = entity.attrs.unwrap();
+        assert_eq!(attrs["stored"], pod_object());
+        assert!(!attrs.contains_key("request"));
+    }
+
+    /// The object of a named group has the `apiVersion` of the group.
+    #[test]
+    fn an_object_of_a_named_group_has_the_api_version_of_the_group() {
+        let deployments = CombinedResource::ResourceOnly {
+            resource: "deployments".to_string(),
+        };
+        let (entity, _) = build_generated(
+            "update",
+            &resource(
+                Some("apps"),
+                deployments,
+                Some("ns1"),
+                Some("d1"),
+                Some("v1"),
+            ),
+        );
+        assert_eq!(entity.entity_type, "apps::deployments");
+        let deployment = Attr::Record(BTreeMap::from([
+            ("v1".to_string(), unknown("apps::V1Deployment")),
+            ("apiVersion".to_string(), string("apps/v1")),
+            ("kind".to_string(), string("Deployment")),
+            ("metadata".to_string(), unknown("meta::V1ObjectMeta")),
+        ]));
+        let attrs = entity.attrs.unwrap();
+        assert_eq!(attrs["request"], deployment);
+        assert_eq!(attrs["stored"], deployment);
     }
 
     #[test]
