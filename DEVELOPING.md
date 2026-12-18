@@ -16,7 +16,7 @@ commands cover them too.
 
 The integration tests under `crates/webhook/tests/integration` start the real binary over TLS:
 `authorize_cases.rs` sends the SubjectAccessReview of every case in `tests/testfiles` (see
-[tests/testfiles/README.md](./tests/testfiles/README.md)) once for each response type and checks the decisions, and
+[tests/testfiles/README.md](./tests/testfiles/README.md)) and checks the decisions, and
 checks that the policies of each case file validate against its schema; `http_contract.rs` checks the probes and the
 request and response shape.
 

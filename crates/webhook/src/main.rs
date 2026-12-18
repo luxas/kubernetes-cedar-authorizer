@@ -4,7 +4,7 @@ use axum::{
     Router,
 };
 use kca_core::{
-    cedar_adapter::{self, ConditionFormat, SchemaFormat},
+    cedar_adapter::{self, SchemaFormat},
     cedar_authorizer,
     k8s_authorizer::{AuthorizerError, SubjectAccessReview},
 };
@@ -123,19 +123,9 @@ async fn run() -> Result<(), SetupError> {
     let policies = cedar_adapter::PolicySet::from_str(&policy_file, Arc::new(schema))
         .map_err(SetupError::todo)?;
 
-    // The language of the conditions of a conditional answer: `cel`, or `cedar` (the default and any other value).
-    let condition_format = match std::env::var("AUTHORIZATION_RESPONSE_TYPE")
-        .map(|v| v.to_lowercase())
-        .as_deref()
-    {
-        Ok("cel") => ConditionFormat::Cel,
-        _ => ConditionFormat::Cedar,
-    };
-
     let authorizer = Arc::new(cedar_authorizer::CedarKubeAuthorizer::new(
         policies,
         SelectorChecker::new(LocalSolverFactory),
-        condition_format,
     ));
 
     let namespaces = Arc::new(

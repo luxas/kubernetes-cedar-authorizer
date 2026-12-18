@@ -241,13 +241,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy10
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy10
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false)
-              : false) : false) : false) : false) : false)'
 - id: names-a-forbid-on-the-namespace-name-is-a-condition-of-a-write
   title: a create under a broad permit and a forbid on resource.namespace.name is conditional on the forbid
   status:
@@ -269,17 +262,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy11
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
-      cel:
-        conditional:
-          no_opinion:
-          - id: kubernetes.cedarpolicy.com/policy12
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false)
-              : false) : false) : false) : false) : false)'
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy11
-            type: authorizer.kubernetes.io/cel
-            condition: 'true'
 - id: names-any-namespace-write-on-the-namespace-name-is-conditional
   title: a create without a namespace under a permit on resource.namespace.name is conditional on the namespace
   status:
@@ -296,13 +278,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy10
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy10
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false)
-              : false) : false) : false) : false) : false)'
 - id: names-any-namespace-forbid-on-the-namespace-name-is-conditional
   title: a create without a namespace under a broad permit and a forbid on resource.namespace.name is conditional
   status:
@@ -323,17 +298,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy11
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
-      cel:
-        conditional:
-          no_opinion:
-          - id: kubernetes.cedarpolicy.com/policy12
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false)
-              : false) : false) : false) : false) : false)'
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy11
-            type: authorizer.kubernetes.io/cel
-            condition: 'true'
 - id: names-a-forbid-on-the-namespace-under-an-if-is-a-condition-of-a-write
   title: a create under a broad permit and a forbid that reads the namespace through an if is conditional on the forbid
   status:
@@ -355,17 +319,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy17
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
-      cel:
-        conditional:
-          no_opinion:
-          - id: kubernetes.cedarpolicy.com/policy18
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? has(((''k'' in object.metadata.labels) ? namespaceObject.value
-              : namespaceObject.value).metadata) : false) : false) : false) : false) : false) : false)'
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy17
-            type: authorizer.kubernetes.io/cel
-            condition: 'true'
 - id: names-a-namespace-in-the-selector-of-nodes-is-ignored
   title: a list of nodes by label is allowed whatever namespace its field selector names, as nodes have none
   status:
