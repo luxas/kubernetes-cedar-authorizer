@@ -1,5 +1,5 @@
 use cedar_policy_core::ast;
-use cedar_policy_core::tpe::err::TPEError;
+use cedar_policy_core::tpe::err::TpeError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SchemaError {
@@ -34,7 +34,7 @@ pub enum EarlyEvaluationError {
     #[error("Policies could error, although not allowed to: {0:?}")]
     PolicyCouldError(Vec<ast::PolicyID>),
     #[error("TPE error: {0}")]
-    TPEError(#[from] TPEError),
+    TPEError(#[from] TpeError),
 }
 
 impl From<cedar_policy_core::validator::SchemaError> for SchemaError {
@@ -58,7 +58,7 @@ macro_rules! evaluation_error {
 evaluation_error!(
     cedar_policy_core::parser::err::ParseErrors,
     cedar_policy_core::validator::RequestValidationError,
-    cedar_policy_core::tpe::err::TPEError,
+    cedar_policy_core::tpe::err::TpeError,
     cedar_policy_core::tpe::err::EntitiesError,
     cedar_policy_core::ast::EntityAttrEvaluationError,
     EarlyEvaluationError,

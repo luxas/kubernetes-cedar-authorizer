@@ -21,3 +21,7 @@ and once with `cel`, as a client that handles conditional decisions (`spec.autho
 The conditions are compared with each list sorted by `id` and the uuid in a Cedar condition numbered
 (`<uuid1>`), because the server does not fix either. `on_kind` (kind only) is the kind the API server gives where an
 authorizer behind the webhook decides. `status: pending` with a `reason` keeps a case out of both suites.
+
+`rerecorded/` keeps condition texts as they were before a PR re-recorded them (`before-cedar-4.15.yaml`: before the move to
+cedar-policy/cedar@ea938ca, whose printer writes the same policy differently). The integration test
+`condition_texts_agree` checks that each old text and the text its case records now are the same policy.

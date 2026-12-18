@@ -2,12 +2,11 @@ use cedar_policy_core::{expr_builder::ExprBuilder, parser::Loc};
 use nonempty::NonEmpty;
 use smol_str::SmolStr;
 
-// NOTE: This is a copy of the original function in cedar-policy-core.
-// Filename: cedar/cedar-policy-core/src/parser/cst_to_ast.rs
+// NOTE: This is a copy of a function of cedar-policy-core as luxas/cedar@792e6d2 had it
+// (cedar-policy-core/src/parser/cst_to_ast.rs). The parser of cedar-policy/cedar@ea938ca builds `ExtHasAttr`
+// instead; the adapter uses the copy to desugar it as that parser did.
 // The code is Apache-2.0 licensed by the Cedar contributors.
-// Hopefully, one would be able to make this function public in the future,
-// to avoid the copy here.
-pub(crate) fn construct_exprs_extended_has<Build: ExprBuilder>(
+pub fn construct_exprs_extended_has<Build: ExprBuilder>(
     t: Build::Expr,
     attrs: &NonEmpty<SmolStr>,
     loc: Option<&Loc>,

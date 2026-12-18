@@ -4,7 +4,6 @@
 
 mod check;
 mod err;
-mod fork;
 pub mod solver;
 
 /// Test helper: checks the version of cvc5. Public so that the tests of the other crates can use it.

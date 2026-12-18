@@ -3,5 +3,6 @@
 
 mod api_version;
 mod authorize_cases;
+mod condition_texts_agree;
 mod http_contract;
 mod support;

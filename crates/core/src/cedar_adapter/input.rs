@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Display;
 
 use cedar_policy_core::ast::{Eid, EntityType, EntityUID, Literal, Name, Value};
-use cedar_policy_core::entities::Schema as _;
 use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
 use cedar_policy_core::tpe::request::PartialRequest;
+use cedar_policy_core::tpe::value::PartialRecord;
+use cedar_policy_core::validator::ValidatorSchema;
 use smol_str::{SmolStr, ToSmolStr};
 use uuid::Uuid;
 
@@ -96,22 +97,13 @@ impl PolicySet {
         let mut resource = Encoder::new(schema.rewritten_attributes(kind));
         let resource_entity_uid = resource.entity(&input.resource)?;
 
-        let code_schema = cedar_policy_core::validator::CoreSchema::new(schema.as_ref().as_ref());
-        let action_entity = PartialEntity {
-            uid: action_entity_uid.clone(),
-            attrs: None,
-            ancestors: Some(
-                code_schema
-                    .action(&action_entity_uid)
-                    .ok_or_else(|| AuthorizerError::UnsupportedVerb(input.action.clone()))?
-                    .ancestors()
-                    .cloned()
-                    .collect(),
-            ),
-            tags: None,
-        };
+        // An action the schema does not have is an error of the request.
+        let validator_schema: &ValidatorSchema = schema.as_ref().as_ref();
+        if validator_schema.get_action_id(&action_entity_uid).is_none() {
+            return Err(AuthorizerError::UnsupportedVerb(input.action.clone()));
+        }
 
-        let req = PartialRequest::new(
+        let req = PartialRequest::new_with_concrete_context(
             principal_entity_uid.clone().into(),
             action_entity_uid.clone(),
             resource_entity_uid.clone().into(),
@@ -121,18 +113,17 @@ impl PolicySet {
 
         // Note: There must be no duplicate UIDs in the entities, as we do not deduplicate them.
         // As of writing, no such duplicate entities between principal and resource is known.
-        let entities = PartialEntities::from_entities(
-            principal
-                .entities
-                .into_iter()
-                .chain(resource.entities)
-                .chain(std::iter::once((action_entity_uid.clone(), action_entity)))
-                .map(|(uid, entity)| {
-                    debug_entity(&entity);
-                    (uid, entity)
-                }),
-            schema.as_ref().as_ref(),
-        )?;
+        // The action entities are the ones of the schema.
+        let entities = principal
+            .entities
+            .into_values()
+            .chain(resource.entities.into_values())
+            .map(|entity| {
+                debug_entity(&entity);
+                entity.into_partial(validator_schema)
+            })
+            .collect::<Result<Vec<_>, AuthorizerError>>()?;
+        let entities = PartialEntities::from_entities(entities.into_iter(), validator_schema)?;
 
         let untyped_resp = self.tpe(&req, &entities)?;
 
@@ -158,8 +149,47 @@ impl PolicySet {
 struct Encoder {
     /// The attributes of the top-level entity whose string values are `meta::UnknownString` entities.
     rewritten: HashSet<&'static str>,
-    entities: HashMap<EntityUID, PartialEntity>,
+    entities: HashMap<EntityUID, Built>,
     unknowns: HashMap<String, EntityUID>,
+}
+
+/// An entity as the encoder builds it: what it knows of its attributes and tags, or none of them.
+struct Built {
+    uid: EntityUID,
+    attrs: Option<BTreeMap<SmolStr, Value>>,
+    tags: Option<BTreeMap<SmolStr, Value>>,
+}
+
+impl Built {
+    /// An entity with neither attributes nor tags is wholly unknown; any other is a concrete entity, made partial
+    /// by the pin (its unset optional attributes are absent, its ancestors none).
+    fn into_partial(self, schema: &ValidatorSchema) -> Result<PartialEntity, AuthorizerError> {
+        match (self.attrs, self.tags) {
+            (None, None) => Ok(PartialEntity::new(
+                self.uid,
+                PartialRecord::unknown(),
+                None,
+                PartialRecord::unknown(),
+                schema,
+            )?),
+            (attrs, tags) => {
+                let entity = cedar_policy_core::ast::Entity::new(
+                    self.uid,
+                    attrs
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(k, v)| (k, v.into())),
+                    HashSet::new(),
+                    HashSet::new(),
+                    tags.unwrap_or_default()
+                        .into_iter()
+                        .map(|(k, v)| (k, v.into())),
+                    cedar_policy_core::extensions::Extensions::all_available(),
+                )?;
+                Ok(PartialEntity::from_entity(entity, schema)?)
+            }
+        }
+    }
 }
 
 impl Encoder {
@@ -254,10 +284,9 @@ impl Encoder {
         let uid = new_uid(entity_type);
         self.entities.insert(
             uid.clone(),
-            PartialEntity {
+            Built {
                 uid: uid.clone(),
                 attrs,
-                ancestors: None,
                 tags,
             },
         );
@@ -299,7 +328,7 @@ fn prefixed(
         .map(move |(path, uid)| (format!("{top_level}.{path}"), uid))
 }
 
-fn debug_entity(entity: &PartialEntity) {
+fn debug_entity(entity: &Built) {
     match cedar_policy_core::ast::Entity::new(
         entity.uid.clone(),
         entity
@@ -309,12 +338,7 @@ fn debug_entity(entity: &PartialEntity) {
             .into_iter()
             .map(|(k, v)| (k, v.into())),
         HashSet::new(),
-        entity
-            .ancestors
-            .clone()
-            .unwrap_or_default()
-            .into_iter()
-            .collect(),
+        HashSet::new(),
         entity
             .tags
             .clone()
@@ -336,8 +360,8 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use super::DetailedDecision;
-    use crate::cedar_adapter::{PolicySet, RequestKind, Schema, SchemaFormat};
+    use super::{DetailedDecision, PolicySet, RequestKind};
+    use crate::cedar_adapter::{Schema, SchemaFormat};
     use crate::k8s_authorizer::AuthorizerError;
     use crate::partial_input::{Attr, EntityData, PartialInput};
 
@@ -350,7 +374,31 @@ mod tests {
         PolicySet::from_str(text, Arc::new(schema)).unwrap()
     }
 
-    fn user(extra: &[(&str, &[&str])]) -> EntityData {
+    fn get(principal: EntityData, path: Attr) -> PartialInput {
+        PartialInput {
+            principal,
+            action: "get".to_string(),
+            resource: EntityData::new("k8s::nonresource::NonResourceURL", [("path", path)]),
+        }
+    }
+
+    fn healthz() -> Attr {
+        Attr::String("/healthz".to_string())
+    }
+
+    fn decide(policy: &str, principal: EntityData) -> DetailedDecision {
+        policies(policy)
+            .evaluate(&get(principal, healthz()), RequestKind::NonResource)
+            .unwrap()
+    }
+
+    fn user(uid: Option<&str>) -> EntityData {
+        let mut user = user_with_extra(&[]);
+        user.set("uid", uid.map(|uid| Attr::String(uid.to_string())));
+        user
+    }
+
+    fn user_with_extra(extra: &[(&str, &[&str])]) -> EntityData {
         EntityData::new(
             "k8s::User",
             [
@@ -371,43 +419,91 @@ mod tests {
         )
     }
 
-    fn get(principal: EntityData, path: Attr) -> PartialInput {
-        PartialInput {
-            principal,
-            action: "get".to_string(),
-            resource: EntityData::new("k8s::nonresource::NonResourceURL", [("path", path)]),
+    /// The attributes of a known entity are all known: an optional attribute it does not have is absent, not
+    /// unknown. So a policy about it decides, and does not leave a residual.
+    #[test]
+    fn a_known_entity_does_not_have_the_attributes_it_does_not_list() {
+        let policy =
+            "permit(principal is k8s::User, action, resource) when { !(principal has uid) };";
+        assert!(matches!(
+            decide(policy, user(None)),
+            DetailedDecision::Allow(_)
+        ));
+        assert!(matches!(
+            decide(policy, user(Some("u-1"))),
+            DetailedDecision::NoOpinion
+        ));
+        // Nothing is known of the anonymous user: the policy is residual.
+        assert!(matches!(
+            decide(policy, EntityData::unknown_attrs("k8s::User")),
+            DetailedDecision::Conditional(_)
+        ));
+    }
+
+    /// A known entity has known ancestors, and the schemas declare none: `principal in` another entity is false.
+    /// This is the one answer the move to this Cedar changes on purpose. Before, the ancestors of a known entity
+    /// were unknown, and such a policy was a condition on a generated id that the API server cannot resolve.
+    #[test]
+    fn a_known_user_is_in_no_other_entity() {
+        for policy in [
+            r#"permit(principal is k8s::User, action, resource) when { principal in k8s::User::"someone-else" };"#,
+            r#"permit(principal in k8s::User::"someone-else", action, resource);"#,
+        ] {
+            assert!(
+                matches!(decide(policy, user(None)), DetailedDecision::NoOpinion),
+                "{policy}"
+            );
         }
     }
 
-    fn healthz() -> Attr {
-        Attr::String("/healthz".to_string())
+    /// A permit whose evaluation errors (an overflow) is an error of the request: it neither allows nor is dropped.
+    #[test]
+    fn a_permit_that_errors_is_an_error() {
+        let policies = policies(
+            "permit(principal is k8s::User, action, resource) when { 9223372036854775807 + 1 > 0 };",
+        );
+        assert!(policies
+            .evaluate(&get(user(None), healthz()), RequestKind::NonResource)
+            .is_err());
+    }
+
+    /// A residual permit that is false whatever its unknowns are does not allow and is no condition.
+    #[test]
+    fn a_residual_permit_that_folds_to_false_is_no_opinion() {
+        let policies = policies(
+            r#"permit(principal, action == k8s::nonresource::Action::"get", resource)
+when { if resource.path == "/a" then false else false };"#,
+        );
+        assert!(matches!(
+            policies
+                .evaluate(
+                    &get(user(None), Attr::UnknownString),
+                    RequestKind::NonResource
+                )
+                .unwrap(),
+            DetailedDecision::NoOpinion
+        ));
     }
 
     /// The `extra` of a user is a map entity: `hasTag` and `getTag` read its keys and values.
     #[test]
     fn a_policy_reads_the_extra_of_the_user() {
-        let policies = policies(
-            r#"permit(principal is k8s::User, action == k8s::nonresource::Action::"get", resource)
-when { principal.extra.hasTag("scopes") && principal.extra.getTag("scopes").contains("a") };"#,
-        );
-        let decide = |extra: &[(&str, &[&str])]| {
-            policies
-                .evaluate(&get(user(extra), healthz()), RequestKind::NonResource)
-                .unwrap()
-        };
+        let policy = r#"permit(principal is k8s::User, action == k8s::nonresource::Action::"get", resource)
+when { principal.extra.hasTag("scopes") && principal.extra.getTag("scopes").contains("a") };"#;
+        let answer = |extra: &[(&str, &[&str])]| decide(policy, user_with_extra(extra));
         assert!(matches!(
-            decide(&[("scopes", &["b", "a"])]),
+            answer(&[("scopes", &["b", "a"])]),
             DetailedDecision::Allow(_)
         ));
         assert!(matches!(
-            decide(&[("scopes", &["b"])]),
+            answer(&[("scopes", &["b"])]),
             DetailedDecision::NoOpinion
         ));
         assert!(matches!(
-            decide(&[("other", &["a"])]),
+            answer(&[("other", &["a"])]),
             DetailedDecision::NoOpinion
         ));
-        assert!(matches!(decide(&[]), DetailedDecision::NoOpinion));
+        assert!(matches!(answer(&[]), DetailedDecision::NoOpinion));
     }
 
     /// The residuals carry the types of the request, as the symbolic compiler needs them.
@@ -419,7 +515,7 @@ when { resource.path == "/healthz" };"#,
         );
         let DetailedDecision::Conditional(residuals) = policies
             .evaluate(
-                &get(user(&[]), Attr::UnknownString),
+                &get(user(None), Attr::UnknownString),
                 RequestKind::NonResource,
             )
             .unwrap()
@@ -445,7 +541,7 @@ when { resource.path == "/healthz" };"#,
     /// An action the schema does not have is an error of the request, not a panic.
     #[test]
     fn an_action_the_schema_does_not_have_is_an_error() {
-        let mut input = get(user(&[]), healthz());
+        let mut input = get(user(None), healthz());
         input.action = "nosuchverb".to_string();
         assert!(matches!(
             policies("").evaluate(&input, RequestKind::NonResource),
