@@ -17,7 +17,7 @@ use crate::names::{
 };
 use crate::namespaces::NamespaceSource;
 use crate::partial_input::{Attr, EntityData, PartialInput};
-use crate::selector::{OpenRead, Selection, SelectorCheck};
+use crate::selector::{OpenRead, QueryAnswer, Selection, SelectorCheck};
 
 // TODO: When the k8s API server turns an update or patch into a create; it uses the authorizer to check whether the
 // create is allowed (unconditionally). It means that for a patch that is turned into a create:
@@ -300,10 +300,11 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 }
             }
             // If the apiVersion is an any match, unlike the untyped case (k8s::Resource), the specific resource entity
-            // type is used (e.g. core::pods). The objects of a request are in one of the versions, which one is not
-            // known: each declared version may be there, so a forbid on the object of a write or on the stored object
-            // (also the one a deletecollection, list or watch selects) stays open, as in an exact version. The
-            // guards of an exact version hold for each declared version: connect options are not built, and a
+            // type is used (e.g. core::pods). The objects of a write are in one of the versions, which one is not
+            // known: each declared version may be there, so a forbid on the object of the write or on the stored
+            // object stays open. The stored object of a read has its metadata, which is beside the versions and the
+            // same in each: it still narrows what the read selects.
+            // The guards of an exact version hold for each declared version: connect options are not built, and a
             // version whose type is not the object of the request is a mismatch when a condition reads the object.
             // namespaceMetadata is set as in an exact version.
             StarWildcardStringSelector::Any => {
@@ -326,7 +327,8 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         resource.set("request", object_in_any_version(request, kind.as_deref())?);
                     }
                 }
-                if let (Some(stored), true) = (&stored, action_capability.has_stored_object()) {
+                if let (Some(stored), true) = (&stored, action_capability.writes_a_stored_object())
+                {
                     if !stored.versions_are_entities {
                         object_not_built.get_or_insert("stored");
                     } else {
@@ -335,6 +337,13 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                                 .map(|m| ("resource.stored", m)),
                         );
                         resource.set("stored", object_in_any_version(stored, kind.as_deref())?);
+                    }
+                } else if let (Some(stored), true) = (
+                    &stored,
+                    action_capability.supports_selectors(resource_attrs),
+                ) {
+                    if let Some(stored) = metadata_only(stored, kind.as_deref())? {
+                        resource.set("stored", stored);
                     }
                 }
             }
@@ -447,7 +456,7 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         _ => None,
                     };*/
 
-                    match self
+                    let answers = self
                         .selector_check
                         .all_selected_authorized(
                             self.policies.schema_ref(),
@@ -458,52 +467,36 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                                     label_selector: resource_attrs.label_selector.as_ref(),
                                     api_version: &resource_attrs.api_version,
                                     namespace_scoped: namespace_scoped.unwrap_or(true),
+                                    name: &resource_attrs.name,
+                                    namespace: &resource_attrs.namespace,
                                 },
                             },
                         )
-                        .await?
-                    {
+                        .await;
+                    // Allowed only when no forbid applies to a selected object and some permit holds for each. A read
+                    // the solver does not answer is an error of the request (HTTP 500): the API server's
+                    // failurePolicy decides, never Allow.
+                    // TODO: Name the policies, although we don't know exactly which allow policy fired, or which deny
+                    // policy applies.
+                    match answers {
                         // Which allow policies allow the objects is not known: the reason says that every selected
                         // object is allowed.
-                        true => Verdict::Allow(AllowCause::EverySelectedObject),
-                        // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
-                        // We would need to split SymCC execution into two parts through the following equalities:
-                        // objectSelected(o) => isAuthorized(o)
-                        // objectSelected(o) => (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // !objectSelected(o) || (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // (!objectSelected(o) || !(deny1 || deny2 || ...)) && (!objectSelected(o) || (allow1 || allow2 || ...))
-                        // (objectSelected(o) => !(deny1 || deny2 || ...)) && (objectSelected(o) => (allow1 || allow2 || ...))
-                        false => {
-                            // Returning the conditional response is sound to do as long as the Cedar authorizer only can return NoOpinion responses
-                            // (as a conditional response is basically a NoOpinion with some extra data). However, some care might need to be taken
-                            // on the Kubernetes side to be able to include the conditions in the SAR reason.
-                            // If Cedar can start returning "actual" Deny responses in the future, then this would need to be changed.
-                            // Most likely, we'd make it valid to return a Deny response with conditions (that are added to the SAR reason).
-                            // In that case, there would need to be three SymCC executions, by splitting isAuthorized(o) into three (not two as above) parts:
-                            // objectSelected(o) => isAuthorized(o)
-                            // objectSelected(o) => (
-                            //   !(deny_shortcircuit1 || deny_shortcircuit2 || ...) &&
-                            //   !(deny_noopinion1 || deny_noopinion2 || ...) &&
-                            //   (allow1 || allow2 || ...)
-                            // )
-                            // (objectSelected(o) => !(deny_shortcircuit1 || deny_shortcircuit2 || ...)) &&
-                            // (objectSelected(o) => !(deny_noopinion1 || deny_noopinion2 || ...)) &&
-                            // (objectSelected(o) => (allow1 || allow2 || ...))
-                            //
-                            // If the first SymCC execution is false => Deny with reason "At least one of deny1_shortcircuit, ..., or denyN_shortcircuit denied the request with short-circuiting"
-                            // If the second SymCC execution is false => NoOpinion with reason "At least one of deny1_noopinion, ..., or denyN_noopinion denied the request"
-                            // If the third SymCC execution is false => NoOpinion with reason "no allow policy matched the request"
-                            // If the third SymCC execution is true => Allow with reason "At least one of allow1, ..., or allowN allowed the request"
-                            // One needs to do some performance benchmarking to see how costly this added precision is.
-                            //
-                            // TODO: Add an end to end test for this.
-                            /*if let Some((condition, unknown_jsonpaths_to_uid)) = conditional_response_contents_if_not_authorized {
-                                Verdict::Conditional(conditions)
-                            } else*/
-                            {
-                                // NoOpinion, as a forbid is: no policy id is known, so none is named
-                                Verdict::NoOpinion(NoOpinionCause::NotEverySelectedObject)
-                            }
+                        (QueryAnswer::Holds, QueryAnswer::Holds) => {
+                            Verdict::Allow(AllowCause::EverySelectedObject)
+                        }
+                        // Returning the conditional response would be sound as long as the Cedar authorizer only can
+                        // return NoOpinion responses (a conditional response is basically a NoOpinion with some extra
+                        // data). If Cedar can start returning "actual" Deny responses in the future, the forbid
+                        // question would tell a forbid that applies apart from no permit that holds.
+                        // NoOpinion, as a forbid is: no policy id is known, so none is named
+                        (QueryAnswer::Fails, _) | (QueryAnswer::Holds, QueryAnswer::Fails) => {
+                            Verdict::NoOpinion(NoOpinionCause::NotEverySelectedObject)
+                        }
+                        (QueryAnswer::NoAnswer, _)
+                        | (QueryAnswer::Holds, QueryAnswer::NoAnswer) => {
+                            return Err(AuthorizerError::Evaluation(
+                                "the solver gave no answer for the objects of the read".to_string(),
+                            ))
                         }
                     }
                 } else {
@@ -752,7 +745,9 @@ impl<S: SelectorCheck> KubernetesAuthorizer for CedarKubeAuthorizer<S> {
                     .policies
                     .schema_ref()
                     .action_capabilities(RequestKind::Resource, &action_str);
-                if action_capability.supports_selectors(resource_attrs) {
+                // A get is a read of the object of its name, but takes no selectors: Kubernetes has them only for list,
+                // watch and deletecollection, and a get with selectors is answered as one without them.
+                if action_capability.supports_selectors(resource_attrs) && action_str != "get" {
                     // Populate the resource attributes from the field selectors, if present.
                     crate::reading::default_from_selectors(resource_attrs)?;
                 } else {
@@ -917,6 +912,30 @@ fn object_in_any_version(
     Ok(Attr::Record(fields))
 }
 
+/// The stored object of a read in any version: its kind and metadata, no typed version. None when the versions have no
+/// metadata.
+fn metadata_only(
+    versions: &ObjectVersions,
+    kind: Option<&str>,
+) -> Result<Option<Attr>, AuthorizerError> {
+    if !versions.has_metadata {
+        return Ok(None);
+    }
+    let kind = kind.ok_or_else(|| {
+        AuthorizerError::UnexpectedSchemaShape(
+            "schema should have kind annotation registered at GVR resource entity".to_string(),
+        )
+    })?;
+    Ok(Some(Attr::Record(BTreeMap::from([
+        ("apiVersion".to_string(), Attr::UnknownString),
+        ("kind".to_string(), Attr::String(kind.to_string())),
+        (
+            "metadata".to_string(),
+            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+        ),
+    ]))))
+}
+
 /// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
 fn api_group_version(api_group: &str, api_version: &str) -> String {
     if api_group.is_empty() {
@@ -940,7 +959,7 @@ mod builder_tests {
         RequestType, ResourceAttributes, StarWildcardStringSelector, UserInfo,
     };
     use crate::partial_input::{Attr, EntityData};
-    use crate::selector::{OpenRead, SelectorCheck};
+    use crate::selector::{OpenRead, QueryAnswer, SelectorCheck};
 
     /// The builder tests evaluate nothing.
     struct NoSelectorCheck;
@@ -950,7 +969,7 @@ mod builder_tests {
             &self,
             _schema: &Schema,
             _open: OpenRead<'_>,
-        ) -> Result<bool, AuthorizerError> {
+        ) -> (QueryAnswer, QueryAnswer) {
             unreachable!("the builder tests do not evaluate")
         }
     }
@@ -1148,8 +1167,9 @@ mod builder_tests {
         );
     }
 
+    /// A get is a read: it has the stored object, as a list has.
     #[test]
-    fn a_get_has_no_object_and_a_list_has_the_stored_object() {
+    fn a_get_and_a_list_have_the_stored_object() {
         let (get, _) = build(
             "get",
             &resource(Some(""), pods(), Some("ns1"), Some("p1"), Some("v1")),
@@ -1163,6 +1183,7 @@ mod builder_tests {
                     ("resourceCombined", string("pods")),
                     ("name", string("p1")),
                     ("namespace", string("ns1")),
+                    ("stored", pod_object()),
                 ]
             )
         );
@@ -1426,8 +1447,9 @@ mod builder_tests {
         let auth = |r: &str| format!("io::k8s::authentication::{r}");
         #[rustfmt::skip]
         let cases = vec![
+            // a get is a read: it has the stored object of its name
             ("get", resource(user, Verb::Get, "", Star::Any, res("pods"), ns("e2e-ns"), ns("p")),
-                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace"]))),
+                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace", "stored"]))),
             ("create", resource(sa, Verb::Create, "", v1(), res("pods"), ns("e2e-ns"), Ns::Any),
                 (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), "core::pods".to_string(),
                  with(&["namespace", "namespaceMetadata", "request"]))),
@@ -1439,11 +1461,11 @@ mod builder_tests {
             ("list", resource(user, Verb::List, "", v1(), res("secrets"), Ns::Any, Ns::Any),
                 (u, principal_attrs(&[]), "core::secrets".to_string(), with(&["namespace", "stored"]))),
             ("get", resource(node, Verb::Get, "", v1(), res("nodes"), Ns::Any, ns("node-1")),
-                (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&[]))),
+                (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&["stored"]))),
             ("update", resource(node, Verb::Update, "", v1(), sub("nodes", "status"), Ns::Any, ns("node-1")),
                 (n, principal_attrs(&["nodeName"]), "core::nodes_status".to_string(), with(&["request", "stored"]))),
             ("get", resource(anonymous, Verb::Get, "", v1(), res("namespaces"), Ns::Any, ns("e2e-ns")),
-                ("k8s::UnauthenticatedUser", vec![], "core::namespaces".to_string(), with(&[]))),
+                ("k8s::UnauthenticatedUser", vec![], "core::namespaces".to_string(), with(&["stored"]))),
             ("create", resource(user, Verb::Create, "apps", v1(), res("deployments"), ns("e2e-ns"), Ns::Any),
                 (u, principal_attrs(&[]), "apps::deployments".to_string(), with(&["namespace", "namespaceMetadata", "request"]))),
             ("get", resource(user, Verb::Get, "example.com", v1(), res("widgets"), ns("e2e-ns"), ns("w")),

@@ -45,7 +45,7 @@ cases:
           name: cm-1
       cedar:
         no_opinion:
-          reason: 'action get: the answer depends on conditions, which the verb get cannot carry'
+          reason: 'action get: the selectors also select objects that the policies do not allow'
 - id: names-a-forbid-on-the-name-applies
   title: a forbid on resource.name keeps the broad permit from allowing that configmap
   status:
@@ -91,8 +91,7 @@ cases:
           name: cm-1
       cedar:
         no_opinion:
-          reason: 'action get: a forbid policy matches on conditions (forbid policies [PolicyID("policy5")]), which the verb get
-            cannot carry'
+          reason: 'action get: the selectors also select objects that the policies do not allow'
 - id: names-a-permit-on-the-namespace-entity-allows-its-configmaps
   title: a permit on resource.namespace == k8s::Namespace::"e2e-ns" allows a get in that namespace
   status:
@@ -370,3 +369,23 @@ cases:
         no_opinion:
           reason: 'action create: a forbid policy matches on conditions on an entity of which only the id is known (forbid policies
             [PolicyID("policy15")]), which nothing can evaluate'
+- id: names-a-get-takes-no-field-selector
+  title: a get in every namespace with the field selector metadata.namespace=e2e-ns is not narrowed by it, as Kubernetes
+    has selectors only for list, watch and deletecollection, so the permit on the namespace e2e-ns does not allow it
+  status:
+    run:
+      request:
+        user: e2e-namespace-equal
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          name: cm-1
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action get: the selectors also select objects that the policies do not allow'
