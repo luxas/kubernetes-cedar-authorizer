@@ -416,7 +416,8 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     /// object of the write, as the API server evaluates a conditions map (`ConditionsMap::evaluate`).
     ///
     /// - A decision that is not a conditions map of `cedar` conditions (another type, a condition of another type,
-    ///   a text that is no policy) is not one this webhook wrote: Deny.
+    ///   a text that is no policy) is not one this webhook wrote: its failure decision (Deny if it could deny, else
+    ///   NoOpinion), so that the answer is one the API server takes for that decision. Never Allow.
     /// - When the request cannot be built (no admission request, an object that does not fit the schema, a
     ///   resource type that may read `resource.namespaceMetadata`, which has no source yet), the failure decision
     ///   of the map: Deny if it has a Deny condition, else NoOpinion. Never Allow.
@@ -431,15 +432,21 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
             && decision.no_opinion.is_none()
             && decision.allow.is_none()
             && decision.union.is_none();
+        let fail = |failure: FailureDecision, error: String| match failure {
+            FailureDecision::Deny => ConditionsAwareDecision::deny(error.clone(), Some(error)),
+            FailureDecision::NoOpinion => {
+                ConditionsAwareDecision::no_opinion(error.clone(), Some(error))
+            }
+        };
         let map = match &decision.conditions_map {
             Some(map) if written => map,
             _ => {
-                return ConditionsAwareDecision::deny(
+                return fail(
+                    decision.failure_decision(),
                     format!(
                         "a {:?} decision is not one this webhook wrote",
                         decision.r#type
                     ),
-                    None,
                 )
             }
         };
@@ -452,18 +459,13 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
             let readable = c.r#type == cedar_adapter::CEDAR_CONDITION_TYPE
                 && (c.condition.is_empty() || cedar_adapter::is_residual_policy(&c.condition));
             if !readable {
-                return ConditionsAwareDecision::deny(
+                return fail(
+                    map.failure_decision(),
                     format!("condition {:?} is not one this webhook wrote", c.id),
-                    None,
                 );
             }
         }
-        let failure = |error: String| match map.failure_decision() {
-            FailureDecision::Deny => ConditionsAwareDecision::deny(error.clone(), Some(error)),
-            FailureDecision::NoOpinion => {
-                ConditionsAwareDecision::no_opinion(error.clone(), Some(error))
-            }
-        };
+        let failure = |error: String| fail(map.failure_decision(), error);
         let Some(admission) = admission else {
             return failure("the review has no admission request".to_string());
         };

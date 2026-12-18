@@ -210,13 +210,15 @@ impl PolicySet {
             return Err(AuthorizerError::UnsupportedVerb(input.action.clone()));
         }
         let mut encoder = Encoder::new(validator_schema);
-        encoder.concrete = Some(Converter::new(validator_schema));
+        encoder.concrete = Some(Converter::new(validator_schema, schema.numeric_strings()));
         let (principal, _) = encoder.entity(&input.principal)?;
         let (resource, _) = encoder.entity(&input.resource)?;
         let mut entities = encoder.entities;
         entities.extend(encoder.concrete.map(|c| c.children).unwrap_or_default());
         // Without the schema: the converter typed the objects by it, and an attribute a policy reads that the data
-        // lacks is an error of that policy, not of the whole review.
+        // lacks is an error of that policy, not of the whole review. A record with the single key `__entity` or
+        // `__extn` would be read as an escape; the converter copies declared attributes only, so only a schema that
+        // declares an attribute of that name can make one, and reading it is then an error (closed).
         let entities = cedar_policy::Entities::from_json_value(Json::Array(entities), None)
             .map_err(|e| AuthorizerError::Evaluation(e.to_string()))?;
         let request = cedar_policy::Request::new(

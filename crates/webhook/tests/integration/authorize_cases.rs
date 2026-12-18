@@ -20,9 +20,9 @@ use kca_symcc::cvc5;
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
-/// The number of cases that run in the files: `simple` 41, `conditional` 11, `demo` 15, `names` 19, `rbac` 14,
+/// The number of cases that run in the files: `simple` 41, `conditional` 12, `demo` 15, `names` 19, `rbac` 14,
 /// `selectors` 3, `subresource` 4, `versions` 13.
-const RUNNING_CASES: usize = 120;
+const RUNNING_CASES: usize = 121;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
