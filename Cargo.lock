@@ -1829,7 +1829,6 @@ dependencies = [
  "k8s-apiserver-authz",
  "k8s-openapi",
  "nonempty",
- "serde",
  "serde_json",
  "sha2",
  "smol_str",
