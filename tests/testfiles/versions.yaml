@@ -228,8 +228,8 @@ cases:
       resource: configmaps
       namespace: e2e-ns
   answer: allow
-- id: versions-a-permit-on-the-labels-is-no-opinion-in-any-version
-  title: a permit on request.metadata.labels is NoOpinion for any version (*), as no object is shown
+- id: versions-a-permit-on-the-labels-is-conditional-in-any-version
+  title: a permit on request.metadata.labels is conditional for any version (*), as in v1
   sar:
     user: e2e-version-labels
     resourceAttributes:
@@ -238,4 +238,146 @@ cases:
       version: '*'
       resource: configmaps
       namespace: e2e-ns
-  answer: no_opinion
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy2
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"team"}}}}}}}}}}}}]}
+- id: versions-a-forbid-on-the-labels-is-a-condition-in-any-version
+  title: a forbid on request.metadata.labels keeps a create in any version (*) from Allow, as a condition
+  sar:
+    user: e2e-version-frozen
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''frozen'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy4
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"frozen"}}}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy3
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: versions-a-forbid-on-the-v1-object-is-a-condition-in-any-version
+  title: a forbid on request.v1.data keeps a create in any version (*) from Allow, as the object may be in v1
+  sar:
+    user: e2e-version-danger
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy6
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((true ? has(object.data) : false) ? (''danger'' in object.data) : false) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy6
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"right":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}}}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy5
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: versions-a-forbid-on-the-stored-labels-is-a-condition-in-any-version
+  title: a forbid on stored.metadata.labels keeps an update in any version (*) from Allow, as a condition
+  sar:
+    user: e2e-version-stored-frozen
+    resourceAttributes:
+      verb: update
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy9
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy8
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy9
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"frozen"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy8
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: versions-a-forbid-on-the-stored-labels-is-a-condition-of-a-delete-in-any-version
+  title: a forbid on stored.metadata.labels keeps a delete in any version (*) from Allow, as a condition
+  sar:
+    user: e2e-version-stored-frozen-deleter
+    resourceAttributes:
+      verb: delete
+      group: ''
+      version: '*'
+      resource: configmaps
+      namespace: e2e-ns
+      name: cm-1
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (''frozen'' in oldObject.metadata.labels) : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"stored"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"frozen"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}

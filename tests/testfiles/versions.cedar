@@ -101,3 +101,22 @@ forbid (
     resource has stored &&
     resource.stored.metadata.labels.hasTag("frozen")
 };
+
+// e2e-version-stored-frozen-deleter may delete every configmap but one whose stored object has the label "frozen".
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"delete",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-stored-frozen-deleter"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"delete",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-version-stored-frozen-deleter" &&
+    resource has stored &&
+    resource.stored.metadata.labels.hasTag("frozen")
+};
