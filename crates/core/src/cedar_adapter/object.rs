@@ -5,26 +5,107 @@
 //!   is left out, also where the schema says it is required, so that `has` is false for it, as CEL's `has` is on the
 //!   object; reading it is an error.
 //! - A field of the wrong JSON type, and a number that is not an integer, is an error: the review then fails closed.
+//!   One exception: a field the schema declares as an int-or-string or a quantity (`meta::V1IntOrString`,
+//!   `meta::V1Quantity`, both strings in the schema) may be a JSON number, as the API server writes a numeric
+//!   `targetPort`; it is that number's decimal text.
 //! - A field of an entity type (`meta::V1ObjectMeta`) is a child entity. Its id is the canonical JSON of its content,
 //!   so that two children of equal content are the same entity and `==` compares their content. An entity type with
 //!   tags is a map (`meta::StringToStringMap`): its `keys` are the keys of the JSON object and each value is a tag.
 
-use cedar_policy_core::ast::EntityType;
+use std::collections::HashSet;
+
+use cedar_policy_core::ast::{EntityType, Name};
+use cedar_policy_core::validator::json_schema::{self, EntityTypeKind, Fragment, TypeVariant};
 use cedar_policy_core::validator::types::{Attributes, EntityKind, Type};
-use cedar_policy_core::validator::ValidatorSchema;
+use cedar_policy_core::validator::{RawName, ValidatorSchema};
 use serde_json::{json, Map, Value as Json};
+
+use super::resource_types::referenced_name;
+
+/// The common types of the generated schema whose value Kubernetes writes as a string or as a number.
+const NUMERIC_STRING_TYPES: [&str; 2] = ["meta::V1IntOrString", "meta::V1Quantity"];
+
+/// Where the schema declares an int-or-string or a quantity: the attributes of an entity type (by their path below
+/// it, through the records written in the entity type) and the entity types whose tags are one. Read once from the
+/// schema, since its resolved types no longer tell these strings from the others.
+/// shortcut: a record common type is not looked into; the generated schema declares these fields on entity types.
+#[derive(Clone, Debug, Default)]
+pub(super) struct NumericStrings {
+    attributes: HashSet<(String, Vec<String>)>,
+    tags: HashSet<String>,
+}
+
+impl NumericStrings {
+    pub(super) fn load(fragment: &Fragment<RawName>) -> Self {
+        let mut numeric = Self::default();
+        for (ns_name, ns) in &fragment.0 {
+            let is_numeric = |ty: &json_schema::Type<RawName>| {
+                referenced_name(ty, ns_name)
+                    .is_some_and(|name| NUMERIC_STRING_TYPES.contains(&name.to_string().as_str()))
+            };
+            for (id, entity_type) in &ns.entity_types {
+                let EntityTypeKind::Standard(standard) = &entity_type.kind else {
+                    continue;
+                };
+                let name = Name::unqualified_name(id.clone())
+                    .qualify_with_name(ns_name.as_ref())
+                    .to_string();
+                if standard.tags.as_ref().is_some_and(is_numeric) {
+                    numeric.tags.insert(name.clone());
+                }
+                let mut pending = vec![(&standard.shape.0, Vec::new())];
+                while let Some((ty, path)) = pending.pop() {
+                    if is_numeric(ty) {
+                        numeric.attributes.insert((name.clone(), path));
+                    } else if let json_schema::Type::Type {
+                        ty: TypeVariant::Record(record),
+                        ..
+                    } = ty
+                    {
+                        for (attribute, declared) in &record.attributes {
+                            let mut path = path.clone();
+                            path.push(attribute.to_string());
+                            pending.push((&declared.ty, path));
+                        }
+                    }
+                }
+            }
+        }
+        numeric
+    }
+}
 
 /// Converts objects, and keeps the child entities it made.
 pub(super) struct Converter<'s> {
     schema: &'s ValidatorSchema,
+    numeric: &'s NumericStrings,
     pub(super) children: Vec<Json>,
+    /// The uids of `children`.
+    uids: HashSet<String>,
+    /// The entity type being converted and the path below it; its tags when the path is `None`.
+    within: Vec<(String, Option<Vec<String>>)>,
 }
 
 impl<'s> Converter<'s> {
-    pub(super) fn new(schema: &'s ValidatorSchema) -> Self {
+    pub(super) fn new(schema: &'s ValidatorSchema, numeric: &'s NumericStrings) -> Self {
         Self {
             schema,
+            numeric,
             children: Vec::new(),
+            uids: HashSet::new(),
+            within: Vec::new(),
+        }
+    }
+
+    /// Whether the value being converted is declared as an int-or-string or a quantity.
+    fn numeric_string_here(&self) -> bool {
+        match self.within.last() {
+            Some((entity_type, Some(path))) => self
+                .numeric
+                .attributes
+                .contains(&(entity_type.clone(), path.clone())),
+            Some((entity_type, None)) => self.numeric.tags.contains(entity_type),
+            None => false,
         }
     }
 
@@ -40,7 +121,10 @@ impl<'s> Converter<'s> {
         }
         let wrong = || format!("{path}: expected {ty}, got {object}");
         Ok(Some(match ty {
-            Type::String => Json::String(object.as_str().ok_or_else(wrong)?.to_string()),
+            Type::String => match object {
+                Json::Number(n) if self.numeric_string_here() => Json::String(n.to_string()),
+                _ => Json::String(object.as_str().ok_or_else(wrong)?.to_string()),
+            },
             Type::Long => json!(object.as_i64().ok_or_else(wrong)?),
             Type::Bool(_) => json!(object.as_bool().ok_or_else(wrong)?),
             Type::Set {
@@ -80,9 +164,14 @@ impl<'s> Converter<'s> {
             let Some(field) = fields.get(name.as_str()) else {
                 continue;
             };
-            if let Some(value) =
-                self.value(field, &attribute.attr_type, &format!("{path}.{name}"))?
-            {
+            if let Some((_, Some(within))) = self.within.last_mut() {
+                within.push(name.to_string());
+            }
+            let value = self.value(field, &attribute.attr_type, &format!("{path}.{name}"));
+            if let Some((_, Some(within))) = self.within.last_mut() {
+                within.pop();
+            }
+            if let Some(value) = value? {
                 record.insert(name.to_string(), value);
             }
         }
@@ -104,30 +193,47 @@ impl<'s> Converter<'s> {
             .get_entity_type(entity_type)
             .ok_or_else(|| format!("{path}: the schema has no entity type {entity_type}"))?;
         let mut content = Map::new();
+        let tags_within = (entity_type.to_string(), None);
+        let attributes_within = (entity_type.to_string(), Some(Vec::new()));
         match declared.tag_type() {
             Some(tag_type) => {
                 let mut tags = Map::new();
+                self.within.push(tags_within);
                 for (key, value) in fields {
                     let tag_path = format!("{path}[{key}]");
                     let tag = self
-                        .value(value, tag_type, &tag_path)?
-                        .ok_or_else(|| format!("{tag_path}: null"))?;
+                        .value(value, tag_type, &tag_path)
+                        .and_then(|tag| tag.ok_or_else(|| format!("{tag_path}: null")));
+                    let tag = match tag {
+                        Ok(tag) => tag,
+                        Err(error) => {
+                            self.within.pop();
+                            return Err(error);
+                        }
+                    };
                     tags.insert(key.clone(), tag);
                 }
+                self.within.pop();
                 let mut attrs = Map::new();
                 if declared.attr("keys").is_some() {
-                    attrs.insert("keys".to_string(), json!(fields.keys().collect::<Vec<_>>()));
+                    // Sorted, so that the id of the map does not depend on the order of the keys of the object.
+                    let mut keys: Vec<&String> = fields.keys().collect();
+                    keys.sort();
+                    attrs.insert("keys".to_string(), json!(keys));
                 }
                 content.insert("attrs".to_string(), Json::Object(attrs));
                 content.insert("tags".to_string(), Json::Object(tags));
             }
             None => {
-                let attrs = self.record(fields, declared.attributes(), path)?;
-                content.insert("attrs".to_string(), attrs);
+                self.within.push(attributes_within);
+                let attrs = self.record(fields, declared.attributes(), path);
+                self.within.pop();
+                content.insert("attrs".to_string(), attrs?);
             }
         }
-        let uid = json!({"type": entity_type.to_string(), "id": canonical(&Json::Object(content.clone()))});
-        if !self.children.iter().any(|child| child["uid"] == uid) {
+        let id = canonical(&Json::Object(content.clone()));
+        let uid = json!({"type": entity_type.to_string(), "id": id});
+        if self.uids.insert(format!("{entity_type}/{id}")) {
             let mut child = content;
             child.insert("uid".to_string(), uid.clone());
             child.insert("parents".to_string(), json!([]));
@@ -186,7 +292,8 @@ mod tests {
             .unwrap()
             .attributes()
             .clone();
-        let mut converter = Converter::new(validator_schema);
+        let numeric = super::NumericStrings::load(schema.get_fragment());
+        let mut converter = Converter::new(validator_schema, &numeric);
         let fields = object.as_object().unwrap().clone();
         let value = converter.record(&fields, &ty, "object")?;
         Ok((value, converter.children))
@@ -249,5 +356,52 @@ mod tests {
         assert_eq!(a["metadata"], b["metadata"]);
         assert_ne!(a["metadata"], c["metadata"]);
         assert_eq!(children.len(), 1);
+    }
+
+    /// A field declared as an int-or-string or a quantity may be a JSON number, which is its decimal text; a plain
+    /// string field may not.
+    #[test]
+    fn an_int_or_string_may_be_a_number() {
+        let schema = Schema::parse(
+            r#"namespace meta {
+  type V1IntOrString = String;
+  type V1Quantity = String;
+  entity StringToV1QuantityMap = { "keys": Set<String> } tags V1Quantity;
+}
+entity Port = { "name"?: String, "targetPort"?: meta::V1IntOrString, "limits"?: meta::StringToV1QuantityMap };"#,
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        let validator_schema: &ValidatorSchema = schema.as_ref();
+        let numeric = super::NumericStrings::load(schema.get_fragment());
+        let port = |object: serde_json::Value| {
+            let mut converter = Converter::new(validator_schema, &numeric);
+            let value = converter.value(
+                &object,
+                &cedar_policy_core::validator::types::Type::Entity(
+                    cedar_policy_core::validator::types::EntityKind::Entity(
+                        cedar_policy_core::validator::types::EntityLUB::single_entity(
+                            "Port".parse().unwrap(),
+                        ),
+                    ),
+                ),
+                "port",
+            )?;
+            Ok::<_, String>((value, converter.children))
+        };
+        let (_, children) = port(json!({"targetPort": 8080, "limits": {"cpu": 1.5}})).unwrap();
+        let port_entity = children
+            .iter()
+            .find(|c| c["uid"]["type"] == "Port")
+            .unwrap();
+        assert_eq!(port_entity["attrs"]["targetPort"], "8080");
+        let limits = children
+            .iter()
+            .find(|c| c["uid"]["type"] == "meta::StringToV1QuantityMap")
+            .unwrap();
+        assert_eq!(limits["tags"]["cpu"], "1.5");
+        let (_, children) = port(json!({"targetPort": "http"})).unwrap();
+        assert_eq!(children[0]["attrs"]["targetPort"], "http");
+        assert!(port(json!({"name": 8080})).is_err());
     }
 }
