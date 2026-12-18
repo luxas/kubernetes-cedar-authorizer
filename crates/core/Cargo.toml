@@ -8,7 +8,6 @@ rust-version.workspace = true
 [dependencies]
 k8s-apiserver-authz = { path = "../k8s-apiserver-authz" }
 k8s-openapi = { workspace = true }
-anyhow = { workspace = true }
 cedar-policy = { workspace = true }
 cedar-policy-core = { workspace = true }
 cedar-policy-symcc = { workspace = true }

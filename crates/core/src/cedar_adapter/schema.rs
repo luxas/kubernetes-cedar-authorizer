@@ -47,7 +47,31 @@ pub struct Schema {
     action_capabilities: HashMap<(Option<ast::Name>, &'static str), ActionCapability>,
 }
 
+/// The syntax of a schema file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SchemaFormat {
+    /// The Cedar schema syntax (`.cedarschema`).
+    Cedar,
+    Json,
+}
+
 impl Schema {
+    /// Parses a schema and checks it as [`Schema::new`] does. Warnings of the parser are dropped.
+    pub fn parse(text: &str, format: SchemaFormat) -> Result<Self, SchemaError> {
+        let fragment = match format {
+            SchemaFormat::Cedar => {
+                Fragment::from_cedarschema_str(
+                    text,
+                    cedar_policy_core::extensions::Extensions::all_available(),
+                )
+                .map_err(|e| SchemaError::Parse(e.to_string()))?
+                .0
+            }
+            SchemaFormat::Json => Fragment::from_json_str(text)?,
+        };
+        Self::new(fragment)
+    }
+
     pub fn new(mut schema: Fragment<RawName>) -> Result<Self, SchemaError> {
         Self::rewrite_schema(
             &mut schema,
@@ -430,9 +454,28 @@ mod test {
         println!("{got_schema_str}");
         // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
         crate::util::assert_golden(
-            "src/cedar_authorizer/kube_invariants/testfiles/rewrite-schema/after.cedarschema",
+            "src/cedar_adapter/testfiles/rewrite-schema/after.cedarschema",
             &got_schema_str,
         );
+    }
+
+    /// The same schema in the two syntaxes is the same schema.
+    #[test]
+    fn a_schema_in_json_is_read_as_json() {
+        use super::{Schema, SchemaFormat};
+
+        let text = include_str!("../../../../tests/testfiles/simple.cedarschema");
+        let cedar = Schema::parse(text, SchemaFormat::Cedar).unwrap();
+        let (fragment, _) =
+            cedar_policy_core::validator::json_schema::Fragment::from_cedarschema_str(
+                text,
+                cedar_policy_core::extensions::Extensions::all_available(),
+            )
+            .unwrap();
+        let json = serde_json::to_string(&fragment).unwrap();
+        let from_json = Schema::parse(&json, SchemaFormat::Json).unwrap();
+        assert!(cedar.get_fragment() == from_json.get_fragment());
+        assert!(Schema::parse(&json, SchemaFormat::Cedar).is_err());
     }
 
     // TODO: Reactivate test.

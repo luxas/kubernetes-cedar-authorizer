@@ -11,11 +11,11 @@ use cedar_policy_core::tpe::request::PartialRequest;
 
 use cedar_policy_core::ast::{self, Annotation, AnyId, InternalName, Name, UnreservedId};
 
+use crate::cedar_adapter;
+use crate::cedar_adapter::ConditionFormat;
+use crate::cedar_adapter::{ActionCapability, DetailedDecision};
 use crate::cedar_authorizer::entitybuilder::PartialValue;
-use crate::cedar_authorizer::kube_invariants::{self};
-use crate::cedar_authorizer::kube_invariants::{ActionCapability, DetailedDecision};
 use crate::cedar_authorizer::symcc;
-use crate::cedar_authorizer::ConditionFormat;
 use crate::k8s_authorizer::{
     Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer, Reason,
     ResourceAttributes, Response, Verb,
@@ -30,7 +30,7 @@ use crate::names::{
 use super::entitybuilder::{
     BuiltEntity, EntityBuilder, ObjectMeta, RecordBuilder, RecordBuilderImpl,
 };
-use super::kube_invariants::SchemaError;
+use crate::cedar_adapter::SchemaError;
 
 static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse().unwrap());
 
@@ -56,7 +56,7 @@ static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse
 //   If we make it such that (given you restrict the verb to some resource verb) you MUST keep the policy open to all typed variants, then
 //   we probably have an easier time analyzing as well who has access to some given resource, and we don't need rewrites from untyped -> typed worlds.
 pub struct CedarKubeAuthorizer<F: symcc::SolverFactory<C>, C: Solver> {
-    policies: kube_invariants::PolicySet,
+    policies: cedar_adapter::PolicySet,
     symcc_evaluator: symcc::SymbolicEvaluator<F, C>,
     condition_format: ConditionFormat,
 }
@@ -65,7 +65,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     // TODO: Add possibility to dynamically update the schema and policies later as well.
     /// `condition_format` is the language of the conditions of a conditional answer.
     pub fn new(
-        policies: kube_invariants::PolicySet,
+        policies: cedar_adapter::PolicySet,
         symcc_factory: F,
         condition_format: ConditionFormat,
     ) -> Result<Self, SchemaError> {
@@ -778,20 +778,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 // TODO: Add all policies that allowed the action as reason?
                 Ok(Response::allow().with_errors(errors))
             }
-            // Semantics:
-            // - If there are any true denies, deny.
-            // (- If there are any folded true denies, deny.)
-            // We can add this optimization later.
-            // - If there are any residual denies (that do not fold to false), conditional
-            // TODO: Should we give full context here; i.e. including foldable residual forbid policies?
-            // In the beginning, we do not do this, but keep things simple.
-            // The permit policies could potentially just be folded into "true", if there is at least one true.
-            // - If there are any true allows, allow.
-            // - NOTE: Do not fold allows to true, only to false.
-            // - If there are any residual allows (that do not fold to false), conditional
-            //   At this point, it is known that there are no residual denies.
-            // - Otherwise (only false denies and allows, or none), no opinion.
-            // TODO: Maybe we want still to fold here too?
+            // The rule is in `crate::decision`.
             _ => {
                 match self
                     .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
@@ -987,7 +974,7 @@ mod test {
     #[tokio::test]
     async fn test_is_authorized() {
         require_cvc5();
-        use crate::cedar_authorizer::kube_invariants;
+        use crate::cedar_adapter;
         use crate::k8s_authorizer::test_utils::{AttributesBuilder, SelectorBuilder};
         use crate::k8s_authorizer::Selector;
         use crate::k8s_authorizer::{
@@ -998,7 +985,7 @@ mod test {
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
 
-        use crate::cedar_authorizer::ConditionFormat;
+        use crate::cedar_adapter::ConditionFormat;
         use std::collections::HashMap;
         use std::str::FromStr;
         use std::sync::Arc;
@@ -1011,9 +998,9 @@ mod test {
         )
         .unwrap();
 
-        let schema = super::kube_invariants::Schema::new(schema).unwrap();
+        let schema = crate::cedar_adapter::Schema::new(schema).unwrap();
         let policies =
-            super::kube_invariants::PolicySet::new(policies.as_ref(), Arc::new(schema.clone()))
+            crate::cedar_adapter::PolicySet::new(policies.as_ref(), Arc::new(schema.clone()))
                 .unwrap();
 
         let authorizer =
@@ -1021,7 +1008,7 @@ mod test {
         let cedar_conditions = |text: &str| {
             ConditionFormat::Cedar
                 .write(
-                    &kube_invariants::PolicySet::from_str(text, Arc::new(schema.clone())).unwrap(),
+                    &cedar_adapter::PolicySet::from_str(text, Arc::new(schema.clone())).unwrap(),
                     &HashMap::new(),
                 )
                 .unwrap()

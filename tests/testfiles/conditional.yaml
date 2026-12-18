@@ -586,3 +586,59 @@ cases:
           ) when {
             true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
           };
+- id: cond-permit-that-is-true-beside-a-forbid-allowed
+  title: a permit that does not read the object is written as true beside the forbid on the request body
+  user: e2e-w11
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: cs-11
+      data:
+        safe: '1'
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: cs-11
+  answer:
+    kind: conditional
+    cel:
+    - conditions:
+      - id: policy5
+        effect: DenyNoOpinion
+        type: k8s.io/authorization-cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
+          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
+          : false) : false) : false) : false) : false) : false) : false)'
+      - id: policy6
+        effect: Allow
+        type: k8s.io/authorization-cel
+        condition: 'true'
+    cedar:
+    - conditions:
+      - id: policy5
+        effect: DenyNoOpinion
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          forbid(
+            principal,
+            action,
+            resource
+          ) when {
+            true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+          };
+      - id: policy6
+        effect: Allow
+        type: cedarpolicy.com/authorization-cedar
+        condition: |-
+          permit(
+            principal,
+            action,
+            resource
+          ) when {
+            true
+          };

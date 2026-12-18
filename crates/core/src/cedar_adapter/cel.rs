@@ -302,6 +302,7 @@ pub fn cedar_to_cel<M: EntityToCelVariableMapper>(
     }
 }
 
+// TODO: These six tests are commented out; of the tests of this file only `has_tag_tests` runs.
 /*mod test {
     #[test]
     fn test_cel_expression() {
