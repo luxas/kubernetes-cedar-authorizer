@@ -58,7 +58,6 @@ mod test {
             StarWildcardStringSelector, Verb,
         };
 
-        use kca_core::cedar_adapter::ConditionFormat;
         use kca_core::cedar_authorizer::CedarKubeAuthorizer;
         use kca_symcc::{solver::LocalSolverFactory, SelectorChecker};
         use std::str::FromStr;
@@ -76,11 +75,8 @@ mod test {
         let policies =
             cedar_adapter::PolicySet::new(policies.as_ref(), Arc::new(schema.clone())).unwrap();
 
-        let authorizer = CedarKubeAuthorizer::new(
-            policies,
-            SelectorChecker::new(LocalSolverFactory),
-            ConditionFormat::Cedar,
-        );
+        let authorizer =
+            CedarKubeAuthorizer::new(policies, SelectorChecker::new(LocalSolverFactory));
         let cedar_conditions = |text: &str| {
             cedar_adapter::residual_policy_set_to_conditions_chain(
                 &cedar_adapter::PolicySet::from_str(text, Arc::new(schema.clone())).unwrap(),

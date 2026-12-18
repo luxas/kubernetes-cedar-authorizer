@@ -23,13 +23,6 @@ cases:
     name: cs-1
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy0
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
-          ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
@@ -56,13 +49,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy0
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type)
-          ? (object.type == ''Opaque'') : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy0
@@ -123,13 +109,6 @@ cases:
     name: cs-4
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy1
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
-          ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy1
@@ -173,13 +152,6 @@ cases:
     name: cs-5
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy1
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
-          ? (oldObject.type == ''Opaque'') : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy1
@@ -214,13 +186,6 @@ cases:
     name: cs-6
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy2
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
-          ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
-          : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
@@ -255,13 +220,6 @@ cases:
     name: cs-7
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy2
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type)
-          ? !((oldObject.type == ''kubernetes.io/basic-auth'')) : false) : false)
-          : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy2
@@ -287,24 +245,6 @@ cases:
   outcome: forbidden
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy3
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w8'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: kubernetes.cedarpolicy.com/policy4
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
@@ -338,24 +278,6 @@ cases:
   outcome: allowed
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy3
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w9'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: kubernetes.cedarpolicy.com/policy4
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
@@ -439,24 +361,6 @@ cases:
     name: cond-fc10
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy3
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''team'' in object.data) : false) ? (object.data[''team''] == ''e2e-w10'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      - id: kubernetes.cedarpolicy.com/policy4
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data)
-          ? (''danger'' in object.data) : false) : false) : false) : false) : false)
-          : false) : false)'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
@@ -492,17 +396,6 @@ cases:
     name: cs-11
   answer:
     kind: conditional
-    cel:
-      noOpinionConditions:
-      - id: kubernetes.cedarpolicy.com/policy5
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data)
-          ? (''danger'' in object.data) : false) ? (object.data[''danger''] == ''1'')
-          : false) : false) : false) : false) : false) : false) : false)'
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy6
-        type: authorizer.kubernetes.io/cel
-        condition: 'true'
     cedar:
       noOpinionConditions:
       - id: kubernetes.cedarpolicy.com/policy5
@@ -540,11 +433,6 @@ cases:
     name: cs-12
   answer:
     kind: conditional
-    cel:
-      allowConditions:
-      - id: kubernetes.cedarpolicy.com/policy7
-        type: authorizer.kubernetes.io/cel
-        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.metadata.labels) ? (''team'' in object.metadata.labels) : false) : false) : false) : false) : false) : false) : false)'
     cedar:
       allowConditions:
       - id: kubernetes.cedarpolicy.com/policy7

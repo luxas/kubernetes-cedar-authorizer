@@ -108,16 +108,14 @@ pub struct Step {
 #[serde(deny_unknown_fields)]
 pub struct Answer {
     pub kind: Kind,
-    /// The exact `conditionsMap` of `status.conditionalDecision` for `AUTHORIZATION_RESPONSE_TYPE=cel`, when the kind
-    /// is `conditional`.
-    pub cel: Option<ConditionsMap>,
-    /// The same for `cedar`, the default.
+    /// The exact `conditionsMap` of `status.conditionalDecision`, of `cedar` conditions, when the kind is
+    /// `conditional`.
     pub cedar: Option<ConditionsMap>,
     /// A text the `reason` must contain.
     pub reason_contains: Option<String>,
 }
 
-/// `answer: allow` or `answer: {kind: conditional, cel: ..., cedar: ...}`.
+/// `answer: allow` or `answer: {kind: conditional, cedar: ...}`.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum AnswerRepr {
@@ -129,7 +127,6 @@ fn answer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Answer>, D::E
     Ok(Option::<AnswerRepr>::deserialize(d)?.map(|a| match a {
         AnswerRepr::Kind(kind) => Answer {
             kind,
-            cel: None,
             cedar: None,
             reason_contains: None,
         },
@@ -285,16 +282,14 @@ pub fn validate_case(c: &Case) -> Result<(), String> {
         let Some(a) = &c.answer else {
             return Err(format!("case {id}: needs an answer"));
         };
-        let chains = (&a.cel, &a.cedar);
-        match (a.kind, chains) {
-            (Kind::Conditional, (Some(cel), Some(cedar)))
-                if !cel.is_empty() && !cedar.is_empty() => {}
+        match (a.kind, &a.cedar) {
+            (Kind::Conditional, Some(cedar)) if !cedar.is_empty() => {}
             (Kind::Conditional, _) => {
                 return Err(format!(
-                    "case {id}: a conditional answer needs both cel and cedar conditions"
+                    "case {id}: a conditional answer needs cedar conditions"
                 ))
             }
-            (_, (None, None)) => {}
+            (_, None) => {}
             _ => {
                 return Err(format!(
                     "case {id}: only a conditional answer has conditions"
