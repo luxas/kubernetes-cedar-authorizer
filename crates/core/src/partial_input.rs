@@ -33,6 +33,9 @@ pub enum Attr {
     /// The marker "unknown" for an object of this entity type: the object of a write, the stored object, the
     /// metadata of the namespace.
     UnknownEntity(String),
+    /// Like [`Attr::UnknownEntity`], for an attribute that may also be absent: a typed version of the object of a
+    /// request in any version (`*`), which the object may or may not be in.
+    MaybeUnknownEntity(String),
 }
 
 impl EntityData {

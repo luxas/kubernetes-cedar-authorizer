@@ -130,3 +130,23 @@ cases:
           reason: 'action list: the selectors also select objects that the policies do not allow'
       denied:
       - {}
+- id: demo-configmap-list-label-selector-in-any-version-allowed
+  title: in version *, as in v1, alice can list the configmaps with her own owner label
+  status:
+    run:
+      request:
+        user: e2e-alice
+        verb: list
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: owner
+            operator: In
+            values:
+            - e2e-alice
+      cedar:
+        allow:
+          reason: 'action list: the policies allow every object that the selectors select'
+      sar_only: a wildcard request
