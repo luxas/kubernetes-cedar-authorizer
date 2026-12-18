@@ -141,12 +141,7 @@ impl Schema {
                     (K8S_NS.clone(), "delete"),
                     ActionCapability::with_objects(false, true),
                 ),
-                // "impersonate" cannot return conditions
-                // "constrainedimpersonate", however, can return conditions.
-                (
-                    (K8S_NS.clone(), "constrainedimpersonate"),
-                    ActionCapability::with_conditional_decision(),
-                ),
+                // "impersonate" cannot return conditions.
                 // Anything not in this list supports none of these capabilities.
                 // For example, none of the non-resource actions supports any of these capabilities.
             ]),
@@ -434,15 +429,6 @@ impl ActionCapability {
             selectors: false,
             request_object,
             stored_object,
-            always_conditional_decision_supported: true,
-        }
-    }
-
-    pub fn with_conditional_decision() -> Self {
-        Self {
-            selectors: false,
-            request_object: false,
-            stored_object: false,
             always_conditional_decision_supported: true,
         }
     }
