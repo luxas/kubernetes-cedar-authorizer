@@ -222,6 +222,45 @@ fn a_service_account_name_without_a_name_is_a_500() {
     assert!(body.contains("system:serviceaccount:"), "{body}");
 }
 
+/// A resource whose plural has a hyphen (`foo-bars`, as a CRD may have) or a digit (`v1things`), and a subresource
+/// with a hyphen (`pods/foo-bar`), are refused by the parser of the review, which takes only the letters a to z,
+/// before the schema is asked: HTTP 500, for a user no policy names and for `superadmin`, whom `simple.cedar` allows
+/// everything. Without the hyphen, `superadmin` is allowed.
+#[test]
+fn a_resource_with_a_hyphen_in_its_plural_is_a_500() {
+    cvc5::require_cvc5();
+    let server = server::Server::start(&[]);
+    let spec = |user: &str, resource: &str| {
+        let (resource, subresource) = resource.split_once('/').unwrap_or((resource, ""));
+        SubjectAccessReviewSpec {
+            user: Some(user.into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("get".into()),
+                group: Some(String::new()),
+                version: Some("v1".into()),
+                resource: Some(resource.into()),
+                subresource: (!subresource.is_empty()).then(|| subresource.into()),
+                namespace: Some("default".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    };
+    for user in ["nobody", "superadmin"] {
+        for resource in ["foo-bars", "v1things", "pods/foo-bar"] {
+            let (code, body) = post_review(&server, spec(user, resource));
+            assert_eq!(code, 500, "{user} {resource}: {body}");
+            assert!(
+                body.contains("must be lowercase ascii"),
+                "{user} {resource}: {body}"
+            );
+        }
+    }
+    let (code, body) = post_review(&server, spec("superadmin", "foobars"));
+    assert_eq!(code, 200, "{body}");
+    assert!(body.contains(r#""allowed":true"#), "{body}");
+}
+
 /// A residual forbid that the engine cannot read (here a Bool attribute of the object, read without a
 /// comparison) is answered with HTTP 500, not read as false: a forbid read as false would let the permit allow.
 #[test]
