@@ -630,29 +630,119 @@ async fn the_namespace_entity_is_filled_from_the_lookup() {
     }
 }
 
-/// A resource type that declares `namespaceMetadata` (every namespaced type of `demo/e2e.cedarschema`) is
-/// evaluated without it, and without a lookup, when no condition reads it: an Opaque secret is allowed, a basic-auth
-/// one is not.
+/// A forbid that reads the namespace entity through an `if` is looked up as well: the Namespace has metadata, so the
+/// forbid guarded by `has metadata` applies. Without the lookup the entity would have no attributes, `has` would be
+/// false, and the broad permit would allow.
 #[tokio::test]
-async fn a_type_with_namespace_metadata_is_evaluated_without_a_lookup_when_no_condition_reads_it() {
-    let authorizer = authorizer_on(include_str!("../../../../demo/e2e.cedarschema"), POLICIES);
-    for (secret_type, want) in [
-        ("Opaque", "Allow"),
-        ("kubernetes.io/basic-auth", "NoOpinion"),
-    ] {
-        let namespaces = Fake::new(unlabelled);
-        let (attributes, admission) = write("CREATE", "secrets", Some(secret(secret_type)), None);
-        let map = map_of(&authorizer, attributes).await;
+async fn a_namespace_read_under_an_if_is_looked_up() {
+    let authorizer = authorizer_on(
+        include_str!("../../../../tests/testfiles/generated.cedarschema"),
+        r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps);
+           forbid (principal, action == k8s::Action::"create", resource is core::configmaps)
+           when { resource has request &&
+                  (if resource.request.metadata.labels.hasTag("k") then resource.namespace else resource.namespace)
+                      has metadata };"#,
+    );
+    let (attributes, admission) = write(
+        "CREATE",
+        "configmaps",
+        Some(configmap(json!({}), json!({}))),
+        None,
+    );
+    let map = map_of(&authorizer, attributes).await;
+    let answers = [(locked as Answer, "NoOpinion")]
+        .into_iter()
+        .chain(FAILED.map(|f| (f, "NoOpinion")));
+    for (answer, want) in answers {
+        let namespaces = Fake::new(answer);
         let decision = authorizer
             .evaluate_conditions(
-                &ConditionsAwareDecision::conditions_map(map),
+                &ConditionsAwareDecision::conditions_map(map.clone()),
                 Some(&admission),
                 &namespaces,
             )
             .await;
-        assert_eq!(decision.r#type, want, "{secret_type}: {decision:?}");
-        assert_eq!(namespaces.lookups(), 0);
+        assert_eq!(decision.r#type, want, "{decision:?}");
+        assert_eq!(namespaces.lookups(), 1);
     }
+}
+
+/// A type that declares `namespaceMetadata` but has no namespace (a schema that gives it to a cluster-scoped type):
+/// nothing to look up, the failure decision.
+#[tokio::test]
+async fn namespace_metadata_without_a_namespace_is_the_failure_decision() {
+    let schema = include_str!("../../../../tests/testfiles/generated.cedarschema").replace(
+        r#"  entity nodes = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "request"?: VersionedNode,"#,
+        r#"  entity nodes = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
+    "request"?: VersionedNode,"#,
+    );
+    assert!(schema.contains(
+        r#""namespaceMetadata"?: meta::V1ObjectMeta,
+    "request"?: VersionedNode,"#
+    ));
+    let authorizer = authorizer_on(
+        &schema,
+        r#"permit (principal, action == k8s::Action::"create", resource is core::nodes)
+           when { resource has namespaceMetadata.labels && resource.namespaceMetadata.labels.hasTag("x") };"#,
+    );
+    let (mut attributes, mut admission) = write(
+        "CREATE",
+        "nodes",
+        Some(json!({"apiVersion": "v1", "kind": "Node", "metadata": {"name": "o-1"}})),
+        None,
+    );
+    let RequestType::Resource(resource) = &mut attributes.request_type else {
+        unreachable!()
+    };
+    resource.namespace = "".parse().unwrap();
+    admission.namespace = String::new();
+    let map = map_of(&authorizer, attributes).await;
+    let namespaces = Fake::new(labelled);
+    let decision = authorizer
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            Some(&admission),
+            &namespaces,
+        )
+        .await;
+    assert_eq!(decision.r#type, "NoOpinion", "{decision:?}");
+    let error = decision.no_opinion.unwrap().evaluation_error.unwrap();
+    assert!(error.contains("without a namespace"), "{error}");
+    assert_eq!(namespaces.lookups(), 0);
+}
+
+/// A write whose policy reads an attribute or a tag of a fixed entity, other than the request's namespace, is
+/// NoOpinion: by an attribute, by `has`, by a tag, and through an `if`. The request's own namespace literal is read by
+/// its path, and the write is conditional.
+#[tokio::test]
+async fn a_write_that_reads_another_entity_is_no_opinion() {
+    let decide = async |condition: &str| {
+        let authorizer = authorizer_on(
+            include_str!("../../../../tests/testfiles/generated.cedarschema"),
+            &format!(
+                r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps)
+                   when {{ resource has request && {condition} }};"#
+            ),
+        );
+        let (attributes, _) = write("CREATE", "configmaps", None, None);
+        authorizer.is_authorized(attributes).await.unwrap().decision
+    };
+    for condition in [
+        r#"k8s::Namespace::"other".name == "other""#,
+        r#"k8s::Namespace::"other" has metadata"#,
+        r#"meta::StringToStringMap::"m".hasTag("x")"#,
+        r#"(if resource.request.metadata.labels.hasTag("k") then k8s::Namespace::"a" else k8s::Namespace::"b").name == "a""#,
+    ] {
+        assert_eq!(decide(condition).await, Decision::NoOpinion, "{condition}");
+    }
+    let own = decide(r#"k8s::Namespace::"ns".name == "ns""#).await;
+    assert!(matches!(own, Decision::Conditional(_)), "{own:?}");
 }
 
 /// The operation of the admission request is the verb the condition is evaluated for: CONNECT is `connect`.
@@ -734,4 +824,29 @@ async fn many_child_entities_take_linear_time() {
         large < small * 24,
         "250 containers took {small:?}, 2,000 took {large:?}"
     );
+}
+
+/// A resource type that declares `namespaceMetadata` (every namespaced type of `demo/e2e.cedarschema`) is
+/// evaluated without it, and without a lookup, when no condition reads it: an Opaque secret is allowed, a basic-auth
+/// one is not.
+#[tokio::test]
+async fn a_type_with_namespace_metadata_is_evaluated_without_a_lookup_when_no_condition_reads_it() {
+    let authorizer = authorizer_on(include_str!("../../../../demo/e2e.cedarschema"), POLICIES);
+    for (secret_type, want) in [
+        ("Opaque", "Allow"),
+        ("kubernetes.io/basic-auth", "NoOpinion"),
+    ] {
+        let namespaces = Fake::new(unlabelled);
+        let (attributes, admission) = write("CREATE", "secrets", Some(secret(secret_type)), None);
+        let map = map_of(&authorizer, attributes).await;
+        let decision = authorizer
+            .evaluate_conditions(
+                &ConditionsAwareDecision::conditions_map(map),
+                Some(&admission),
+                &namespaces,
+            )
+            .await;
+        assert_eq!(decision.r#type, want, "{secret_type}: {decision:?}");
+        assert_eq!(namespaces.lookups(), 0);
+    }
 }

@@ -94,8 +94,8 @@ fn a_write_whose_conditions_do_not_read_the_namespace_needs_no_lookup() {
     assert_eq!(decision["type"], "Allow", "{decision}");
 }
 
-/// A 404, a lookup that does not answer, and no credential: the failure decision, NoOpinion with the error. The
-/// lookup that does not answer ends at the webhook's timeout of 2s.
+/// A 404, a lookup that does not answer, a 403 (the webhook's RBAC is missing), a 500, and no credential: the failure
+/// decision, NoOpinion with the error. The lookup that does not answer ends at the webhook's timeout of 2s.
 #[test]
 fn a_failed_lookup_is_the_failure_decision() {
     cvc5::require_cvc5();
@@ -103,9 +103,13 @@ fn a_failed_lookup_is_the_failure_decision() {
     let run = run_of(&set, LABELLED_CREATE);
     let missing = ApiServer::start(BTreeMap::new(), false);
     let hanging = ApiServer::start(BTreeMap::new(), true);
+    let forbidden = ApiServer::start_failing(403);
+    let failing = ApiServer::start_failing(500);
     for (apiserver, error) in [
         (Some(&missing), "does not exist"),
         (Some(&hanging), "timed out"),
+        (Some(&forbidden), "the stand-in answers 403"),
+        (Some(&failing), "the stand-in answers 500"),
         (None, "no credential"),
     ] {
         let (decision, took) = review(&start(&set, apiserver), run, &run.allowed[0]);
@@ -170,4 +174,52 @@ fn the_name_of_the_looked_up_namespace_decides_on_the_generated_schema() {
         let (decision, _) = review(&server, &run, &perform);
         assert_eq!(decision["type"], want, "{id} in {namespace}: {decision}");
     }
+}
+
+/// A forbid that reads the namespace entity through an `if` is looked up as well: the Namespace has metadata, so the
+/// forbid applies to a create in e2e-ns (whose object has the label the test of the `if` reads, so that the
+/// condition is no error), and the broad permit beside it does not allow.
+#[test]
+fn a_namespace_read_under_an_if_is_looked_up() {
+    cvc5::require_cvc5();
+    let set = set("names");
+    let apiserver = ApiServer::start(BTreeMap::from([("e2e-ns".to_string(), json!({}))]), false);
+    let server = start(&set, Some(&apiserver));
+    let run = run_of(
+        &set,
+        "names-a-forbid-on-the-namespace-under-an-if-is-a-condition-of-a-write",
+    );
+    let perform: Perform = serde_json::from_value(json!({
+        "body": {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "nw-5", "labels": {"k": "v"}}}
+    }))
+    .unwrap();
+    let (decision, _) = review(&server, run, &perform);
+    assert_eq!(decision["type"], "NoOpinion", "{decision}");
+    assert!(
+        decision["noOpinion"].get("evaluationError").is_none(),
+        "{decision}"
+    );
+}
+
+/// Without `KUBECONFIG` the webhook takes no credential of its environment: a `~/.kube/config` that reaches a
+/// stand-in serving the Namespace is not used, and the review is the failure decision.
+#[test]
+fn without_kubeconfig_no_ambient_credential_is_taken() {
+    cvc5::require_cvc5();
+    let set = set("namespace");
+    let run = run_of(&set, LABELLED_CREATE);
+    let labelled = &run.allowed[0];
+    let apiserver = ApiServer::start(namespaces(labelled), false);
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("home-{}", std::process::id()));
+    std::fs::create_dir_all(home.join(".kube")).unwrap();
+    std::fs::copy(&apiserver.kubeconfig, home.join(".kube/config")).unwrap();
+    let server = Server::start_with(
+        &set.schema_file,
+        &set.policy_file,
+        &[("HOME", home.to_str().unwrap())],
+    );
+    let (decision, _) = review(&server, run, labelled);
+    assert_eq!(decision["type"], "NoOpinion", "{decision}");
+    let got = decision["noOpinion"]["evaluationError"].as_str().unwrap();
+    assert!(got.contains("no credential"), "{got}");
 }
