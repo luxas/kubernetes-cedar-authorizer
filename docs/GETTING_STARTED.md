@@ -806,11 +806,11 @@ conditions to the validating admission stage. If the request made its way
 through to validating admission, then there is a built-in admission controller
 that enforces the conditions.
 
-Currently, the proposal is that Kubernetes would re-use its existing CEL
-framework as the method of expressing these conditions, effectively the same
-environment as ValidatingAdmissionPolicies use. This is not a problem for Cedar
-though, as Cedar policies can be transformed into (more or less) equivalent CEL
-ones.
+This webhook expresses each condition as a residual Cedar policy (of the
+condition type `kubernetes.cedarpolicy.com/residual-policy`). The API server
+cannot evaluate a Cedar condition itself, so it sends the conditions back to the
+webhook in an `AuthorizationConditionsReview` (`/conditionsreview`), together
+with the object of the write, and the webhook evaluates them there.
 
 Conditional authorization would be available when all of the following criterias
 are met:
@@ -913,18 +913,9 @@ resource.stored.v1.spec.storageClassName == "development"
 Note that because it was an `update` operation, it was known that
 `resource has request` == true, and `resource has stored` == true, and thus
 could the if statement be simplified. For clarity, the `has` syntax is fully
-expanded here, showing every part of the evaluation separately. When this
-expression is translated into CEL, for enforcement in the API server, it
-becomes:
-
-```cel
-has(object.spec) &&
-has(object.spec.storageClassName) &&
-object.spec.storageClassName == "development" && 
-has(oldObject.spec) &&
-has(oldObject.spec.storageClassName) &&
-oldObject.spec.storageClassName == "development"
-```
+expanded here, showing every part of the evaluation separately. The webhook
+returns this residual policy as the condition, and evaluates it on the object of
+the write at `/conditionsreview`.
 
 If the same principal `charlie` would execute the same request (e.g.
 `kubectl edit persistentvolumeclaims test-data`), but against the `team-3`
@@ -961,11 +952,8 @@ permit(
 };
 ```
 
-The CEL expression communicated to the API server for the enforcement would be:
-
-```cel
-has(object.spec) && has(object.spec.replicas) && object.spec.replicas <= 50
-```
+The condition, the residual of this policy, is evaluated on the `Scale` object
+of the write at `/conditionsreview`.
 
 ### Restricting a connect request
 
@@ -996,11 +984,8 @@ permit(
 };
 ```
 
-The CEL request to be enforced in admission would be:
-
-```cel
-request.options.path.startsWith("/pods/")
-```
+The condition, the residual `resource.request.v1.path like "/pods/*"`, is
+evaluated on the connect options at `/conditionsreview`.
 
 ### Restricting a name on a create
 
@@ -1076,18 +1061,15 @@ for `create` it is indeed unknown, yielding the Cedar residual:
 resource.name == "foo-controller"
 ```
 
-which is translated into CEL as:
-
-```cel
-request.name == "foo-controller"
-```
+which is the condition, evaluated with the name of the object at
+`/conditionsreview`.
 
 ### Utilizing namespace metadata for write requests
 
-The Kubernetes `ValidatingAdmissionPolicy` API exposes information about the
-namespace object for namespaced requests. Thus, can also the Cedar policies
-(which turn into VAP-like expressions later in the request chain) be used for
-computing an authorization decision.
+For a namespaced write, the webhook reads the Namespace of the write from the
+API server at `/conditionsreview`, when the conditions need it. Thus can the
+Cedar policies use the namespace's metadata for computing an authorization
+decision.
 
 The
 [DRA AdminAccess](https://github.com/kubernetes/enhancements/tree/master/keps/sig-auth/5018-dra-adminaccess)
@@ -1120,16 +1102,8 @@ forbid(
 ```
 
 Indeed, there are other use-cases for using namespace information than this
-example. The CEL expression (for the _forbid policy_, which denies the requests
-if the condition evaluates to `true`) generated would be something like:
-
-```cel
-object.spec.devices.allowAdminAccess &&
-!(namespaceObject != null && 
-  has(namespaceObject.labels) && 
-  has(namespaceObject.labels["resource.kubernetes.io/admin-access"]) && 
-  namespaceObject.labels["resource.kubernetes.io/admin-access"] == "true")
-```
+example. The condition of the _forbid policy_ is its residual, which the webhook
+evaluates with the looked-up Namespace as `resource.namespaceMetadata`.
 
 Sidenote: Cedar supports both `permit` and `forbid` policies, but this guide has
 not covered the `forbid` policies in any greater extent yet, as this project
