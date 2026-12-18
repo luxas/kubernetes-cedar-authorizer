@@ -346,12 +346,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let schema = root.join("demo/e2e.cedarschema").canonicalize().unwrap();
         let all = load_files(&case_files(&root.join("tests/testfiles")).unwrap()).unwrap();
-        // every file names the schema of the kind cluster but `names` and `namespace-in`, on the
-        // generated schema
-        assert!(all
-            .iter()
-            .all(|s| ["names", "namespace-in"].contains(&s.name.as_str())
-                || s.schema_file.canonicalize().unwrap() == schema));
+        // every file names the schema of the kind cluster but `names`, `namespace-in` and `versions`, on
+        // the generated schema
+        assert!(all.iter().all(|s| ["names", "namespace-in", "versions"]
+            .contains(&s.name.as_str())
+            || s.schema_file.canonicalize().unwrap() == schema));
         let (sets, others) = kind_sets(all, &schema);
         let names = |sets: &[PolicySet]| sets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
         assert_eq!(
@@ -406,6 +405,7 @@ mod tests {
                 "secret-labels-by-label-selector",
                 "serviceaccount-namespace",
                 "unknown-type-list-by-namespace",
+                "versions",
             ]
         );
         assert!(others.iter().all(|s| s.kind_e2e_skipped.is_some()));
