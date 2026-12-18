@@ -123,7 +123,10 @@ fn webhook_kubeconfig() -> Value {
         "users": [
             {
                 "name": "apiserver",
-                "user": {},
+                "user": {
+                    "client-certificate": format!("{NODE_DIR}/certs/client.crt"),
+                    "client-key": format!("{NODE_DIR}/certs/client.key"),
+                },
             },
         ],
         "contexts": [
@@ -266,6 +269,7 @@ fn webhook_pod(image_id: &str, files: &str) -> Value {
             format!("{NODE_DIR}/schema.cedarschema"),
         ),
         ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
+        ("CEDAR_CLIENT_CA_FILE", format!("{NODE_DIR}/certs/ca.crt")),
         ("KUBECONFIG", format!("{NODE_DIR}/{WEBHOOK_CREDENTIAL}")),
         ("PORT", "8443".to_string()),
     ]);
@@ -493,6 +497,13 @@ impl Cluster {
                 cfg.name,
                 self.hostdir.display()
             );
+            // a cluster made before the webhook required a client certificate has none to present
+            if !self.hostdir.join("certs/client.crt").exists() {
+                bail!(
+                    "the cluster {} has no client certificate for the API server: delete it (make kind-delete)",
+                    cfg.name
+                );
+            }
         } else {
             eprintln!("start: kind has no cluster named {}, creating it", cfg.name);
             let _ = std::fs::remove_dir_all(&self.hostdir);
@@ -745,12 +756,14 @@ impl Cluster {
 
     /// Identifies the policies and the schema in the mounted directory, which the webhook reads at start.
     /// The webhook's credential: a kubeconfig of the user `system:authorizer:kubernetes-cedar-authorizer` from
-    /// kubeadm, made once per cluster, and the RBAC objects that let it get Namespaces, applied on every start.
+    /// kubeadm, made once per cluster and owned by the webhook's user (uid 65532, the image's nonroot user), and the
+    /// RBAC objects that let it get Namespaces, applied on every start.
     async fn webhook_credential(&self) -> Result<()> {
         let make = format!(
             "test -s {NODE_DIR}/{WEBHOOK_CREDENTIAL} || (umask 077 && kubeadm kubeconfig user \
              --org system:authorizers --client-name system:authorizer:kubernetes-cedar-authorizer \
              --validity-period 48h > {NODE_DIR}/{WEBHOOK_CREDENTIAL}.new \
+             && chown 65532:65532 {NODE_DIR}/{WEBHOOK_CREDENTIAL}.new \
              && mv {NODE_DIR}/{WEBHOOK_CREDENTIAL}.new {NODE_DIR}/{WEBHOOK_CREDENTIAL})"
         );
         sh(
@@ -795,38 +808,45 @@ impl Cluster {
     }
 
     /// The body of the answer to a request that the node makes to the webhook, None when it did not answer.
-    async fn node_curl(&self, path: &str, timeout: u64) -> Option<String> {
+    /// With `client_certificate`, the node presents the API server's client certificate, which the webhook requires.
+    async fn node_curl(
+        &self,
+        path: &str,
+        timeout: u64,
+        client_certificate: bool,
+    ) -> Option<String> {
         let (t, ca, url) = (
             timeout.to_string(),
             format!("{NODE_DIR}/certs/ca.crt"),
             format!("https://127.0.0.1:8443{path}"),
         );
-        let r = sh(
-            &[
-                "docker",
-                "exec",
-                &self.node,
-                "curl",
-                "-s",
-                "--max-time",
-                &t,
-                "--cacert",
-                &ca,
-                &url,
-            ],
-            false,
-            600,
-            &[],
-        )
-        .await
-        .ok()?;
+        let (cert, key) = (
+            format!("{NODE_DIR}/certs/client.crt"),
+            format!("{NODE_DIR}/certs/client.key"),
+        );
+        let mut cmd = vec![
+            "docker",
+            "exec",
+            &self.node,
+            "curl",
+            "-s",
+            "--max-time",
+            &t,
+            "--cacert",
+            &ca,
+        ];
+        if client_certificate {
+            cmd.extend(["--cert", &cert, "--key", &key]);
+        }
+        cmd.push(&url);
+        let r = sh(&cmd, false, 600, &[]).await.ok()?;
         r.ok.then_some(r.stdout)
     }
 
     /// Waits until the webhook no longer answers, after its manifest was removed.
     async fn wait_webhook_gone(&self, timeout: u64) -> Result<()> {
         let end = Instant::now() + Duration::from_secs(timeout);
-        while self.node_curl("/readyz", 2).await.is_some() {
+        while self.node_curl("/readyz", 2, true).await.is_some() {
             if Instant::now() >= end {
                 bail!(
                     "the webhook still answered /readyz {timeout}s after its manifest was removed"
@@ -842,7 +862,11 @@ impl Cluster {
         let start = Instant::now();
         let mut logged = 0;
         while start.elapsed() < Duration::from_secs(timeout) {
-            if self.node_curl("/readyz", 5).await.is_some() {
+            if self.node_curl("/readyz", 5, true).await.is_some() {
+                // mutual TLS: a client without the certificate gets no answer
+                if self.node_curl("/readyz", 5, false).await.is_some() {
+                    bail!("the webhook answered a client without a client certificate");
+                }
                 eprintln!(
                     "the webhook answered /readyz after {}s",
                     start.elapsed().as_secs()
@@ -861,10 +885,10 @@ impl Cluster {
 
     /// Loads another policy set: the webhook reads its policies once at start, so it is restarted.
     pub async fn set_policies(&mut self, policy_file: &Path) -> Result<()> {
-        // The files annotation of the manifest is not updated, so it keeps naming the files of `start`. That is
-        // fine: `e2e` never runs `start` on a cluster after this (with --reuse it calls only this for every set),
-        // and only a `start` by hand with the same files on a cluster that `e2e --keep` left would keep the last
-        // set loaded.
+        // The files annotation of the manifest names the files and the restart, so that every set is a static pod of
+        // its own uid: the kubelet keeps the crash-loop back-off of a uid, and the webhook stops with exit code 0 on
+        // SIGTERM, which it counts as a restart. A `start` by hand after `e2e --keep` sees another annotation and
+        // replaces the manifest.
         std::fs::copy(policy_file, self.hostdir.join("policy.cedar"))?;
         sh(
             &["docker", "exec", &self.node, "mv", MANIFEST, PARKED],
@@ -875,13 +899,27 @@ impl Cluster {
         .await?;
         // the old webhook must stop first, or the next set would run against its policies
         self.wait_webhook_gone(120).await?;
+        let parked = sh(
+            &["docker", "exec", &self.node, "cat", PARKED],
+            true,
+            60,
+            &[],
+        )
+        .await?;
+        let mut pod: Value = serde_json::from_str(&parked.stdout).context("the parked manifest")?;
+        pod["metadata"]["annotations"]["kubernetes-cedar-authorizer/files"] =
+            json!(format!("{}-{}", self.files_hash()?, self.restarts + 1));
+        let manifest = self.cfg.workdir.join("webhook-pod.json");
+        std::fs::write(&manifest, serde_json::to_string(&pod)?)?;
+        let dest = format!("{}:{MANIFEST}", self.node);
         sh(
-            &["docker", "exec", &self.node, "mv", PARKED, MANIFEST],
+            &["docker", "cp", &manifest.to_string_lossy(), &dest],
             true,
             600,
             &[],
         )
         .await?;
+        sh(&["docker", "exec", &self.node, "rm", PARKED], true, 60, &[]).await?;
         self.wait_webhook(240).await?;
         self.restarts += 1;
         Ok(())
@@ -1023,7 +1061,7 @@ mod tests {
     }
 
     #[test]
-    fn gen_certs_writes_only_the_ca_certificate_and_the_server_pair() {
+    fn gen_certs_writes_only_the_ca_certificate_and_the_server_and_client_pairs() {
         let dir = std::env::temp_dir().join(format!("gen-certs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         gen_certs(&dir).unwrap();
@@ -1033,7 +1071,16 @@ mod tests {
             .collect();
         names.sort();
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(names, ["ca.crt", "server.crt", "server.key"]);
+        assert_eq!(
+            names,
+            [
+                "ca.crt",
+                "client.crt",
+                "client.key",
+                "server.crt",
+                "server.key"
+            ]
+        );
     }
 
     #[test]
