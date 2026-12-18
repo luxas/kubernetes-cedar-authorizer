@@ -42,15 +42,18 @@
 pub mod cel;
 mod conditions;
 mod err;
+mod input;
 mod policyset;
 mod residual;
+mod resource_types;
 mod schema;
 
 pub use conditions::ConditionFormat;
 
 pub use err::*;
+pub use input::{DetailedDecision, Residuals};
 pub use policyset::PolicySet;
-pub use residual::{DetailedDecision, PartialResponseNew};
+pub use resource_types::{ObjectVersions, RequestKind, ResourceType};
 pub use schema::ActionCapability;
 pub use schema::{Schema, SchemaFormat};
 

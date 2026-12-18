@@ -4,6 +4,7 @@ members = [
     "crates/k8s-apiserver-authz",
     "crates/core",
     "crates/schema",
+    "crates/symcc",
     "crates/webhook",
 ]
 # Packages of their own, with their own lock files: the kind harness, the cases both test suites read, and the

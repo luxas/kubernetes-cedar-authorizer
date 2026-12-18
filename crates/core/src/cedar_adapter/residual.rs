@@ -1,7 +1,6 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use cedar_policy_core::ast::{self, EntityUID};
+use cedar_policy_core::ast;
 use cedar_policy_core::{
     ast::Annotations,
     tpe,
@@ -9,31 +8,26 @@ use cedar_policy_core::{
 };
 
 use super::EarlyEvaluationError;
-use crate::decision::{self, Effect, Outcome, Permits, ResidualPolicy, ResidualState};
+use crate::decision::{self, Effect, Outcome, Permits, PolicyId, ResidualPolicy, ResidualState};
 
 #[derive(Clone)]
-pub struct PartialResponseNew<'a> {
+pub(super) struct PartialResponseNew<'a> {
     pub(super) schema: Arc<super::Schema>,
     pub tpe_response: tpe::response::Response<'a>,
 }
 
-// TODO: Make cloning O(1) using Arc?
-pub enum DetailedDecision {
-    // If the request is denied with this non-empty enum, then at least one deny rule matched
-    Deny(Vec<ast::PolicyID>),
-    // If we got to conditional, then either we got a conditional deny policy and at least some true or conditional allow policies.
-    Conditional(super::PolicySet, HashMap<String, EntityUID>),
-    // If we are allowed, then we know that there were no deny policies that were either true or residual that did not fold to false,
-    // AND we had at least one allow policy that was always true.
-    Allow(Vec<ast::PolicyID>),
-    // No allow rule matched
+/// The answer of the policies, before the adapter adds what the residual policies are about.
+pub(super) enum Decided {
+    Deny(Vec<PolicyId>),
+    Conditional(super::PolicySet),
+    Allow(Vec<PolicyId>),
     NoOpinion,
 }
 
 impl<'a> PartialResponseNew<'a> {
     /// The state of each policy that partial evaluation did not drop: forbids first, then permits, each in the order
     /// of the response.
-    pub fn residual_policies(&self) -> Vec<ResidualPolicy> {
+    pub(super) fn residual_policies(&self) -> Vec<ResidualPolicy> {
         let resp = &self.tpe_response;
         let residual = |effect: Effect, id: &ast::PolicyID| ResidualPolicy {
             id: AsRef::<str>::as_ref(id).to_string(),
@@ -70,28 +64,27 @@ impl<'a> PartialResponseNew<'a> {
     }
 
     /// The answer: the rule of [`crate::decision`], on the state of each policy.
-    pub fn decision(&self) -> Result<DetailedDecision, super::SchemaError> {
+    pub(super) fn decision(&self) -> Result<Decided, super::SchemaError> {
         let policies = self.residual_policies();
-        let ids = |ids: Vec<&str>| -> Vec<ast::PolicyID> {
-            ids.into_iter().map(ast::PolicyID::from_string).collect()
-        };
+        let ids =
+            |ids: Vec<&str>| -> Vec<PolicyId> { ids.into_iter().map(PolicyId::from).collect() };
         let outcome = decision::decide(&policies).map_err(|decision::UnexpectedResidualForm| {
             EarlyEvaluationError::UnexpectedResidualForm
         })?;
         Ok(match outcome {
-            Outcome::Deny(forbids) => DetailedDecision::Deny(ids(forbids)),
-            Outcome::Allow(permits) => DetailedDecision::Allow(ids(permits)),
-            Outcome::NoOpinion => DetailedDecision::NoOpinion,
+            Outcome::Deny(forbids) => Decided::Deny(ids(forbids)),
+            Outcome::Allow(permits) => Decided::Allow(ids(permits)),
+            Outcome::NoOpinion => Decided::NoOpinion,
             Outcome::Conditional { forbids, permits } => {
                 let mut residual_policies = self.residual_policy_set(&forbids)?;
                 let permits = match permits {
                     // A permit that is true stands in the conditions as `permit when { true }`.
                     Permits::True(permit_ids) => super::PolicySet::new(
-                        &ast::PolicySet::try_from_iter(ids(permit_ids).into_iter().map(|id| {
+                        &ast::PolicySet::try_from_iter(permit_ids.into_iter().map(|id| {
                             ast::Policy::from_when_clause_annos(
                                 ast::Effect::Permit,
                                 ast::Expr::val(true).into(),
-                                id,
+                                ast::PolicyID::from_string(id),
                                 None,
                                 Annotations::new().into(),
                             )
@@ -105,7 +98,7 @@ impl<'a> PartialResponseNew<'a> {
                 } else {
                     residual_policies.merge_policyset(&permits, false)?; // TODO: Figure out how to handle policy IDs
                 }
-                DetailedDecision::Conditional(residual_policies, HashMap::new())
+                Decided::Conditional(residual_policies)
             }
         })
     }

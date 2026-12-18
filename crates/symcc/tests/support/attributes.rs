@@ -1,19 +1,16 @@
-#[cfg(test)]
-use super::{
+//! Requests and selectors for the tests.
+
+use kca_core::k8s_authorizer::{
     Attributes, CombinedResource, EmptyWildcardStringSelector, ResourceAttributes,
     StarWildcardStringSelector, UserInfo, Verb,
 };
-#[cfg(test)]
-use crate::k8s_authorizer::{NonResourceAttributes, RequestType, Selector, SelectorPredicate};
-#[cfg(test)]
+use kca_core::k8s_authorizer::{NonResourceAttributes, RequestType, Selector, SelectorPredicate};
 use std::collections::{BTreeMap, HashSet};
 
-#[cfg(test)]
 pub struct AttributesBuilder {
     attrs: Attributes,
 }
 
-#[cfg(test)]
 impl AttributesBuilder {
     pub fn nonresource(username: &str, verb: Verb, path: StarWildcardStringSelector) -> Self {
         Self {
@@ -97,14 +94,12 @@ impl AttributesBuilder {
 }
 
 /// Selectors for tests.
-#[cfg(test)]
 pub trait SelectorBuilder {
     fn exists(key: &str) -> Self;
     fn in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self;
     fn not_in_values(key: &str, values: impl IntoIterator<Item = String>) -> Self;
 }
 
-#[cfg(test)]
 impl SelectorBuilder for Selector {
     fn exists(key: &str) -> Self {
         Self {

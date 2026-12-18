@@ -12,12 +12,24 @@ use cedar_policy_core::ast::{InternalName, Name, UnreservedId};
 use cedar_policy_core::validator::json_schema::{self, EntityTypeKind, Fragment};
 
 use crate::k8s_authorizer::ResourceAttributes;
-use crate::names::{K8S_NONRESOURCE_NS, K8S_NS};
+use crate::names;
 
 use super::err::SchemaError;
 
 // What resource attributes should be rewritten from a simple Cedar type (e.g. "string") to
 // an entity type (e.g. "meta::UnknownString"), that can be left unknown during typed partial evaluation.
+/// The namespace of the principals, the actions and the untyped resource.
+pub(super) static K8S_NS: LazyLock<Option<Name>> =
+    LazyLock::new(|| Some(names::K8S_NS.parse().expect("a valid Cedar name")));
+/// The namespace of the non-resource requests.
+pub(super) static K8S_NONRESOURCE_NS: LazyLock<Option<Name>> = LazyLock::new(|| {
+    Some(
+        names::K8S_NONRESOURCE_NS
+            .parse()
+            .expect("a valid Cedar name"),
+    )
+});
+
 static STATIC_RESOURCE_ATTRIBUTE_REWRITES: LazyLock<HashMap<String, RawName>> =
     LazyLock::new(|| {
         HashMap::from([
@@ -141,14 +153,14 @@ impl Schema {
         })
     }
 
-    pub fn get_namespace(
+    pub(super) fn get_namespace(
         &self,
         namespace: &Option<ast::Name>,
     ) -> Option<&json_schema::NamespaceDefinition<RawName>> {
         self.schema.0.get(namespace)
     }
 
-    pub fn get_action_capabilities(
+    pub(super) fn get_action_capabilities(
         &self,
         namespace: &Option<ast::Name>,
         action: &str,
@@ -159,7 +171,17 @@ impl Schema {
             .unwrap_or_default()
     }
 
-    pub fn get_fragment(&self) -> &Fragment<RawName> {
+    /// The attributes of a resource entity of the kind of request that the rewrite turns into entities: their string
+    /// values are given as `meta::UnknownString` entities.
+    pub(super) fn rewritten_attributes(&self, kind: super::RequestKind) -> HashSet<&'static str> {
+        let rewrites: &'static HashMap<String, RawName> = match kind {
+            super::RequestKind::Resource => &STATIC_RESOURCE_ATTRIBUTE_REWRITES,
+            super::RequestKind::NonResource => &STATIC_NONRESOURCE_ATTRIBUTE_REWRITES,
+        };
+        rewrites.keys().map(String::as_str).collect()
+    }
+
+    pub(super) fn get_fragment(&self) -> &Fragment<RawName> {
         &self.schema
     }
 
@@ -257,7 +279,7 @@ impl Schema {
     /// However, the rewrite is only applied to the special case expression "resource.foo" is rewritten to "resource.foo.value", when
     /// "foo" is in the substitutions set.
     #[allow(clippy::only_used_in_recursion)] // TODO: Should be dependent on the actual rewrites, instead of using a static set.
-    pub fn rewrite_expr(&self, expr: &Expr) -> Expr {
+    pub(super) fn rewrite_expr(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
             ExprKind::And { left, right } => {
                 Expr::and(self.rewrite_expr(left), self.rewrite_expr(right))
@@ -430,7 +452,7 @@ mod test {
     #[test]
     fn test_rewrite_schema() {
         use super::Schema;
-        use crate::names::K8S_NS;
+        use super::K8S_NS;
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
         use std::collections::HashMap;
