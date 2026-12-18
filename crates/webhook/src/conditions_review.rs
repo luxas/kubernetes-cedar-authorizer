@@ -4,53 +4,33 @@
 //! (`conditionsReview` in the authorization configuration). CEL conditions never come here: the API server
 //! evaluates them itself.
 //!
-//! shortcut: the webhook does not evaluate its Cedar conditions yet; every review is answered with the decision
-//! the conditions fail closed to (Deny if one could deny, else NoOpinion). Evaluating them is a later step.
+//! The webhook evaluates the `cedar` conditions it wrote at authorization on the object of the admission request
+//! (`CedarKubeAuthorizer::evaluate_conditions`), and answers Allow, Deny or NoOpinion.
 
-use axum::{extract::Json, http::StatusCode};
-use kca_core::k8s_authorizer::{ConditionsAwareDecision, FailureDecision};
-use serde::Deserialize;
-use serde_json::{json, Value};
+use std::sync::Arc;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthorizationConditionsReview {
-    api_version: String,
-    kind: String,
-    request: Option<AuthorizationConditionsRequest>,
-}
+use axum::{extract::Json, extract::State, http::StatusCode};
+use kca_core::k8s_authorizer::{AuthorizationConditionsResponse, AuthorizationConditionsReview};
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AuthorizationConditionsRequest {
-    decision: ConditionsAwareDecision,
-    admission_request: Option<AdmissionRequest>,
-}
-
-#[derive(Deserialize)]
-struct AdmissionRequest {
-    #[serde(default)]
-    uid: String,
-}
+use crate::CedarKubeAuthorizer;
 
 pub async fn conditions_review_handler(
+    State(authorizer): State<Arc<CedarKubeAuthorizer>>,
     Json(review): Json<AuthorizationConditionsReview>,
-) -> Result<Json<Value>, (StatusCode, &'static str)> {
+) -> Result<Json<AuthorizationConditionsReview>, (StatusCode, &'static str)> {
     let request = review.request.ok_or((
         StatusCode::BAD_REQUEST,
         "an AuthorizationConditionsReview without a request",
     ))?;
-    let uid = request
-        .admission_request
-        .map(|admission| admission.uid)
-        .unwrap_or_default();
-    let decision = match request.decision.failure_decision() {
-        FailureDecision::Deny => json!({"type": "Deny", "deny": {}}),
-        FailureDecision::NoOpinion => json!({"type": "NoOpinion", "noOpinion": {}}),
-    };
-    Ok(Json(json!({
-        "apiVersion": review.api_version,
-        "kind": review.kind,
-        "response": {"uid": uid, "decision": decision},
-    })))
+    let admission = request.admission_request.as_ref();
+    let decision = authorizer.evaluate_conditions(&request.decision, admission);
+    Ok(Json(AuthorizationConditionsReview {
+        api_version: review.api_version,
+        kind: review.kind,
+        request: None,
+        response: Some(AuthorizationConditionsResponse {
+            uid: admission.map(|a| a.uid.clone()).unwrap_or_default(),
+            decision,
+        }),
+    }))
 }

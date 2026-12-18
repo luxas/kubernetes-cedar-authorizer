@@ -7,6 +7,7 @@ mod conditions;
 mod err;
 mod fork;
 mod input;
+mod object;
 mod policyset;
 mod residual;
 mod resource_types;
@@ -16,7 +17,7 @@ pub use conditions::ConditionFormat;
 pub use fork::construct_exprs_extended_has;
 
 pub use err::*;
-pub use input::{DetailedDecision, Residuals};
+pub use input::{ConcreteInput, DetailedDecision, Residuals};
 pub use policyset::PolicySet;
 pub use resource_types::{ObjectVersions, RequestKind, ResourceType};
 pub use schema::ActionCapability;
@@ -28,6 +29,13 @@ use serde::{Deserialize, Serialize};
 
 /// The type of a Cedar condition: the residual policy, over the paths of the request, in Cedar's JSON policy format.
 pub const CEDAR_CONDITION_TYPE: &str = "kubernetes.cedarpolicy.com/residual-policy";
+
+/// Whether `text` is a policy in Cedar's JSON policy format, as a `cedar` condition is written.
+pub fn is_residual_policy(text: &str) -> bool {
+    serde_json::from_str(text)
+        .ok()
+        .is_some_and(|json| cedar_policy::Policy::from_json(None, json).is_ok())
+}
 
 /// The greatest length of the text of one condition, in bytes (the API server's limit). A residual policy whose
 /// JSON is longer is written without text: a condition without text cannot be evaluated, so it is never true.
