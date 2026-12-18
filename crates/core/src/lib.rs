@@ -9,6 +9,7 @@
 //!   state of each residual policy, and the conditions written as Cedar or CEL.
 //! - [`partial_input`]: what the engine knows of a request, as data.
 //! - [`selector`]: the seam for the reads that are decided from their selectors; the caller provides the check.
+//! - [`namespaces`]: the seam for the Namespace of a write at `/conditionsreview`; the caller looks it up.
 //! - [`cedar_authorizer`]: the authorizer that decides with Cedar policies. It names no Cedar type: it builds the
 //!   request as data and asks [`cedar_adapter`].
 
@@ -17,6 +18,7 @@ pub mod cedar_authorizer;
 pub mod decision;
 pub mod k8s_authorizer;
 mod names;
+pub mod namespaces;
 pub mod partial_input;
 mod reading;
 pub mod request;

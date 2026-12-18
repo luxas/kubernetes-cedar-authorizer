@@ -2,6 +2,11 @@
 //! probes, and the SubjectAccessReview request and response shape. Starts the binary over TLS (see
 //! `support/server.rs`).
 
+use std::collections::BTreeMap;
+
+use serde_json::json;
+
+use crate::support::apiserver::ApiServer;
 use crate::support::server;
 use k8s_openapi::api::authorization::v1::{ResourceAttributes, SubjectAccessReviewSpec};
 use kca_symcc::cvc5;
@@ -94,7 +99,12 @@ fn a_conditional_answer_is_a_conditions_map_only_for_a_client_that_handles_it() 
 #[test]
 fn a_conditions_review_evaluates_the_conditions_on_the_object() {
     cvc5::require_cvc5();
-    let server = server::Server::start("secret-type-in-the-body-and-in-a-field-selector", &[]);
+    // the schema of the kind cluster declares namespaceMetadata on secrets: the webhook reads the Namespace
+    let apiserver = ApiServer::start(BTreeMap::from([("e2e-ns".to_string(), json!({}))]), false);
+    let server = server::Server::start(
+        "secret-type-in-the-body-and-in-a-field-selector",
+        &[("KUBECONFIG", apiserver.kubeconfig.to_str().unwrap())],
+    );
     let (code, body) = post_conditional_review(
         &server,
         SubjectAccessReviewSpec {
