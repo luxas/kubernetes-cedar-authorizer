@@ -69,16 +69,21 @@ fn the_looked_up_namespace_decides() {
     }
 }
 
-/// A 404, a lookup that does not answer, and no credential: the failure decision, NoOpinion with the error. The
-/// lookup that does not answer ends at the webhook's timeout of 2s, below the 3s of the local flow's review.
+/// A 404, a lookup that does not answer, a 403 (the webhook's RBAC is missing), a 500, and no credential: the failure
+/// decision, NoOpinion with the error. The lookup that does not answer ends at the webhook's timeout of 2s, below the
+/// 3s of the local flow's review.
 #[test]
 fn a_failed_lookup_is_the_failure_decision() {
     cvc5::require_cvc5();
     let missing = ApiServer::start(BTreeMap::new(), false);
     let hanging = ApiServer::start(BTreeMap::new(), true);
+    let forbidden = ApiServer::start_failing(403);
+    let failing = ApiServer::start_failing(500);
     for (apiserver, error) in [
         (Some(&missing), "does not exist"),
         (Some(&hanging), "timed out"),
+        (Some(&forbidden), "the stand-in answers 403"),
+        (Some(&failing), "the stand-in answers 500"),
         (None, "no credential"),
     ] {
         let (decision, took) = review(&start(apiserver));
@@ -92,4 +97,26 @@ fn a_failed_lookup_is_the_failure_decision() {
             );
         }
     }
+}
+
+/// Without `KUBECONFIG` the webhook takes no credential of its environment: a `~/.kube/config` that reaches a
+/// stand-in serving the Namespace is not used, and the review is the failure decision.
+#[test]
+fn without_kubeconfig_no_ambient_credential_is_taken() {
+    cvc5::require_cvc5();
+    let sets = load_files(&case_files(Path::new(TESTFILES)).unwrap()).unwrap();
+    let apiserver = ApiServer::start(namespaces(sets.iter().flat_map(|s| &s.cases)), false);
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("home-{}", std::process::id()));
+    std::fs::create_dir_all(home.join(".kube")).unwrap();
+    std::fs::copy(&apiserver.kubeconfig, home.join(".kube/config")).unwrap();
+    let set = sets.iter().find(|s| s.name == "namespace").unwrap();
+    let server = Server::start_with(
+        set.schema_file.as_ref().unwrap(),
+        &set.policy_file,
+        &[("HOME", home.to_str().unwrap())],
+    );
+    let (decision, _) = review(&server);
+    assert_eq!(decision["type"], "NoOpinion", "{decision}");
+    let got = decision["noOpinion"]["evaluationError"].as_str().unwrap();
+    assert!(got.contains("no credential"), "{got}");
 }

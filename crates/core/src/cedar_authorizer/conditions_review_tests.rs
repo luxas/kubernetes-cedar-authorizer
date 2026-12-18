@@ -598,6 +598,119 @@ async fn the_namespace_entity_is_filled_from_the_lookup() {
     }
 }
 
+/// A forbid that reads the namespace entity through an `if` is looked up as well: the Namespace has metadata, so the
+/// forbid guarded by `has metadata` applies. Without the lookup the entity would have no attributes, `has` would be
+/// false, and the broad permit would allow.
+#[tokio::test]
+async fn a_namespace_read_under_an_if_is_looked_up() {
+    let authorizer = authorizer_on(
+        include_str!("../../../../localdev/mount/e2e.cedarschema"),
+        r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps);
+           forbid (principal, action == k8s::Action::"create", resource is core::configmaps)
+           when { resource has request &&
+                  (if resource.request.metadata.labels.hasTag("k") then resource.namespace else resource.namespace)
+                      has metadata };"#,
+    );
+    let (attributes, admission) = write(
+        "CREATE",
+        "configmaps",
+        Some(configmap(json!({}), json!({}))),
+        None,
+    );
+    let map = map_of(&authorizer, attributes).await;
+    let answers = [(locked as Answer, "NoOpinion")]
+        .into_iter()
+        .chain(FAILED.map(|f| (f, "NoOpinion")));
+    for (answer, want) in answers {
+        let namespaces = Fake::new(answer);
+        let decision = authorizer
+            .evaluate_conditions(
+                &ConditionsAwareDecision::conditions_map(map.clone()),
+                Some(&admission),
+                &namespaces,
+            )
+            .await;
+        assert_eq!(decision.r#type, want, "{decision:?}");
+        assert_eq!(namespaces.lookups(), 1);
+    }
+}
+
+/// A type that declares `namespaceMetadata` but has no namespace (a schema that gives it to a cluster-scoped type):
+/// nothing to look up, the failure decision.
+#[tokio::test]
+async fn namespace_metadata_without_a_namespace_is_the_failure_decision() {
+    let schema = include_str!("../../../../tests/testfiles/simple.cedarschema").replace(
+        r#"    "resourceCombined": __cedar::String,  // always "nodes"
+    "name": __cedar::String,
+    "request"?: core::VersionedNode,"#,
+        r#"    "resourceCombined": __cedar::String,  // always "nodes"
+    "name": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
+    "request"?: core::VersionedNode,"#,
+    );
+    assert!(schema.contains(
+        r#""namespaceMetadata"?: meta::V1ObjectMeta,
+    "request"?: core::VersionedNode,"#
+    ));
+    let authorizer = authorizer_on(
+        &schema,
+        r#"permit (principal, action == k8s::Action::"create", resource is core::nodes)
+           when { resource has namespaceMetadata.labels && resource.namespaceMetadata.labels.hasTag("x") };"#,
+    );
+    let (mut attributes, mut admission) = write(
+        "CREATE",
+        "nodes",
+        Some(json!({"apiVersion": "v1", "kind": "Node", "metadata": {"name": "o-1"}})),
+        None,
+    );
+    let RequestType::Resource(resource) = &mut attributes.request_type else {
+        unreachable!()
+    };
+    resource.namespace = "".parse().unwrap();
+    admission.namespace = String::new();
+    let map = map_of(&authorizer, attributes).await;
+    let namespaces = Fake::new(labelled);
+    let decision = authorizer
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            Some(&admission),
+            &namespaces,
+        )
+        .await;
+    assert_eq!(decision.r#type, "NoOpinion", "{decision:?}");
+    let error = decision.no_opinion.unwrap().evaluation_error.unwrap();
+    assert!(error.contains("without a namespace"), "{error}");
+    assert_eq!(namespaces.lookups(), 0);
+}
+
+/// A write whose policy reads an attribute or a tag of a fixed entity, other than the request's namespace, is
+/// NoOpinion: by an attribute, by `has`, by a tag, and through an `if`. The request's own namespace literal is read by
+/// its path, and the write is conditional.
+#[tokio::test]
+async fn a_write_that_reads_another_entity_is_no_opinion() {
+    let decide = async |condition: &str| {
+        let authorizer = authorizer_on(
+            include_str!("../../../../localdev/mount/e2e.cedarschema"),
+            &format!(
+                r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps)
+                   when {{ resource has request && {condition} }};"#
+            ),
+        );
+        let (attributes, _) = write("CREATE", "configmaps", None, None);
+        authorizer.is_authorized(attributes).await.unwrap().decision
+    };
+    for condition in [
+        r#"k8s::Namespace::"other".name == "other""#,
+        r#"k8s::Namespace::"other" has metadata"#,
+        r#"meta::StringToStringMap::"m".hasTag("x")"#,
+        r#"(if resource.request.metadata.labels.hasTag("k") then k8s::Namespace::"a" else k8s::Namespace::"b").name == "a""#,
+    ] {
+        assert_eq!(decide(condition).await, Decision::NoOpinion, "{condition}");
+    }
+    let own = decide(r#"k8s::Namespace::"ns".name == "ns""#).await;
+    assert!(matches!(own, Decision::Conditional(_)), "{own:?}");
+}
+
 /// The operation of the admission request is the verb the condition is evaluated for: CONNECT is `connect`.
 #[tokio::test]
 async fn the_operation_is_the_verb_of_the_condition() {
