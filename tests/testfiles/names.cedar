@@ -59,3 +59,91 @@ forbid (
     resource has namespace &&
     resource.namespace.name == "e2e-ns"
 };
+
+// e2e-namespace-equal may get the configmaps of the namespace e2e-ns, named as the entity it is on this schema.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"get",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-equal" &&
+    resource has namespace &&
+    resource.namespace == k8s::Namespace::"e2e-ns"
+};
+
+// e2e-namespace-in may get the configmaps in the namespace e2e-ns.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"get",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-in" &&
+    resource has namespace &&
+    resource.namespace in k8s::Namespace::"e2e-ns"
+};
+
+// e2e-namespace-lister may list the configmaps of the namespace e2e-ns: a list across namespaces is allowed only
+// when its field selector selects that namespace.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-lister" &&
+    resource.namespace == k8s::Namespace::"e2e-ns"
+};
+
+// e2e-namespace-excluder may list the configmaps of every namespace but kube-system: a list is allowed when its field
+// selector leaves that namespace out.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-excluder" &&
+    resource.namespace != k8s::Namespace::"kube-system"
+};
+
+// e2e-namespace-writer may create configmaps in a namespace named e2e-ns. On a write the name of the namespace entity
+// would be a condition on an entity of which only the id is known, which nothing can evaluate: NoOpinion.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-writer" &&
+    resource has namespace &&
+    resource.namespace.name == "e2e-ns"
+};
+
+// e2e-namespace-write-forbidden may create every configmap but those of a namespace named e2e-ns: the forbid on
+// the name of the namespace entity keeps the write from being allowed.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-write-forbidden"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-namespace-write-forbidden" &&
+    resource has namespace &&
+    resource.namespace.name == "e2e-ns"
+};
+
+// e2e-node-lister may list the nodes that have the label pool: decided from the label selector of the list. Nodes
+// have no namespace, so a namespace in the field selector does not enter the decision.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"list",
+    resource is core::nodes
+) when {
+    principal.username == "e2e-node-lister" &&
+    resource has stored &&
+    resource.stored.metadata.labels.hasTag("pool")
+};

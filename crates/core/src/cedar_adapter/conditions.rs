@@ -21,9 +21,7 @@ impl ConditionFormat {
         policies: &PolicySet,
     ) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
         match self {
-            ConditionFormat::Cedar => {
-                Ok(super::residual_policy_set_to_conditions_chain(policies).unwrap_or_default())
-            }
+            ConditionFormat::Cedar => super::residual_policy_set_to_conditions_chain(policies),
             ConditionFormat::Cel => {
                 let mut entity_uid_mapper = DefaultEntityToCelVariableMapper::new([]);
                 let cel_conditions =
@@ -92,7 +90,7 @@ mod tests {
     }
 
     /// A residual policy whose JSON is longer than the API server takes is written without text: the condition then
-    /// cannot be evaluated, so it is never true, and it is not dropped from the map.
+    /// evaluates as an error, which closes its effect, and it is not dropped from the map.
     #[test]
     fn a_residual_over_the_limit_is_a_condition_without_text() {
         let (schema, _) = Fragment::from_cedarschema_str(
@@ -116,5 +114,33 @@ mod tests {
         assert_eq!(conditions[0].condition, "");
         assert!(!conditions[1].condition.is_empty());
         assert!(conditions[1].condition.len() <= super::super::MAXIMUM_CONDITION_BYTES);
+    }
+
+    /// The limit is inclusive: a text of exactly 10,240 bytes is kept, one byte more is dropped.
+    #[test]
+    fn a_residual_of_exactly_the_limit_keeps_its_text() {
+        let (schema, _) = Fragment::from_cedarschema_str(
+            include_str!("../../../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(crate::cedar_adapter::Schema::new(schema).unwrap());
+        let text = |n: usize| {
+            let long = "x".repeat(n);
+            let policies = PolicySet::from_str(
+                &format!(
+                    "permit(principal, action, resource) when {{ principal has uid && principal.uid == \"{long}\" }};"
+                ),
+                schema.clone(),
+            )
+            .unwrap();
+            ConditionFormat::Cedar.write(&policies).unwrap()[0]
+                .condition
+                .clone()
+        };
+        let base = text(0).len();
+        let limit = super::super::MAXIMUM_CONDITION_BYTES;
+        assert_eq!(text(limit - base).len(), limit);
+        assert_eq!(text(limit - base + 1), "");
     }
 }

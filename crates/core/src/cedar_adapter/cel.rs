@@ -510,6 +510,10 @@ mod has_tag_tests {
                 "(namespaceObject.metadata.name == 'ns')",
             ),
             (r#"resource.name == "n""#, "(request.name == 'n')"),
+            (
+                r#"resource.apiGroup == "apps""#,
+                "(request.requestResource.group == 'apps')",
+            ),
             (r#"resource.request.v1.type == "t""#, "(object.type == 't')"),
             (
                 r#"resource.stored.v1.type == "t""#,

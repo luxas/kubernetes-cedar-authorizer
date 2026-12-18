@@ -3,11 +3,11 @@
 //! attribute that the data does not list is the marker `absent`, so a known entity has exactly the attributes it
 //! lists. The residual policies read what is unknown through the request's paths (`resource.request.v1`, ...).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Display;
 
 use cedar_policy_core::ast::{
-    Eid, EntityType, EntityUID, Expr, ExprKind, Literal, Name, Value, Var,
+    BinaryOp, Eid, EntityType, EntityUID, Expr, ExprKind, Literal, Name, Value, Var,
 };
 use cedar_policy_core::entities::TCComputation;
 use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
@@ -71,6 +71,30 @@ impl Residuals {
         &self.present
     }
 
+    /// Whether a residual reads an attribute or a tag of an entity of which the request knows only the id: an entity
+    /// literal (`k8s::Namespace::"ns".name`), or the namespace of the resource when it is such an entity
+    /// (`resource.namespace.name` on the generated schema, where the namespace is unknown). No condition can be
+    /// evaluated alike on both response types: a residual policy would read an attribute the entity data lacks, and
+    /// the CEL of a literal names no variable of a ValidatingAdmissionPolicy.
+    /// shortcut: such a write is answered NoOpinion; upgrade when the namespace entity is filled at admission.
+    pub fn read_an_unknown_entity(&self) -> bool {
+        self.policies.as_ref().policies().any(|policy| {
+            policy.non_scope_constraints().is_some_and(|expr| {
+                expr.subexpressions().any(|e| match e.expr_kind() {
+                    ExprKind::GetAttr { expr, .. } | ExprKind::HasAttr { expr, .. } => {
+                        is_an_unknown_entity(expr)
+                    }
+                    ExprKind::BinaryApp {
+                        op: BinaryOp::GetTag | BinaryOp::HasTag,
+                        arg1,
+                        ..
+                    } => is_an_unknown_entity(arg1),
+                    _ => false,
+                })
+            })
+        })
+    }
+
     /// The entity type of the resource of the request.
     pub fn resource_type(&self) -> String {
         self.resource_type.to_string()
@@ -109,8 +133,8 @@ impl PolicySet {
         }
 
         let mut encoder = Encoder::new(validator_schema);
-        let principal_entity_uid = encoder.entity(&input.principal)?;
-        let resource_entity_uid = encoder.entity(&input.resource)?;
+        let (principal_entity_uid, _) = encoder.entity(&input.principal)?;
+        let (resource_entity_uid, present) = encoder.entity(&input.resource)?;
 
         let req = PartialRequest::new_with_concrete_context(
             principal_entity_uid.clone().into(),
@@ -121,8 +145,7 @@ impl PolicySet {
         )?;
 
         // The action entities are the ones of the schema.
-        let (entities, present) = encoder.into_entities()?;
-        let encoder = Present { present };
+        let entities = encoder.into_entities()?;
 
         let untyped_resp = self.tpe(&req, &entities)?;
 
@@ -138,7 +161,7 @@ impl PolicySet {
                 })?;
                 DetailedDecision::Conditional(Box::new(Residuals {
                     policies,
-                    present: encoder.present,
+                    present,
                     principal_type: principal_entity_uid.entity_type().clone(),
                     action: action_entity_uid,
                     resource_type: resource_entity_uid.entity_type().clone(),
@@ -154,14 +177,11 @@ struct Encoder<'s> {
     schema: &'s ValidatorSchema,
     entities: Vec<Json>,
     maps: Vec<cedar_policy_core::ast::Entity>,
-    /// The paths of the `present` markers of the last top-level entity.
+    /// The entities of which only the uid is known (the namespace of the generated schema), each listed once.
+    stubs: HashSet<EntityUID>,
+    /// The paths of the `present` markers of the top-level entity being encoded.
     present: Vec<Vec<String>>,
     path: Vec<String>,
-}
-
-/// The paths of the `present` markers of the resource.
-struct Present {
-    present: Vec<Vec<String>>,
 }
 
 impl<'s> Encoder<'s> {
@@ -170,17 +190,20 @@ impl<'s> Encoder<'s> {
             schema,
             entities: Vec::new(),
             maps: Vec::new(),
+            stubs: HashSet::new(),
             present: Vec::new(),
             path: Vec::new(),
         }
     }
 
-    /// The top-level entity of `data`. With attributes, it is known: it has the attributes it lists and no
-    /// ancestors. Without, nothing is known of it.
-    fn entity(&mut self, data: &EntityData) -> Result<EntityUID, AuthorizerError> {
+    /// The top-level entity of `data`, and the paths of its `present` markers. With attributes, it is known: it has
+    /// the attributes it lists and no ancestors. Without, nothing is known of it.
+    fn entity(
+        &mut self,
+        data: &EntityData,
+    ) -> Result<(EntityUID, Vec<Vec<String>>), AuthorizerError> {
         let entity_type = parse_type(&data.entity_type)?;
         let uid = new_uid(entity_type);
-        self.present.clear();
         let mut entity = Map::new();
         entity.insert("uid".to_string(), uid_json(&uid));
         if let Some(attrs) = &data.attrs {
@@ -193,7 +216,7 @@ impl<'s> Encoder<'s> {
             entity.insert("parents".to_string(), json!([]));
         }
         self.entities.push(Json::Object(entity));
-        Ok(uid)
+        Ok((uid, std::mem::take(&mut self.present)))
     }
 
     /// A record of known fields: every field the type declares and the data does not list is absent.
@@ -226,7 +249,9 @@ impl<'s> Encoder<'s> {
                 Some(entity_type) => {
                     let uid =
                         EntityUID::from_components(entity_type.clone(), Eid::new(s.as_str()), None);
-                    self.entities.push(json!({ "uid": uid_json(&uid) }));
+                    if self.stubs.insert(uid.clone()) {
+                        self.entities.push(json!({ "uid": uid_json(&uid) }));
+                    }
                     json!({ "__entity": uid_json(&uid) })
                 }
                 None => Json::String(s.clone()),
@@ -270,7 +295,7 @@ impl<'s> Encoder<'s> {
         })
     }
 
-    fn into_entities(self) -> Result<(PartialEntities, Vec<Vec<String>>), AuthorizerError> {
+    fn into_entities(self) -> Result<PartialEntities, AuthorizerError> {
         let mut entities =
             PartialEntities::from_json_value(Json::Array(self.entities), self.schema)?;
         let maps = self
@@ -279,7 +304,7 @@ impl<'s> Encoder<'s> {
             .map(|e| Ok((e.uid().clone(), PartialEntity::from_entity(e, self.schema)?)))
             .collect::<Result<Vec<_>, AuthorizerError>>()?;
         entities.add_entities(maps.into_iter(), self.schema, TCComputation::ComputeNow)?;
-        Ok((entities, self.present))
+        Ok(entities)
     }
 }
 
@@ -319,6 +344,18 @@ fn with_variables(expr: &Expr, principal: &EntityUID, resource: &EntityUID) -> E
         ExprKind::Unknown(unknown) => Expr::unknown(unknown.clone()),
     }
     .with_maybe_source_loc(expr.source_loc().cloned())
+}
+
+/// An entity literal, or `resource.namespace`: on a schema where the namespace is a string, it has no attribute to
+/// read, so a read of one is a read of the namespace entity.
+fn is_an_unknown_entity(expr: &Expr) -> bool {
+    match expr.expr_kind() {
+        ExprKind::Lit(Literal::EntityUID(_)) => true,
+        ExprKind::GetAttr { expr, attr } => {
+            attr == "namespace" && matches!(expr.expr_kind(), ExprKind::Var(Var::Resource))
+        }
+        _ => false,
+    }
 }
 
 fn single_entity_type(ty: &Type) -> Option<&EntityType> {
@@ -412,6 +449,49 @@ mod tests {
                 ),
             ],
         )
+    }
+
+    /// A namespace the principal and the resource share is one entity, listed once: the entity data would refuse two
+    /// entries with one uid.
+    #[test]
+    fn a_namespace_the_principal_and_the_resource_share_is_one_entity() {
+        let schema = Schema::parse(
+            r#"namespace k8s {
+  entity Namespace;
+  entity User = { "username": String, "namespace": Namespace };
+  entity Resource = { "namespace": Namespace };
+  action "get" appliesTo { principal: [User], resource: [Resource], context: {} };
+}"#,
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        let policies = PolicySet::from_str(
+            "permit(principal, action, resource) when { principal.namespace == resource.namespace };",
+            Arc::new(schema),
+        )
+        .unwrap();
+        let input = |namespace: &str| PartialInput {
+            principal: EntityData::new(
+                "k8s::User",
+                [
+                    ("username", Attr::String("sa".to_string())),
+                    ("namespace", Attr::String("ns".to_string())),
+                ],
+            ),
+            action: "get".to_string(),
+            resource: EntityData::new(
+                "k8s::Resource",
+                [("namespace", Attr::String(namespace.to_string()))],
+            ),
+        };
+        assert!(matches!(
+            policies.evaluate(&input("ns"), RequestKind::Resource),
+            Ok(DetailedDecision::Allow(_))
+        ));
+        assert!(matches!(
+            policies.evaluate(&input("other"), RequestKind::Resource),
+            Ok(DetailedDecision::NoOpinion)
+        ));
     }
 
     /// The attributes of a known entity are all known: an optional attribute it does not have is absent, not

@@ -22,7 +22,9 @@ pub use resource_types::{ObjectVersions, RequestKind, ResourceType};
 pub use schema::ActionCapability;
 pub use schema::{Schema, SchemaFormat};
 
-use crate::k8s_authorizer::{SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect};
+use crate::k8s_authorizer::{
+    AuthorizerError, SubjectAccessReviewCondition, SubjectAccessReviewConditionEffect,
+};
 use cedar_policy_core::ast;
 use serde::{Deserialize, Serialize};
 
@@ -30,7 +32,8 @@ use serde::{Deserialize, Serialize};
 pub const CEDAR_CONDITION_TYPE: &str = "kubernetes.cedarpolicy.com/residual-policy";
 
 /// The greatest length of the text of one condition, in bytes (the API server's limit). A residual policy whose
-/// JSON is longer is written without text: a condition without text cannot be evaluated, so it is never true.
+/// JSON is longer is written without text: a condition without text evaluates as an error, which closes its effect
+/// (a forbid without text keeps a permit from allowing), and it is not dropped from the map.
 pub const MAXIMUM_CONDITION_BYTES: usize = 10240;
 
 /// Go `ConditionTypeAuthorizationCEL`: the type of a CEL condition, which the API server evaluates itself.
@@ -57,22 +60,27 @@ pub(crate) fn is_label_key_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
-/// The residual policies as conditions, each in Cedar's JSON policy format.
+/// The text of a condition: the residual policy's JSON, or no text when that is longer than the limit.
+fn condition_text(json: String) -> String {
+    match json.len() <= MAXIMUM_CONDITION_BYTES {
+        true => json,
+        false => String::new(),
+    }
+}
+
+/// The residual policies as conditions, each in Cedar's JSON policy format. A residual that cannot be written as
+/// JSON is an error.
 pub fn residual_policy_set_to_conditions_chain(
     policy_set: &PolicySet,
-) -> Option<Vec<SubjectAccessReviewCondition>> {
-    if policy_set.is_empty() {
-        return None;
-    }
-    let conditions: Vec<SubjectAccessReviewCondition> = policy_set
+) -> Result<Vec<SubjectAccessReviewCondition>, AuthorizerError> {
+    policy_set
         .as_ref()
         .policies()
         .map(|policy| {
-            let policy_string =
+            let policy_string = condition_text(
                 serde_json::to_string(&cedar_policy_core::est::Policy::from(policy.clone()))
-                    .ok()
-                    .filter(|text| text.len() <= MAXIMUM_CONDITION_BYTES)
-                    .unwrap_or_default();
+                    .map_err(|e| AuthorizerError::Evaluation(e.to_string()))?,
+            );
 
             // Map Cedar effect to Kubernetes condition effect
             let effect = match policy.effect() {
@@ -82,16 +90,15 @@ pub fn residual_policy_set_to_conditions_chain(
                 ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyNoOpinion,
             };
 
-            SubjectAccessReviewCondition {
+            Ok(SubjectAccessReviewCondition {
                 id: condition_id(policy.id()),
                 effect,
                 r#type: CEDAR_CONDITION_TYPE.to_string(),
                 condition: policy_string,
                 description: None,
-            }
+            })
         })
-        .collect();
-    Some(conditions)
+        .collect()
 }
 
 #[derive(Debug, Serialize, Deserialize)]

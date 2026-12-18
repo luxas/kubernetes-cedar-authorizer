@@ -214,6 +214,9 @@ fn the_cedar_texts_rerecorded_for_request_paths_evaluate_alike_on_the_objects() 
             .iter()
             .find(|o| (&o.file, &o.case) == (&b.file, &b.case))
             .unwrap_or_else(|| panic!("{}/{}: no objects", b.file, b.case));
+        // Each condition must hold on some object and not on another, so that a changed constant or path shows.
+        // The one exception is a condition that is `true` whatever the object.
+        let mut seen = BTreeSet::new();
         for object in &case.objects {
             let entities =
                 cedar_policy::Entities::from_json_value(entities(&case.path, object), None)
@@ -232,6 +235,18 @@ fn the_cedar_texts_rerecorded_for_request_paths_evaluate_alike_on_the_objects() 
                 b.file, b.case, b.id
             );
             *results.entry(new_result).or_insert(0) += 1;
+            seen.insert(new_result);
+        }
+        let always_true =
+            policy_json(&b.condition)["conditions"][0]["body"] == json!({"Value": true});
+        if !always_true {
+            assert!(
+                seen.contains("true") && seen.contains("false"),
+                "{}/{} {}: the objects do not make it both true and false: {seen:?}",
+                b.file,
+                b.case,
+                b.id
+            );
         }
     }
     // Not vacuous: the objects make conditions both true and false.
