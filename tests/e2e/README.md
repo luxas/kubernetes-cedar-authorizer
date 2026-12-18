@@ -53,6 +53,9 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 - A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
   decision this webhook did not write, a Namespace it cannot read) is answered with an `evaluationError`; the API
   server then fails the write with HTTP 500, not 403.
+- The webhook listens on `127.0.0.1:8443` and requires a client certificate of the cluster's CA
+  (`CEDAR_CLIENT_CA_FILE`): the API server presents one from its kubeconfig for the webhook, and `start` checks that
+  a client without one gets no answer.
 - At a conditions review whose conditions read the Namespace of the write, or of a type that declares
   `namespaceMetadata`, the webhook reads the Namespace from the API server as
   `system:authorizer:kubernetes-cedar-authorizer`: `start` makes that user's kubeconfig with

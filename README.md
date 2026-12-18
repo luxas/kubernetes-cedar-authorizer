@@ -191,7 +191,10 @@ changed. kind writes the credentials of the cluster to
 `.e2e/kubernetes-cedar-authorizer/kubeconfig.yaml`, not to `~/.kube/config`;
 `./kubectl.sh get pods -A` runs kubectl with it (`CLUSTER=<name>` for another
 cluster that the tool made). When the docker daemon uses cgroup v1,
-the tool sets the kubelet and containerd up for it.
+the tool sets the kubelet and containerd up for it. The webhook runs as a
+static pod on the control-plane node, listens on `127.0.0.1:8443`, and
+requires a client certificate of the cluster's throwaway CA, which the API
+server presents.
 
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:
