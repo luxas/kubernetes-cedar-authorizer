@@ -88,34 +88,55 @@ fn a_conditional_answer_is_a_conditions_map_only_for_a_client_that_handles_it() 
     assert!(matches!(answer.decision, Decision::NoOpinion(_)), "{body}");
 }
 
-/// `/conditionsreview` answers the decision the conditions fail closed to, with the uid of the admission request.
+/// `/conditionsreview` evaluates the `cedar` conditions of the webhook's answer on the object of the admission
+/// request, and answers with the uid of the admission request. A decision with a condition the webhook did not
+/// write is Deny.
 #[test]
-fn a_conditions_review_is_answered_with_the_failure_decision() {
-    let server = server::Server::start("admin-and-a-namespace-forbid", &[]);
-    let review = |lists: serde_json::Value| {
+fn a_conditions_review_evaluates_the_conditions_on_the_object() {
+    cvc5::require_cvc5();
+    let server = server::Server::start("secret-type-in-the-body-and-in-a-field-selector", &[]);
+    let (code, body) = post_conditional_review(
+        &server,
+        SubjectAccessReviewSpec {
+            user: Some("e2e-alice".into()),
+            resource_attributes: Some(ResourceAttributes {
+                verb: Some("create".into()),
+                version: Some("v1".into()),
+                resource: Some("secrets".into()),
+                namespace: Some("e2e-ns".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    assert_eq!(code, 200, "{body}");
+    let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let decision = &answer["status"]["conditionalDecision"];
+    let review = |decision: &serde_json::Value, secret_type: &str| {
         serde_json::json!({
             "apiVersion": "authorization.k8s.io/v1alpha1",
             "kind": "AuthorizationConditionsReview",
             "request": {
-                "decision": {"type": "ConditionsMap", "conditionsMap": lists},
-                "admissionRequest": {"uid": "u-1"}
+                "decision": decision,
+                "admissionRequest": {
+                    "uid": "u-1",
+                    "resource": {"group": "", "version": "v1", "resource": "secrets"},
+                    "namespace": "e2e-ns", "operation": "CREATE",
+                    "userInfo": {"username": "e2e-alice"},
+                    "object": {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "s"}, "type": secret_type}
+                }
             }
         })
         .to_string()
     };
-    let condition =
-        serde_json::json!([{"id": "kubernetes.cedarpolicy.com/policy0", "condition": "c"}]);
-    for (lists, want) in [
-        (
-            serde_json::json!({"allowConditions": condition}),
-            "NoOpinion",
-        ),
-        (
-            serde_json::json!({"allowConditions": condition, "denyConditions": condition}),
-            "Deny",
-        ),
+    let not_written = serde_json::json!({"type": "ConditionsMap", "conditionsMap": {"allowConditions": [
+        {"id": "kubernetes.cedarpolicy.com/policy0", "condition": "c"}]}});
+    for (decision, secret_type, want) in [
+        (decision, "kubernetes.io/basic-auth", "Allow"),
+        (decision, "Opaque", "NoOpinion"),
+        (&not_written, "Opaque", "Deny"),
     ] {
-        let (code, body) = server.post("/conditionsreview", &review(lists));
+        let (code, body) = server.post("/conditionsreview", &review(decision, secret_type));
         assert_eq!(code, 200, "{body}");
         let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(answer["kind"], "AuthorizationConditionsReview", "{body}");
