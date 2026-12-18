@@ -1618,7 +1618,6 @@ dependencies = [
  "k8s-apiserver-authz",
  "k8s-openapi",
  "nonempty",
- "serde",
  "serde_json",
  "smol_str",
  "thiserror 2.0.16",

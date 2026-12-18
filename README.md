@@ -95,8 +95,9 @@ integrating with Cedar.
 - 100% compability with Kubernetes RBAC
 - Support any built-in Kubernetes and CRD resource and subresource.
 - Fast, bounded policy evaluation time.
-- Seamless integration with the Kubernetes API server, and the existing CEL
-  infrastructure, by converting from Cedar to CEL where needed.
+- Seamless integration with the Kubernetes API server: the conditions of a
+  conditional answer are residual Cedar policies, which the webhook evaluates on
+  the object of the write when the API server asks (`/conditionsreview`).
 - Improve the user experience for policy authors, e.g. by instant feedback
   (validation, syntax highlighting, autocompletion, and linting) in the IDE
   (e.g. VS Code)
@@ -116,8 +117,8 @@ integrating with Cedar.
 - Allow increasing expressivity without forcing the cluster administrator to
   build their custom webhook authorizer, which is (understandably) not supported
   in most hosted Kubernetes distributions.
-- Don't reinvent the wheel. Use the unique strengths of Cedar and CEL, and the
-  vast effort that have gone into SMT solver implementation and research.
+- Don't reinvent the wheel. Use the unique strengths of Cedar, and the vast
+  effort that have gone into SMT solver implementation and research.
 
 ## Why Cedar?
 

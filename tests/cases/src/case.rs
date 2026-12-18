@@ -414,6 +414,25 @@ mod tests {
         );
     }
 
+    /// Conditions belong to a conditional answer only, and a conditional answer needs them.
+    #[test]
+    fn only_a_conditional_answer_has_conditions() {
+        let allow = case(
+            "{id: a, title: t, sar: {user: u, resourceAttributes: {verb: get}}, \
+             answer: {kind: allow, cedar: {}}}",
+        );
+        let error = validate_case(&allow).unwrap_err();
+        assert!(
+            error.contains("only a conditional answer has conditions"),
+            "{error}"
+        );
+        let conditional = case(
+            "{id: a, title: t, sar: {user: u, resourceAttributes: {verb: get}}, answer: {kind: conditional}}",
+        );
+        let error = validate_case(&conditional).unwrap_err();
+        assert!(error.contains("needs cedar conditions"), "{error}");
+    }
+
     #[test]
     fn a_request_derives_its_spec() {
         let c = case(

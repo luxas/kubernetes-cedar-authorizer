@@ -28,6 +28,10 @@ use kca_cases::case::{case_files, load_files, PolicySet, Status, NAMESPACE};
 
 const E2E: &str = env!("CARGO_MANIFEST_DIR");
 
+/// The live cases that run on kind: every file but `simple`.
+#[cfg(test)]
+const LIVE_ON_KIND: usize = 92;
+
 #[derive(Parser)]
 #[command(
     about = "Runs the end-to-end cases against a kind cluster whose API server asks the Cedar webhook."
@@ -90,9 +94,7 @@ async fn run(args: Args) -> Result<u8> {
     let all = load_files(&paths).map_err(anyhow::Error::msg)?;
     // A file with a schema of its own (the fixture `simple`) does not fit the cluster, unless that schema is the
     // generated one with namespaceMetadata.
-    let (sets, own_schema): (Vec<_>, Vec<_>) = all
-        .into_iter()
-        .partition(|s| s.schema_file.is_none() || s.namespace_metadata);
+    let (sets, own_schema): (Vec<_>, Vec<_>) = all.into_iter().partition(runs_on_kind);
     let cases: Vec<_> = sets.iter().flat_map(|s| &s.cases).collect();
     let live = cases.iter().filter(|c| c.status == Status::Run).count();
     let pending: Vec<_> = cases
@@ -207,4 +209,26 @@ async fn execute(
     }
     *reviews = a.reviews_sent();
     Ok(())
+}
+
+/// Whether the cases of a file run on kind: those of the generated schema, also with `namespaceMetadata`.
+fn runs_on_kind(set: &PolicySet) -> bool {
+    set.schema_file.is_none() || set.namespace_metadata
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every file but `simple` (a schema of its own) runs on kind, `namespace` included, with 86 live cases.
+    #[test]
+    fn the_files_that_run_on_kind() {
+        let all = load_files(&case_files(&Path::new(E2E).join("../testfiles")).unwrap()).unwrap();
+        let (on_kind, not): (Vec<_>, Vec<_>) = all.into_iter().partition(runs_on_kind);
+        let names = |sets: &[PolicySet]| sets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&not), ["simple"]);
+        assert!(names(&on_kind).contains(&"namespace".to_string()));
+        let live = on_kind.iter().flat_map(|s| s.runnable()).count();
+        assert_eq!(live, LIVE_ON_KIND);
+    }
 }
