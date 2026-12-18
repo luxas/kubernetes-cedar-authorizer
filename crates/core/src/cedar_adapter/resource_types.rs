@@ -12,6 +12,7 @@ use smol_str::SmolStr;
 use super::schema::{ActionCapability, K8S_NONRESOURCE_NS, K8S_NS};
 use super::Schema;
 use crate::k8s_authorizer::AuthorizerError;
+use crate::names;
 
 static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse().unwrap());
 
@@ -126,7 +127,7 @@ impl ResourceTypes {
                 let actions = validator_schema
                     .action_ids()
                     .filter(|a| {
-                        a.name().entity_type().to_string() == "k8s::Action"
+                        a.name().entity_type().to_string() == format!("{}::Action", names::K8S_NS)
                             && a.is_applicable_resource_type(&ty)
                     })
                     .map(|a| <Eid as AsRef<str>>::as_ref(a.name().eid()).to_string())
@@ -457,5 +458,55 @@ namespace zzz {
             Some("core::configmaps")
         );
         assert_eq!(entity_type(&schema, "get", "", "secrets", ""), None);
+    }
+
+    /// A type whose objects are not entity types (connect options: a version that is a record type) has no entry: a
+    /// request for it is untyped. A type beside it whose versions are entity types has one.
+    #[test]
+    fn a_type_whose_versions_are_records_has_no_type() {
+        let schema = Schema::parse(
+            r#"namespace k8s {
+  entity User = { "username": String };
+  action "connect" appliesTo { principal: [User], resource: [core::pods_exec, core::pods_attach], context: {} };
+}
+@apiGroup("")
+namespace core {
+  type V1PodExecOptions = { "command"?: Set<String> };
+  type VersionedPodExecOptions = { "apiVersion": String, "kind": String, "v1"?: V1PodExecOptions };
+  entity V1PodAttachOptions = { "container"?: String };
+  type VersionedPodAttachOptions = { "apiVersion": String, "kind": String, "v1"?: V1PodAttachOptions };
+  entity pods_exec = { "apiGroup": String, "request"?: VersionedPodExecOptions };
+  entity pods_attach = { "apiGroup": String, "request"?: VersionedPodAttachOptions };
+}"#,
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        assert_eq!(entity_type(&schema, "connect", "", "pods", "exec"), None);
+        assert_eq!(
+            entity_type(&schema, "connect", "", "pods", "attach").as_deref(),
+            Some("core::pods_attach")
+        );
+    }
+
+    /// A name with an empty part (`pods_`) is no resource: it does not take the place of `pods`.
+    #[test]
+    fn a_name_with_an_empty_part_is_skipped() {
+        let schema = Schema::parse(
+            r#"namespace k8s {
+  entity User = { "username": String };
+  action "get" appliesTo { principal: [User], resource: [core::pods, core::pods_], context: {} };
+}
+@apiGroup("")
+namespace core {
+  entity pods = { "apiGroup": String };
+  entity pods_ = { "apiGroup": String };
+}"#,
+            SchemaFormat::Cedar,
+        )
+        .unwrap();
+        assert_eq!(
+            entity_type(&schema, "get", "", "pods", "").as_deref(),
+            Some("core::pods")
+        );
     }
 }
