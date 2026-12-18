@@ -1,0 +1,71 @@
+# A policy that reads the metadata of the Namespace of a write. Policies: namespace.cedar. The schema is the generated
+# one with namespaceMetadata on every resource type that has a namespace (namespace_metadata).
+namespace_metadata: true
+cases:
+- id: namespace-a-create-in-a-labelled-namespace-is-allowed
+  title: a create of a configmap in a namespace with the label is allowed, on the Namespace the webhook looks up
+  user: e2e-namespace-labels
+  setup:
+  - verb: create
+    resource: namespaces
+    cluster_scoped: true
+    body:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: e2e-labelled
+        labels:
+          configmaps-allowed: 'true'
+  request:
+    verb: create
+    resource: configmaps
+    namespace: e2e-labelled
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nm-1
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    namespace: e2e-labelled
+    name: nm-1
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels) ? (''configmaps-allowed'' in resource.namespaceMetadata.labels) : false) ? (resource.namespaceMetadata.labels[''configmaps-allowed''] == ''true'') : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}},"right":{"Value":"true"}}}}}}}}}}}}]}
+- id: namespace-a-create-in-an-unlabelled-namespace-is-forbidden
+  title: a create of a configmap in a namespace without the label is forbidden
+  user: e2e-namespace-labels
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nm-2
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels) ? (''configmaps-allowed'' in resource.namespaceMetadata.labels) : false) ? (resource.namespaceMetadata.labels[''configmaps-allowed''] == ''true'') : false) : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy0
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}},"right":{"Value":"true"}}}}}}}}}}}}]}

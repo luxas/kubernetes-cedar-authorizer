@@ -1,6 +1,8 @@
 // Policies that read the name or the namespace of the resource, on the generated schema. There the name is a string
-// and the namespace is the entity k8s::Namespace; the webhook knows the namespace's name only as the id of that
-// entity, so `resource.namespace.name` is unknown and a permit on it does not allow.
+// and the namespace is the entity k8s::Namespace; at authorization the webhook knows the namespace's name only as
+// the id of that entity, so `resource.namespace.name` is unknown: a permit on it does not allow a read, and a write
+// is conditional on it, evaluated on the Namespace of the write (looked up at /conditionsreview, or the API
+// server's namespaceObject).
 
 // e2e-name-reader may get the configmap cm-1.
 permit (
@@ -104,8 +106,8 @@ permit (
     resource.namespace != k8s::Namespace::"kube-system"
 };
 
-// e2e-namespace-writer may create configmaps in a namespace named e2e-ns. On a write the name of the namespace entity
-// would be a condition on an entity of which only the id is known, which nothing can evaluate: NoOpinion.
+// e2e-namespace-writer may create configmaps in a namespace named e2e-ns: on a write, a condition on the name of the
+// namespace entity.
 permit (
     principal is k8s::User,
     action == k8s::Action::"create",
@@ -116,8 +118,8 @@ permit (
     resource.namespace.name == "e2e-ns"
 };
 
-// e2e-namespace-write-forbidden may create every configmap but those of a namespace named e2e-ns: the forbid on
-// the name of the namespace entity keeps the write from being allowed.
+// e2e-namespace-write-forbidden may create every configmap but those of a namespace named e2e-ns: on a write, the
+// forbid is a condition on the name of the namespace entity.
 permit (
     principal is k8s::User,
     action == k8s::Action::"create",

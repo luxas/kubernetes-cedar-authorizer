@@ -2,7 +2,9 @@
 
 The cases of the integration tests (`crates/webhook/tests/integration`, in process) and of the kind tests (`tests/e2e`) are the same
 files. A file `<name>.yaml` holds small cases and runs against the policy set `<name>.cedar` beside it, with the schema
-`<name>.cedarschema` if that exists beside it and else `localdev/mount/e2e.cedarschema`. The directory is the one
+`<name>.cedarschema` if that exists beside it and else `localdev/mount/e2e.cedarschema`. A file with the top-level
+`namespace_metadata: true` (`namespace`) runs against the generated schema with `namespaceMetadata` on every resource
+type that has a namespace (`tests/cases/build.rs` writes it). The directory is the one
 the repository already calls `testfiles` (`crates/schema/testfiles`), and the unit test `test_is_authorized` reads
 `simple.cedar` and `simple.cedarschema` from it.
 
@@ -24,7 +26,8 @@ authorizer behind the webhook decides. `status: pending` with a `reason` keeps a
 
 A `cedar` condition is the residual policy in Cedar's JSON policy format, of the type
 `kubernetes.cedarpolicy.com/residual-policy`. It reads what was unknown through the request's paths
-(`resource.request.v1`, `resource.stored.v1`, `resource.namespaceMetadata`).
+(`resource.request.v1`, `resource.stored.v1`, `resource.namespaceMetadata`, `resource.namespace` on the generated
+schema).
 
 `rerecorded/` keeps condition texts as they were before they were re-recorded: `before-cedar-4.15.yaml` before the
 move to cedar-policy/cedar@ea938ca, whose printer writes the same policy differently, and `before-request-paths.yaml`

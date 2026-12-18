@@ -2,6 +2,7 @@
 //! and the answers that fail closed. On the generated schema, except where a test says otherwise.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -13,6 +14,7 @@ use crate::k8s_authorizer::{
     ConditionsAwareDecision, ConditionsMap, Decision, GroupVersionResource, KubernetesAuthorizer,
     RequestType, ResourceAttributes, UserInfo, Verb,
 };
+use crate::namespaces::{LookupError, NamespaceSource, NoNamespaceSource};
 use crate::selector::{OpenRead, SelectorCheck};
 
 struct NoSelectorCheck;
@@ -151,7 +153,9 @@ async fn review(
         .evaluate_conditions(
             &ConditionsAwareDecision::conditions_map(map),
             Some(&admission),
+            &NoNamespaceSource,
         )
+        .await
         .r#type
 }
 
@@ -253,8 +257,17 @@ async fn opaque_create() -> (ConditionsMap, AdmissionRequest) {
     (map_of(&authorizer(), attributes).await, admission)
 }
 
-fn evaluate(map: ConditionsMap, admission: Option<&AdmissionRequest>) -> ConditionsAwareDecision {
-    authorizer().evaluate_conditions(&ConditionsAwareDecision::conditions_map(map), admission)
+async fn evaluate(
+    map: ConditionsMap,
+    admission: Option<&AdmissionRequest>,
+) -> ConditionsAwareDecision {
+    authorizer()
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            admission,
+            &NoNamespaceSource,
+        )
+        .await
 }
 
 /// A decision that is not a conditions map this webhook wrote gets its failure decision, also one that would allow:
@@ -284,7 +297,9 @@ async fn a_decision_this_webhook_did_not_write_is_its_failure_decision() {
         ),
     ] {
         let parsed: ConditionsAwareDecision = serde_json::from_value(decision.clone()).unwrap();
-        let answer = authorizer().evaluate_conditions(&parsed, Some(&admission));
+        let answer = authorizer()
+            .evaluate_conditions(&parsed, Some(&admission), &NoNamespaceSource)
+            .await;
         assert_eq!(answer.r#type, want, "{decision}");
     }
     let mut other_type = map.clone();
@@ -294,8 +309,8 @@ async fn a_decision_this_webhook_did_not_write_is_its_failure_decision() {
     for map in [other_type, not_a_policy] {
         let mut with_deny = map.clone();
         with_deny.deny_conditions = with_deny.allow_conditions.clone();
-        assert_eq!(evaluate(map, Some(&admission)).r#type, "NoOpinion");
-        assert_eq!(evaluate(with_deny, Some(&admission)).r#type, "Deny");
+        assert_eq!(evaluate(map, Some(&admission)).await.r#type, "NoOpinion");
+        assert_eq!(evaluate(with_deny, Some(&admission)).await.r#type, "Deny");
     }
 }
 
@@ -322,14 +337,14 @@ async fn a_request_that_cannot_be_built_is_the_failure_decision() {
         Some(&converted),
         Some(&operation),
     ] {
-        let decision = evaluate(map.clone(), admission);
+        let decision = evaluate(map.clone(), admission).await;
         assert_eq!(decision.r#type, "NoOpinion", "{admission:?}");
         assert!(decision.no_opinion.unwrap().evaluation_error.is_some());
     }
     // With a Deny condition, the failure decision is Deny.
     let mut with_deny = map.clone();
     with_deny.deny_conditions = with_deny.allow_conditions.clone();
-    assert_eq!(evaluate(with_deny, Some(&wrong_type)).r#type, "Deny");
+    assert_eq!(evaluate(with_deny, Some(&wrong_type)).await.r#type, "Deny");
 }
 
 /// A condition that fails to evaluate is an error of its effect: Deny for a Deny condition, NoOpinion for the
@@ -360,29 +375,80 @@ async fn a_condition_that_fails_is_closed_for_its_effect() {
             allow_conditions: vec![holds.clone()],
             ..Default::default()
         };
-        assert_eq!(evaluate(deny, Some(&admission)).r#type, "Deny");
+        assert_eq!(evaluate(deny, Some(&admission)).await.r#type, "Deny");
         let no_opinion = ConditionsMap {
             no_opinion_conditions: vec![failing.clone()],
             allow_conditions: vec![holds.clone()],
             ..Default::default()
         };
-        assert_eq!(evaluate(no_opinion, Some(&admission)).r#type, "NoOpinion");
+        assert_eq!(
+            evaluate(no_opinion, Some(&admission)).await.r#type,
+            "NoOpinion"
+        );
         let allow = ConditionsMap {
             allow_conditions: vec![failing],
             ..Default::default()
         };
-        assert_eq!(evaluate(allow, Some(&admission)).r#type, "NoOpinion");
+        assert_eq!(evaluate(allow, Some(&admission)).await.r#type, "NoOpinion");
     }
-    assert_eq!(evaluate(map, Some(&admission)).r#type, "Allow");
+    assert_eq!(evaluate(map, Some(&admission)).await.r#type, "Allow");
 }
 
-/// A resource type that declares `namespaceMetadata` gets the failure decision: nothing can look the Namespace up
-/// yet. `simple.cedar` lets a service account create pods in a namespace with a label.
-#[tokio::test]
-async fn a_type_with_namespace_metadata_is_the_failure_decision() {
+/// A source with one answer, which counts its lookups.
+struct Fake {
+    answer: fn() -> Result<Value, LookupError>,
+    lookups: AtomicUsize,
+}
+
+impl Fake {
+    fn new(answer: fn() -> Result<Value, LookupError>) -> Self {
+        Self {
+            answer,
+            lookups: AtomicUsize::new(0),
+        }
+    }
+
+    fn lookups(&self) -> usize {
+        self.lookups.load(Ordering::SeqCst)
+    }
+}
+
+impl NamespaceSource for Fake {
+    async fn metadata(&self, namespace: &str) -> Result<Value, LookupError> {
+        assert_eq!(namespace, "ns");
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        (self.answer)()
+    }
+}
+
+fn labelled() -> Result<Value, LookupError> {
+    Ok(json!({"name": "ns", "labels": {"serviceaccounts-allowed": "true"}}))
+}
+
+fn unlabelled() -> Result<Value, LookupError> {
+    Ok(json!({"name": "ns", "labels": {}}))
+}
+
+fn locked() -> Result<Value, LookupError> {
+    Ok(json!({"name": "ns", "labels": {"locked": ""}}))
+}
+
+type Answer = fn() -> Result<Value, LookupError>;
+
+/// Each way a lookup fails.
+const FAILED: [Answer; 4] = [
+    || Err(LookupError::Failed("connection refused".to_string())),
+    || Err(LookupError::Timeout),
+    || Err(LookupError::NotFound),
+    || Err(LookupError::NoSource),
+];
+
+/// The answer to the conditions review of a create of a pod in `ns` by the service account `ns:sa` on the
+/// `simple` schema, whose pods declare `namespaceMetadata`, with the Namespace from `namespaces`.
+async fn review_pod_create(policies: &str, namespaces: &Fake) -> ConditionsAwareDecision {
     let authorizer = authorizer_on(
         include_str!("../../../../tests/testfiles/simple.cedarschema"),
-        include_str!("../../../../tests/testfiles/simple.cedar"),
+        policies,
     );
     let (mut attributes, mut admission) = write(
         "CREATE",
@@ -393,17 +459,143 @@ async fn a_type_with_namespace_metadata_is_the_failure_decision() {
     attributes.user.name = "system:serviceaccount:ns:sa".to_string();
     admission.user_info.username = "system:serviceaccount:ns:sa".to_string();
     let map = map_of(&authorizer, attributes).await;
-    let decision = authorizer.evaluate_conditions(
-        &ConditionsAwareDecision::conditions_map(map),
-        Some(&admission),
+    authorizer
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            Some(&admission),
+            namespaces,
+        )
+        .await
+}
+
+/// `simple.cedar` lets a service account create pods in its namespace when the Namespace has the label
+/// `serviceaccounts-allowed: "true"`: the looked-up Namespace decides, in one lookup.
+#[tokio::test]
+async fn the_label_of_the_looked_up_namespace_decides() {
+    let policies = include_str!("../../../../tests/testfiles/simple.cedar");
+    for (answer, want) in [(labelled as Answer, "Allow"), (unlabelled, "NoOpinion")] {
+        let namespaces = Fake::new(answer);
+        let decision = review_pod_create(policies, &namespaces).await;
+        assert_eq!(decision.r#type, want, "{decision:?}");
+        assert_eq!(namespaces.lookups(), 1);
+    }
+}
+
+/// A broad permit, and a forbid guarded by `resource has namespaceMetadata`.
+const GUARDED_FORBID: &str = r#"
+permit (principal is k8s::ServiceAccount, action == k8s::Action::"create", resource is core::pods);
+forbid (principal, action == k8s::Action::"create", resource is core::pods)
+when { resource has namespaceMetadata && resource.namespaceMetadata has labels &&
+       resource.namespaceMetadata.labels.hasTag("locked") };
+"#;
+
+/// A failed lookup (an error, a timeout, a 404, no source) is the failure decision of the map, without evaluating
+/// a condition: NoOpinion (a forbid is a NoOpinion condition), for the permit that needs the label and for a broad
+/// permit with a forbid guarded by `has`. Reading a failed lookup as a Namespace without metadata would make the
+/// guarded forbid not apply, and the broad permit allow.
+#[tokio::test]
+async fn a_failed_lookup_is_the_failure_decision() {
+    let policies = include_str!("../../../../tests/testfiles/simple.cedar");
+    for answer in FAILED {
+        let namespaces = Fake::new(answer);
+        let decision = review_pod_create(policies, &namespaces).await;
+        assert_eq!(decision.r#type, "NoOpinion", "{decision:?}");
+        let error = decision.no_opinion.unwrap().evaluation_error.unwrap();
+        assert!(error.contains("the Namespace \"ns\""), "{error}");
+
+        let decision = review_pod_create(GUARDED_FORBID, &namespaces).await;
+        assert_eq!(decision.r#type, "NoOpinion", "{decision:?}");
+        assert!(decision.no_opinion.unwrap().evaluation_error.is_some());
+    }
+    // The same forbid applies to a locked Namespace and not to another.
+    for (answer, want) in [(locked as Answer, "NoOpinion"), (unlabelled, "Allow")] {
+        let decision = review_pod_create(GUARDED_FORBID, &Fake::new(answer)).await;
+        assert_eq!(decision.r#type, want, "{decision:?}");
+    }
+}
+
+/// No lookup for a type that does not declare `namespaceMetadata` when no condition reads the namespace, nor for a
+/// cluster-scoped request.
+#[tokio::test]
+async fn no_lookup_where_the_namespace_is_not_read() {
+    let namespaces = Fake::new(|| panic!("no lookup"));
+    let authorizer = authorizer();
+    let (attributes, admission) = write("CREATE", "secrets", Some(secret("Opaque")), None);
+    let map = map_of(&authorizer, attributes).await;
+    let decision = authorizer
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            Some(&admission),
+            &namespaces,
+        )
+        .await;
+    assert_eq!(decision.r#type, "Allow");
+
+    let authorizer = authorizer_on(
+        include_str!("../../../../localdev/mount/e2e.cedarschema"),
+        r#"permit (principal, action == k8s::Action::"create", resource is core::namespaces)
+           when { resource has request.metadata.labels && resource.request.metadata.labels.hasTag("team") };"#,
     );
-    assert_eq!(decision.r#type, "NoOpinion");
-    assert!(decision
-        .no_opinion
-        .unwrap()
-        .reason
-        .unwrap()
-        .contains("namespaceMetadata"));
+    let namespace = json!({"apiVersion": "v1", "kind": "Namespace",
+        "metadata": {"name": "o-1", "labels": {"team": "a"}}});
+    let (mut attributes, mut admission) = write("CREATE", "namespaces", Some(namespace), None);
+    let RequestType::Resource(resource) = &mut attributes.request_type else {
+        unreachable!()
+    };
+    resource.namespace = "".parse().unwrap();
+    admission.namespace = String::new();
+    let map = map_of(&authorizer, attributes).await;
+    let decision = authorizer
+        .evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map),
+            Some(&admission),
+            &namespaces,
+        )
+        .await;
+    assert_eq!(decision.r#type, "Allow");
+    assert_eq!(namespaces.lookups(), 0);
+}
+
+/// On the generated schema the namespace is the entity `k8s::Namespace`. A write whose policy reads its name or
+/// its metadata is conditional, on `resource.namespace`; a conditions review fills the entity from the looked-up
+/// Namespace, in one lookup, and a failed lookup is the failure decision.
+#[tokio::test]
+async fn the_namespace_entity_is_filled_from_the_lookup() {
+    let authorizer = authorizer_on(
+        include_str!("../../../../localdev/mount/e2e.cedarschema"),
+        r#"permit (principal, action == k8s::Action::"create", resource is core::configmaps)
+           when { resource has namespace && resource.namespace.name == "ns" &&
+                  resource.namespace.metadata has labels &&
+                  resource.namespace.metadata.labels.hasTag("serviceaccounts-allowed") };"#,
+    );
+    let (attributes, admission) = write(
+        "CREATE",
+        "configmaps",
+        Some(configmap(json!({}), json!({}))),
+        None,
+    );
+    let map = map_of(&authorizer, attributes).await;
+    let condition = &map.allow_conditions[0].condition;
+    assert!(
+        condition.contains(r#"{".":{"left":{"Var":"resource"},"attr":"namespace"}}"#)
+            && !condition.contains("k8s::Namespace"),
+        "{condition}"
+    );
+    let answers = [(labelled as Answer, "Allow"), (unlabelled, "NoOpinion")]
+        .into_iter()
+        .chain(FAILED.map(|f| (f, "NoOpinion")));
+    for (answer, want) in answers {
+        let namespaces = Fake::new(answer);
+        let decision = authorizer
+            .evaluate_conditions(
+                &ConditionsAwareDecision::conditions_map(map.clone()),
+                Some(&admission),
+                &namespaces,
+            )
+            .await;
+        assert_eq!(decision.r#type, want, "{decision:?}");
+        assert_eq!(namespaces.lookups(), 1);
+    }
 }
 
 /// The operation of the admission request is the verb the condition is evaluated for: CONNECT is `connect`.
@@ -429,7 +621,7 @@ async fn the_operation_is_the_verb_of_the_condition() {
             allow_conditions: vec![condition(verb)],
             ..Default::default()
         };
-        assert_eq!(evaluate(map, Some(&admission)).r#type, want, "{verb}");
+        assert_eq!(evaluate(map, Some(&admission)).await.r#type, want, "{verb}");
     }
 }
 
@@ -465,18 +657,21 @@ async fn many_child_entities_take_linear_time() {
     };
     let (attributes, _) = write("CREATE", "pods", None, None);
     let map = map_of(&authorizer, attributes).await;
-    let time = |n: usize| {
+    let time = async |n: usize| {
         let (_, admission) = write("CREATE", "pods", Some(pod(n)), None);
         let start = std::time::Instant::now();
-        let decision = authorizer.evaluate_conditions(
-            &ConditionsAwareDecision::conditions_map(map.clone()),
-            Some(&admission),
-        );
+        let decision = authorizer
+            .evaluate_conditions(
+                &ConditionsAwareDecision::conditions_map(map.clone()),
+                Some(&admission),
+                &NoNamespaceSource,
+            )
+            .await;
         assert_eq!(decision.r#type, "Allow", "{decision:?}");
         start.elapsed()
     };
-    time(10);
-    let (small, large) = (time(250), time(1000));
+    time(10).await;
+    let (small, large) = (time(250).await, time(1000).await);
     // 4 times the children: about 4 times the time when linear, 16 times with a scan of the children per child.
     assert!(
         large < small * 9,
