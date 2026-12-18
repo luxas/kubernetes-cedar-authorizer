@@ -22,6 +22,13 @@ What is sent, for every policy set of `tests/testfiles` and for both response ty
 
 Two answers are the same if the HTTP status is the same and the `status` of the review is the same JSON, after
 generated entity ids are replaced and conditions and the policy ids in a reason are sorted (the server fixes no
-order for either).
+order for either). Each condition is compared by id, effect, type and text. A base that answers with the
+`conditionsChain` of `conditional_authz_4` is read as v1.38.0-rc.0 writes it (the id with the domain
+`kubernetes.cedarpolicy.com/`, the CEL type `authorizer.kubernetes.io/cel`), so a head that lacks the domain or keeps
+the old type differs. One error text varies from run to run of the same build: an entity with an attribute its type
+does not declare names one of those attributes, not always the same one; that name is replaced by `<attribute>`.
+
+Each run makes its own worktree of the base under the work directory, so two runs on one repository (with two
+`PARITY_WORKDIR`s) do not remove each other's worktree.
 
 `cargo test` in `tests/parity/` runs the unit tests of the comparison.
