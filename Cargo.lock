@@ -1894,6 +1894,7 @@ dependencies = [
  "k8s-openapi",
  "kca-core",
  "kca-symcc",
+ "kube",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-stdout",

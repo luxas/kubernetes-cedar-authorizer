@@ -83,7 +83,8 @@ and once with `cel`, as a client that handles conditional decisions (`spec.autho
 
 A `cedar` condition is the residual policy in Cedar's JSON policy format, of the type
 `kubernetes.cedarpolicy.com/residual-policy`. It reads what was unknown through the request's paths
-(`resource.request.v1`, `resource.stored.v1`, `resource.namespaceMetadata`).
+(`resource.request.v1`, `resource.stored.v1`, `resource.namespaceMetadata`, `resource.namespace` on the generated
+schema).
 
 `rerecorded/` keeps condition texts as they were before they were re-recorded: `before-cedar-4.16.yaml` before the
 move to cedar-policy/cedar@4c2733f, whose printer writes the same policy differently, and `before-request-paths.yaml`

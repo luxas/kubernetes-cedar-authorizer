@@ -398,6 +398,7 @@ mod tests {
             names(&others),
             [
                 "names",
+                "namespace",
                 "node-name",
                 "node-pods-by-field-selector",
                 "non-resource-paths",
