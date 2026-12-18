@@ -163,8 +163,9 @@ impl Schema {
         &self.schema
     }
 
-    /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did, so that partial
-    /// evaluation leaves the same residuals.
+    /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did.
+    /// shortcut: no test tells it apart today: the residuals and their condition texts are the same without it on
+    /// every case; drop it in a change of its own once that is shown for every policy shape.
     pub(super) fn desugar_extended_has(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
             ExprKind::And { left, right } => Expr::and(

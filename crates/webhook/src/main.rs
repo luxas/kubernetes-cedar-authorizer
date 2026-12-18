@@ -84,6 +84,14 @@ async fn main() {
 }
 
 async fn run() -> Result<(), SetupError> {
+    // The conditions are Cedar conditions only: a deployment that still asks for CEL conditions is refused, so that it
+    // learns that the API server now sends every conditional write to /conditionsreview. An empty value is refused
+    // too: it is no response type this webhook has.
+    if let Ok(response_type) = std::env::var("AUTHORIZATION_RESPONSE_TYPE") {
+        if !response_type.eq_ignore_ascii_case("cedar") {
+            return Err(SetupError::ResponseType(response_type));
+        }
+    }
     // Initialize rustls crypto provider
     let provider = rustls::crypto::aws_lc_rs::default_provider();
     rustls::crypto::CryptoProvider::install_default(provider)
@@ -174,6 +182,11 @@ enum SetupError {
     },
     #[error("Failed to bind to address: {0}")]
     BindFailed(std::io::Error),
+    #[error(
+        "AUTHORIZATION_RESPONSE_TYPE={0:?}: CEL conditions were removed; the webhook answers Cedar conditions, which \
+         the API server evaluates through /conditionsreview. Unset it or set it to cedar"
+    )]
+    ResponseType(String),
     #[error("Failed to install crypto provider")]
     CryptoProviderFailed,
     #[error("Unknown error: {0}")]
