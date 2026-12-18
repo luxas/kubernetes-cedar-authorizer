@@ -16,6 +16,7 @@ use crate::names::{
     ENTITY_OBJECTMETA, PRINCIPAL_NODE, PRINCIPAL_SERVICEACCOUNT, PRINCIPAL_UNAUTHENTICATEDUSER,
     PRINCIPAL_USER, RESOURCE_NONRESOURCEURL, RESOURCE_RESOURCE,
 };
+use crate::namespaces::NamespaceSource;
 use crate::partial_input::{Attr, EntityData, PartialInput};
 use crate::selector::{OpenRead, Selection, SelectorCheck};
 
@@ -309,12 +310,14 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
                 // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
                 if action_capability.supports_conditional_decision(resource_attrs) {
+                    // The namespace entity of the request is read by its path: a conditions review fills it from
+                    // the looked-up Namespace, and the API server has it as `namespaceObject`.
+                    let residuals = residuals.with_the_namespace_by_its_path()?;
                     if residuals.read_an_unknown_entity() {
-                        // The conditions would read an entity of which only the id is known (the namespace of the
-                        // generated schema): neither response type could evaluate them alike.
+                        // The conditions would read another entity of which only the id is known.
                         DetailedDecision::NoOpinion
                     } else {
-                        DetailedDecision::Conditional(residuals)
+                        DetailedDecision::Conditional(Box::new(residuals))
                     }
                 } else if action_capability.supports_selectors(resource_attrs) {
                     // Return the conditions as-is to a not-allowed SubjectAccessReview that did not populate the field selectors or label selectors,
@@ -407,10 +410,6 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     }
 }
 
-/// Why a conditions review is answered with the failure decision of its map, without evaluating a condition.
-const NAMESPACE_METADATA_HAS_NO_SOURCE: &str =
-    "the conditions may read resource.namespaceMetadata, which this webhook cannot look up";
-
 impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     /// The answer to a conditions review: the conditions this webhook wrote at authorization, evaluated on the
     /// object of the write, as the API server evaluates a conditions map (`ConditionsMap::evaluate`).
@@ -419,13 +418,19 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
     ///   a text that is no policy) is not one this webhook wrote: its failure decision (Deny if it could deny, else
     ///   NoOpinion), so that the answer is one the API server takes for that decision. Never Allow.
     /// - When the request cannot be built (no admission request, an object that does not fit the schema, a
-    ///   resource type that may read `resource.namespaceMetadata`, which has no source yet), the failure decision
-    ///   of the map: Deny if it has a Deny condition, else NoOpinion. Never Allow.
+    ///   Namespace that cannot be read), the failure decision of the map: Deny if it has a Deny condition, else
+    ///   NoOpinion. Never Allow.
     /// - A condition that fails to evaluate (an empty text, too long to be written) counts as an error of its effect.
-    pub fn evaluate_conditions(
+    ///
+    /// The Namespace of the write is looked up once, in `namespaces`, when the resource type declares
+    /// `namespaceMetadata`, or when a condition reads the namespace entity (`resource.namespace.name` on the generated
+    /// schema). A failed lookup is the failure decision of the whole map: leaving the attribute absent would make a
+    /// forbid guarded by `resource has namespaceMetadata` not apply.
+    pub async fn evaluate_conditions(
         &self,
         decision: &ConditionsAwareDecision,
         admission: Option<&AdmissionRequest>,
+        namespaces: &impl NamespaceSource,
     ) -> ConditionsAwareDecision {
         let written = decision.r#type == "ConditionsMap"
             && decision.deny.is_none()
@@ -450,12 +455,13 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 )
             }
         };
-        let conditions = map
-            .deny_conditions
-            .iter()
-            .chain(&map.no_opinion_conditions)
-            .chain(&map.allow_conditions);
-        for c in conditions {
+        let conditions = || {
+            map.deny_conditions
+                .iter()
+                .chain(&map.no_opinion_conditions)
+                .chain(&map.allow_conditions)
+        };
+        for c in conditions() {
             let readable = c.r#type == cedar_adapter::CEDAR_CONDITION_TYPE
                 && (c.condition.is_empty() || cedar_adapter::is_residual_policy(&c.condition));
             if !readable {
@@ -469,7 +475,12 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
         let Some(admission) = admission else {
             return failure("the review has no admission request".to_string());
         };
-        let input = match self.concrete_input(admission) {
+        let reads_the_namespace =
+            conditions().any(|c| cedar_adapter::reads_the_namespace(&c.condition));
+        let input = match self
+            .concrete_input(admission, reads_the_namespace, namespaces)
+            .await
+        {
             Ok(input) => input,
             Err(error) => return failure(error.to_string()),
         };
@@ -481,10 +492,13 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
         })
     }
 
-    /// The request of a conditions review, of which everything is known.
-    fn concrete_input(
+    /// The request of a conditions review, of which everything is known. `reads_the_namespace`: a condition reads
+    /// the namespace entity, so the Namespace is looked up.
+    async fn concrete_input(
         &self,
         admission: &AdmissionRequest,
+        reads_the_namespace: bool,
+        namespaces: &impl NamespaceSource,
     ) -> Result<cedar_adapter::ConcreteInput, AuthorizerError> {
         let verb = match admission.operation.as_str() {
             "CREATE" => "create",
@@ -536,10 +550,27 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
         let capability = schema.action_capabilities(RequestKind::Resource, verb);
         let (mut resource_data, _) = self.construct_resource(&request_type, &capability, verb)?;
         let attrs = resource_data.attrs.get_or_insert_with(BTreeMap::new);
-        if attrs.contains_key("namespaceMetadata") {
-            return Err(AuthorizerError::Evaluation(
-                NAMESPACE_METADATA_HAS_NO_SOURCE.to_string(),
-            ));
+        let has_namespace_metadata = attrs.contains_key("namespaceMetadata");
+        // A cluster-scoped request has no namespace attribute, and no Namespace to look up.
+        let namespace = match attrs.get("namespace") {
+            Some(Attr::String(namespace)) if has_namespace_metadata || reads_the_namespace => {
+                let metadata = namespaces.metadata(namespace).await.map_err(|e| {
+                    AuthorizerError::Evaluation(format!("the Namespace {namespace:?}: {e}"))
+                })?;
+                Some(metadata)
+            }
+            _ if has_namespace_metadata => {
+                return Err(AuthorizerError::Evaluation(
+                    "resource.namespaceMetadata of a request without a namespace".to_string(),
+                ))
+            }
+            _ => None,
+        };
+        if let (Some(metadata), true) = (&namespace, has_namespace_metadata) {
+            attrs.insert(
+                "namespaceMetadata".to_string(),
+                Attr::Object(metadata.clone()),
+            );
         }
         for (attr, object) in [
             ("request", &admission.object),
@@ -562,11 +593,14 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 }
             }
         }
-        self.policies.concrete_input(&PartialInput {
-            principal,
-            action: verb.to_string(),
-            resource: resource_data,
-        })
+        self.policies.concrete_input(
+            &PartialInput {
+                principal,
+                action: verb.to_string(),
+                resource: resource_data,
+            },
+            namespace.as_ref(),
+        )
     }
 }
 

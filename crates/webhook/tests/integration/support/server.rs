@@ -74,6 +74,7 @@ impl Server {
                 .env("CEDAR_SCHEMA_FILE", schema)
                 .env("CEDAR_POLICY_FILE", policies)
                 .env_remove("AUTHORIZATION_RESPONSE_TYPE")
+                .env_remove("KUBECONFIG")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
             for (k, v) in extra_env {

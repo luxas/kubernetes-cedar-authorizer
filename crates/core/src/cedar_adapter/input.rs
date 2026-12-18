@@ -46,6 +46,8 @@ pub struct Residuals {
     principal_type: EntityType,
     action: EntityUID,
     resource_type: EntityType,
+    /// The namespace entity of the request when its id is known (`k8s::Namespace::"ns"` on the generated schema).
+    namespace: Option<EntityUID>,
 }
 
 impl Residuals {
@@ -72,28 +74,34 @@ impl Residuals {
         &self.present
     }
 
-    /// Whether a residual reads an attribute or a tag of an entity of which the request knows only the id: any entity
-    /// literal (`k8s::Namespace::"ns".name`, `k8s::User::"alice".username`), or the namespace of the resource when it
-    /// is such an entity (`resource.namespace.name` on the generated schema, where the namespace is unknown), also
-    /// when the entity is a branch of an `if` (`(if c then k8s::Namespace::"x" else ...).metadata`). No condition can be
-    /// evaluated alike on both response types: a residual policy would read an attribute the entity data lacks, and
-    /// the CEL of a literal names no variable of a ValidatingAdmissionPolicy.
-    /// shortcut: such a write is answered NoOpinion; upgrade when the namespace entity is filled at admission.
+    /// The residuals with the namespace entity of the request named by its path, `resource.namespace`, where partial
+    /// evaluation left its id (`k8s::Namespace::"ns".name` is `resource.namespace.name`). Both are the same entity in
+    /// this request, and a conditions review fills its attributes from the looked-up Namespace.
+    pub fn with_the_namespace_by_its_path(self) -> Result<Self, AuthorizerError> {
+        let Some(namespace) = &self.namespace else {
+            return Ok(self);
+        };
+        let policies = self.policies.map_conditions(|e| {
+            with_literals(e, &|uid| {
+                (uid == namespace)
+                    .then(|| Expr::get_attr(Expr::var(Var::Resource), "namespace".into()))
+            })
+        })?;
+        Ok(Self { policies, ..self })
+    }
+
+    /// Whether a residual reads an attribute or a tag of an entity literal (`k8s::Namespace::"other".name`,
+    /// `k8s::User::"alice".username`), also as a branch of an `if`: an entity of which the request knows only the id,
+    /// and which is not its namespace, which
+    /// [`Self::with_the_namespace_by_its_path`] names by its path. No condition can evaluate it: a conditions review
+    /// looks up the namespace of the request only, and the CEL of a literal names no variable of a
+    /// ValidatingAdmissionPolicy.
+    /// shortcut: such a write is answered NoOpinion; upgrade when a policy needs another namespace than the request's.
     pub fn read_an_unknown_entity(&self) -> bool {
         self.policies.as_ref().policies().any(|policy| {
-            policy.non_scope_constraints().is_some_and(|expr| {
-                expr.subexpressions().any(|e| match e.expr_kind() {
-                    ExprKind::GetAttr { expr, .. } | ExprKind::HasAttr { expr, .. } => {
-                        is_an_unknown_entity(expr)
-                    }
-                    ExprKind::BinaryApp {
-                        op: BinaryOp::GetTag | BinaryOp::HasTag,
-                        arg1,
-                        ..
-                    } => is_an_unknown_entity(arg1),
-                    _ => false,
-                })
-            })
+            policy
+                .non_scope_constraints()
+                .is_some_and(|expr| reads_an_attribute_of(expr, may_be_a_literal))
         })
     }
 
@@ -137,6 +145,7 @@ impl PolicySet {
         let mut encoder = Encoder::new(validator_schema);
         let (principal_entity_uid, _) = encoder.entity(&input.principal)?;
         let (resource_entity_uid, present) = encoder.entity(&input.resource)?;
+        let namespace = namespace_entity(validator_schema, &input.resource);
 
         let req = PartialRequest::new_with_concrete_context(
             principal_entity_uid.clone().into(),
@@ -167,6 +176,7 @@ impl PolicySet {
                     principal_type: principal_entity_uid.entity_type().clone(),
                     action: action_entity_uid,
                     resource_type: resource_entity_uid.entity_type().clone(),
+                    namespace,
                 }))
             }
         })
@@ -202,8 +212,14 @@ impl ConcreteInput {
 }
 
 impl PolicySet {
-    /// The request of a conditions review. Its data must be known: an unknown value is an error.
-    pub fn concrete_input(&self, input: &PartialInput) -> Result<ConcreteInput, AuthorizerError> {
+    /// The request of a conditions review. Its data must be known: an unknown value is an error. `namespace` is the
+    /// `metadata` of the looked-up Namespace of the request: the namespace entity of the generated schema has it and
+    /// its name as attributes; without it, the entity has none, and reading one is an error.
+    pub fn concrete_input(
+        &self,
+        input: &PartialInput,
+        namespace: Option<&Json>,
+    ) -> Result<ConcreteInput, AuthorizerError> {
         let action: EntityUID = format!(r#"k8s::Action::"{}""#, input.action).parse()?;
         let schema = self.schema();
         let validator_schema: &ValidatorSchema = schema.as_ref().as_ref();
@@ -212,6 +228,8 @@ impl PolicySet {
         }
         let mut encoder = Encoder::new(validator_schema);
         encoder.concrete = Some(Converter::new(validator_schema, schema.numeric_strings()));
+        encoder.namespace =
+            namespace_entity(validator_schema, &input.resource).zip(namespace.cloned());
         let (principal, _) = encoder.entity(&input.principal)?;
         let (resource, _) = encoder.entity(&input.resource)?;
         let mut entities = encoder.entities;
@@ -244,6 +262,8 @@ struct Encoder<'s> {
     maps: Vec<cedar_policy_core::ast::Entity>,
     /// The entities of which only the uid is known (the namespace of the generated schema), each listed once.
     stubs: HashSet<EntityUID>,
+    /// For a conditions review, the namespace entity of the request and the `metadata` of its Namespace.
+    namespace: Option<(EntityUID, Json)>,
     /// The paths of the `present` markers of the top-level entity being encoded.
     present: Vec<Vec<String>>,
     path: Vec<String>,
@@ -257,6 +277,7 @@ impl<'s> Encoder<'s> {
             entities: Vec::new(),
             maps: Vec::new(),
             stubs: HashSet::new(),
+            namespace: None,
             present: Vec::new(),
             path: Vec::new(),
         }
@@ -326,11 +347,16 @@ impl<'s> Encoder<'s> {
                     let uid =
                         EntityUID::from_components(entity_type.clone(), Eid::new(s.as_str()), None);
                     if self.stubs.insert(uid.clone()) {
-                        self.entities.push(match self.concrete {
+                        let entity = match self.concrete {
                             // Its attributes are not known: reading one is an error.
-                            Some(_) => json!({ "uid": uid_json(&uid), "attrs": {}, "parents": [] }),
+                            Some(_) => json!({
+                                "uid": uid_json(&uid),
+                                "attrs": self.looked_up(&uid)?,
+                                "parents": [],
+                            }),
                             None => json!({ "uid": uid_json(&uid) }),
-                        });
+                        };
+                        self.entities.push(entity);
                     }
                     json!({ "__entity": uid_json(&uid) })
                 }
@@ -402,6 +428,38 @@ impl<'s> Encoder<'s> {
         }))
     }
 
+    /// The attributes of the namespace entity `uid` of a conditions review: its `name` and `metadata`, as its type
+    /// declares them, from the looked-up Namespace. None for another entity, or without a lookup.
+    fn looked_up(&mut self, uid: &EntityUID) -> Result<Json, AuthorizerError> {
+        let mut attrs = Map::new();
+        let (Some((namespace, metadata)), Some(converter)) = (&self.namespace, &mut self.concrete)
+        else {
+            return Ok(Json::Object(attrs));
+        };
+        if namespace != uid {
+            return Ok(Json::Object(attrs));
+        }
+        let declared = self
+            .schema
+            .get_entity_type(uid.entity_type())
+            .map(|t| t.attributes().clone())
+            .unwrap_or_default();
+        let name = Json::String(AsRef::<str>::as_ref(uid.eid()).to_string());
+        for (key, value) in [("name", &name), ("metadata", metadata)] {
+            let Some(ty) = declared.get_attr(key) else {
+                continue;
+            };
+            let path = format!("resource.namespace.{key}");
+            if let Some(value) = converter
+                .value(value, &ty.attr_type, &path)
+                .map_err(AuthorizerError::Evaluation)?
+            {
+                attrs.insert(key.to_string(), value);
+            }
+        }
+        Ok(Json::Object(attrs))
+    }
+
     fn into_entities(self) -> Result<PartialEntities, AuthorizerError> {
         let mut entities =
             PartialEntities::from_json_value(Json::Array(self.entities), self.schema)?;
@@ -417,15 +475,26 @@ impl<'s> Encoder<'s> {
 
 /// `expr` with the uid of the principal and of the resource replaced by the variables.
 fn with_variables(expr: &Expr, principal: &EntityUID, resource: &EntityUID) -> Expr {
-    let map = |e: &Expr| with_variables(e, principal, resource);
+    with_literals(expr, &|uid| {
+        if uid == resource {
+            Some(Expr::var(Var::Resource))
+        } else if uid == principal {
+            Some(Expr::var(Var::Principal))
+        } else {
+            None
+        }
+    })
+}
+
+/// `expr` with each entity literal for which `to` gives an expression replaced by it.
+fn with_literals(expr: &Expr, to: &impl Fn(&EntityUID) -> Option<Expr>) -> Expr {
+    let map = |e: &Expr| with_literals(e, to);
     match expr.expr_kind() {
-        ExprKind::Lit(Literal::EntityUID(uid)) if uid.as_ref() == resource => {
-            Expr::var(Var::Resource)
+        ExprKind::Lit(lit) => match lit {
+            Literal::EntityUID(uid) => to(uid),
+            _ => None,
         }
-        ExprKind::Lit(Literal::EntityUID(uid)) if uid.as_ref() == principal => {
-            Expr::var(Var::Principal)
-        }
-        ExprKind::Lit(lit) => Expr::val(lit.clone()),
+        .unwrap_or_else(|| Expr::val(lit.clone())),
         ExprKind::And { left, right } => Expr::and(map(left), map(right)),
         ExprKind::Or { left, right } => Expr::or(map(left), map(right)),
         ExprKind::BinaryApp { op, arg1, arg2 } => Expr::binary_app(*op, map(arg1), map(arg2)),
@@ -453,22 +522,70 @@ fn with_variables(expr: &Expr, principal: &EntityUID, resource: &EntityUID) -> E
     .with_maybe_source_loc(expr.source_loc().cloned())
 }
 
-/// An expression whose value may be an entity literal or `resource.namespace`: one of them, or an `if` with one in a
-/// branch. On a schema where the namespace is a string, it has no attribute to read, so a read of one is a read of
-/// the namespace entity.
-fn is_an_unknown_entity(expr: &Expr) -> bool {
+/// Whether `expr` reads an attribute or a tag of an expression for which `of` holds.
+fn reads_an_attribute_of(expr: &Expr, of: impl Fn(&Expr) -> bool) -> bool {
+    expr.subexpressions().any(|e| match e.expr_kind() {
+        ExprKind::GetAttr { expr, .. }
+        | ExprKind::HasAttr { expr, .. }
+        | ExprKind::ExtHasAttr { expr, .. } => of(expr),
+        ExprKind::BinaryApp {
+            op: BinaryOp::GetTag | BinaryOp::HasTag,
+            arg1,
+            ..
+        } => of(arg1),
+        _ => false,
+    })
+}
+
+/// An expression whose value may be an entity literal: one, or an `if` with one in a branch.
+fn may_be_a_literal(expr: &Expr) -> bool {
     match expr.expr_kind() {
         ExprKind::Lit(Literal::EntityUID(_)) => true,
-        ExprKind::GetAttr { expr, attr } => {
-            attr == "namespace" && matches!(expr.expr_kind(), ExprKind::Var(Var::Resource))
-        }
         ExprKind::If {
             then_expr,
             else_expr,
             ..
-        } => is_an_unknown_entity(then_expr) || is_an_unknown_entity(else_expr),
+        } => may_be_a_literal(then_expr) || may_be_a_literal(else_expr),
         _ => false,
     }
+}
+
+/// `resource.namespace`.
+fn is_the_namespace(expr: &Expr) -> bool {
+    match expr.expr_kind() {
+        ExprKind::GetAttr { expr, attr } => {
+            attr == "namespace" && matches!(expr.expr_kind(), ExprKind::Var(Var::Resource))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a `cedar` condition reads an attribute or a tag of `resource.namespace`: on the generated schema, the
+/// namespace entity, which a conditions review fills from the looked-up Namespace. False for a text that is no policy.
+pub fn reads_the_namespace(condition: &str) -> bool {
+    let Ok(policy) = serde_json::from_str::<cedar_policy_core::est::Policy>(condition) else {
+        return false;
+    };
+    policy
+        .try_into_ast_policy(None)
+        .is_ok_and(|policy| reads_an_attribute_of(&policy.condition(), is_the_namespace))
+}
+
+/// The namespace entity of `resource`, when its `namespace` is a known string and its type declares an entity there
+/// (`k8s::Namespace::"ns"` on the generated schema).
+fn namespace_entity(schema: &ValidatorSchema, resource: &EntityData) -> Option<EntityUID> {
+    let Some(Attr::String(namespace)) = resource.attrs.as_ref()?.get("namespace") else {
+        return None;
+    };
+    let entity_type = parse_type(&resource.entity_type).ok()?;
+    let declared = schema.get_entity_type(&EntityType::EntityType(entity_type))?;
+    let ty = &declared.attributes().get_attr("namespace")?.attr_type;
+    let namespace_type = single_entity_type(ty)?;
+    Some(EntityUID::from_components(
+        namespace_type.clone(),
+        Eid::new(namespace.as_str()),
+        None,
+    ))
 }
 
 fn single_entity_type(ty: &Type) -> Option<&EntityType> {

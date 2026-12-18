@@ -182,8 +182,8 @@ cases:
       version: v1
       resource: configmaps
   answer: no_opinion
-- id: names-a-write-on-the-namespace-name-is-no-opinion
-  title: a create under a permit on resource.namespace.name is NoOpinion, not a condition on the namespace entity
+- id: names-a-write-on-the-namespace-name-is-conditional
+  title: a create under a permit on resource.namespace.name is conditional on the name of the namespace entity
   sar:
     user: e2e-namespace-writer
     resourceAttributes:
@@ -192,9 +192,21 @@ cases:
       version: v1
       resource: configmaps
       namespace: e2e-ns
-  answer: no_opinion
-- id: names-a-forbid-on-the-namespace-name-keeps-a-write-from-allow
-  title: a create under a broad permit and a forbid on resource.namespace.name is NoOpinion
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+- id: names-a-forbid-on-the-namespace-name-is-a-condition-of-a-write
+  title: a create under a broad permit and a forbid on resource.namespace.name is conditional on the forbid
   sar:
     user: e2e-namespace-write-forbidden
     resourceAttributes:
@@ -203,9 +215,30 @@ cases:
       version: v1
       resource: configmaps
       namespace: e2e-ns
-  answer: no_opinion
-- id: names-a-write-in-any-namespace-on-the-namespace-name-is-no-op
-  title: a create without a namespace under a permit on resource.namespace.name is NoOpinion, not a condition on the namespace
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: names-a-write-in-any-namespace-on-the-namespace-name-is-cond
+  title: a create without a namespace under a permit on resource.namespace.name is conditional on the namespace
   sar:
     user: e2e-namespace-writer
     resourceAttributes:
@@ -213,9 +246,21 @@ cases:
       group: ''
       version: v1
       resource: configmaps
-  answer: no_opinion
-- id: names-a-forbid-on-the-namespace-name-in-any-namespace-is-no-op
-  title: a create without a namespace under a broad permit and a forbid on resource.namespace.name is NoOpinion
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+- id: names-a-forbid-on-the-namespace-name-in-any-namespace-is-cond
+  title: a create without a namespace under a broad permit and a forbid on resource.namespace.name is conditional
   sar:
     user: e2e-namespace-write-forbidden
     resourceAttributes:
@@ -223,7 +268,175 @@ cases:
       group: ''
       version: v1
       resource: configmaps
-  answer: no_opinion
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: names-a-create-in-the-named-namespace-is-allowed
+  title: a create of a configmap in e2e-ns under the permit on resource.namespace.name is allowed
+  user: e2e-namespace-writer
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nw-1
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    name: nw-1
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+- id: names-a-create-in-another-namespace-is-forbidden
+  title: a create of a configmap in another namespace under the same permit is forbidden
+  user: e2e-namespace-writer
+  setup:
+  - verb: create
+    resource: namespaces
+    cluster_scoped: true
+    body:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: e2e-other
+  request:
+    verb: create
+    resource: configmaps
+    namespace: e2e-other
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nw-2
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+    cedar:
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy10
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+- id: names-a-forbid-on-the-namespace-name-forbids-its-creates
+  title: a create of a configmap in e2e-ns under the broad permit and the forbid on its name is forbidden
+  user: e2e-namespace-write-forbidden
+  request:
+    verb: create
+    resource: configmaps
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nw-3
+  outcome: forbidden
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
+- id: names-a-forbid-on-the-namespace-name-leaves-another-allowed
+  title: a create of a configmap in another namespace under the same permit and forbid is allowed
+  user: e2e-namespace-write-forbidden
+  setup:
+  - verb: create
+    resource: namespaces
+    cluster_scoped: true
+    body:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: e2e-other
+  request:
+    verb: create
+    resource: configmaps
+    namespace: e2e-other
+    body:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: nw-4
+  outcome: allowed
+  cleanup:
+  - verb: delete
+    resource: configmaps
+    namespace: e2e-other
+    name: nw-4
+  answer:
+    kind: conditional
+    cel:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: authorizer.kubernetes.io/cel
+        condition: '(true ? (true ? (true ? (true ? (true ? (true ? (namespaceObject.metadata.name == ''e2e-ns'') : false) : false) : false) : false) : false) : false)'
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: authorizer.kubernetes.io/cel
+        condition: 'true'
+    cedar:
+      noOpinionConditions:
+      - id: kubernetes.cedarpolicy.com/policy12
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"==":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespace"}},"attr":"name"}},"right":{"Value":"e2e-ns"}}}}}}}}}}]}
+      allowConditions:
+      - id: kubernetes.cedarpolicy.com/policy11
+        type: kubernetes.cedarpolicy.com/residual-policy
+        condition: |-
+          {"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}
 - id: names-a-write-on-a-fixed-entity-is-no-opinion
   title: a create under a permit on an attribute of a fixed entity (k8s::User::"alice".username) is NoOpinion
   sar:

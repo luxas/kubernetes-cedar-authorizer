@@ -215,6 +215,25 @@ kubectl get secrets --as alice --field-selector type=kubernetes.io/basic-auth -o
 
 Then, follow the [getting started guide]. To build and test the code, see [DEVELOPING.md].
 
+### The Namespace of a write
+
+A policy can read the Namespace of a write: `resource.namespaceMetadata` on a
+schema whose resource type declares it, or `resource.namespace.name` and
+`resource.namespace.metadata` on the generated schema, where the namespace is the
+entity `k8s::Namespace`. Such a write gets a conditional answer, and at
+`/conditionsreview` the webhook reads the Namespace from the API server: one
+`GET`, uncached, with a 2s timeout. For that the webhook needs:
+
+- a credential: the kubeconfig at `KUBECONFIG` (`make kind` creates
+  `webhook-kubeconfig.yaml` for the user
+  `system:authorizer:kubernetes-cedar-authorizer`, and the static pod sets
+  `KUBECONFIG` to it);
+- `get` on `namespaces`, cluster-wide, for that user (`localdev/webhook-rbac.yaml`).
+
+Without them, or when the Namespace cannot be read (an error, a timeout, a 404),
+the review answers the failure decision of its conditions: such writes are not
+allowed by this webhook.
+
 ## Layout
 
 - `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the SubjectAccessReview types.
