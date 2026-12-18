@@ -11,7 +11,7 @@ use super::EarlyEvaluationError;
 use crate::decision::{self, Effect, Outcome, Permits, PolicyId, ResidualPolicy, ResidualState};
 
 #[derive(Clone)]
-pub struct PartialResponseNew<'a> {
+pub(super) struct PartialResponseNew<'a> {
     pub(super) schema: Arc<super::Schema>,
     pub tpe_response: tpe::response::Response<'a>,
 }
@@ -27,7 +27,7 @@ pub(super) enum Decided {
 impl<'a> PartialResponseNew<'a> {
     /// The state of each policy that partial evaluation did not drop: forbids first, then permits, each in the order
     /// of the response.
-    pub fn residual_policies(&self) -> Vec<ResidualPolicy> {
+    pub(super) fn residual_policies(&self) -> Vec<ResidualPolicy> {
         let resp = &self.tpe_response;
         let residual = |effect: Effect, id: &ast::PolicyID| ResidualPolicy {
             id: AsRef::<str>::as_ref(id).to_string(),
