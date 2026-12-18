@@ -292,6 +292,11 @@ impl ActionCapability {
         self.stored_object || self.selectors
     }
 
+    /// Whether a write of the action has a stored object (an update, a patch, a delete); a read's is not counted.
+    pub fn writes_a_stored_object(&self) -> bool {
+        self.stored_object
+    }
+
     pub fn with_selectors() -> Self {
         Self {
             selectors: true,

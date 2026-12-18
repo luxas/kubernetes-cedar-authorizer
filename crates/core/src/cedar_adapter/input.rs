@@ -293,6 +293,8 @@ impl<'s> Encoder<'s> {
                 self.present.push(self.path.clone());
                 marker("present")
             }
+            // Whether it exists is not known either: a residual keeps its `has`, and it is no present path.
+            Attr::MaybeUnknownEntity(_) => marker("unknown"),
         })
     }
 
