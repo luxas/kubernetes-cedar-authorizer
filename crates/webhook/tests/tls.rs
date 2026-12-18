@@ -153,13 +153,28 @@ async fn start_with_client_cas(test: &str, client_cas: Option<&[&str]>) -> (Sock
 
 /// A client that trusts `ca.crt` and presents the client certificate of `client_ca`, if any.
 fn connector(dir: &Path, client_ca: Option<&str>) -> TlsConnector {
+    connector_with(
+        dir,
+        client_ca,
+        &[&rustls::version::TLS13, &rustls::version::TLS12],
+        &[],
+    )
+}
+
+/// The same with the given TLS versions and ALPN protocols.
+fn connector_with(
+    dir: &Path,
+    client_ca: Option<&str>,
+    versions: &[&'static rustls::SupportedProtocolVersion],
+    alpn: &[&[u8]],
+) -> TlsConnector {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut roots = rustls::RootCertStore::empty();
     for certificate in CertificateDer::pem_file_iter(dir.join("ca.crt")).unwrap() {
         roots.add(certificate.unwrap()).unwrap();
     }
     let builder = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(versions)
         .unwrap()
         .with_root_certificates(roots);
     let client = match client_ca {
@@ -173,6 +188,8 @@ fn connector(dir: &Path, client_ca: Option<&str>) -> TlsConnector {
         }
         None => builder.with_no_client_auth(),
     };
+    let mut client = client;
+    client.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
     TlsConnector::from(Arc::new(client))
 }
 
@@ -270,9 +287,10 @@ async fn without_a_ca_no_client_certificate_is_needed() {
 #[test]
 fn the_limits_are_the_documented_ones() {
     assert_eq!(server::MAXIMUM_BODY_BYTES, 8 * 1024 * 1024);
-    assert_eq!(server::MAXIMUM_BUFFERED_BYTES, 32 * 1024 * 1024);
+    assert_eq!(server::MAXIMUM_BUFFERED_BYTES, 8 * 1024 * 1024);
     assert_eq!(server::MAXIMUM_CONNECTIONS, 256);
-    assert_eq!(server::HANDSHAKE_TIMEOUT, Duration::from_secs(10));
+    assert_eq!(server::LARGE_BODY_BYTES, 1024 * 1024);
+    assert_eq!(server::HANDSHAKE_TIMEOUT, Duration::from_secs(2));
     assert_eq!(server::HEADER_TIMEOUT, Duration::from_secs(10));
     assert_eq!(server::BODY_TIMEOUT, Duration::from_secs(30));
 }
@@ -390,9 +408,12 @@ async fn idle_connections_are_closed_after_the_timeouts() {
         start.elapsed()
     };
     let (handshake, request) = tokio::join!(no_handshake, no_request);
-    for (what, elapsed) in [("no handshake", handshake), ("no request", request)] {
+    for (what, elapsed, at_least, at_most) in [
+        ("no handshake", handshake, 1, 6),
+        ("no request", request, 8, 15),
+    ] {
         assert!(
-            elapsed >= Duration::from_secs(8) && elapsed <= Duration::from_secs(15),
+            elapsed >= Duration::from_secs(at_least) && elapsed <= Duration::from_secs(at_most),
             "{what}: closed after {elapsed:?}"
         );
     }
@@ -453,18 +474,18 @@ async fn a_body_of_exactly_the_limit_is_read() {
     assert_eq!(line.as_deref(), Some("HTTP/1.1 400 Bad Request"));
 }
 
-/// Bodies in flight are bounded in total: while announced bodies hold the whole budget, a request
-/// is answered 503 at once, and it is served again when they are gone.
+/// Bodies in flight are bounded in total: while announced bodies (of 1 MiB, not large ones) hold the whole budget,
+/// a request is answered 503 at once, and it is served again when they are gone.
 #[tokio::test]
 async fn the_bodies_in_flight_are_bounded_in_total() {
     let (address, dir) = start("budget", true).await;
     let client = connector(&dir, Some("ca"));
     let mut stalled = Vec::new();
-    for _ in 0..server::MAXIMUM_BUFFERED_BYTES / server::MAXIMUM_BODY_BYTES {
+    for _ in 0..server::MAXIMUM_BUFFERED_BYTES / server::LARGE_BODY_BYTES {
         let mut tls = connect(address, &client).await.unwrap();
         let head = format!(
             "POST /authorize HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{{",
-            server::MAXIMUM_BODY_BYTES
+            server::LARGE_BODY_BYTES
         );
         tls.write_all(head.as_bytes()).await.unwrap();
         stalled.push(tls);
@@ -518,5 +539,81 @@ async fn connections_past_the_handshake_count_against_the_limit() {
         matches!(read, Ok(Ok(0)) | Ok(Err(_))),
         "connection {} was not closed: {read:?}",
         server::MAXIMUM_CONNECTIONS + 1
+    );
+}
+
+/// A client that offers h2 and HTTP/1.1 gets HTTP/1.1, the only protocol served; a client of TLS 1.2 only is served.
+#[tokio::test]
+async fn an_h2_client_gets_http_1_1_and_tls_1_2_is_served() {
+    let (address, dir) = start("alpn", true).await;
+    let h2 = connector_with(
+        &dir,
+        Some("ca"),
+        &[&rustls::version::TLS13, &rustls::version::TLS12],
+        &[b"h2", b"http/1.1"],
+    );
+    let mut tls = connect(address, &h2).await.unwrap();
+    assert_eq!(tls.get_ref().1.alpn_protocol(), Some(&b"http/1.1"[..]));
+    tls.write_all(b"GET /readyz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    assert_eq!(
+        status_line(&mut tls).await.as_deref(),
+        Some("HTTP/1.1 200 OK")
+    );
+    let tls12 = connector_with(&dir, Some("ca"), &[&rustls::version::TLS12], &[]);
+    let line = request(address, &tls12, "GET /readyz HTTP/1.1").await;
+    assert_eq!(line.as_deref(), Some("HTTP/1.1 200 OK"));
+}
+
+/// At most one large body (over 1 MiB) is read, parsed and evaluated at a time: while one is in flight, another is
+/// answered 503 at once, a small one is served, and the large one is served again when the first is gone.
+#[tokio::test]
+async fn one_large_body_at_a_time() {
+    let (address, dir) = start("large", true).await;
+    let client = connector(&dir, Some("ca"));
+    let large = format!(
+        "POST /conditionsreview HTTP/1.1\r\nContent-Length: {}",
+        server::LARGE_BODY_BYTES + 1
+    );
+    let mut stalled = connect(address, &client).await.unwrap();
+    stalled
+        .write_all(format!("{large}\r\nHost: x\r\n\r\n[").as_bytes())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let refused = request(address, &client, &large).await;
+    assert_eq!(refused.as_deref(), Some("HTTP/1.1 503 Service Unavailable"));
+    // a small body is read (and is no review)
+    let mut tls = connect(address, &client).await.unwrap();
+    tls.write_all(b"POST /conditionsreview HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 2\r\n\r\n[]")
+        .await
+        .unwrap();
+    assert_eq!(
+        status_line(&mut tls).await.as_deref(),
+        Some("HTTP/1.1 400 Bad Request")
+    );
+    drop(stalled);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // the large body is admitted again, alone: a review whose object is an array of small numbers, 8 MiB in all,
+    // parsed whole and then refused for want of a decision
+    let (open, close) = (r#"{"request":{"admissionRequest":{"object":["#, "0]}}}");
+    let body = format!(
+        "{open}{}{close}",
+        "0,".repeat((server::MAXIMUM_BODY_BYTES - open.len() - close.len()) / 2 - 1)
+    );
+    assert!(
+        body.len() > server::MAXIMUM_BODY_BYTES - 4 && body.len() <= server::MAXIMUM_BODY_BYTES
+    );
+    let mut tls = connect(address, &client).await.unwrap();
+    let head = format!(
+        "POST /conditionsreview HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    tls.write_all(head.as_bytes()).await.unwrap();
+    tls.write_all(body.as_bytes()).await.unwrap();
+    assert_eq!(
+        status_line(&mut tls).await.as_deref(),
+        Some("HTTP/1.1 400 Bad Request")
     );
 }

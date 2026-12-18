@@ -74,7 +74,9 @@ kind: image-build certs
 		/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
 		--org system:authorizers \
 		--client-name system:authorizer:kubernetes-cedar-authorizer \
-		--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
+		--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml \
+		&& chown 65532:65532 /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml \
+		&& chmod 600 /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
 	kubectl apply -f localdev/webhook-rbac.yaml
 	./localdev/kind-with-registry.sh
 	@echo "Waiting for the webhook pod"
@@ -106,14 +108,13 @@ reviewable:
 	cargo test --locked --manifest-path tests/cases/Cargo.toml
 	cargo test --locked --manifest-path tests/parity/Cargo.toml
 
-# Fails if a test target lists no tests. The bin targets and the webhook library (its tests are in
-# crates/webhook/tests) hold no tests by design. Needs jq.
+# Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
 .PHONY: check-test-targets
 check-test-targets:
 	@cargo test --workspace --locked --all-targets --no-run --message-format=json 2>/dev/null \
 		| jq -r 'select(.reason=="compiler-artifact" and .profile.test==true and .executable!=null) | [.target.name,.executable] | @tsv' \
 		| while IFS=$$'\t' read -r name exe; do \
-			case "$$name" in kubernetes-cedar-authorizer|schema_gen|kca_webhook) continue;; esac; \
+			case "$$name" in kubernetes-cedar-authorizer|schema_gen) continue;; esac; \
 			n=$$("$$exe" --list 2>/dev/null | grep -c ': test$$' || true); \
 			echo "$$name: $$n tests"; \
 			if [[ "$$n" -lt 1 ]]; then echo "test target $$name lists no tests" >&2; exit 1; fi; \
