@@ -10,10 +10,14 @@
 //!   undeclared field, a label key the labels record does not declare, a field of a version `*` read) is left out:
 //!   selectors only narrow, so the selection then holds for more objects, and the answer is the answer for the broader
 //!   read.
-//! - An empty value of a field requirement stands for an absent attribute, as Go formats an unset field as "".
+//! - An empty value of a field requirement stands for an absent attribute, as Go formats an unset field as "". So
+//!   `In [""]` selects only the objects without the field, and none whose field is present and equal to "", which Go
+//!   would also return. Every field Kubernetes supports in field selectors is written with `omitempty`, so a stored
+//!   object has no such field.
 //!
-//! The size is bounded: at most [`MAX_SELECTOR_REQUIREMENTS`] label requirements and as many field requirements are
-//! read (the first ones), and a requirement with more than [`MAX_REQUIREMENT_VALUES`] values is left out whole. Leaving
+//! The size is bounded: at most [`MAX_LABEL_REQUIREMENTS`] label requirements and [`MAX_FIELD_REQUIREMENTS`] field
+//! requirements are read (the first ones), a requirement with more than [`MAX_REQUIREMENT_VALUES`] values is left out
+//! whole, and so is one that would pass [`MAX_TOTAL_VALUES`] over all requirements. Leaving
 //! a requirement out only broadens the selection, so it makes an allow harder, never easier. A value of a requirement
 //! is never dropped alone, because `In` with fewer values would narrow the selection. The clauses are joined as a
 //! balanced tree, so that compiling the selection recurses only as deep as the logarithm of its size.
@@ -30,10 +34,27 @@ use kca_core::k8s_authorizer::{
 use kca_core::selector::Selection;
 use smol_str::SmolStr;
 
-/// The most label requirements, and the most field requirements, that the selection reads.
-pub const MAX_SELECTOR_REQUIREMENTS: usize = 16;
+/// The most label requirements the selection reads. Each label key the solver must consider adds to its work: over 16
+/// label requirements a question took up to 2 s, the time of a query.
+pub const MAX_LABEL_REQUIREMENTS: usize = 8;
+/// The most field requirements the selection reads.
+pub const MAX_FIELD_REQUIREMENTS: usize = 16;
 /// The most values a requirement may have for the selection to read it.
 pub const MAX_REQUIREMENT_VALUES: usize = 16;
+/// The most values of all requirements together that the selection reads, an `Exists` or `DoesNotExist` counting as
+/// one: the label requirements first, then the field ones, each that would pass it left out whole. The solver's work
+/// grows with the values and the requirements: on the generated schema with 23 forbids, the hardest selection within
+/// these limits takes up to about 0.9 s in a release build, while 48 values took up to 1.65 s and 384 (the other
+/// limits alone) up to 2 s, the time of a query (`tests/integration/selector_limits.rs` of the webhook).
+pub const MAX_TOTAL_VALUES: usize = 32;
+
+/// What a requirement counts against [`MAX_TOTAL_VALUES`].
+fn values_of(requirement: &Selector) -> usize {
+    match &requirement.op {
+        SelectorPredicate::In(values) | SelectorPredicate::NotIn(values) => values.len().max(1),
+        _ => 1,
+    }
+}
 
 /// The type of an attribute, as far as the selection needs it.
 enum Shape<'s> {
@@ -197,7 +218,7 @@ pub fn selection(
         .field_selector
         .map(|s| {
             s.iter()
-                .take(MAX_SELECTOR_REQUIREMENTS)
+                .take(MAX_FIELD_REQUIREMENTS)
                 .filter_map(bounded)
                 .collect()
         })
@@ -206,12 +227,21 @@ pub fn selection(
         .label_selector
         .map(|s| {
             s.iter()
-                .take(MAX_SELECTOR_REQUIREMENTS)
+                .take(MAX_LABEL_REQUIREMENTS)
                 .filter_map(bounded)
                 .collect()
         })
         .unwrap_or_default();
-
+    let mut total = 0;
+    let mut within_the_total = |requirement: &&Selector| {
+        let fits = total + values_of(requirement) <= MAX_TOTAL_VALUES;
+        if fits {
+            total += values_of(requirement);
+        }
+        fits
+    };
+    let labels: Vec<&Selector> = labels.into_iter().filter(&mut within_the_total).collect();
+    let fields: Vec<&Selector> = fields.into_iter().filter(&mut within_the_total).collect();
     // metadata.name and metadata.namespace select by the resource's own name and namespace.
     for requirement in &fields {
         let attribute = match field_key(requirement) {
@@ -408,7 +438,10 @@ mod tests {
     use kca_core::selector::Selection;
     use serde_json::{json, Value};
 
-    use super::{selection, MAX_REQUIREMENT_VALUES, MAX_SELECTOR_REQUIREMENTS};
+    use super::{
+        selection, MAX_FIELD_REQUIREMENTS, MAX_LABEL_REQUIREMENTS, MAX_REQUIREMENT_VALUES,
+        MAX_TOTAL_VALUES,
+    };
 
     const SCHEMA: &str = r#"
 namespace meta {
@@ -653,18 +686,18 @@ namespace core {
         assert!(selects("core::secrets", &not_in, object));
     }
 
-    /// The first 16 requirements of each kind are read; a requirement with more than 16 values is left out whole.
+    /// The first 8 label requirements are read (and the first 16 field ones); a requirement with more than 16 values is
+    /// left out whole.
     #[test]
     fn requirements_beyond_the_limits_are_left_out() {
         let object = labelled(json!({"tier": "a"}));
         let labels = |first: &str, last: &str| {
             let mut labels = vec![requirement("tier", "In", &[first])];
-            labels
-                .extend((1..MAX_SELECTOR_REQUIREMENTS).map(|_| requirement("tier", "In", &["a"])));
+            labels.extend((1..MAX_LABEL_REQUIREMENTS).map(|_| requirement("tier", "In", &["a"])));
             labels.push(requirement("tier", "In", &[last]));
             labels
         };
-        // the 17th requirement is not read, the first is
+        // the 9th requirement is not read, the first is
         assert!(selects(
             "core::secrets",
             &read(vec![], labels("a", "b")),
@@ -688,6 +721,48 @@ namespace core {
         assert!(!selects("core::secrets", &at_limit, object));
     }
 
+    /// A requirement that would pass the total of values is left out whole, and the label requirements count first:
+    /// after two of 16 values, a third label requirement and a field requirement are not read.
+    #[test]
+    fn a_requirement_past_the_total_of_values_is_left_out_whole() {
+        assert_eq!(MAX_TOTAL_VALUES, 2 * MAX_REQUIREMENT_VALUES);
+        let object = labelled(json!({"tier": "a"}));
+        let sixteen: Vec<String> = (0..MAX_REQUIREMENT_VALUES)
+            .map(|n| {
+                if n == 0 {
+                    "a".to_string()
+                } else {
+                    format!("v{n}")
+                }
+            })
+            .collect();
+        let sixteen: Vec<&str> = sixteen.iter().map(String::as_str).collect();
+        let full = || {
+            vec![
+                requirement("tier", "In", &sixteen),
+                requirement("tier", "In", &sixteen),
+            ]
+        };
+        let mut labels = full();
+        labels.push(requirement("tier", "In", &["b"]));
+        assert!(selects(
+            "core::secrets",
+            &read(vec![], labels),
+            object.clone()
+        ));
+        let fields = vec![requirement("metadata.name", "In", &["other"])];
+        assert!(selects(
+            "core::secrets",
+            &read(fields, full()),
+            object.clone()
+        ));
+        // within the total, the same requirement is read
+        let mut labels = full();
+        labels.truncate(1);
+        labels.push(requirement("tier", "In", &["b"]));
+        assert!(!selects("core::secrets", &read(vec![], labels), object));
+    }
+
     fn depth(expr: &ast::Expr) -> usize {
         match expr.expr_kind() {
             ast::ExprKind::And { left, right } => 1 + depth(left).max(depth(right)),
@@ -695,13 +770,13 @@ namespace core {
         }
     }
 
-    /// The clauses are joined as a balanced tree: 32 requirements and the guard make a tree of depth 6, not 33.
+    /// The clauses are joined as a balanced tree: 24 requirements and the guard make a tree of depth 5, not 25.
     #[test]
     fn the_clauses_are_a_balanced_tree() {
-        let fields = (0..MAX_SELECTOR_REQUIREMENTS)
+        let fields = (0..MAX_FIELD_REQUIREMENTS)
             .map(|_| requirement("spec.nodeName", "In", &["n"]))
             .collect();
-        let labels = (0..MAX_SELECTOR_REQUIREMENTS)
+        let labels = (0..MAX_LABEL_REQUIREMENTS)
             .map(|_| requirement("tier", "Exists", &[]))
             .collect();
         let expr = expression("core::secrets", &read(fields, labels));

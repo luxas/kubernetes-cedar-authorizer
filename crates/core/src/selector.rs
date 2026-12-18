@@ -35,6 +35,8 @@ pub enum QueryAnswer {
     Holds,
     /// It fails for some selected object.
     Fails,
+    /// The permit question only: no permit holds for any selected object (it fails for each of them).
+    Never,
     /// No answer: an error, a timeout, no solver. Never allows a read.
     NoAnswer,
 }
@@ -42,7 +44,8 @@ pub enum QueryAnswer {
 pub trait SelectorCheck: Send + Sync {
     /// The two answers about the objects the read selects, `(forbid, permit)`: no forbid residual applies to any of
     /// them (or errors on one), and some permit residual holds for each. The permit question is asked only when the
-    /// forbid one holds; it is `NoAnswer` otherwise.
+    /// forbid one holds; it is `NoAnswer` otherwise. A permit answer that fails is `Never` when no permit residual
+    /// holds for any selected object, and `Fails` when one may hold for some of them (or that is not known).
     fn all_selected_authorized(
         &self,
         schema: &Schema,

@@ -22,7 +22,7 @@ cases:
             - supersecret
       cedar:
         no_opinion:
-          reason: 'action watch: the selectors also select objects that the policies do not allow'
+          reason: no allow policy matched action watch
       denied:
       - {}
 - id: scheduledwatch-cannot-watch-the-pods-not-on-node-2

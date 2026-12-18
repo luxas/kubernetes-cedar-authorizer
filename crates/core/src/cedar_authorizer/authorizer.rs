@@ -300,12 +300,12 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                 }
             }
             // If the apiVersion is an any match, resource.namespaceMetadata is nil, but unlike the untyped case
-            // (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The objects of a write are
-            // in one of the versions, which one is not known: each declared version may be there, so a forbid on the
-            // object of the write or on the stored object stays open. The stored object of a read has its metadata,
-            // which is beside the versions and the same in each: it still narrows what the read selects.
-            // The guards of an exact version hold for each declared version: connect options are not built, and a
-            // version whose type is not the object of the request is a mismatch when a condition reads the object.
+            // (k8s::Resource), the specific resource entity type is used (e.g. core::pods). The objects of a request
+            // are in one of the versions, which one is not known: each declared version may be there, so a forbid on
+            // the object of a write, on the stored object or on a typed field of a read's object stays open. The
+            // metadata of a read's object is beside the versions and the same in each: it still narrows what the read
+            // selects. The guards of an exact version hold for each declared version: connect options are not built,
+            // and a version whose type is not the object of the request is a mismatch when a condition reads it.
             StarWildcardStringSelector::Any => {
                 if let (Some(request), true) = (&request, action_capability.has_request_object()) {
                     if !request.versions_are_entities {
@@ -333,8 +333,14 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                     &stored,
                     action_capability.supports_selectors(resource_attrs),
                 ) {
-                    if let Some(stored) = metadata_only(stored, kind.as_deref())? {
-                        resource.set("stored", stored);
+                    if !stored.versions_are_entities {
+                        object_not_built.get_or_insert("stored");
+                    } else if let Some(built) = metadata_only(stored, kind.as_deref())? {
+                        object_mismatch.extend(
+                            mismatch_in_any_version("stored", kind.as_deref(), stored)
+                                .map(|m| ("resource.stored", m)),
+                        );
+                        resource.set("stored", built);
                     }
                 }
             }
@@ -479,9 +485,20 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                         // return NoOpinion responses (a conditional response is basically a NoOpinion with some extra
                         // data). If Cedar can start returning "actual" Deny responses in the future, the forbid
                         // question would tell a forbid that applies apart from no permit that holds.
-                        // NoOpinion, as a forbid is: no policy id is known, so none is named
-                        (QueryAnswer::Fails, _) | (QueryAnswer::Holds, QueryAnswer::Fails) => {
+                        // a forbid applies to a selected object: NoOpinion, as a forbid is; no policy id is known, so
+                        // none is named
+                        // (`Never` answers the permit question only; on the forbid one it is read as `Fails`)
+                        (QueryAnswer::Fails | QueryAnswer::Never, _) => {
                             Verdict::NoOpinion(NoOpinionCause::NotEverySelectedObject)
+                        }
+                        // no forbid applies, and some selected object is not permitted: some may be, so the reason
+                        // is that the selection is not all allowed
+                        (QueryAnswer::Holds, QueryAnswer::Fails) => {
+                            Verdict::NoOpinion(NoOpinionCause::NotEverySelectedObject)
+                        }
+                        // no forbid applies, and no permit holds for any selected object: no allow policy matched
+                        (QueryAnswer::Holds, QueryAnswer::Never) => {
+                            Verdict::NoOpinion(NoOpinionCause::NoPermit)
                         }
                         (QueryAnswer::NoAnswer, _)
                         | (QueryAnswer::Holds, QueryAnswer::NoAnswer) => {
@@ -887,8 +904,9 @@ fn object_in_any_version(
     Ok(Attr::Record(fields))
 }
 
-/// The stored object of a read in any version: its kind and metadata, no typed version. None when the versions have no
-/// metadata.
+/// The stored object of a read in any version, as [`object_in_any_version`] makes it: the object is served in one
+/// of the versions, and a forbid on a typed field of any of them may apply. None when the versions have no metadata:
+/// a read is narrowed by the metadata.
 fn metadata_only(
     versions: &ObjectVersions,
     kind: Option<&str>,
@@ -896,19 +914,7 @@ fn metadata_only(
     if !versions.has_metadata {
         return Ok(None);
     }
-    let kind = kind.ok_or_else(|| {
-        AuthorizerError::UnexpectedSchemaShape(
-            "schema should have kind annotation registered at GVR resource entity".to_string(),
-        )
-    })?;
-    Ok(Some(Attr::Record(BTreeMap::from([
-        ("apiVersion".to_string(), Attr::UnknownString),
-        ("kind".to_string(), Attr::String(kind.to_string())),
-        (
-            "metadata".to_string(),
-            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
-        ),
-    ]))))
+    object_in_any_version(versions, kind).map(Some)
 }
 
 /// The `apiVersion` of an object of the group: `v1` for the core group, `apps/v1` for the group `apps`.
@@ -930,8 +936,8 @@ mod builder_tests {
     use super::CedarKubeAuthorizer;
     use crate::cedar_adapter::{self, RequestKind, Schema, SchemaFormat};
     use crate::k8s_authorizer::{
-        AuthorizerError, CombinedResource, EmptyWildcardStringSelector, NonResourceAttributes,
-        RequestType, ResourceAttributes, StarWildcardStringSelector, UserInfo,
+        CombinedResource, EmptyWildcardStringSelector, NonResourceAttributes, RequestType,
+        ResourceAttributes, StarWildcardStringSelector, UserInfo,
     };
     use crate::partial_input::{Attr, EntityData};
     use crate::selector::{OpenRead, QueryAnswer, SelectorCheck};
