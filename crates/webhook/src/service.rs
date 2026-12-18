@@ -10,13 +10,11 @@ use kca_core::cedar_authorizer;
 use kca_core::k8s_authorizer::{
     AuthorizationConditionsResponse, AuthorizationConditionsReview, SubjectAccessReview,
 };
-use kca_symcc::solver::{LocalSolver, LocalSolverFactory};
-use kca_symcc::SelectorChecker;
+use kca_symcc::{PoolSource, SelectorChecker};
 
 use crate::namespaces::Namespaces;
 
-pub type CedarKubeAuthorizer =
-    cedar_authorizer::CedarKubeAuthorizer<SelectorChecker<LocalSolverFactory, LocalSolver>>;
+pub type CedarKubeAuthorizer = cedar_authorizer::CedarKubeAuthorizer<SelectorChecker<PoolSource>>;
 
 /// The status and the body of a reply.
 pub struct Reply {
@@ -53,12 +51,14 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn new(policies: PolicySet, namespaces: Namespaces) -> Service {
+    /// `reads` asks the solver about the objects of the reads that partial evaluation leaves open.
+    pub fn new(
+        policies: PolicySet,
+        reads: SelectorChecker<PoolSource>,
+        namespaces: Namespaces,
+    ) -> Service {
         Service {
-            authorizer: CedarKubeAuthorizer::new(
-                policies,
-                SelectorChecker::new(LocalSolverFactory),
-            ),
+            authorizer: CedarKubeAuthorizer::new(policies, reads),
             namespaces,
         }
     }
