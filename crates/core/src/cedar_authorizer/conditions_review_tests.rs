@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::CedarKubeAuthorizer;
-use crate::cedar_adapter::{self, ConditionFormat, Schema, SchemaFormat};
+use crate::cedar_adapter::{self, Schema, SchemaFormat};
 use crate::k8s_authorizer::{
     AdmissionRequest, AdmissionUserInfo, Attributes, AuthorizerError, Condition,
     ConditionsAwareDecision, ConditionsMap, Decision, GroupVersionResource, KubernetesAuthorizer,
@@ -53,7 +53,7 @@ when { resource has request && resource.request.metadata.labels.hasTag("team") }
 fn authorizer_on(schema: &str, policies: &str) -> CedarKubeAuthorizer<NoSelectorCheck> {
     let schema = Schema::parse(schema, SchemaFormat::Cedar).unwrap();
     let policies = cedar_adapter::PolicySet::from_str(policies, Arc::new(schema)).unwrap();
-    CedarKubeAuthorizer::new(policies, NoSelectorCheck, ConditionFormat::Cedar)
+    CedarKubeAuthorizer::new(policies, NoSelectorCheck)
 }
 
 fn authorizer() -> CedarKubeAuthorizer<NoSelectorCheck> {

@@ -81,15 +81,4 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy2
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
-      cel:
-        conditional:
-          no_opinion:
-          - id: kubernetes.cedarpolicy.com/policy3
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(resource.namespaceMetadata.labels) ? (''locked'' in
-              resource.namespaceMetadata.labels) : false) : false) : false) : false) : false) : false) : false)'
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy2
-            type: authorizer.kubernetes.io/cel
-            condition: 'true'
       sar_only: a wildcard request

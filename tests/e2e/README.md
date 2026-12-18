@@ -18,8 +18,7 @@ directory.
 
 `cargo run -p e2e -- <command> --help` lists the options. `start` takes the cluster name (`KIND_CLUSTER`, default
 `kubernetes-cedar-authorizer`), the webhook image (`WEBHOOK_IMAGE`), the node image (`NODE_IMAGE`), the policy and
-schema files (default `demo/e2e.cedar` and `demo/e2e.cedarschema`), the response type (default `cel`) and the work
-directory (default `./.e2e`).
+schema files (default `demo/e2e.cedar` and `demo/e2e.cedarschema`) and the work directory (default `./.e2e`).
 
 Needs docker, kind v0.33.0 and a Rust toolchain.
 
@@ -49,10 +48,8 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 
 - It starts a fresh cluster of its own (`kubernetes-cedar-authorizer-e2e`, credentials in
   `<workdir>/kubernetes-cedar-authorizer-e2e/kubeconfig.yaml`; a cluster of that name is deleted first unless
-  `--reuse`) with `AUTHORIZATION_RESPONSE_TYPE` set by `--response-type` (default `cel`). With `cel` the API server
-  evaluates the conditions itself. With `cedar` it sends them in an `AuthorizationConditionsReview` to
-  `/conditionsreview`, where the webhook evaluates them on the object of the write. Each run checks the cases
-  against their decisions of its response type.
+  `--reuse`). The API server sends the conditions of a conditional write in an `AuthorizationConditionsReview` to
+  `/conditionsreview`, where the webhook evaluates them on the object of the write.
 - A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
   decision this webhook did not write, a Namespace it cannot read) is answered with an `evaluationError`; the API
   server then fails the write with HTTP 500, not 403.
@@ -68,7 +65,7 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
   sets of the cases that came from the old unit test `test_is_authorized`, written for no particular cluster, and
   `principal-types`, whose users are nodes and service accounts) or another schema runs only in the integration tests;
   the harness lists it with the reason and does not run it.
-- Every case sends its SubjectAccessReview to the API server and must get the case's decision (`cel`), or `on_kind`
+- Every case sends its SubjectAccessReview to the API server and must get the case's decision (`cedar`), or `on_kind`
   where an authorizer behind the webhook (RBAC) decides. A conditional decision shows there as no opinion, and is
   checked in the same review sent with `spec.authorizationOptions`, whose `status.conditionalDecision` has the
   `ConditionsMap` of the webhook. A case with bodies runs once
@@ -111,4 +108,3 @@ deletion leaves).
 - Run the other 5 sets of the cases of the old unit test `test_is_authorized` on kind: they are written for no particular cluster, and
   on kind the Node authorizer, RBAC and the `matchConditions` of the webhook decide their users, so they have
   `kind_e2e_skipped`.
-- Run the kind tests in CI once per response type (the workflow runs them with `cel` only).

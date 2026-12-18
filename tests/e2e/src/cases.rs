@@ -4,7 +4,7 @@
 //! none. Each run:
 //! 1. The admin runs the `setup` steps of the body.
 //! 2. The SubjectAccessReview of the request goes to the API server (create `subjectaccessreviews` as the admin).
-//!    Its decision must be the case's decision for the response type of the webhook, or `on_kind`, where an
+//!    Its decision must be the case's decision, or `on_kind`, where an
 //!    authorizer behind the webhook (RBAC) decides. That review does not say it handles conditional decisions, so a
 //!    conditional decision shows as no opinion (the decision the conditions fail closed to). A conditional case also
 //!    sends the review as a client that handles them (`spec.authorizationOptions`): the `ConditionsMap` of the
@@ -50,7 +50,7 @@ fn head(s: &str) -> String {
 /// A body of a case and what it must get.
 type Body<'r> = (Outcome, &'r Perform);
 
-/// Runs the case `id`. `want` is its decision for the response type of the webhook. Returns None when it passed,
+/// Runs the case `id`. `want` is its decision. Returns None when it passed,
 /// else the problems. An error means the setup, the SubjectAccessReview or the request could not be sent at all.
 pub async fn run_case(a: &Api, id: &str, run: &Run, want: &Decision) -> Result<Option<String>> {
     each_body(id, run, |body| with_body(a, run, body, want)).await

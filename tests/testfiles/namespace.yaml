@@ -1,6 +1,6 @@
 # A policy that reads the metadata of the Namespace of a write. Policies: namespace.cedar.
 schema: e2e.cedarschema
-kind_e2e_skipped: 'its CEL condition reads resource.namespaceMetadata, which is no variable of the API server''s CEL environment, and the kind suite runs with the cel response type'
+kind_e2e_skipped: 'its two bodies create the Namespace e2e-labelled, with the label and without; the kind suite deletes it after the first body, and a deleted Namespace terminates for a while: the second create gets a 409, which the harness tolerates, and the check for objects left after the cases then finds the Namespace e2e-labelled'
 cases:
 - id: namespace-a-create-is-decided-by-the-label-of-its-namespace
   title: a create of a configmap in a namespace is allowed when the Namespace the webhook looks up has the label, and not without it
@@ -19,14 +19,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy0
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"configmaps-allowed"}}},"right":{"Value":"true"}}}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy0
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(resource.namespaceMetadata.labels) ? (''configmaps-allowed''
-              in resource.namespaceMetadata.labels) : false) ? (resource.namespaceMetadata.labels[''configmaps-allowed''] == ''true'')
-              : false) : false) : false) : false) : false) : false) : false)'
       allowed:
       - name: labelled
         setup:
