@@ -71,3 +71,21 @@ cases:
         no_opinion:
           reason: 'action patch: the conditions read an object that the schema types wrongly (the stored object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
       sar_only: a wildcard request
+- id: an-update-of-pods-status-in-any-version-under-that-forbid-is-no-opinion
+  title: 'an update of pods/status in any version under the forbid on the stored object is NoOpinion: each declared
+    version is typed as V1PodStatus, which the stored Pod is not'
+  status:
+    run:
+      request:
+        user: e2e-status-stored
+        verb: update
+        resource:
+          version: '*'
+          resource: pods
+          subresource: status
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action update: the conditions read an object that the schema types wrongly (the stored object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
+      sar_only: a wildcard request
