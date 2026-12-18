@@ -257,33 +257,45 @@ fn evaluate(map: ConditionsMap, admission: Option<&AdmissionRequest>) -> Conditi
     authorizer().evaluate_conditions(&ConditionsAwareDecision::conditions_map(map), admission)
 }
 
-/// A decision that is not a conditions map this webhook wrote is Deny, also one that would allow.
+/// A decision that is not a conditions map this webhook wrote gets its failure decision, also one that would allow:
+/// Deny for a type the API server does not know or a map with a Deny condition, else NoOpinion.
 #[tokio::test]
-async fn a_decision_this_webhook_did_not_write_is_deny() {
+async fn a_decision_this_webhook_did_not_write_is_its_failure_decision() {
     let (map, admission) = opaque_create().await;
-    for decision in [
-        json!({"type": "Allow", "allow": {}}),
-        json!({"type": "NoOpinion", "noOpinion": {}}),
-        json!({"type": "Union", "union": [{"authorizerName": "a", "decision": {"type": "Allow", "allow": {}}}]}),
-        json!({"type": "Frobnicate"}),
-        json!({"type": "ConditionsMap"}),
-        json!({"type": "ConditionsMap", "conditionsMap": map, "allow": {}}),
-    ] {
-        let decision: ConditionsAwareDecision = serde_json::from_value(decision.clone()).unwrap();
-        assert_eq!(
-            authorizer()
-                .evaluate_conditions(&decision, Some(&admission))
-                .r#type,
+    let mut with_deny = map.clone();
+    with_deny.deny_conditions = with_deny.allow_conditions.clone();
+    for (decision, want) in [
+        (json!({"type": "Allow", "allow": {}}), "NoOpinion"),
+        (json!({"type": "NoOpinion", "noOpinion": {}}), "NoOpinion"),
+        (
+            json!({"type": "Union", "union": [{"authorizerName": "a", "decision": {"type": "Allow", "allow": {}}}]}),
+            "NoOpinion",
+        ),
+        (json!({"type": "Deny", "deny": {}}), "Deny"),
+        (json!({"type": "Frobnicate"}), "Deny"),
+        (json!({"type": "ConditionsMap"}), "NoOpinion"),
+        (
+            json!({"type": "ConditionsMap", "conditionsMap": map, "allow": {}}),
+            "NoOpinion",
+        ),
+        (
+            json!({"type": "ConditionsMap", "conditionsMap": with_deny, "allow": {}}),
             "Deny",
-            "{decision:?}"
-        );
+        ),
+    ] {
+        let parsed: ConditionsAwareDecision = serde_json::from_value(decision.clone()).unwrap();
+        let answer = authorizer().evaluate_conditions(&parsed, Some(&admission));
+        assert_eq!(answer.r#type, want, "{decision}");
     }
     let mut other_type = map.clone();
     other_type.allow_conditions[0].r#type = "authorizer.kubernetes.io/cel".to_string();
     let mut not_a_policy = map.clone();
     not_a_policy.allow_conditions[0].condition = "true".to_string();
     for map in [other_type, not_a_policy] {
-        assert_eq!(evaluate(map, Some(&admission)).r#type, "Deny");
+        let mut with_deny = map.clone();
+        with_deny.deny_conditions = with_deny.allow_conditions.clone();
+        assert_eq!(evaluate(map, Some(&admission)).r#type, "NoOpinion");
+        assert_eq!(evaluate(with_deny, Some(&admission)).r#type, "Deny");
     }
 }
 
@@ -392,4 +404,82 @@ async fn a_type_with_namespace_metadata_is_the_failure_decision() {
         .reason
         .unwrap()
         .contains("namespaceMetadata"));
+}
+
+/// The operation of the admission request is the verb the condition is evaluated for: CONNECT is `connect`.
+#[tokio::test]
+async fn the_operation_is_the_verb_of_the_condition() {
+    let condition = |verb: &str| Condition {
+        id: format!("kubernetes.cedarpolicy.com/{verb}"),
+        condition: format!(r#"permit (principal, action == k8s::Action::"{verb}", resource);"#)
+            .parse::<cedar_policy::Policy>()
+            .unwrap()
+            .to_json()
+            .unwrap()
+            .to_string(),
+        r#type: cedar_adapter::CEDAR_CONDITION_TYPE.to_string(),
+        description: None,
+    };
+    let (_, mut admission) = write("CREATE", "pods/exec", None, None);
+    admission.resource.resource = "pods".to_string();
+    admission.sub_resource = "exec".to_string();
+    admission.operation = "CONNECT".to_string();
+    for (verb, want) in [("connect", "Allow"), ("create", "NoOpinion")] {
+        let map = ConditionsMap {
+            allow_conditions: vec![condition(verb)],
+            ..Default::default()
+        };
+        assert_eq!(evaluate(map, Some(&admission)).r#type, want, "{verb}");
+    }
+}
+
+/// The ids of the child entities do not depend on the order of the keys of an object: two label maps of equal
+/// content in another order are equal.
+#[tokio::test]
+async fn the_order_of_the_keys_does_not_matter() {
+    let old = configmap(json!({"a": "1", "b": "2"}), json!({}));
+    let new = configmap(json!({"b": "2", "a": "1"}), json!({}));
+    assert_eq!(
+        review("UPDATE", "configmaps", Some(new), Some(old)).await,
+        "Allow"
+    );
+}
+
+/// The child entities are kept in a set: an object with many of them is converted in time linear in their number.
+#[tokio::test]
+async fn many_child_entities_take_linear_time() {
+    let authorizer = authorizer_on(
+        include_str!("../../../../localdev/mount/e2e.cedarschema"),
+        r#"permit (principal, action == k8s::Action::"create", resource is core::pods)
+           when { resource has request.metadata.labels && resource.request.metadata.labels.hasTag("team") };"#,
+    );
+    let pod = |n: usize| {
+        let containers: Vec<Value> = (0..n)
+            .map(|i| {
+                json!({"name": format!("c{i}"), "image": "busybox", "args": [format!("--n={i}")],
+                       "env": [{"name": "N", "value": format!("{i}")}]})
+            })
+            .collect();
+        json!({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "o-1", "labels": {"team": "a"}},
+               "spec": {"containers": containers}})
+    };
+    let (attributes, _) = write("CREATE", "pods", None, None);
+    let map = map_of(&authorizer, attributes).await;
+    let time = |n: usize| {
+        let (_, admission) = write("CREATE", "pods", Some(pod(n)), None);
+        let start = std::time::Instant::now();
+        let decision = authorizer.evaluate_conditions(
+            &ConditionsAwareDecision::conditions_map(map.clone()),
+            Some(&admission),
+        );
+        assert_eq!(decision.r#type, "Allow", "{decision:?}");
+        start.elapsed()
+    };
+    time(10);
+    let (small, large) = (time(250), time(1000));
+    // 4 times the children: about 4 times the time when linear, 16 times with a scan of the children per child.
+    assert!(
+        large < small * 9,
+        "250 containers took {small:?}, 1,000 took {large:?}"
+    );
 }
