@@ -26,9 +26,9 @@ const NAMESPACE: &str = "e2e-ns";
 
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
-const RUNNING_CASES: usize = 115;
+const RUNNING_CASES: usize = 116;
 const PENDING_CASES: usize = 1;
-const BODIES: usize = 50;
+const BODIES: usize = 52;
 /// Of the cases that run on kind, those with `sar_only` (no body: only their SubjectAccessReview).
 const SAR_ONLY_CASES: usize = 76;
 
@@ -372,6 +372,7 @@ mod tests {
                 "owner-label-in-the-body-and-in-a-label-selector",
                 "secret-type-in-the-body-and-in-a-field-selector",
                 "selector-on-an-absent-key",
+                "service-with-a-numeric-target-port",
                 "serviceaccount-token-subresource",
                 "subresource-connect-body-attach-proxy",
                 "subresource-connect-body-eq-false",

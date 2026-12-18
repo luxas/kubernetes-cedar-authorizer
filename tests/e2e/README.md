@@ -53,6 +53,9 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
   evaluates the conditions itself. With `cedar` it sends them in an `AuthorizationConditionsReview` to
   `/conditionsreview`, where the webhook evaluates them on the object of the write. Each run checks the cases
   against their decisions of its response type.
+- A conditions review that fails closed (a request that cannot be built, an object that does not fit the schema, a
+  decision this webhook did not write) is answered with an `evaluationError`; the API server then fails the write
+  with HTTP 500, not 403.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its
