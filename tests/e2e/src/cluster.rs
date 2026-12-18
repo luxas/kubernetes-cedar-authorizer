@@ -3,7 +3,9 @@
 //! The cluster runs the kind node image of Kubernetes v1.38.0, built from the release tarball (make
 //! node-image, `demo/versions.env`). The webhook runs as a static pod and answers the API server's
 //! SubjectAccessReviews on https://127.0.0.1:8443/authorize and its AuthorizationConditionsReviews on
-//! https://127.0.0.1:8443/conditionsreview.
+//! https://127.0.0.1:8443/conditionsreview. At a conditions review that needs it, the webhook reads the Namespace
+//! of the write from the API server, as the user `system:authorizer:kubernetes-cedar-authorizer`, with the
+//! kubeconfig `WEBHOOK_CREDENTIAL` and the RBAC objects `demo/webhook-rbac.yaml`.
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hasher};
@@ -23,6 +25,8 @@ const MANIFEST: &str = "/etc/kubernetes/manifests/kubernetes-cedar-authorizer.js
 const PARKED: &str = "/root/kubernetes-cedar-authorizer.json";
 /// The file in the work directory of a cluster that kind writes the credentials of the cluster to.
 pub const KUBECONFIG: &str = "kubeconfig.yaml";
+/// The kubeconfig of the webhook as a client of the API server, in `NODE_DIR`.
+const WEBHOOK_CREDENTIAL: &str = "webhook-credential.yaml";
 
 pub struct Output {
     pub ok: bool,
@@ -263,6 +267,7 @@ fn webhook_pod(cfg: &Config, image_id: &str, files: &str) -> Value {
         ),
         ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
         ("AUTHORIZATION_RESPONSE_TYPE", cfg.response_type.clone()),
+        ("KUBECONFIG", format!("{NODE_DIR}/{WEBHOOK_CREDENTIAL}")),
         ("PORT", "8443".to_string()),
     ]);
     let env: Vec<Value> = env
@@ -549,6 +554,7 @@ impl Cluster {
             &kind_env,
         )
         .await?;
+        self.webhook_credential().await?;
         // The pod names the image by its id in the node, which pins the exact image. An image that `kind load`
         // brought in has no registry digest in the node, so `<name>@sha256:<digest>` would not be found.
         let inspecti = sh(
@@ -741,6 +747,47 @@ impl Cluster {
     }
 
     /// Identifies the policies and the schema in the mounted directory, which the webhook reads at start.
+    /// The webhook's credential: a kubeconfig of the user `system:authorizer:kubernetes-cedar-authorizer` from
+    /// kubeadm, made once per cluster, and the RBAC objects that let it get Namespaces, applied on every start.
+    async fn webhook_credential(&self) -> Result<()> {
+        let make = format!(
+            "test -s {NODE_DIR}/{WEBHOOK_CREDENTIAL} || (umask 077 && kubeadm kubeconfig user \
+             --org system:authorizers --client-name system:authorizer:kubernetes-cedar-authorizer \
+             --validity-period 48h > {NODE_DIR}/{WEBHOOK_CREDENTIAL}.new \
+             && mv {NODE_DIR}/{WEBHOOK_CREDENTIAL}.new {NODE_DIR}/{WEBHOOK_CREDENTIAL})"
+        );
+        sh(
+            &["docker", "exec", &self.node, "sh", "-c", &make],
+            true,
+            120,
+            &[],
+        )
+        .await?;
+        std::fs::write(
+            self.hostdir.join("webhook-rbac.yaml"),
+            include_str!("../../../demo/webhook-rbac.yaml"),
+        )?;
+        let rbac = format!("{NODE_DIR}/webhook-rbac.yaml");
+        sh(
+            &[
+                "docker",
+                "exec",
+                &self.node,
+                "kubectl",
+                "--kubeconfig",
+                "/etc/kubernetes/admin.conf",
+                "apply",
+                "-f",
+                &rbac,
+            ],
+            true,
+            120,
+            &[],
+        )
+        .await?;
+        Ok(())
+    }
+
     fn files_hash(&self) -> Result<String> {
         let mut h = DefaultHasher::new();
         for f in ["policy.cedar", "schema.cedarschema"] {
