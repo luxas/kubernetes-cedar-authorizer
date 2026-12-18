@@ -1,0 +1,95 @@
+schema: e2e.cedarschema
+cases:
+- id: a-deletecollection-in-v1-under-a-forbid-on-the-stored-object-is-no-opinion
+  title: a deletecollection of configmaps in version v1 selects objects with the label frozen too, which a forbid on the stored object keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-any-reader
+        verb: deletecollection
+        resource:
+          version: 'v1'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+      sar_only: a verb the kind suite cannot perform
+- id: a-deletecollection-in-any-under-a-forbid-on-the-stored-object-is-no-opinion
+  title: a deletecollection of configmaps in version * selects objects with the label frozen too, which a forbid on the stored object keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-any-reader
+        verb: deletecollection
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+      sar_only: a wildcard request
+- id: a-list-in-any-under-a-forbid-on-the-stored-object-is-no-opinion
+  title: a list of configmaps in version * selects objects with the label frozen too, which a forbid on the stored object keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-any-reader
+        verb: list
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+      sar_only: a wildcard request
+- id: a-watch-in-any-under-a-forbid-on-the-stored-object-is-no-opinion
+  title: a watch of configmaps in version * selects objects with the label frozen too, which a forbid on the stored object keeps from Allow
+  status:
+    run:
+      request:
+        user: e2e-any-reader
+        verb: watch
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
+      sar_only: a wildcard request
+- id: a-create-in-any-under-a-forbid-on-the-namespace-metadata-is-a-condition
+  title: a create of a configmap in version * gets the forbid on the labels of its Namespace as a condition
+  status:
+    run:
+      request:
+        user: e2e-any-ns-writer
+        verb: create
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy3
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"namespaceMetadata"}},"attr":"labels"}},"right":{"Value":"locked"}}}}}}}}}}}}]}'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
+      cel:
+        conditional:
+          no_opinion:
+          - id: kubernetes.cedarpolicy.com/policy3
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(resource.namespaceMetadata.labels) ? (''locked'' in
+              resource.namespaceMetadata.labels) : false) : false) : false) : false) : false) : false) : false)'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy2
+            type: authorizer.kubernetes.io/cel
+            condition: 'true'
+      sar_only: a wildcard request

@@ -53,3 +53,21 @@ cases:
         no_opinion:
           reason: 'action connect: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
       sar_only: a wildcard request
+- id: a-forbid-on-the-connect-options-of-pods-exec-is-no-opinion-in-any-version
+  title: 'a connect on pods/exec in any version under the same forbid is NoOpinion for the same reason: the connect
+    options are not built in any version either'
+  status:
+    run:
+      request:
+        user: e2e-alice-body
+        verb: connect
+        resource:
+          version: '*'
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a wildcard request

@@ -304,9 +304,45 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                     }
                 }
             }
-            // If the apiVersion is an any match, resource.stored, resource.request, and resource.namespaceMetadata are nil, but unlike
-            // the untyped case (k8s::Resource), the specific resource entity type is used (e.g. core::pods).
-            StarWildcardStringSelector::Any => (),
+            // If the apiVersion is an any match, unlike the untyped case (k8s::Resource), the specific resource entity
+            // type is used (e.g. core::pods). The objects of a request are in one of the versions, which one is not
+            // known: each declared version may be there, so a forbid on the object of a write or on the stored object
+            // (also the one a deletecollection, list or watch selects) stays open, as in an exact version. The
+            // guards of an exact version hold for each declared version: connect options are not built, and a
+            // version whose type is not the object of the request is a mismatch when a condition reads the object.
+            // namespaceMetadata is set as in an exact version.
+            StarWildcardStringSelector::Any => {
+                if has_namespace_metadata
+                    && action_capability.supports_conditional_decision(resource_attrs)
+                {
+                    resource.set(
+                        "namespaceMetadata",
+                        Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+                    );
+                }
+                if let (Some(request), true) = (&request, action_capability.has_request_object()) {
+                    if !request.versions_are_entities {
+                        object_not_built = Some("request");
+                    } else {
+                        object_mismatch.extend(
+                            mismatch_in_any_version("request", kind.as_deref(), request)
+                                .map(|m| ("resource.request", m)),
+                        );
+                        resource.set("request", object_in_any_version(request, kind.as_deref())?);
+                    }
+                }
+                if let (Some(stored), true) = (&stored, action_capability.has_stored_object()) {
+                    if !stored.versions_are_entities {
+                        object_not_built.get_or_insert("stored");
+                    } else {
+                        object_mismatch.extend(
+                            mismatch_in_any_version("stored", kind.as_deref(), stored)
+                                .map(|m| ("resource.stored", m)),
+                        );
+                        resource.set("stored", object_in_any_version(stored, kind.as_deref())?);
+                    }
+                }
+            }
         }
 
         Ok((
@@ -591,6 +627,19 @@ fn object_type_mismatch(
     })
 }
 
+/// The type mismatch of the object `attr` in any of its declared versions (see object_type_mismatch), the first one.
+fn mismatch_in_any_version(
+    attr: &str,
+    kind: Option<&str>,
+    versions: &ObjectVersions,
+) -> Option<String> {
+    versions
+        .attributes
+        .keys()
+        .filter(|name| !["apiVersion", "kind", "metadata"].contains(&name.as_str()))
+        .find_map(|version| object_type_mismatch(attr, kind, version, versions))
+}
+
 /// The object of a write, or the stored object, in the version of the request. The authorizer does not see the
 /// object: the version and the metadata are unknown.
 fn object(
@@ -627,6 +676,37 @@ fn object(
             "metadata".to_string(),
             Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
         );
+    }
+    Ok(Attr::Record(fields))
+}
+
+/// An object of a write in any version (`*`), the object of the request or the stored one: its kind, an unknown `apiVersion`, the metadata where the versions
+/// have it, and each declared version as an attribute that may or may not be there.
+fn object_in_any_version(
+    versions: &ObjectVersions,
+    kind: Option<&str>,
+) -> Result<Attr, AuthorizerError> {
+    let kind = kind.ok_or_else(|| {
+        AuthorizerError::UnexpectedSchemaShape(
+            "schema should have kind annotation registered at GVR resource entity".to_string(),
+        )
+    })?;
+    let mut fields = BTreeMap::from([
+        ("apiVersion".to_string(), Attr::UnknownString),
+        ("kind".to_string(), Attr::String(kind.to_string())),
+    ]);
+    if versions.has_metadata {
+        fields.insert(
+            "metadata".to_string(),
+            Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+        );
+    }
+    for (name, entity_type) in &versions.attributes {
+        // (`apiVersion` and `kind` are `Err`, no entity types; `metadata` is an entity type, and skipped because it is
+        // in the fields already: none of the three is a version)
+        if let (false, Ok(entity_type)) = (fields.contains_key(name), entity_type) {
+            fields.insert(name.clone(), Attr::MaybeUnknownEntity(entity_type.clone()));
+        }
     }
     Ok(Attr::Record(fields))
 }
@@ -1230,6 +1310,40 @@ mod builder_tests {
         let result = Validator::new(schema).validate(&policies, ValidationMode::Strict);
         let errors: Vec<String> = result.validation_errors().map(|e| e.to_string()).collect();
         assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+
+    /// In version `*`, the object of a write has the metadata as an unknown object, beside each declared version
+    /// that may be there.
+    #[test]
+    fn the_object_of_a_write_in_any_version_has_unknown_metadata() {
+        let (entity, _) = build(
+            "update",
+            &resource(
+                Some(""),
+                CombinedResource::ResourceOnly {
+                    resource: "configmaps".to_string(),
+                },
+                Some("e2e-ns"),
+                Some("x"),
+                None,
+            ),
+        );
+        let attrs = entity.attrs.unwrap();
+        for object in ["request", "stored"] {
+            let Some(Attr::Record(fields)) = attrs.get(object) else {
+                panic!("{object}: {:?}", attrs.get(object))
+            };
+            assert_eq!(
+                fields.get("metadata"),
+                Some(&unknown("meta::V1ObjectMeta")),
+                "{object}"
+            );
+            assert_eq!(
+                fields.get("apiVersion"),
+                Some(&Attr::UnknownString),
+                "{object}"
+            );
+        }
     }
 
     /// A schema whose request object does not refer to a Versioned<Kind> record (written by hand; the generated one
