@@ -400,6 +400,7 @@ mod tests {
             [
                 "names",
                 "namespace-in",
+                "namespace",
                 "node-name",
                 "node-pods-by-field-selector",
                 "non-resource-paths",
