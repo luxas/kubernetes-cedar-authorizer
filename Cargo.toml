@@ -22,8 +22,6 @@ rust-version = "1.89"
 # version.
 [workspace.dependencies]
 anyhow = "1.0.98"
-axum = {version = "0.8.4", features = ["http2", "macros"]}
-axum-server = { version = "0.7.2", features = ["tls-rustls"]}
 cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee", features = ["tpe"] }
 cedar-policy-core = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee", features = ["tpe"] }
 cedar-policy-symcc = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee" }
@@ -32,6 +30,9 @@ cedar-policy-formatter = { git = "https://github.com/cedar-policy/cedar.git", re
 
 futures = "0.3.31"
 http = "1.3.1"
+http-body-util = "0.1.3"
+hyper = { version = "1.7.0", features = ["server", "http1"] }
+hyper-util = { version = "0.1.16", features = ["tokio"] }
 itertools = "0.14.0"
 k8s-openapi = "0.25.0"
 kube = "1.1.0"
@@ -49,7 +50,8 @@ serde_json = "1.0.140"
 smol_str = "0.3.2"
 testcases = { path = "tests/cases" }
 thiserror = "2.0.12"
-tokio = "1.46.1"
+tokio = { version = "1.46.1", features = ["full", "macros"] }
+tokio-rustls = { version = "0.26.2", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 tracing = "0.1.41"
 tracing-opentelemetry = "0.31.0"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
