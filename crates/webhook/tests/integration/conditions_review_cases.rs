@@ -20,7 +20,7 @@ use crate::support::server;
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfiles");
 
 /// The number of such bodies.
-const REVIEWED_BODIES: usize = 21;
+const REVIEWED_BODIES: usize = 23;
 
 /// The object a step names: the body of the setup step that created an object of that name.
 fn stored_object(perform: &Perform, step: &Step) -> Option<Value> {
