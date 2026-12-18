@@ -476,10 +476,10 @@ async fn many_child_entities_take_linear_time() {
         start.elapsed()
     };
     time(10);
-    let (small, large) = (time(250), time(1000));
-    // 4 times the children: about 4 times the time when linear, 16 times with a scan of the children per child.
+    let (small, large) = (time(250), time(2000));
+    // 8 times the children: about 8 times the time when linear, 64 times with a scan of the children per child.
     assert!(
-        large < small * 9,
-        "250 containers took {small:?}, 1,000 took {large:?}"
+        large < small * 24,
+        "250 containers took {small:?}, 2,000 took {large:?}"
     );
 }
