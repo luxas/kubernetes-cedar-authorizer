@@ -136,6 +136,38 @@ forbid (
     resource.namespace.name == "e2e-ns"
 };
 
+// e2e-fixed-entity-writer may create configmaps when an attribute of a fixed entity holds. The webhook knows only the
+// id of such an entity, so a write whose condition reads it is NoOpinion.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-fixed-entity-writer" &&
+    k8s::User::"alice".username == "alice"
+};
+
+// e2e-if-entity-forbidden may create every configmap but where a forbid reads a fixed namespace entity through an
+// `if`: the same rule, so the write is NoOpinion.
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-if-entity-forbidden"
+};
+
+forbid (
+    principal is k8s::User,
+    action == k8s::Action::"create",
+    resource is core::configmaps
+) when {
+    principal.username == "e2e-if-entity-forbidden" &&
+    resource has request &&
+    (if resource.request.metadata.labels.hasTag("k") then k8s::Namespace::"other" else k8s::Namespace::"another")
+        has metadata
+};
+
 // e2e-node-lister may list the nodes that have the label pool: decided from the label selector of the list. Nodes
 // have no namespace, so a namespace in the field selector does not enter the decision.
 permit (

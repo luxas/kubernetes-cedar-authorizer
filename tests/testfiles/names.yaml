@@ -224,6 +224,28 @@ cases:
       version: v1
       resource: configmaps
   answer: no_opinion
+- id: names-a-write-on-a-fixed-entity-is-no-opinion
+  title: a create under a permit on an attribute of a fixed entity (k8s::User::"alice".username) is NoOpinion
+  sar:
+    user: e2e-fixed-entity-writer
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
+- id: names-a-forbid-on-a-fixed-entity-under-an-if-keeps-a-write-from-allow
+  title: a create under a broad permit and a forbid that reads a fixed namespace entity through an if is NoOpinion
+  sar:
+    user: e2e-if-entity-forbidden
+    resourceAttributes:
+      verb: create
+      group: ''
+      version: v1
+      resource: configmaps
+      namespace: e2e-ns
+  answer: no_opinion
 - id: names-a-namespace-in-the-selector-of-nodes-is-ignored
   title: a list of nodes by label is allowed whatever namespace its field selector names, as nodes have none
   sar:

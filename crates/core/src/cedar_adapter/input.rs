@@ -71,9 +71,10 @@ impl Residuals {
         &self.present
     }
 
-    /// Whether a residual reads an attribute or a tag of an entity of which the request knows only the id: an entity
-    /// literal (`k8s::Namespace::"ns".name`), or the namespace of the resource when it is such an entity
-    /// (`resource.namespace.name` on the generated schema, where the namespace is unknown). No condition can be
+    /// Whether a residual reads an attribute or a tag of an entity of which the request knows only the id: any entity
+    /// literal (`k8s::Namespace::"ns".name`, `k8s::User::"alice".username`), or the namespace of the resource when it
+    /// is such an entity (`resource.namespace.name` on the generated schema, where the namespace is unknown), also
+    /// when the entity is a branch of an `if` (`(if c then k8s::Namespace::"x" else ...).metadata`). No condition can be
     /// evaluated alike on both response types: a residual policy would read an attribute the entity data lacks, and
     /// the CEL of a literal names no variable of a ValidatingAdmissionPolicy.
     /// shortcut: such a write is answered NoOpinion; upgrade when the namespace entity is filled at admission.
@@ -346,14 +347,20 @@ fn with_variables(expr: &Expr, principal: &EntityUID, resource: &EntityUID) -> E
     .with_maybe_source_loc(expr.source_loc().cloned())
 }
 
-/// An entity literal, or `resource.namespace`: on a schema where the namespace is a string, it has no attribute to
-/// read, so a read of one is a read of the namespace entity.
+/// An expression whose value may be an entity literal or `resource.namespace`: one of them, or an `if` with one in a
+/// branch. On a schema where the namespace is a string, it has no attribute to read, so a read of one is a read of
+/// the namespace entity.
 fn is_an_unknown_entity(expr: &Expr) -> bool {
     match expr.expr_kind() {
         ExprKind::Lit(Literal::EntityUID(_)) => true,
         ExprKind::GetAttr { expr, attr } => {
             attr == "namespace" && matches!(expr.expr_kind(), ExprKind::Var(Var::Resource))
         }
+        ExprKind::If {
+            then_expr,
+            else_expr,
+            ..
+        } => is_an_unknown_entity(then_expr) || is_an_unknown_entity(else_expr),
         _ => false,
     }
 }
