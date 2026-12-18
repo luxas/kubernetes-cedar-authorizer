@@ -1130,7 +1130,7 @@ mod test {
                         ])
                     )
                     .build(), Response::no_opinion()),
-            ("contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels",
+            ("contour cannot list secrets cluster-wide with only a NotIn on the clearance level: NotIn also selects the secrets without that label",
             AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
                     StarWildcardStringSelector::Exact("".to_string()),
                     StarWildcardStringSelector::Exact("v1".to_string()),
@@ -1139,6 +1139,22 @@ mod test {
                     EmptyWildcardStringSelector::Any,
                     Some(vec![
                         Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
+                        Selector::not_in_values("clearancelevel", vec!["supersecret".to_string(), "confidential".to_string()]),
+                    ]),
+                    Some(vec![
+                        Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
+                    ]))
+                    .build(), Response::no_opinion()),
+            ("contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct labels and a clearance level",
+            AttributesBuilder::resource_and_selectors("system:serviceaccount:foo:contour", Verb::List,
+                    StarWildcardStringSelector::Exact("".to_string()),
+                    StarWildcardStringSelector::Exact("v1".to_string()),
+                    CombinedResource::ResourceOnly { resource: "secrets".to_string() },
+                    EmptyWildcardStringSelector::Any,
+                    EmptyWildcardStringSelector::Any,
+                    Some(vec![
+                        Selector::in_values("allowed-ingress", vec!["contour".to_string(), "*".to_string()]),
+                        Selector::exists("clearancelevel"),
                         Selector::not_in_values("clearancelevel", vec!["supersecret".to_string(), "confidential".to_string()]),
                     ]),
                     Some(vec![

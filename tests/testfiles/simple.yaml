@@ -374,8 +374,8 @@ cases:
           - bar
   answer: no_opinion
 - id: contour-can-list-secrets-cluster-wide-except-the-supersecret
-  title: contour can list secrets cluster-wide (except the supersecret namespace),
-    if the secret has the correct labels
+  title: contour cannot list secrets cluster-wide with only a NotIn on the clearance level - NotIn also selects
+    the secrets without that label, and the policy allows only secrets that have it
   sar:
     user: system:serviceaccount:foo:contour
     resourceAttributes:
@@ -392,6 +392,39 @@ cases:
           values:
           - contour
           - '*'
+        - key: clearancelevel
+          operator: NotIn
+          values:
+          - supersecret
+          - confidential
+      fieldSelector:
+        requirements:
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: contour-can-list-secrets-with-a-clearancelevel-cluster-wide
+  title: contour can list secrets cluster-wide (except the supersecret namespace), if the secret has the correct
+    labels - the selector also requires the clearance level label to exist
+  sar:
+    user: system:serviceaccount:foo:contour
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: ''
+      name: ''
+      labelSelector:
+        requirements:
+        - key: allowed-ingress
+          operator: In
+          values:
+          - contour
+          - '*'
+        - key: clearancelevel
+          operator: Exists
         - key: clearancelevel
           operator: NotIn
           values:
@@ -637,4 +670,127 @@ cases:
       resource: '*'
       namespace: supersecret
       name: ''
+  answer: no_opinion
+- id: scheduledwatch-can-watch-the-pods-of-a-node
+  title: scheduledwatch can watch the pods of node-1 - every selected pod has a node name
+  sar:
+    user: scheduledwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: allow
+- id: scheduledwatch-cannot-watch-the-pods-without-a-node-name
+  title: scheduledwatch cannot watch with spec.nodeName= (the empty value) - a field selector reads a field that is
+    not set as the empty string, so this selects the pods that have no node name, which the policy does not allow
+  sar:
+    user: scheduledwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - ''
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: scheduledwatch-can-watch-the-pods-with-a-node-name
+  title: scheduledwatch can watch with spec.nodeName!= (not the empty value) - that selects only pods with a node name
+  sar:
+    user: scheduledwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: NotIn
+          values:
+          - ''
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: allow
+- id: scheduledwatch-cannot-watch-the-pods-of-other-nodes
+  title: scheduledwatch cannot watch with spec.nodeName!=node-1 - that also selects the pods without a node name
+  sar:
+    user: scheduledwatch
+    resourceAttributes:
+      verb: watch
+      group: ''
+      version: v1
+      resource: pods
+      namespace: ''
+      name: ''
+      fieldSelector:
+        requirements:
+        - key: spec.nodeName
+          operator: NotIn
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+  answer: no_opinion
+- id: anylabel-can-list-the-secrets-that-have-a-label
+  title: anylabel can list with a label selector foo (Exists) - every selected secret has labels
+  sar:
+    user: anylabel
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: default
+      name: ''
+      labelSelector:
+        requirements:
+        - key: foo
+          operator: Exists
+  answer: allow
+- id: anylabel-cannot-list-with-a-label-notin
+  title: anylabel cannot list with the label selector foo NotIn (x) - that also selects the secrets without labels
+  sar:
+    user: anylabel
+    resourceAttributes:
+      verb: list
+      group: ''
+      version: v1
+      resource: secrets
+      namespace: default
+      name: ''
+      labelSelector:
+        requirements:
+        - key: foo
+          operator: NotIn
+          values:
+          - x
   answer: no_opinion
