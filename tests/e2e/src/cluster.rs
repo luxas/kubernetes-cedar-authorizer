@@ -60,11 +60,15 @@ pub fn cgroup_v1() -> bool {
 }
 
 /// Throwaway certificates, made at every run: a CA, a server certificate for 127.0.0.1, and the API server's client
-/// certificate, which the webhook requires (`CEDAR_CLIENT_CA_FILE`).
-async fn gen_certs(dir: &Path) -> Result<()> {
+/// certificate, which the webhook requires (`CEDAR_CLIENT_CA_FILE`). The CA's key goes to `private`, a directory that
+/// is not mounted into the node: anything on the node could otherwise sign a client certificate the webhook accepts.
+async fn gen_certs(dir: &Path, private: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let p = |n: &str| dir.join(n).to_string_lossy().into_owned();
-    let (ca_key, ca_crt) = (p("ca.key"), p("ca.crt"));
+    let (ca_key, ca_crt) = (
+        private.join("ca.key").to_string_lossy().into_owned(),
+        p("ca.crt"),
+    );
     sh(
         &[
             "openssl",
@@ -129,7 +133,7 @@ async fn gen_certs(dir: &Path) -> Result<()> {
                 &ca_key,
                 "-CAcreateserial",
                 "-CAserial",
-                &p("ca.srl"),
+                &private.join("ca.srl").to_string_lossy(),
                 "-days",
                 "2",
                 "-extfile",
@@ -295,7 +299,7 @@ impl Cluster {
         let _ = std::fs::remove_dir_all(&self.workdir);
         std::fs::create_dir_all(&self.hostdir)?;
         std::fs::set_permissions(&self.workdir, std::fs::Permissions::from_mode(0o700))?;
-        gen_certs(&self.hostdir.join("certs")).await?;
+        gen_certs(&self.hostdir.join("certs"), &self.workdir).await?;
         self.write_json("webhook-kubeconfig.json", &webhook_kubeconfig())?;
         self.write_json("authorization-config.json", &authorization_configuration())?;
         std::fs::copy(&self.schema_file, self.hostdir.join("schema.cedarschema"))?;
