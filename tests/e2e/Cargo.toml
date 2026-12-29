@@ -1,0 +1,14 @@
+[package]
+name = "e2e"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Starts and stops the kind cluster of `make kind` (see README.md)"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { version = "4.5", features = ["derive", "env"] }
+rcgen = "0.13"
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt", "time"] }
