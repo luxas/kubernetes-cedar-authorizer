@@ -40,7 +40,7 @@ cases:
                 true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
               };
           - id: policy2
-            effect: DenyRequest
+            effect: DenyNoOpinion
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               forbid(
@@ -64,7 +64,7 @@ cases:
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data) :
               false) : false) : false) : false) : false) : false) : false)'
           - id: policy2
-            effect: DenyRequest
+            effect: DenyNoOpinion
             type: k8s.io/authorization-cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''danger'' in object.data) :
               false) ? (object.data[''danger''] == ''1'') : false) : false) : false) : false) : false) : false) : false)'
@@ -89,116 +89,114 @@ cases:
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role that grants the create allows it
   status:
-    pending:
-      reason: a forbid that is still a condition is sent with the effect DenyRequest, so the API server denies the create
-        without asking RBAC
-      run:
-        request:
-          user: e2e-w10
-          groups:
-          - writers
-          verb: create
-          resource:
-            version: v1
-            resource: configmaps
-            namespace: e2e-ns
-        cedar:
-          conditional:
-          - conditions:
-            - id: policy0
-              effect: Allow
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                permit(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
-                };
-            - id: policy1
-              effect: Allow
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                permit(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
-                };
-            - id: policy2
-              effect: DenyNoOpinion
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                forbid(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
-                };
-        cel:
-          conditional:
-          - conditions:
-            - id: policy0
-              effect: Allow
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) :
-                false) ? (object.data[''team''] == ''e2e-w10'') : false) : false) : false) : false) : false) : false) : false)'
-            - id: policy1
-              effect: Allow
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data)
-                : false) : false) : false) : false) : false) : false) : false)'
-            - id: policy2
-              effect: DenyNoOpinion
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''danger'' in object.data)
-                : false) ? (object.data[''danger''] == ''1'') : false) : false) : false) : false) : false) : false) : false)'
-        on_kind:
-          allow: {}
-        allowed:
-        - setup:
-          - verb: create
-            resource: roles
-            namespace: e2e-ns
-            group: rbac.authorization.k8s.io
-            version: v1
-            body:
-              apiVersion: rbac.authorization.k8s.io/v1
-              kind: Role
-              metadata:
-                name: cond-fc10
-              rules:
-              - apiGroups:
-                - ''
-                resources:
-                - configmaps
-                verbs:
-                - create
-          - verb: create
-            resource: rolebindings
-            namespace: e2e-ns
-            group: rbac.authorization.k8s.io
-            version: v1
-            body:
-              apiVersion: rbac.authorization.k8s.io/v1
-              kind: RoleBinding
-              metadata:
-                name: cond-fc10
-              roleRef:
-                apiGroup: rbac.authorization.k8s.io
-                kind: Role
-                name: cond-fc10
-              subjects:
-              - apiGroup: rbac.authorization.k8s.io
-                kind: User
-                name: e2e-w10
+    run:
+      request:
+        user: e2e-w10
+        groups:
+        - writers
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
+              };
+          - id: policy1
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+              };
+          - id: policy2
+            effect: DenyNoOpinion
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              forbid(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
+              ? (object.data[''team''] == ''e2e-w10'') : false) : false) : false) : false) : false) : false) : false)'
+          - id: policy1
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data) :
+              false) : false) : false) : false) : false) : false) : false)'
+          - id: policy2
+            effect: DenyNoOpinion
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''danger'' in object.data) :
+              false) ? (object.data[''danger''] == ''1'') : false) : false) : false) : false) : false) : false) : false)'
+      on_kind:
+        allow:
+          reason: 'RBAC: allowed by RoleBinding "cond-fc10/e2e-ns" of Role "cond-fc10" to User "e2e-w10"'
+      allowed:
+      - setup:
+        - verb: create
+          resource: roles
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
           body:
-            apiVersion: v1
-            kind: ConfigMap
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
             metadata:
-              name: cs-10
-            data:
-              danger: '1'
+              name: cond-fc10
+            rules:
+            - apiGroups:
+              - ''
+              resources:
+              - configmaps
+              verbs:
+              - create
+        - verb: create
+          resource: rolebindings
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
+          body:
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: cond-fc10
+            roleRef:
+              apiGroup: rbac.authorization.k8s.io
+              kind: Role
+              name: cond-fc10
+            subjects:
+            - apiGroup: rbac.authorization.k8s.io
+              kind: User
+              name: e2e-w10
+        body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cs-10
+          data:
+            danger: '1'
