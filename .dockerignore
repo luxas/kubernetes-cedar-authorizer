@@ -1,2 +1,4 @@
 **/target
 .git
+# the work directory of the cluster tool
+tests/e2e/.work
