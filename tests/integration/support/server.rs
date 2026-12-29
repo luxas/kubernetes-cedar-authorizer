@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// The fixture of the contract tests.
-const SIMPLE_SCHEMA: &str = concat!(
+const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/testfiles/simple.cedarschema"
+    "/tests/testfiles/e2e.cedarschema"
 );
 const SIMPLE_POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles/simple.cedar");
 
@@ -29,11 +29,7 @@ pub struct Server {
 impl Server {
     /// Starts the binary with the policies and schema of `tests/testfiles/simple`, plus `extra_env`.
     pub fn start(extra_env: &[(&str, &str)]) -> Server {
-        Server::start_with(
-            Path::new(SIMPLE_SCHEMA),
-            Path::new(SIMPLE_POLICIES),
-            extra_env,
-        )
+        Server::start_with(Path::new(SCHEMA), Path::new(SIMPLE_POLICIES), extra_env)
     }
 
     /// Starts the binary with a schema and a policy file, plus `extra_env`.

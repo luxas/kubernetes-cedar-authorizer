@@ -1,4 +1,4 @@
-schema: simple.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: superadmin-can-do-anything-on-any-verb
   title: superadmin can do anything on any verb

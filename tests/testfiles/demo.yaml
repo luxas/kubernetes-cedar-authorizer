@@ -1,4 +1,4 @@
-schema: ../../demo/e2e.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: demo-secret-basic-auth-create-allowed
   title: 'README: alice creates a basic-auth secret (conditional policy)'
