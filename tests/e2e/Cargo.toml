@@ -4,10 +4,16 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 publish = false
-description = "Starts and stops the kind cluster of `make kind` (see README.md)"
+description = "Starts and stops the kind cluster of `make kind`, and runs the kind end-to-end tests (see README.md)"
 
 [dependencies]
 anyhow = "1.0.98"
 clap = { version = "4.5", features = ["derive", "env"] }
+futures = "0.3.31"
+glob = "0.3.3"
+k8s-openapi = { version = "0.25.0", features = ["v1_33"] } # selects the API version that kube is built for
+kube = { version = "1.1.0", features = ["client"] }
+nonempty = "0.12.0"
 serde_json = "1.0.140"
+testcases = { path = "../cases" }
 tokio = { version = "1.46.1", features = ["macros", "process", "rt", "time"] }
