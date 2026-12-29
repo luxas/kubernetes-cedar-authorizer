@@ -17,9 +17,9 @@ use testcases::sar::{self, Decision};
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
-/// The number of cases that run in the files: `simple` 38, `conditional` 8, `demo` 12, `rbac` 15,
+/// The number of cases that run in the files: `simple` 42, `conditional` 8, `demo` 12, `rbac` 15,
 /// `subresource` 5 (a pending case runs in no suite). A dropped case fails the tests.
-const RUNNING_CASES: usize = 78;
+const RUNNING_CASES: usize = 82;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
