@@ -1,0 +1,123 @@
+schema: simple.cedarschema
+cases:
+- id: oidc-front-proxy-group-members-can-impersonate-users-with-th
+  title: 'oidc-front-proxy group members can impersonate users with the oidc: prefix'
+  status:
+    run:
+      request:
+        groups:
+        - oidc-front-proxy
+        verb: impersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: users
+          name: oidc:user-1
+      cedar:
+        allow:
+          reason: action impersonate allowed by policies [PolicyID("policy0")]
+- id: oidc-front-proxy-group-members-cannot-impersonate-users-with
+  title: 'oidc-front-proxy group members cannot impersonate users without the oidc: prefix'
+  status:
+    run:
+      request:
+        groups:
+        - oidc-front-proxy
+        verb: impersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: users
+          name: user-1
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action impersonate
+- id: oidc-front-proxy-group-members-cannot-impersonate-groups-wit
+  title: 'oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user
+    also has the oidc: prefix'
+  status:
+    run:
+      request:
+        groups:
+        - oidc-front-proxy
+        verb: impersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: groups
+          name: oidc:group-1
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action impersonate
+- id: oidc-front-proxy-group-members-can-constrained-impersonate-u
+  title: 'oidc-front-proxy group members can constrained impersonate users with the oidc: prefix'
+  status:
+    run:
+      request:
+        groups:
+        - oidc-front-proxy
+        verb: constrainedimpersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: users
+          name: oidc:user-1
+      cedar:
+        allow:
+          reason: action constrainedimpersonate allowed by policies [PolicyID("policy0")]
+- id: oidc-front-proxy-group-members-cannot-constrained-impersonat
+  title: 'oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix'
+  status:
+    run:
+      request:
+        groups:
+        - oidc-front-proxy
+        verb: constrainedimpersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: users
+          name: user-1
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action constrainedimpersonate
+- id: oidc-front-proxy-group-members-can-constrained-impersonate-g
+  title: 'oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user
+    also has the oidc: prefix'
+  status:
+    pending:
+      reason: the CEL condition names context.impersonatedPrincipal, which is no variable of the API server; constrained impersonation
+        is removed later in the stack, so this is not fixed
+      run:
+        request:
+          user: anything
+          groups:
+          - oidc-front-proxy
+          verb: constrainedimpersonate
+          resource:
+            group: authentication.k8s.io
+            version: '*'
+            resource: groups
+            name: oidc:group-1
+        cedar:
+          conditional:
+          - conditions:
+            - id: policy1
+              effect: Allow
+              type: cedarpolicy.com/authorization-cedar
+              condition: |-
+                permit(
+                  principal,
+                  action,
+                  resource
+                ) when {
+                  true && (true && (true && (((context["impersonatedPrincipal"])["username"]) like "oidc:*")))
+                };
+        cel:
+          conditional:
+          - conditions:
+            - id: policy1
+              effect: Allow
+              type: k8s.io/authorization-cel
+              condition: '(true ? (true ? (true ? (true ? (true ? (true ? context.impersonatedPrincipal.username.startsWith(''oidc:'')
+                : false) : false) : false) : false) : false) : false)'

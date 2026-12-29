@@ -1,0 +1,26 @@
+schema: simple.cedarschema
+cases:
+- id: node-agent-cannot-constrained-impersonate-another-node
+  title: the node-agent-foo service account cannot constrained impersonate a node that its extra value authentication.kubernetes.io/node-name
+    does not name
+  status:
+    pending:
+      reason: 'the webhook answers HTTP 500 to every request that reaches this policy (TPE validation of policy0 fails: context.impersonatedResource.apiGroup
+        is a meta::UnknownString compared with a string); constrained impersonation is removed later in the stack, so this
+        is not fixed'
+      run:
+        request:
+          user: system:serviceaccount:node-agent-foo-ns:node-agent-foo
+          uid: node-agent-foo-uid
+          extra:
+            authentication.kubernetes.io/node-name:
+            - node-1
+          verb: constrainedimpersonate
+          resource:
+            group: authentication.k8s.io
+            version: '*'
+            resource: nodes
+            name: node-2
+        cedar:
+          no_opinion:
+            reason: no allow policy matched action constrainedimpersonate

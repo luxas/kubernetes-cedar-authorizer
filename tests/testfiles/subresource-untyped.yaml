@@ -1,0 +1,36 @@
+schema: ../../demo/e2e.cedarschema
+cases:
+- id: subresource-create-pods-status-is-an-untyped-resource
+  title: a create on pods/status has no typed entity for the action (create does not apply to core::pods_status), and is authorized
+  status:
+    run:
+      request:
+        user: e2e-create-user
+        verb: create
+        resource:
+          version: v1
+          resource: pods
+          namespace: e2e-ns
+          name: p
+          subresource: status
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy0")]
+- id: subresource-connect-pods-exec-is-an-untyped-resource
+  title: a connect on pods/exec has versions that are record types, not entity types, and is authorized
+  status:
+    pending:
+      reason: 'the core drops the subresource of a SubjectAccessReview and answers HTTP 500: resource type core::pods is not
+        valid for the action connect'
+      run:
+        request:
+          user: e2e-exec-user
+          verb: connect
+          resource:
+            version: v1
+            resource: pods
+            namespace: e2e-ns
+            name: p
+            subresource: exec
+        cedar:
+          allow: {}
