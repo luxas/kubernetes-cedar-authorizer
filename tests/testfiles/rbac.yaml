@@ -186,48 +186,46 @@ cases:
 - id: rbac-subresource-token-create-allowed
   title: 'subresource: the token requester can create a service account token'
   status:
-    pending:
-      reason: the core drops the subresource of a SubjectAccessReview and answers
-        this as a create on serviceaccounts, which the policy on core::serviceaccounts_token
-        does not match (no opinion)
-      run:
-        request:
-          user: e2e-token-requester
-          verb: create
-          resource:
-            version: v1
-            resource: serviceaccounts
-            namespace: e2e-ns
-            name: e2e-sa
-            subresource: token
-        perform:
-        - body:
-            apiVersion: authentication.k8s.io/v1
-            kind: TokenRequest
-            spec:
-              audiences:
-              - e2e
-          outcome: allowed
-          setup:
-          - verb: create
-            resource: serviceaccounts
-            namespace: e2e-ns
-            version: v1
-            body:
-              apiVersion: v1
-              kind: ServiceAccount
-              metadata:
-                name: e2e-sa
-          cleanup:
-          - verb: delete
-            resource: serviceaccounts
-            namespace: e2e-ns
-            version: v1
-            name: e2e-sa
-        cel:
-          allow: {}
-        cedar:
-          allow: {}
+    run:
+      request:
+        user: e2e-token-requester
+        verb: create
+        resource:
+          version: v1
+          resource: serviceaccounts
+          namespace: e2e-ns
+          name: e2e-sa
+          subresource: token
+      perform:
+      - body:
+          apiVersion: authentication.k8s.io/v1
+          kind: TokenRequest
+          spec:
+            audiences:
+            - e2e
+        outcome: allowed
+        setup:
+        - verb: create
+          resource: serviceaccounts
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: e2e-sa
+        cleanup:
+        - verb: delete
+          resource: serviceaccounts
+          namespace: e2e-ns
+          version: v1
+          name: e2e-sa
+      cel:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy2")]
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy2")]
 - id: rbac-subresource-other-user-forbidden
   title: 'subresource: another user cannot create a service account token'
   status:
@@ -266,9 +264,11 @@ cases:
           version: v1
           name: e2e-sa2
       cel:
-        no_opinion: {reason: no allow policy matched action create}
+        no_opinion:
+          reason: no allow policy matched action create
       cedar:
-        no_opinion: {reason: no allow policy matched action create}
+        no_opinion:
+          reason: no allow policy matched action create
 - id: rbac-forbid-is-no-opinion-rbac-grant-allows
   title: a forbid that matches is NoOpinion, so an RBAC role that grants the same
     get allows it
