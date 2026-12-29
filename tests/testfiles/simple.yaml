@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: superadmin-can-do-anything-on-any-verb
   title: superadmin can do anything on any verb

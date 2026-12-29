@@ -22,6 +22,8 @@ cases:
       cedar: {allow: {reason: 'action get allowed by policies [PolicyID("policy0")]'}}
 ```
 
+A file with `kind_e2e: false` (default true) does not run on kind; `simple.yaml` has it.
+
 A case has an `id`, a `title` and a `status`: `run`, or `pending` with a `reason` (what the core does instead) and the
 `run` the case will do once it is live. A pending case runs in no suite.
 
