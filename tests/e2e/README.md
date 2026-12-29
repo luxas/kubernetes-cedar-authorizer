@@ -70,7 +70,8 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 - The client is `kube` (`src/api.rs`): `Api<DynamicObject>` for the requests, and a client with `impersonate` and
   `impersonate_groups` for each user, plus the headers `Impersonate-Uid` and `Impersonate-Extra-<key>` for a uid and
   extra values (kube has no setting for them).
-- A pending case is kept out of the run. It is listed in the summary and never counted as passed.
+- A pending case is kept out of the run. It is listed in the summary and never counted as passed. No case is
+  pending now.
 - `--repeat N` runs every live case N times; all runs must pass.
 
 Exit codes: 0 every live case passed, 1 a case failed, 2 setup error (including a live case that did not run, a
