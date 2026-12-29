@@ -66,9 +66,9 @@ struct StartArgs {
     cluster: ClusterArgs,
     #[command(flatten)]
     webhook: WebhookArgs,
-    #[arg(long, default_value = "localdev/mount/e2e.cedar")]
+    #[arg(long, default_value = "demo/e2e.cedar")]
     policies: PathBuf,
-    #[arg(long, default_value = "localdev/mount/e2e.cedarschema")]
+    #[arg(long, default_value = "demo/e2e.cedarschema")]
     schema: PathBuf,
 }
 
