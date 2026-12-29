@@ -9,11 +9,11 @@ use std::hash::{DefaultHasher, Hasher};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
-use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose};
 use serde_json::{json, Value};
+use testcases::certs::gen_certs;
 use tokio::process::Command;
 
 /// Mounted into the node at /kubernetes-cedar-authorizer (host directory); the webhook finds its files here.
@@ -92,38 +92,6 @@ fn journal_lines<'a>(journal: &'a str, words: &[&str], n: usize) -> Vec<&'a str>
         .filter(|l| words.iter().any(|w| l.contains(w)))
         .collect();
     lines[lines.len().saturating_sub(n)..].to_vec()
-}
-
-/// Throwaway certificates, made when the cluster is created: a CA (ca.crt) and a server certificate for 127.0.0.1
-/// and localhost signed by it (server.crt, server.key). The key of the CA is not kept.
-// shortcut: valid for a year and kept while the cluster is reused; a cluster older than that needs
-// `make kind-delete`. Renew them on start if clusters ever live that long.
-fn gen_certs(dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let not_after = SystemTime::now() + Duration::from_secs(365 * 24 * 60 * 60);
-    let mut ca = CertificateParams::default();
-    ca.distinguished_name
-        .push(DnType::CommonName, "kubernetes-cedar-authorizer-ca");
-    ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    ca.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    ca.not_after = not_after.into();
-    let ca_key = KeyPair::generate()?;
-    let ca_cert = ca.self_signed(&ca_key)?;
-    let mut server =
-        CertificateParams::new(vec!["127.0.0.1".to_string(), "localhost".to_string()])?;
-    server
-        .distinguished_name
-        .push(DnType::CommonName, "kubernetes-cedar-authorizer");
-    server.not_after = not_after.into();
-    let key = KeyPair::generate()?;
-    let cert = server.signed_by(&key, &ca_cert, &ca_key)?;
-    std::fs::write(dir.join("ca.crt"), ca_cert.pem())?;
-    std::fs::write(dir.join("server.crt"), cert.pem())?;
-    let key_path = dir.join("server.key");
-    std::fs::write(&key_path, key.serialize_pem())?;
-    // read inside the node by another user; the key is a throwaway
-    std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o644))?;
-    Ok(())
 }
 
 fn webhook_kubeconfig() -> Value {
