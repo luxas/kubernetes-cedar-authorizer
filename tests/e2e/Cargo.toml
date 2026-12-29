@@ -9,6 +9,6 @@ description = "Starts and stops the kind cluster of `make kind` (see README.md)"
 [dependencies]
 anyhow = { workspace = true }
 clap = { version = "4.5", features = ["derive", "env"] }
-rcgen = "0.13"
+rcgen = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "process", "rt", "time"] }
