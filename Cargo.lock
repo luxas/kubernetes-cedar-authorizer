@@ -824,8 +824,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "futures",
+ "glob",
+ "k8s-openapi",
+ "kube",
+ "nonempty",
  "rcgen",
  "serde_json",
+ "testcases",
  "tokio",
 ]
 
