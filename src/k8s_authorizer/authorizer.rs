@@ -49,8 +49,13 @@ impl Reason {
     pub fn allowed_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
         format!("action {action} allowed by policies {policy_ids:?}").into()
     }
-    pub fn denied_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
-        format!("action {action} denied by policies {policy_ids:?}").into()
+    /// A forbid matched outright. That is NoOpinion, not Deny: the policies did not allow the request, and the
+    /// authorizers after this one decide.
+    pub fn no_allow_or_forbid_matched(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
+        format!(
+            "action {action}: no allow policy matched, or a forbid policy matched (forbid policies {policy_ids:?})"
+        )
+        .into()
     }
     pub fn no_allow_policy_match(action: &str) -> Self {
         format!("no allow policy matched action {action}").into()
