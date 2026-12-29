@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 
+# One workspace: the server (this package) and the test tooling under tests/. Every member is a default member,
+# so `cargo build`, `cargo test` and `cargo fmt` at the root cover them all.
+[workspace]
+members = ["tests/e2e"]
+default-members = [".", "tests/e2e"]
+
 [dependencies]
 anyhow = "1.0.98"
 axum = {version = "0.8.4", features = ["http2", "macros"]}
