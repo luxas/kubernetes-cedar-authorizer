@@ -4,11 +4,16 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Starts and stops the kind cluster of `make kind` (see README.md)"
+description = "Starts and stops the kind cluster of `make kind`, and runs the kind end-to-end tests (see README.md)"
 
 [dependencies]
 anyhow = { workspace = true }
 clap = { version = "4.5", features = ["derive", "env"] }
+futures = { workspace = true }
+glob = "0.3.3"
+k8s-openapi = { workspace = true, features = ["v1_33"] } # selects the API version that kube is built for
+kube = { workspace = true, features = ["client"] }
+nonempty = { workspace = true }
 serde_json = { workspace = true }
 testcases = { workspace = true }
 tokio = { workspace = true, features = ["macros", "process", "rt", "time"] }

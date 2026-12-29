@@ -2,3 +2,5 @@
 .git
 # the work directory of the cluster tool
 .e2e
+# the Kubernetes checkout of the e2e workflow
+kubernetes-src
