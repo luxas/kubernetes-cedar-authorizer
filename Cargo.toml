@@ -7,8 +7,8 @@ rust-version = "1.89"
 # One workspace: the server (this package) and the test tooling under tests/. Every member is a default member,
 # so `cargo build`, `cargo test` and `cargo fmt` at the root cover them all.
 [workspace]
-members = ["tests/e2e"]
-default-members = [".", "tests/e2e"]
+members = ["tests/cases", "tests/e2e"]
+default-members = [".", "tests/cases", "tests/e2e"]
 
 [dependencies]
 anyhow = "1.0.98"
@@ -42,3 +42,4 @@ tracing = "0.1.41"
 tracing-opentelemetry = "0.31.0"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 uuid = { version = "1.17.0", features = ["v4"] }
+
