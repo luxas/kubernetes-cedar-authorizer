@@ -1,6 +1,4 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-#[cfg(test)]
-use std::sync::{LazyLock, Mutex};
 
 use cedar_policy_core::{
     ast::{Eid, EntityType, EntityUID, Literal, Name, Value},
@@ -12,18 +10,22 @@ use uuid::Uuid;
 
 use crate::schema::core::{ENTITY_OBJECTMETA, MAP_STRINGSTRING, MAP_STRINGSTRINGSET};
 
+// One generator for each thread, and so for each test (the test harness runs every test on a thread of its own):
+// the uuids of a test do not depend on the tests that run at the same time.
 #[cfg(test)]
-static TEST_RNG: LazyLock<Mutex<rand::rngs::StdRng>> = LazyLock::new(|| {
-    use rand::SeedableRng;
-    Mutex::new(rand::rngs::StdRng::seed_from_u64(42))
-});
+thread_local! {
+    static TEST_RNG: std::cell::RefCell<rand::rngs::StdRng> = {
+        use rand::SeedableRng;
+        std::cell::RefCell::new(rand::rngs::StdRng::seed_from_u64(42))
+    };
+}
 
 // This function automatically uses a fixed seed in tests
 pub fn new_uuid() -> Uuid {
     #[cfg(test)]
     {
         use rand::Rng;
-        uuid::Builder::from_random_bytes(TEST_RNG.lock().unwrap().random()).into_uuid()
+        uuid::Builder::from_random_bytes(TEST_RNG.with(|rng| rng.borrow_mut().random())).into_uuid()
         // Fixed seed for tests
     }
 
