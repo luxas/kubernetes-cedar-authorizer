@@ -201,7 +201,9 @@ fn kind_config(name: &str, node_image: &str, hostdir: &Path, cgroup_v1: bool) ->
         // and containerd both use cgroupfs. cgroup v2 hosts keep kind's defaults.
         kubelet["failCgroupV1"] = json!(false);
         kubelet["cgroupDriver"] = json!("cgroupfs");
-        containerd = vec!["[plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.runc.options]\n  SystemdCgroup = false"];
+        containerd = vec![
+            "[plugins.\"io.containerd.grpc.v1.cri\".containerd.runtimes.runc.options]\n  SystemdCgroup = false",
+        ];
     }
     // kind publishes the port of the API server on 127.0.0.1 only, which is its default.
     json!({
@@ -306,30 +308,31 @@ struct Found {
     /// The work directory made the cluster with the kind configuration that `start` would use now.
     same_config: bool,
     running: bool,
-    /// The certificates of the work directory exist.
-    certs: bool,
-    /// The node mounts the mount directory of this work directory at NODE_DIR.
+    /// The node mounts the mount directory of this work directory at NODE_DIR (see `same_ca`).
     mounted: bool,
 }
 
-/// Whether `start` reuses the cluster of its name: not when kind has none; yes when it runs, has the certificates,
-/// was made with the same configuration and mounts this work directory. Any other cluster is an error.
+/// Whether `start` reuses the cluster of its name: not when kind has none; yes when it runs, was made with the same
+/// configuration and mounts this work directory. Any other cluster is an error.
 fn reuse(found: Option<Found>, name: &str, workdir: &Path) -> Result<bool> {
     let Some(f) = found else {
         return Ok(false);
     };
-    let why: Vec<&str> = [
-        (f.running, "it is not running"),
-        (
-            f.same_config,
-            "this work directory did not make it with this configuration (node image, mounts, cgroup settings)",
-        ),
-        (f.certs, "its certificates are missing"),
-        (f.mounted, "its node does not mount this work directory"),
-    ]
-    .into_iter()
-    .filter_map(|(ok, why)| (!ok).then_some(why))
-    .collect();
+    let why: Vec<&str> = if f.running && !f.mounted {
+        // The cluster of another work directory: any other reason would only follow from that.
+        vec!["its node does not mount this work directory"]
+    } else {
+        [
+            (f.running, "it is not running"),
+            (
+                f.same_config,
+                "this work directory did not make it with this configuration (node image, mounts, cgroup settings)",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(ok, why)| (!ok).then_some(why))
+        .collect()
+    };
     if !why.is_empty() {
         bail!(
             "a kind cluster named {name} exists, but {}; it cannot be used from {}, delete it first with \
@@ -341,14 +344,11 @@ fn reuse(found: Option<Found>, name: &str, workdir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Whether the mounts of a node, as `docker inspect -f '{{json .Mounts}}'` prints them, mount `hostdir` at NODE_DIR.
-fn mounts_hostdir(mounts: &str, hostdir: &Path) -> bool {
-    let Ok(mounts) = serde_json::from_str::<Vec<Value>>(mounts) else {
-        return false;
-    };
-    mounts.iter().any(|m| {
-        m["Source"].as_str() == Some(&hostdir.to_string_lossy()) && m["Destination"] == NODE_DIR
-    })
+/// Whether the node mounts this work directory: the CA certificate it reads under NODE_DIR (`node`) is the one in
+/// this work directory (`local`), which is new for every cluster. None is a file that could not be read. This does
+/// not depend on how docker names the mounted path, which differs on Docker Desktop.
+fn same_ca(node: Option<&[u8]>, local: Option<&[u8]>) -> bool {
+    matches!((node, local), (Some(n), Some(l)) if !l.is_empty() && n == l)
 }
 
 /// Whether the static pod must be replaced: the node has no manifest (`current` is None) or another one.
@@ -402,9 +402,10 @@ impl Cluster {
     }
 
     /// Creates the cluster with the webhook, or reuses a running cluster of the same name that this work directory
-    /// made with the same kind configuration and whose node mounts it, and waits until the webhook is ready. Every run writes the
-    /// configuration, the policies and the schema, and loads the webhook image; the webhook restarts only when its
-    /// image, policies or schema changed. A cluster that cannot be reused is an error: `stop` deletes it.
+    /// made with the same kind configuration and whose node mounts it, and waits until the webhook is ready. Every
+    /// run writes the configuration, the policies and the schema, and loads the webhook image; the webhook restarts
+    /// only when its image, policies or schema changed. A cluster that cannot be reused is an error: `stop` deletes
+    /// it.
     pub async fn start(&self) -> Result<()> {
         let (mut up, mut image_id) = (false, None);
         let result = self.start_steps(&mut up, &mut image_id).await;
@@ -440,16 +441,26 @@ impl Cluster {
         let cfg_path = cfg.workdir.join("kind-config.json");
         let kind_env = self.kind_env();
         let found = if self.exists().await? {
-            let inspect = |format: &'static str| {
-                let node = self.node.clone();
-                async move { sh(&["docker", "inspect", "-f", format, &node], false, 60, &[]).await }
-            };
+            let running = sh(
+                &["docker", "inspect", "-f", "{{.State.Running}}", &self.node],
+                false,
+                60,
+                &[],
+            )
+            .await?;
+            let node_ca = self
+                .node_sh(&["cat", &format!("{NODE_DIR}/certs/ca.crt")])
+                .await?;
             Some(Found {
                 same_config: std::fs::read_to_string(&cfg_path).ok().as_deref() == Some(&kind_cfg),
-                running: inspect("{{.State.Running}}").await?.stdout == "true\n",
-                certs: self.hostdir.join("certs/ca.crt").exists(),
+                running: running.stdout == "true\n",
                 // Another work directory may have made a cluster of the same name after this one's was deleted.
-                mounted: mounts_hostdir(&inspect("{{json .Mounts}}").await?.stdout, &self.hostdir),
+                mounted: same_ca(
+                    node_ca.ok.then_some(node_ca.stdout.as_bytes()),
+                    std::fs::read(self.hostdir.join("certs/ca.crt"))
+                        .ok()
+                        .as_deref(),
+                ),
             })
         } else {
             None
@@ -876,7 +887,6 @@ mod tests {
     const GOOD: Found = Found {
         same_config: true,
         running: true,
-        certs: true,
         mounted: true,
     };
 
@@ -895,10 +905,6 @@ mod tests {
                 ..GOOD
             },
             Found {
-                certs: false,
-                ..GOOD
-            },
-            Found {
                 mounted: false,
                 ..GOOD
             },
@@ -906,8 +912,26 @@ mod tests {
             let err = reuse(Some(bad), "c", workdir).unwrap_err().to_string();
             assert!(err.contains("make kind-delete"), "{err}");
         }
+        // the cluster of another work directory: only that reason
         let err = reuse(
             Some(Found {
+                mounted: false,
+                same_config: false,
+                ..GOOD
+            }),
+            "c",
+            workdir,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            err.contains("exists, but its node does not mount this work directory; it cannot"),
+            "{err}"
+        );
+        // a stopped node cannot show what it mounts
+        let err = reuse(
+            Some(Found {
+                running: false,
                 mounted: false,
                 ..GOOD
             }),
@@ -916,37 +940,37 @@ mod tests {
         )
         .unwrap_err()
         .to_string();
-        assert!(err.contains("does not mount this work directory"), "{err}");
+        assert!(
+            err.contains("exists, but it is not running; it cannot"),
+            "{err}"
+        );
     }
 
     #[test]
-    fn the_node_must_mount_this_work_directory() {
-        let hostdir = Path::new("/w/c/mount");
-        let mounts = |source: &str, dest: &str| {
-            json!([
-                {
-                    "Type": "bind",
-                    "Source": "/lib/modules",
-                    "Destination": "/lib/modules",
-                },
-                {
-                    "Type": "bind",
-                    "Source": source,
-                    "Destination": dest,
-                },
-            ])
-            .to_string()
-        };
-        assert!(mounts_hostdir(&mounts("/w/c/mount", NODE_DIR), hostdir));
-        assert!(!mounts_hostdir(
-            &mounts("/other/c/mount", NODE_DIR),
-            hostdir
-        ));
-        assert!(!mounts_hostdir(
-            &mounts("/w/c/mount", "/elsewhere"),
-            hostdir
-        ));
-        assert!(!mounts_hostdir("", hostdir));
+    fn the_node_must_see_the_ca_of_this_work_directory() {
+        let ca = b"-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----\n".as_slice();
+        let other = b"-----BEGIN CERTIFICATE-----\nB\n-----END CERTIFICATE-----\n".as_slice();
+        assert!(same_ca(Some(ca), Some(ca)));
+        assert!(!same_ca(Some(other), Some(ca)));
+        assert!(!same_ca(Some(&ca[..ca.len() - 1]), Some(ca)));
+        assert!(!same_ca(None, Some(ca)));
+        assert!(!same_ca(Some(ca), None));
+        assert!(!same_ca(None, None));
+        assert!(!same_ca(Some(b""), Some(b"")));
+    }
+
+    #[test]
+    fn gen_certs_writes_only_the_ca_certificate_and_the_server_pair() {
+        let dir = std::env::temp_dir().join(format!("gen-certs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        gen_certs(&dir).unwrap();
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(names, ["ca.crt", "server.crt", "server.key"]);
     }
 
     #[test]
