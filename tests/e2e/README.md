@@ -56,7 +56,7 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its
-  policies once at start, so it is restarted once per set (19 sets). A file with `kind_e2e_skipped: <reason>` (5 of the 11
+  policies once at start, so it is restarted once per set (20 sets). A file with `kind_e2e_skipped: <reason>` (5 of the 12
   sets of the cases that came from the old unit test `test_is_authorized`, written for no particular cluster) or another
   schema runs only in the integration tests; the harness lists it with the reason and does not run it.
 - Every case sends its SubjectAccessReview to the API server and must get the case's decision (`cel`), or `on_kind`
