@@ -55,7 +55,7 @@ when
 
 // CEL condition:
 // has(namespaceObject.labels) &&
-// has(namespaceObject.labels["serviceaccounts-allowed"]) &&
+// ("serviceaccounts-allowed" in namespaceObject.labels) &&
 // namespaceObject.labels["serviceaccounts-allowed"] == "true"
 
 permit (
