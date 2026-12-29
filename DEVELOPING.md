@@ -10,6 +10,9 @@ The tests that use the solver fail with a clear message if cvc5 is missing or ha
 cargo test --locked --all-targets
 ```
 
+The cargo workspace at the root also holds the kind cluster tool in `tests/e2e` (see
+[tests/e2e/README.md](./tests/e2e/README.md)), so these commands cover it too.
+
 The golden files under `src/schema/testfiles` and `src/cedar_authorizer/kube_invariants/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
 

@@ -148,7 +148,8 @@ A couple of critical features of Cedar are:
 ## Quickstart
 
 You need `docker` (or a CLI-compatible alternative, activate with e.g.
-`DOCKER=podman make ...`), `make`, `openssl`, [kind] v0.33.0 and [kubectl], for
+`DOCKER=podman make ...`), `make`, `openssl`, a Rust toolchain (the cluster is
+created by the tool in `tests/e2e`), [kind] v0.33.0 and [kubectl], for
 example through [Homebrew] on macOS:
 
 ```console
@@ -195,9 +196,11 @@ make demo
 `make demo` runs the `kubectl` commands below, and fails if an outcome differs
 from the one described.
 
-`make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
-`tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
-Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
+`make kind` runs `start` of the cluster tool in `tests/e2e` (see
+[tests/e2e/README.md](./tests/e2e/README.md)) with the policies
+`localdev/mount/e2e.cedar` and the schema `localdev/mount/e2e.cedarschema`;
+`make kind-delete` deletes the cluster. The tool detects a host with cgroup v1
+and then sets the kubelet and containerd up for it.
 
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:
