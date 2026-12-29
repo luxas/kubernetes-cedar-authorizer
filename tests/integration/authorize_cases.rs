@@ -1,0 +1,159 @@
+//! Integration tests: the answers of the real binary at the HTTP boundary, for every case of
+//! `tests/testfiles` (see `testcases::case` for the format; the kind suite in `tests/e2e` runs the same files).
+//!
+//! For each case file the server starts with the policies `<name>.cedar` and the schema the file names, once for
+//! each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The SubjectAccessReview of each case (built
+//! from its `request`) is posted, and the decision must equal the case's decision for that response type: the kind
+//! with the exact reason and evaluation error, or the exact `conditionsChain`; or, for `http_error`, an answer
+//! HTTP 500 with that body.
+
+use std::path::Path;
+
+use crate::support::server;
+use cedar_policy::{PolicySet as CedarPolicySet, Schema, ValidationMode, Validator};
+use kubernetes_cedar_authorizer::cvc5;
+use testcases::case::{case_files, load_files, PolicySet, Request, Run};
+use testcases::sar::{self, Decision};
+
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
+
+/// The number of cases that run in the files (a pending case runs in no suite). A dropped case fails the tests.
+const RUNNING_CASES: usize = 65;
+
+/// The value of `AUTHORIZATION_RESPONSE_TYPE`.
+#[derive(Clone, Copy)]
+enum ResponseType {
+    Cedar,
+    Cel,
+}
+
+impl ResponseType {
+    fn env(self) -> &'static str {
+        match self {
+            ResponseType::Cedar => "cedar",
+            ResponseType::Cel => "cel",
+        }
+    }
+}
+
+fn sets() -> Vec<PolicySet> {
+    let paths = case_files(Path::new(TESTFILES)).unwrap();
+    load_files(&paths).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Posts the SubjectAccessReview of the request and parses the decision: an answer HTTP 500 is `HttpError` with
+/// its body.
+fn ask(server: &server::Server, request: &Request) -> Result<Decision, String> {
+    let review = sar::request(request.spec());
+    let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
+    match code {
+        200 => Ok(Decision::decode_review(&body)?.1),
+        500 => Ok(Decision::HttpError(body)),
+        _ => Err(format!("HTTP {code}: {body}")),
+    }
+}
+
+/// The problem of one case, if any: the decision of the server for the response type must be the case's.
+fn check(server: &server::Server, run: &Run, response_type: ResponseType) -> Option<String> {
+    let want = match response_type {
+        ResponseType::Cedar => &run.cedar,
+        ResponseType::Cel => &run.cel,
+    };
+    match ask(server, &run.request) {
+        Ok(got) if got == *want => None,
+        Ok(got) => Some(format!("expected {want:?}, got {got:?}")),
+        Err(e) => Some(e),
+    }
+}
+
+/// Runs every case of every file and returns how many ran.
+fn run(response_type: ResponseType) -> usize {
+    let mut failures = vec![];
+    let mut ran = 0;
+    for set in sets() {
+        let server = server::Server::start_with(
+            &set.schema_file,
+            &set.policy_file,
+            &[("AUTHORIZATION_RESPONSE_TYPE", response_type.env())],
+        );
+        for (case, run) in set.runnable() {
+            ran += 1;
+            if let Some(problem) = check(&server, run, response_type) {
+                // the user too: a case without one gets a random user
+                failures.push(format!(
+                    "{}/{} (user {}): {problem}",
+                    set.name, case.id, run.request.user
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "failed cases:\n{}",
+        failures.join("\n")
+    );
+    ran
+}
+
+#[test]
+fn cases_with_the_default_response_type() {
+    cvc5::require_cvc5();
+    let ran = run(ResponseType::Cedar);
+    println!("cases run (cedar): {ran}");
+    assert_eq!(ran, RUNNING_CASES);
+}
+
+#[test]
+fn cases_with_the_cel_response_type() {
+    cvc5::require_cvc5();
+    let ran = run(ResponseType::Cel);
+    println!("cases run (cel): {ran}");
+    assert_eq!(ran, RUNNING_CASES);
+}
+
+/// The policies of every case file validate against the schema it names, so that a typo in a policy fails here
+/// rather than making a case pass for the wrong reason.
+#[test]
+fn the_policies_validate_against_their_schemas() {
+    let mut problems = vec![];
+    for set in sets() {
+        let text = std::fs::read_to_string(&set.schema_file).unwrap();
+        let (schema, _) = Schema::from_cedarschema_str(&text).unwrap_or_else(|e| panic!("{e}"));
+        let policies: CedarPolicySet = std::fs::read_to_string(&set.policy_file)
+            .unwrap()
+            .parse()
+            .unwrap_or_else(|e| panic!("{}: {e}", set.name));
+        let result = Validator::new(schema).validate(&policies, ValidationMode::Strict);
+        for e in result.validation_errors() {
+            problems.push(format!("{}: {e}", set.name));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A case that expects HTTP 500 fails on any other answer, and a case that expects a decision fails on HTTP 500.
+#[test]
+fn an_http_error_is_checked_both_ways() {
+    cvc5::require_cvc5();
+    let server = server::Server::start(&[]);
+    let run = |user: &str, want: serde_json::Value| -> Run {
+        serde_json::from_value(serde_json::json!({
+            "request": {"user": user, "verb": "get", "non_resource": {"path": "/openapi/v2"}},
+            "cedar": want,
+        }))
+        .unwrap()
+    };
+    let bad = "system:serviceaccount:foo";
+    let error = serde_json::json!({"http_error": format!(
+        "invalid principal '{bad}': expected format: 'system:serviceaccount:<namespace>:<name>'"
+    )});
+    let decision =
+        serde_json::json!({"no_opinion": {"reason": "no allow policy matched action get"}});
+    for t in [ResponseType::Cedar, ResponseType::Cel] {
+        assert_eq!(check(&server, &run(bad, error.clone()), t), None);
+        let other = serde_json::json!({"http_error": "another body"});
+        assert!(check(&server, &run(bad, other), t).is_some());
+        assert!(check(&server, &run(bad, decision.clone()), t).is_some());
+        assert!(check(&server, &run("someone", error.clone()), t).is_some());
+    }
+}

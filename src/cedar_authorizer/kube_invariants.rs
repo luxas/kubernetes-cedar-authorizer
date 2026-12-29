@@ -188,3 +188,72 @@ pub enum AuthorizationCELConditionEffect {
     Allow,
     Deny,
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use std::sync::Arc;
+
+    /// A residual permit is sent with the effect Allow, a residual forbid with DenyRequest, in both forms.
+    #[test]
+    fn residual_effects() {
+        use cedar_policy_core::extensions::Extensions;
+        use cedar_policy_core::validator::json_schema::Fragment;
+
+        let (fragment, _) = Fragment::from_cedarschema_str(
+            include_str!("../../tests/testfiles/simple.cedarschema"),
+            Extensions::all_available(),
+        )
+        .unwrap();
+        let schema = Arc::new(Schema::new(fragment).unwrap());
+        let policies = PolicySet::from_str(
+            "permit (principal, action, resource);\nforbid (principal, action, resource);",
+            schema,
+        )
+        .unwrap();
+        // the policy set does not keep the order of the policies
+        let mut effects: Vec<_> = residual_policy_set_to_conditions_chain(&policies)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.id, c.effect))
+            .collect();
+        effects.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            effects,
+            [
+                (
+                    "policy0".to_string(),
+                    SubjectAccessReviewConditionEffect::Allow
+                ),
+                (
+                    "policy1".to_string(),
+                    SubjectAccessReviewConditionEffect::DenyRequest
+                ),
+            ]
+        );
+
+        let cel = |id: &str, effect| {
+            AuthorizationCELCondition::new(
+                ast::PolicyID::from_string(id),
+                serde_json::from_value(serde_json::json!("true")).unwrap(),
+                effect,
+            )
+        };
+        let chain = AuthorizationConditions(vec![
+            cel("p", ast::Effect::Permit),
+            cel("f", ast::Effect::Forbid),
+        ])
+        .to_conditions_chain();
+        let effects: Vec<_> = chain.into_iter().map(|c| (c.id, c.effect)).collect();
+        assert_eq!(
+            effects,
+            [
+                ("p".to_string(), SubjectAccessReviewConditionEffect::Allow),
+                (
+                    "f".to_string(),
+                    SubjectAccessReviewConditionEffect::DenyRequest
+                ),
+            ]
+        );
+    }
+}
