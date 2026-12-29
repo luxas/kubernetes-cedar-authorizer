@@ -1,4 +1,4 @@
-schema: ../../demo/e2e.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: rbac-group-get-configmap-allowed
   title: a member of cm-readers can get a configmap

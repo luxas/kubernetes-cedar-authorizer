@@ -99,7 +99,7 @@ permit (
     action == k8s::Action::"watch",
     resource is core::pods
 )
-when { resource has stored.v1.spec && resource.stored.v1.spec.nodeName == principal.nodeName };
+when { resource has stored.v1.spec.nodeName && resource.stored.v1.spec.nodeName == principal.nodeName };
 
 // Allow contour and istio ingress controllers to list and watch secrets, but only if:
 // - The secret allows either all ingresses (through the "*" label value) or the specific ingress controller (through the ingress controller's service account name)
