@@ -217,60 +217,6 @@ cases:
       cedar:
         no_opinion:
           reason: action watch denied by policies [PolicyID("conditional_authorization")]
-- id: demo-configmap-owner-label-create-allowed
-  title: alice creates a configmap labelled owner=e2e-alice
-  status:
-    pending:
-      reason: the CEL translation of hasTag is has(map['key']), which is not valid
-        CEL ("invalid argument to has() macro"), so the API server never allows the
-        create
-      run:
-        request:
-          user: e2e-alice
-          verb: create
-          resource:
-            version: v1
-            resource: configmaps
-            namespace: e2e-ns
-        perform:
-        - body:
-            apiVersion: v1
-            kind: ConfigMap
-            metadata:
-              name: cm-own
-              labels:
-                owner: e2e-alice
-          outcome: allowed
-          cleanup:
-          - verb: delete
-            resource: configmaps
-            namespace: e2e-ns
-            version: v1
-            name: cm-own
-        cel:
-          conditional:
-          - conditions:
-            - id: policy2
-              effect: Allow
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels)
-                ? (''owner'' in object.metadata.labels) : false) ? (object.metadata.labels[''owner'']
-                == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
-                : false)'
-        cedar:
-          conditional:
-          - conditions:
-            - id: policy2
-              effect: Allow
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                permit(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
-                };
 - id: demo-configmap-create
   title: 'README: alice can create a configmap only with her own owner label'
   status:
@@ -283,6 +229,21 @@ cases:
           resource: configmaps
           namespace: e2e-ns
       perform:
+      - name: owner-label-allowed
+        body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cm-own
+            labels:
+              owner: e2e-alice
+        outcome: allowed
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-own
       - name: other-owner-forbidden
         body:
           apiVersion: v1
@@ -306,7 +267,7 @@ cases:
             effect: Allow
             type: k8s.io/authorization-cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.metadata.labels)
-              ? has(object.metadata.labels[''owner'']) : false) ? (object.metadata.labels[''owner'']
+              ? (''owner'' in object.metadata.labels) : false) ? (object.metadata.labels[''owner'']
               == ''e2e-alice'') : false) : false) : false) : false) : false) : false)
               : false)'
       cedar:
