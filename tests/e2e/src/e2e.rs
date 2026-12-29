@@ -348,6 +348,7 @@ mod tests {
                 "node-pods-by-field-selector",
                 "non-resource-paths",
                 "secret-labels-by-label-selector",
+                "selector-on-an-absent-key",
                 "serviceaccount-namespace",
             ]
         );
