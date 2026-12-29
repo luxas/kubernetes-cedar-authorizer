@@ -395,12 +395,13 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     }
 
     // INVARIANT: verb is validated to exist in the schema already.
+    /// The decision for one action, and for a NoOpinion that is not "no allow policy matched" the reason why.
     async fn is_authorized_for_action(
         &self,
         attrs: &Attributes,
         action: &str,
         cedar_ns_name: &Option<Name>,
-    ) -> Result<DetailedDecision, AuthorizerError> {
+    ) -> Result<(DetailedDecision, Option<Reason>), AuthorizerError> {
         let action_capability = self
             .policies
             .schema_ref()
@@ -463,122 +464,143 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
         let untyped_resp = self.policies.tpe(&req, &entities)?;
 
-        Ok(match untyped_resp.decision()? {
-            DetailedDecision::Allow(permitted_policy_ids) => {
-                DetailedDecision::Allow(permitted_policy_ids)
-            }
-            DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid) => {
-                //println!("conditional decision: {condition}");
+        Ok((
+            match untyped_resp.decision()? {
+                DetailedDecision::Allow(permitted_policy_ids) => {
+                    DetailedDecision::Allow(permitted_policy_ids)
+                }
+                DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid) => {
+                    //println!("conditional decision: {condition}");
 
-                // Conditional Authorization is only supported for resource requests.
-                // Thus, fold any non-resource request residual into NoOpinion.
-                let resource_attrs = match &attrs.request_type {
-                    RequestType::Resource(resource_attrs) => resource_attrs,
-                    RequestType::NonResource(_) => return Ok(DetailedDecision::NoOpinion),
-                };
-
-                // Union all the unknown jsonpaths.
-                let unknown_jsonpaths_to_uid = unknown_jsonpaths_to_uid
-                    .into_iter()
-                    .chain(principal_jsonpaths)
-                    .chain(resource_jsonpaths)
-                    .collect();
-
-                // For conditional authorization to be supported, apiGroup, apiVersion, and resource must be exact matches.
-                // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
-                // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
-                if action_capability.supports_conditional_decision(resource_attrs) {
-                    DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
-                } else if action_capability.supports_selectors(resource_attrs) {
-                    let reqenv = cedar_policy::RequestEnv::new(
-                        principal_entity_uid.entity_type().clone().into(),
-                        action_entity_uid.into(),
-                        resource_entity_uid.entity_type().clone().into(),
-                    );
-
-                    // Return the conditions as-is to a not-allowed SubjectAccessReview that did not populate the field selectors or label selectors,
-                    // such that the caller can know what their permissions are through e.g. SelfSubjectAccessReview.
-                    // By design, the condition and unknown_jsonpaths_to_uid are only cloned if this might be a possibility.
-                    // If the selectors are both None; then with 99% probability the response will be a Deny, in which the clones need to
-                    // be returned. (The 1% case is for when the condition is a tautology, e.g. "<residual> == <residual>").
-                    /*let conditional_response_contents_if_not_authorized = match &attrs.request_type {
-                        RequestType::Resource(resource_attrs) => {
-                            if resource_attrs.field_selector.is_none() && resource_attrs.label_selector.is_none() {
-                                Some((condition.clone(), unknown_jsonpaths_to_uid.clone()))
-                            } else {
-                                None
-                            }
+                    // Conditional Authorization is only supported for resource requests.
+                    // Thus, fold any non-resource request residual into NoOpinion.
+                    let resource_attrs = match &attrs.request_type {
+                        RequestType::Resource(resource_attrs) => resource_attrs,
+                        RequestType::NonResource(_) => {
+                            return Ok((
+                                DetailedDecision::NoOpinion,
+                                Some(Reason::conditions_not_supported(
+                                    action,
+                                    "a non-resource request",
+                                )),
+                            ))
                         }
-                        _ => None,
-                    };*/
+                    };
 
-                    match self
-                        .symcc_evaluator
-                        .selector_conditions_are_authorized(
-                            attrs,
-                            &reqenv,
-                            condition,
-                            unknown_jsonpaths_to_uid,
-                            &resource_attrs.api_version,
-                            namespace_scoped.unwrap_or(true),
-                        )
-                        .await?
-                    {
-                        // TODO: Fill in these, although we don't know exactly which allow policy fired.
-                        // I guess we need an enum of e.g. "All" and "Some"
-                        true => DetailedDecision::Allow(Vec::from([ast::PolicyID::from_string(
-                            "conditional_authorization",
-                        )])),
-                        // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
-                        // We would need to split SymCC execution into two parts through the following equalities:
-                        // objectSelected(o) => isAuthorized(o)
-                        // objectSelected(o) => (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // !objectSelected(o) || (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
-                        // (!objectSelected(o) || !(deny1 || deny2 || ...)) && (!objectSelected(o) || (allow1 || allow2 || ...))
-                        // (objectSelected(o) => !(deny1 || deny2 || ...)) && (objectSelected(o) => (allow1 || allow2 || ...))
-                        false => {
-                            // Returning the conditional response is sound to do as long as the Cedar authorizer only can return NoOpinion responses
-                            // (as a conditional response is basically a NoOpinion with some extra data). However, some care might need to be taken
-                            // on the Kubernetes side to be able to include the conditions in the SAR reason.
-                            // If Cedar can start returning "actual" Deny responses in the future, then this would need to be changed.
-                            // Most likely, we'd make it valid to return a Deny response with conditions (that are added to the SAR reason).
-                            // In that case, there would need to be three SymCC executions, by splitting isAuthorized(o) into three (not two as above) parts:
-                            // objectSelected(o) => isAuthorized(o)
-                            // objectSelected(o) => (
-                            //   !(deny_shortcircuit1 || deny_shortcircuit2 || ...) &&
-                            //   !(deny_noopinion1 || deny_noopinion2 || ...) &&
-                            //   (allow1 || allow2 || ...)
-                            // )
-                            // (objectSelected(o) => !(deny_shortcircuit1 || deny_shortcircuit2 || ...)) &&
-                            // (objectSelected(o) => !(deny_noopinion1 || deny_noopinion2 || ...)) &&
-                            // (objectSelected(o) => (allow1 || allow2 || ...))
-                            //
-                            // If the first SymCC execution is false => Deny with reason "At least one of deny1_shortcircuit, ..., or denyN_shortcircuit denied the request with short-circuiting"
-                            // If the second SymCC execution is false => NoOpinion with reason "At least one of deny1_noopinion, ..., or denyN_noopinion denied the request"
-                            // If the third SymCC execution is false => NoOpinion with reason "no allow policy matched the request"
-                            // If the third SymCC execution is true => Allow with reason "At least one of allow1, ..., or allowN allowed the request"
-                            // One needs to do some performance benchmarking to see how costly this added precision is.
-                            //
-                            // TODO: Add an end to end test for this.
-                            /*if let Some((condition, unknown_jsonpaths_to_uid)) = conditional_response_contents_if_not_authorized {
-                                DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
-                            } else*/
-                            {
-                                DetailedDecision::Deny(Vec::from([ast::PolicyID::from_string(
+                    // Union all the unknown jsonpaths.
+                    let unknown_jsonpaths_to_uid = unknown_jsonpaths_to_uid
+                        .into_iter()
+                        .chain(principal_jsonpaths)
+                        .chain(resource_jsonpaths)
+                        .collect();
+
+                    // For conditional authorization to be supported, apiGroup, apiVersion, and resource must be exact matches.
+                    // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
+                    // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
+                    if action_capability.supports_conditional_decision(resource_attrs) {
+                        DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
+                    } else if action_capability.supports_selectors(resource_attrs) {
+                        let reqenv = cedar_policy::RequestEnv::new(
+                            principal_entity_uid.entity_type().clone().into(),
+                            action_entity_uid.into(),
+                            resource_entity_uid.entity_type().clone().into(),
+                        );
+
+                        // Return the conditions as-is to a not-allowed SubjectAccessReview that did not populate the field selectors or label selectors,
+                        // such that the caller can know what their permissions are through e.g. SelfSubjectAccessReview.
+                        // By design, the condition and unknown_jsonpaths_to_uid are only cloned if this might be a possibility.
+                        // If the selectors are both None; then with 99% probability the response will be a Deny, in which the clones need to
+                        // be returned. (The 1% case is for when the condition is a tautology, e.g. "<residual> == <residual>").
+                        /*let conditional_response_contents_if_not_authorized = match &attrs.request_type {
+                            RequestType::Resource(resource_attrs) => {
+                                if resource_attrs.field_selector.is_none() && resource_attrs.label_selector.is_none() {
+                                    Some((condition.clone(), unknown_jsonpaths_to_uid.clone()))
+                                } else {
+                                    None
+                                }
+                            }
+                            _ => None,
+                        };*/
+
+                        match self
+                            .symcc_evaluator
+                            .selector_conditions_are_authorized(
+                                attrs,
+                                &reqenv,
+                                condition,
+                                unknown_jsonpaths_to_uid,
+                                &resource_attrs.api_version,
+                                namespace_scoped.unwrap_or(true),
+                            )
+                            .await?
+                        {
+                            // TODO: Fill in these, although we don't know exactly which allow policy fired.
+                            // I guess we need an enum of e.g. "All" and "Some"
+                            true => {
+                                DetailedDecision::Allow(Vec::from([ast::PolicyID::from_string(
                                     "conditional_authorization",
                                 )]))
                             }
+                            // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
+                            // We would need to split SymCC execution into two parts through the following equalities:
+                            // objectSelected(o) => isAuthorized(o)
+                            // objectSelected(o) => (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
+                            // !objectSelected(o) || (!(deny1 || deny2 || ...) && (allow1 || allow2 || ...))
+                            // (!objectSelected(o) || !(deny1 || deny2 || ...)) && (!objectSelected(o) || (allow1 || allow2 || ...))
+                            // (objectSelected(o) => !(deny1 || deny2 || ...)) && (objectSelected(o) => (allow1 || allow2 || ...))
+                            false => {
+                                // Returning the conditional response is sound to do as long as the Cedar authorizer only can return NoOpinion responses
+                                // (as a conditional response is basically a NoOpinion with some extra data). However, some care might need to be taken
+                                // on the Kubernetes side to be able to include the conditions in the SAR reason.
+                                // If Cedar can start returning "actual" Deny responses in the future, then this would need to be changed.
+                                // Most likely, we'd make it valid to return a Deny response with conditions (that are added to the SAR reason).
+                                // In that case, there would need to be three SymCC executions, by splitting isAuthorized(o) into three (not two as above) parts:
+                                // objectSelected(o) => isAuthorized(o)
+                                // objectSelected(o) => (
+                                //   !(deny_shortcircuit1 || deny_shortcircuit2 || ...) &&
+                                //   !(deny_noopinion1 || deny_noopinion2 || ...) &&
+                                //   (allow1 || allow2 || ...)
+                                // )
+                                // (objectSelected(o) => !(deny_shortcircuit1 || deny_shortcircuit2 || ...)) &&
+                                // (objectSelected(o) => !(deny_noopinion1 || deny_noopinion2 || ...)) &&
+                                // (objectSelected(o) => (allow1 || allow2 || ...))
+                                //
+                                // If the first SymCC execution is false => Deny with reason "At least one of deny1_shortcircuit, ..., or denyN_shortcircuit denied the request with short-circuiting"
+                                // If the second SymCC execution is false => NoOpinion with reason "At least one of deny1_noopinion, ..., or denyN_noopinion denied the request"
+                                // If the third SymCC execution is false => NoOpinion with reason "no allow policy matched the request"
+                                // If the third SymCC execution is true => Allow with reason "At least one of allow1, ..., or allowN allowed the request"
+                                // One needs to do some performance benchmarking to see how costly this added precision is.
+                                //
+                                // TODO: Add an end to end test for this.
+                                /*if let Some((condition, unknown_jsonpaths_to_uid)) = conditional_response_contents_if_not_authorized {
+                                    DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
+                                } else*/
+                                {
+                                    // NoOpinion, as a forbid is: no policy id is known, so none is named
+                                    return Ok((
+                                        DetailedDecision::NoOpinion,
+                                        Some(Reason::selectors_not_authorized(action)),
+                                    ));
+                                }
+                            }
                         }
+                    } else {
+                        return Ok((
+                        DetailedDecision::NoOpinion,
+                        Some(Reason::conditions_not_supported(
+                            action,
+                            "a request without an exact group, version and resource, or selectors",
+                        )),
+                    ));
                     }
-                } else {
-                    DetailedDecision::NoOpinion
                 }
-            }
-            DetailedDecision::Deny(forbidden_policy_ids) => {
-                DetailedDecision::Deny(forbidden_policy_ids)
-            }
-            DetailedDecision::NoOpinion => DetailedDecision::NoOpinion,
-        })
+                DetailedDecision::Deny(forbidden_policy_ids) => {
+                    DetailedDecision::Deny(forbidden_policy_ids)
+                }
+                DetailedDecision::NoOpinion => DetailedDecision::NoOpinion,
+            },
+            None,
+        ))
     }
 }
 
@@ -631,7 +653,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 // TODO: Check the * action first, then others.
                 // Deliberately shadow the action_str and action_schemadef variables so they aren't accidentally used.
                 for (action_str, _) in cedar_ns.actions.iter() {
-                    let resp = self
+                    let (resp, reason) = self
                         .is_authorized_for_action(&attrs, action_str.as_str(), cedar_ns_name)
                         .await?;
                     // TODO: Propagate errors?
@@ -647,19 +669,25 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                         }
                         DetailedDecision::Deny(forbidden_policy_ids) => {
                             return Ok(Response::no_opinion().with_errors(errors).with_reason(
-                                Reason::denied_by_policies(action_str, &forbidden_policy_ids),
+                                Reason::no_allow_or_forbid_matched(
+                                    action_str,
+                                    &forbidden_policy_ids,
+                                ),
                             ))
                         }
                         // TODO: Add as reason that a specific action is not unconditionally allowed.
                         DetailedDecision::NoOpinion => {
-                            return Ok(Response::no_opinion()
-                                .with_errors(errors)
-                                .with_reason(Reason::no_allow_policy_match(action_str)))
+                            return Ok(Response::no_opinion().with_errors(errors).with_reason(
+                                reason.unwrap_or_else(|| Reason::no_allow_policy_match(action_str)),
+                            ))
                         }
                     }
                 }
-                // TODO: Add all policies that allowed the action as reason?
-                Ok(Response::allow().with_errors(errors))
+                let mut allowed_ids: Vec<_> = allowed_ids.into_iter().collect();
+                allowed_ids.sort_by_key(|id| id.to_string());
+                Ok(Response::allow()
+                    .with_errors(errors)
+                    .with_reason(Reason::allowed_by_policies("*", &allowed_ids)))
             }
             // Semantics:
             // - If there are any true denies, deny.
@@ -676,10 +704,10 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
             // - Otherwise (only false denies and allows, or none), no opinion.
             // TODO: Maybe we want still to fold here too?
             _ => {
-                match self
+                let (resp, reason) = self
                     .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
-                    .await?
-                {
+                    .await?;
+                match resp {
                     // TODO: Propagate errors
                     DetailedDecision::Allow(permitted_policy_ids) => Ok(Response::allow()
                         .with_reason(Reason::allowed_by_policies(
@@ -687,7 +715,7 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                             &permitted_policy_ids,
                         ))),
                     DetailedDecision::Deny(forbidden_policy_ids) => Ok(Response::no_opinion()
-                        .with_reason(Reason::denied_by_policies(
+                        .with_reason(Reason::no_allow_or_forbid_matched(
                             &action_str,
                             &forbidden_policy_ids,
                         ))),
@@ -698,8 +726,9 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                         conditional_policies,
                         unknown_jsonpaths_to_uid,
                     )),
-                    DetailedDecision::NoOpinion => Ok(Response::no_opinion()
-                        .with_reason(Reason::no_allow_policy_match(&action_str))),
+                    DetailedDecision::NoOpinion => Ok(Response::no_opinion().with_reason(
+                        reason.unwrap_or_else(|| Reason::no_allow_policy_match(&action_str)),
+                    )),
                 }
             }
         }
