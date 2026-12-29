@@ -1,0 +1,502 @@
+schema: ../../demo/e2e.cedarschema
+cases:
+- id: rbac-group-get-configmap-allowed
+  title: a member of cm-readers can get a configmap
+  status:
+    run:
+      request:
+        user: e2e-reader
+        groups:
+        - cm-readers
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-a
+      perform:
+      - outcome: allowed
+        setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-a
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-a
+      cel:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: rbac-group-get-secret-forbidden
+  title: a member of cm-readers cannot get a secret
+  status:
+    run:
+      request:
+        user: e2e-reader2
+        groups:
+        - cm-readers
+        verb: get
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+          name: s-r
+      perform:
+      - outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action get
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: rbac-non-member-get-forbidden
+  title: a user outside cm-readers cannot get a configmap
+  status:
+    run:
+      request:
+        user: e2e-stranger
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-b
+      perform:
+      - outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action get
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: rbac-group-list-allowed
+  title: a member of cm-readers can list configmaps
+  status:
+    run:
+      request:
+        user: e2e-reader3
+        groups:
+        - cm-readers
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      perform:
+      - outcome: allowed
+      cel:
+        allow:
+          reason: action list allowed by policies [PolicyID("policy0")]
+      cedar:
+        allow:
+          reason: action list allowed by policies [PolicyID("policy0")]
+- id: rbac-group-create-forbidden
+  title: a member of cm-readers cannot create a configmap
+  status:
+    run:
+      request:
+        user: e2e-reader4
+        groups:
+        - cm-readers
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      perform:
+      - body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cm-c
+        outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action create
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
+- id: rbac-prefix-user-get-allowed
+  title: 'prefix matching: e2e-ci-bot can get a configmap'
+  status:
+    run:
+      request:
+        user: e2e-ci-bot
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-d
+      perform:
+      - outcome: allowed
+        setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-d
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-d
+      cel:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
+- id: rbac-prefix-other-user-get-forbidden
+  title: 'prefix matching: e2e-dev-bot cannot get a configmap'
+  status:
+    run:
+      request:
+        user: e2e-dev-bot
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-e
+      perform:
+      - outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action get
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: rbac-subresource-token-create-allowed
+  title: 'subresource: the token requester can create a service account token'
+  status:
+    pending:
+      reason: the core drops the subresource of a SubjectAccessReview and answers
+        this as a create on serviceaccounts, which the policy on core::serviceaccounts_token
+        does not match (no opinion)
+      run:
+        request:
+          user: e2e-token-requester
+          verb: create
+          resource:
+            version: v1
+            resource: serviceaccounts
+            namespace: e2e-ns
+            name: e2e-sa
+            subresource: token
+        perform:
+        - body:
+            apiVersion: authentication.k8s.io/v1
+            kind: TokenRequest
+            spec:
+              audiences:
+              - e2e
+          outcome: allowed
+          setup:
+          - verb: create
+            resource: serviceaccounts
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ServiceAccount
+              metadata:
+                name: e2e-sa
+          cleanup:
+          - verb: delete
+            resource: serviceaccounts
+            namespace: e2e-ns
+            version: v1
+            name: e2e-sa
+        cel:
+          allow: {}
+        cedar:
+          allow: {}
+- id: rbac-subresource-other-user-forbidden
+  title: 'subresource: another user cannot create a service account token'
+  status:
+    pending:
+      reason: 'vacuous without rbac-subresource-token-create-allowed: it would pass
+        with no policy at all'
+      run:
+        request:
+          user: e2e-token-requester2
+          verb: create
+          resource:
+            version: v1
+            resource: serviceaccounts
+            namespace: e2e-ns
+            name: e2e-sa2
+            subresource: token
+        perform:
+        - body:
+            apiVersion: authentication.k8s.io/v1
+            kind: TokenRequest
+            spec:
+              audiences:
+              - e2e
+          outcome: forbidden
+          setup:
+          - verb: create
+            resource: serviceaccounts
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ServiceAccount
+              metadata:
+                name: e2e-sa2
+          cleanup:
+          - verb: delete
+            resource: serviceaccounts
+            namespace: e2e-ns
+            version: v1
+            name: e2e-sa2
+        cel:
+          no_opinion: {}
+        cedar:
+          no_opinion: {}
+- id: rbac-forbid-is-no-opinion-rbac-grant-allows
+  title: a forbid that matches is NoOpinion, so an RBAC role that grants the same
+    get allows it
+  status:
+    run:
+      request:
+        user: e2e-denied
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-f
+      perform:
+      - outcome: allowed
+        setup:
+        - verb: create
+          resource: roles
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
+          body:
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: rbac-fc2
+            rules:
+            - apiGroups:
+              - ''
+              resources:
+              - configmaps
+              verbs:
+              - get
+        - verb: create
+          resource: rolebindings
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
+          body:
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: rbac-fc2
+            roleRef:
+              apiGroup: rbac.authorization.k8s.io
+              kind: Role
+              name: rbac-fc2
+            subjects:
+            - apiGroup: rbac.authorization.k8s.io
+              kind: User
+              name: e2e-denied
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-f
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-f
+        - verb: delete
+          resource: rolebindings
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
+          name: rbac-fc2
+        - verb: delete
+          resource: roles
+          namespace: e2e-ns
+          group: rbac.authorization.k8s.io
+          version: v1
+          name: rbac-fc2
+      cel:
+        no_opinion:
+          reason: action get denied by policies [PolicyID("policy3")]
+      cedar:
+        no_opinion:
+          reason: action get denied by policies [PolicyID("policy3")]
+      on_kind:
+        allow:
+          reason: 'RBAC: allowed by RoleBinding "rbac-fc2/e2e-ns" of Role "rbac-fc2"
+            to User "e2e-denied"'
+- id: rbac-delete-group-allowed
+  title: a member of cm-deleters can delete a configmap
+  status:
+    run:
+      request:
+        user: e2e-deleter
+        groups:
+        - cm-deleters
+        verb: delete
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-h
+      perform:
+      - outcome: allowed
+        setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-h
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-h
+      cel:
+        allow:
+          reason: action delete allowed by policies [PolicyID("policy4")]
+      cedar:
+        allow:
+          reason: action delete allowed by policies [PolicyID("policy4")]
+- id: rbac-delete-non-member-forbidden
+  title: a user outside cm-deleters cannot delete a configmap
+  status:
+    run:
+      request:
+        user: e2e-deleter2
+        verb: delete
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-i
+      perform:
+      - outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action delete
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action delete
+- id: rbac-uid-and-extra-get-configmap-allowed
+  title: a user with the uid e2e-uid-1 and the extra value example.org/team e2e can get a configmap; the kind suite
+    impersonates the uid and the extra value
+  status:
+    run:
+      request:
+        user: e2e-extra
+        uid: e2e-uid-1
+        extra:
+          example.org/team:
+          - e2e
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-x
+      perform:
+      - outcome: allowed
+        setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-x
+        cleanup:
+        - verb: delete
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          name: cm-x
+      cel:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy5")]
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy5")]
+- id: rbac-uid-and-extra-other-uid-forbidden
+  title: the same user and extra value with another uid cannot get the configmap
+  status:
+    run:
+      request:
+        user: e2e-extra
+        uid: e2e-uid-2
+        extra:
+          example.org/team:
+          - e2e
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-x
+      perform:
+      - outcome: forbidden
+      cel:
+        no_opinion:
+          reason: no allow policy matched action get
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: rbac-unknown-verb-is-an-http-error
+  title: a verb that the schema does not have (gett) is answered with HTTP 500
+  status:
+    run:
+      request:
+        user: e2e-reader
+        groups:
+        - cm-readers
+        verb: gett
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cel:
+        http_error: verb gett is not supported
+      cedar:
+        http_error: verb gett is not supported
