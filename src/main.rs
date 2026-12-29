@@ -232,6 +232,8 @@ async fn authorize_handler(
                 (
                     uid.clone(),
                     match jsonpath.as_str() {
+                        // the metadata of the namespace, in the CEL environment of the API server
+                        "resource.namespaceMetadata" => "namespaceObject.metadata".to_string(),
                         "resource.namespace.metadata" => "namespaceObject.metadata".to_string(),
                         "resource.namespace" => "namespaceObject".to_string(),
                         "resource.request.metadata" => "object.metadata".to_string(),
