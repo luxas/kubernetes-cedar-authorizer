@@ -189,3 +189,11 @@ permit (
     resource is core::configmaps
 )
 when { principal.username == "star-writer" && resource.namespace == "star" && resource has stored.v1.data && resource.stored.v1.data.hasTag("team") };
+
+// scheduledwatch may watch the pods that are scheduled: the ones that have a node name (cases scheduledwatch-*).
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"watch",
+    resource is core::pods
+)
+when { principal.username == "scheduledwatch" && resource has stored.v1.spec.nodeName };
