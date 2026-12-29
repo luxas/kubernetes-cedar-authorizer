@@ -1,14 +1,14 @@
 [package]
 name = "e2e"
 version = "0.1.0"
-edition = "2021"
-rust-version = "1.89"
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 description = "Starts and stops the kind cluster of `make kind` (see README.md)"
 
 [dependencies]
-anyhow = "1.0.98"
+anyhow = { workspace = true }
 clap = { version = "4.5", features = ["derive", "env"] }
 rcgen = "0.13"
-serde_json = "1.0.140"
-tokio = { version = "1.46.1", features = ["macros", "process", "rt", "time"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt", "time"] }
