@@ -1,0 +1,158 @@
+schema: ../../demo/e2e.cedarschema
+cases:
+- id: cond-update-configmap-request-object
+  title: a writer can update a configmap when the object of the request, not the stored one, has data team equal to the user
+    name
+  status:
+    pending:
+      reason: the CEL translation of hasTag is has(map['key']), which is not valid CEL ("invalid argument to has() macro"),
+        so the API server refuses the request whatever the object says
+      run:
+        request:
+          user: e2e-w11
+          groups:
+          - writers
+          verb: update
+          resource:
+            version: v1
+            resource: configmaps
+            namespace: e2e-ns
+            name: cm-11
+        cedar:
+          conditional:
+          - conditions:
+            - id: policy0
+              effect: Allow
+              type: cedarpolicy.com/authorization-cedar
+              condition: |-
+                permit(
+                  principal,
+                  action,
+                  resource
+                ) when {
+                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w11"))))
+                };
+        cel:
+          conditional:
+          - conditions:
+            - id: policy0
+              effect: Allow
+              type: k8s.io/authorization-cel
+              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) :
+                false) ? (object.data[''team''] == ''e2e-w11'') : false) : false) : false) : false) : false) : false) : false)'
+        allowed:
+        - name: request-team-allowed
+          setup:
+          - verb: create
+            resource: configmaps
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cm-11
+              data:
+                team: other
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-11
+            data:
+              team: e2e-w11
+        denied:
+        - name: stored-team-only-forbidden
+          setup:
+          - verb: create
+            resource: configmaps
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cm-11
+              data:
+                team: e2e-w11
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-11
+            data:
+              team: other
+- id: cond-patch-configmap-request-object
+  title: a writer can patch a configmap when the object after the patch, not the stored one, has data team equal to the user
+    name
+  status:
+    pending:
+      reason: the CEL translation of hasTag is has(map['key']), which is not valid CEL ("invalid argument to has() macro"),
+        so the API server refuses the request whatever the object says
+      run:
+        request:
+          user: e2e-w12
+          groups:
+          - writers
+          verb: patch
+          resource:
+            version: v1
+            resource: configmaps
+            namespace: e2e-ns
+            name: cm-12
+        cedar:
+          conditional:
+          - conditions:
+            - id: policy0
+              effect: Allow
+              type: cedarpolicy.com/authorization-cedar
+              condition: |-
+                permit(
+                  principal,
+                  action,
+                  resource
+                ) when {
+                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w12"))))
+                };
+        cel:
+          conditional:
+          - conditions:
+            - id: policy0
+              effect: Allow
+              type: k8s.io/authorization-cel
+              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) :
+                false) ? (object.data[''team''] == ''e2e-w12'') : false) : false) : false) : false) : false) : false) : false)'
+        allowed:
+        - name: patched-team-allowed
+          setup:
+          - verb: create
+            resource: configmaps
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cm-12
+              data:
+                team: other
+          body:
+            data:
+              team: e2e-w12
+        denied:
+        - name: stored-team-only-forbidden
+          setup:
+          - verb: create
+            resource: configmaps
+            namespace: e2e-ns
+            version: v1
+            body:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: cm-12
+              data:
+                team: e2e-w12
+          body:
+            data:
+              team: other

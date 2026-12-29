@@ -1,0 +1,66 @@
+schema: simple.cedarschema
+cases:
+- id: singleitemwatch-can-watch-pod-bar-in-the-foo-namespace
+  title: singleitemwatch can watch pod bar in the foo namespace
+  status:
+    run:
+      request:
+        user: singleitemwatch
+        verb: watch
+        resource:
+          version: '*'
+          resource: pods
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - foo
+          - key: metadata.name
+            operator: In
+            values:
+            - bar
+      cedar:
+        allow:
+          reason: action watch allowed by policies [PolicyID("policy0")]
+- id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t
+  title: singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb
+  status:
+    run:
+      request:
+        user: singleitemwatch
+        verb: get
+        resource:
+          version: '*'
+          resource: pods
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - foo
+          - key: metadata.name
+            operator: In
+            values:
+            - bar
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: a-field-selector-name-that-conflicts-with-the-name-is-an-http-error
+  title: a field selector on metadata.name that differs from the name of the request is answered with HTTP 500
+  status:
+    run:
+      request:
+        user: singleitemwatch
+        verb: watch
+        resource:
+          version: v1
+          resource: pods
+          namespace: foo
+          name: other
+          field_selector:
+          - key: metadata.name
+            operator: In
+            values:
+            - bar
+      cedar:
+        http_error: 'invalid field selector requirement: if metadata.name is specified both on the SubjectAccessReview spec
+          (other) and in the field selector (bar), they must match'
