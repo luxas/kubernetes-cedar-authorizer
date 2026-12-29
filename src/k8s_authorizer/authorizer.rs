@@ -49,8 +49,35 @@ impl Reason {
     pub fn allowed_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
         format!("action {action} allowed by policies {policy_ids:?}").into()
     }
-    pub fn denied_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
-        format!("action {action} denied by policies {policy_ids:?}").into()
+    /// A forbid matched outright. That is NoOpinion, not Deny: the policies did not allow the request, and the
+    /// authorizers after this one decide.
+    pub fn no_allow_or_forbid_matched(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
+        format!(
+            "action {action}: no allow policy matched, or a forbid policy matched (forbid policies {policy_ids:?})"
+        )
+        .into()
+    }
+    /// The selector check of a list, watch or deletecollection failed: the selectors also select objects that the
+    /// policies do not allow. That is NoOpinion; no forbid policy is known to have matched.
+    pub fn selectors_not_authorized(action: &str) -> Self {
+        format!("action {action}: the selectors also select objects that the policies do not allow")
+            .into()
+    }
+    /// The answer depends on conditions that this request cannot carry, so it is NoOpinion. Where forbid policies
+    /// are among the conditions, the reason names them: they are why the request is not allowed.
+    pub fn conditions_not_supported(
+        action: &str,
+        request: &str,
+        forbid_policy_ids: &[ast::PolicyID],
+    ) -> Self {
+        if forbid_policy_ids.is_empty() {
+            format!("action {action}: the answer depends on conditions, which {request} cannot carry")
+        } else {
+            format!(
+                "action {action}: a forbid policy matches on conditions (forbid policies {forbid_policy_ids:?}), which {request} cannot carry"
+            )
+        }
+        .into()
     }
     pub fn no_allow_policy_match(action: &str) -> Self {
         format!("no allow policy matched action {action}").into()

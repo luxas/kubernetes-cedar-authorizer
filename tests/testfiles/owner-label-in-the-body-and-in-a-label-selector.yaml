@@ -92,7 +92,7 @@ cases:
           namespace: e2e-ns
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       denied:
       - {}
 - id: demo-configmap-list-other-label-selector-forbidden
@@ -113,6 +113,6 @@ cases:
             - bob
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       denied:
       - {}
