@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: singleitemwatch-can-watch-pod-bar-in-the-foo-namespace
   title: singleitemwatch can watch pod bar in the foo namespace

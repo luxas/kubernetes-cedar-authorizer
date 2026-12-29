@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: node-agent-cannot-constrained-impersonate-another-node
   title: the node-agent-foo service account cannot constrained impersonate a node that its extra value authentication.kubernetes.io/node-name

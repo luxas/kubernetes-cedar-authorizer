@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: a-node-can-only-get-its-own-node-object
   title: a node can only get its own node object

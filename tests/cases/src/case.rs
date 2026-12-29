@@ -30,7 +30,14 @@ use crate::sar::Decision;
 struct CaseFile {
     /// The schema of the policies, a path relative to the case file.
     schema: PathBuf,
+    /// Absent: true. False keeps the file out of the kind suite.
+    #[serde(default = "yes")]
+    kind_e2e: bool,
     cases: Vec<Case>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -451,6 +458,8 @@ pub struct PolicySet {
     pub name: String,
     pub policy_file: PathBuf,
     pub schema_file: PathBuf,
+    /// Whether the kind suite runs the file (`kind_e2e`, default true).
+    pub kind_e2e: bool,
     pub cases: Vec<Case>,
 }
 
@@ -506,6 +515,7 @@ pub fn load_files(paths: &[PathBuf]) -> Result<Vec<PolicySet>, String> {
             name: path.file_stem().unwrap().to_string_lossy().into_owned(),
             policy_file,
             schema_file,
+            kind_e2e: file.kind_e2e,
             cases: file.cases,
         });
     }

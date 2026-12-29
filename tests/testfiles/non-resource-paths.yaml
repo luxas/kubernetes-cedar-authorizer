@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: anonymous-user-can-get-openapi-v2
   title: anonymous user can get openapi v2
