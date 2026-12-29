@@ -28,6 +28,9 @@ cases:
         - {verb: create, version: v1, resource: configmaps, namespace: e2e-ns, body: {metadata: {name: c}}}
 ```
 
+A file with `kind_e2e: false` (default true) does not run on kind; the files of the cases that came from the
+unit test `test_is_authorized` have it.
+
 A case has an `id`, a `title` and a `status`: `run`, or `pending` with a `reason` (what the core does instead) and the
 `run` the case will do once it is live. A pending case runs in no suite.
 

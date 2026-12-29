@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: lucas-can-get-pods-in-the-notinstorage-namespace
   title: lucas can get pods in the notinstorage namespace

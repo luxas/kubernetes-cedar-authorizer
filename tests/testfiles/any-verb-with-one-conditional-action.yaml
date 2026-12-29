@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: star-writer-any-verb-on-configmaps-with-one-conditional-action
   title: star-writer may do every action on configmaps in the namespace star, update only on a condition; a request with the

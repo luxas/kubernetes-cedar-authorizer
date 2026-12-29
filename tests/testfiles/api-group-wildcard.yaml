@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e: false
 cases:
 - id: user-should-not-be-able-to-get-resource-foo-across-all-api-g
   title: user should not be able to get resource foo across all API groups when resource.apiGroup='*'
