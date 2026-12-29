@@ -11,7 +11,14 @@ cargo test --locked --all-targets
 ```
 
 The cargo workspace at the root also holds the kind cluster tool in `tests/e2e` (see
-[tests/e2e/README.md](./tests/e2e/README.md)), so these commands cover it too.
+[tests/e2e/README.md](./tests/e2e/README.md)) and the case files' package `testcases` in `tests/cases`, so these
+commands cover them too.
+
+The integration tests under `tests/integration` start the real binary over TLS:
+`authorize_cases.rs` sends the SubjectAccessReview of every case in `tests/testfiles` (see
+[tests/testfiles/README.md](./tests/testfiles/README.md)) once for each response type and checks the decisions, and
+checks that the policies of each case file validate against its schema; `http_contract.rs` checks the probes and the
+request and response shape.
 
 The golden files under `src/schema/testfiles` and `src/cedar_authorizer/kube_invariants/testfiles`
 are only checked. To regenerate them after an intended change, run the tests with `UPDATE_GOLDEN=1`.
