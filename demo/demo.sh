@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs the README demo against the kind cluster made by `make kind` and checks the outcomes.
-# Each kubectl call is timed, because the webhook has a 3 second timeout (apiserver-authz-config-with-webhook.yaml).
+# Each kubectl call is timed, because the webhook has a 10 second timeout (tests/e2e/src/cluster.rs).
 set -uo pipefail
 
-CTX="kind-${KIND_CLUSTER:-kubernetes-cedar-authorizer}"
-KUBECTL=(kubectl --context "${CTX}")
+# The credentials that `make kind` wrote; run this from the root of the repository.
+KUBECTL=(kubectl --kubeconfig ".e2e/${KIND_CLUSTER:-kubernetes-cedar-authorizer}/kubeconfig.yaml")
 failures=0
 
 # run <description> <expect: ok|fail> <pattern the output must match, or -> <command...>

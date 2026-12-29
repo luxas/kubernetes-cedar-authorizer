@@ -148,7 +148,8 @@ A couple of critical features of Cedar are:
 ## Quickstart
 
 You need `docker` (or a CLI-compatible alternative, activate with e.g.
-`DOCKER=podman make ...`), `make`, `openssl`, [kind] v0.33.0 and [kubectl], for
+`DOCKER=podman make ...`), `make`, a Rust toolchain (the cluster is created by
+the tool in `tests/e2e`), [kind] v0.33.0 and [kubectl], for
 example through [Homebrew] on macOS:
 
 ```console
@@ -192,16 +193,25 @@ make kind
 make demo
 ```
 
-`make demo` runs the `kubectl` commands below, and fails if an outcome differs
-from the one described.
+`make demo` runs `demo/demo.sh`, which sends the `kubectl` commands below, and
+fails if an outcome differs from the one described.
 
-`make kind` detects a host with cgroup v1 (`stat -fc %T /sys/fs/cgroup` prints
-`tmpfs`) and then enables the cgroup v1 settings in `localdev/kind.yaml`.
-Override the detection with `CGROUP_V1=1` or `CGROUP_V1=`.
+`make kind` runs `start` of the cluster tool in `tests/e2e` (see
+[tests/e2e/README.md](./tests/e2e/README.md)) with the policies
+`demo/e2e.cedar` and the schema `demo/e2e.cedarschema`; `make kind-delete`
+deletes the cluster. Run `make kind` again after a change: it reuses the
+cluster and restarts the webhook only when its image, policies or schema
+changed. kind writes the credentials of the cluster to
+`.e2e/kubernetes-cedar-authorizer/kubeconfig.yaml`, not to `~/.kube/config`;
+`./kubectl.sh get pods -A` runs kubectl with it (`CLUSTER=<name>` for another
+cluster that the tool made). When the docker daemon uses cgroup v1,
+the tool sets the kubelet and containerd up for it.
 
 For a quick demo using the provided schema and policy, you can also run the
 commands by hand:
 ```bash
+export KUBECONFIG=$PWD/.e2e/kubernetes-cedar-authorizer/kubeconfig.yaml
+
 # Create a SelfSubjectAccessReview checking if alice can create a secret
 kubectl create --as alice -f - -o yaml << EOF
 apiVersion: authorization.k8s.io/v1
