@@ -63,10 +63,12 @@ cases:
         namespace: supersecret
       cel:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
 - id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
   title: serviceaccount can create pods in its own namespace, if the namespace has
     the label
