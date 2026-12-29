@@ -190,7 +190,16 @@ impl TryFrom<SubjectAccessReview> for Attributes {
                     verb: verb.clone(),
                     request_type: RequestType::Resource(ResourceAttributes {
                         namespace: resource_attrs.namespace.unwrap_or_default().parse()?,
-                        resource: resource_attrs.resource.unwrap_or_default().parse()?,
+                        // The subresource is a separate field of the SubjectAccessReview; CombinedResource
+                        // parses "resource/subresource".
+                        resource: match resource_attrs.subresource.unwrap_or_default().as_str() {
+                            "" => resource_attrs.resource.unwrap_or_default().parse()?,
+                            subresource => format!(
+                                "{}/{subresource}",
+                                resource_attrs.resource.unwrap_or_default()
+                            )
+                            .parse()?,
+                        },
                         name: resource_attrs.name.unwrap_or_default().parse()?,
                         api_group: resource_attrs.group.unwrap_or_default().parse()?,
                         api_version: match resource_attrs.version.unwrap_or_default().parse()? {
