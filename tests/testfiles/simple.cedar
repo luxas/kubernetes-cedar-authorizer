@@ -99,7 +99,7 @@ permit (
     action == k8s::Action::"watch",
     resource is core::pods
 )
-when { resource has stored.v1.spec && resource.stored.v1.spec.nodeName == principal.nodeName };
+when { resource has stored.v1.spec.nodeName && resource.stored.v1.spec.nodeName == principal.nodeName };
 
 // Allow contour and istio ingress controllers to list and watch secrets, but only if:
 // - The secret allows either all ingresses (through the "*" label value) or the specific ingress controller (through the ingress controller's service account name)
@@ -172,3 +172,20 @@ permit (
 };
 
 // CEL Condition: request.verb == "get" && request.resource.apiGroup == "" && request.resource.resource == "pods"
+
+// star-writer may do every action on the configmaps in the namespace star, and update only the configmaps whose
+// stored data has the key team (case star-writer-any-verb-on-configmaps-with-one-conditional-action).
+permit (
+    principal is k8s::User,
+    action,
+    resource is core::configmaps
+)
+when { principal.username == "star-writer" && resource.namespace == "star" }
+unless { action == k8s::Action::"update" };
+
+permit (
+    principal is k8s::User,
+    action == k8s::Action::"update",
+    resource is core::configmaps
+)
+when { principal.username == "star-writer" && resource.namespace == "star" && resource has stored.v1.data && resource.stored.v1.data.hasTag("team") };
