@@ -43,6 +43,14 @@ kind-delete:
 demo:
 	./demo/demo.sh
 
+# The kind end-to-end tests on a cluster of their own; needs the node image from `make node-image` (see
+# tests/e2e/README.md). Pass options to the harness with E2E_ARGS, for example E2E_ARGS="--repeat 5 --keep".
+E2E_IMG ?= kubernetes-cedar-authorizer-e2e:$(shell git rev-parse --short=12 HEAD 2>/dev/null || echo local)
+.PHONY: e2e
+e2e:
+	$(DOCKER) build -t ${E2E_IMG} .
+	$(CLUSTER_TOOL) e2e --webhook-image ${E2E_IMG} $(E2E_ARGS)
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt

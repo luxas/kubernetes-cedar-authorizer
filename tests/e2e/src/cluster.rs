@@ -19,6 +19,7 @@ use tokio::process::Command;
 /// Mounted into the node at /kubernetes-cedar-authorizer (host directory); the webhook finds its files here.
 const NODE_DIR: &str = "/kubernetes-cedar-authorizer";
 const MANIFEST: &str = "/etc/kubernetes/manifests/kubernetes-cedar-authorizer.json";
+const PARKED: &str = "/root/kubernetes-cedar-authorizer.json";
 /// The file in the work directory of a cluster that kind writes the credentials of the cluster to.
 pub const KUBECONFIG: &str = "kubeconfig.yaml";
 
@@ -305,6 +306,8 @@ pub struct Cluster {
     cfg: Config,
     node: String,
     hostdir: PathBuf,
+    /// The restarts of the webhook by `set_policies`.
+    pub restarts: u32,
 }
 
 impl Cluster {
@@ -313,6 +316,7 @@ impl Cluster {
             node: format!("{}-control-plane", cfg.name),
             hostdir: cfg.workdir.join("mount"),
             cfg,
+            restarts: 0,
         }
     }
 
@@ -544,6 +548,34 @@ impl Cluster {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
         bail!("the webhook did not become ready on https://127.0.0.1:8443/readyz inside the node")
+    }
+
+    /// Loads another policy set: the webhook reads its policies once at start, so it is restarted.
+    pub async fn set_policies(&mut self, policy_file: &Path) -> Result<()> {
+        std::fs::copy(policy_file, self.hostdir.join("policy.cedar"))?;
+        sh(
+            &["docker", "exec", &self.node, "mv", MANIFEST, PARKED],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        // the old webhook must stop first, or the next set would run against its policies
+        self.wait_webhook_gone(120).await?;
+        sh(
+            &["docker", "exec", &self.node, "mv", PARKED, MANIFEST],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        self.wait_webhook(240).await?;
+        self.restarts += 1;
+        Ok(())
+    }
+
+    pub async fn stop(&self) {
+        stop(&self.cfg.name, &self.cfg.kubeconfig).await
     }
 }
 
