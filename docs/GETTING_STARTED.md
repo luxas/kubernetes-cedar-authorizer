@@ -1127,7 +1127,7 @@ if the condition evaluates to `true`) generated would be something like:
 object.spec.devices.allowAdminAccess &&
 !(namespaceObject != null && 
   has(namespaceObject.labels) && 
-  has(namespaceObject.labels["resource.kubernetes.io/admin-access"]) && 
+  ("resource.kubernetes.io/admin-access" in namespaceObject.labels) && 
   namespaceObject.labels["resource.kubernetes.io/admin-access"] == "true")
 ```
 

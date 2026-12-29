@@ -4,97 +4,94 @@ cases:
   title: a writer can create a configmap whose data has the key team equal to the user name, and a forbid on the data key
     danger denies a create that a permit allows
   status:
-    pending:
-      reason: the CEL translation of hasTag is has(map['key']), which is not valid CEL ("invalid argument to has() macro"),
-        so the API server refuses the create whatever the data says
-      run:
-        request:
-          user: e2e-w8
-          groups:
-          - writers
-          verb: create
-          resource:
-            version: v1
-            resource: configmaps
-            namespace: e2e-ns
-        cedar:
-          conditional:
-          - conditions:
-            - id: policy0
-              effect: Allow
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                permit(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
-                };
-            - id: policy1
-              effect: Allow
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                permit(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
-                };
-            - id: policy2
-              effect: DenyRequest
-              type: cedarpolicy.com/authorization-cedar
-              condition: |-
-                forbid(
-                  principal,
-                  action,
-                  resource
-                ) when {
-                  true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
-                };
-        cel:
-          conditional:
-          - conditions:
-            - id: policy0
-              effect: Allow
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) :
-                false) ? (object.data[''team''] == ''e2e-w8'') : false) : false) : false) : false) : false) : false) : false)'
-            - id: policy1
-              effect: Allow
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data)
-                : false) : false) : false) : false) : false) : false) : false)'
-            - id: policy2
-              effect: DenyRequest
-              type: k8s.io/authorization-cel
-              condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''danger'' in object.data)
-                : false) ? (object.data[''danger''] == ''1'') : false) : false) : false) : false) : false) : false) : false)'
-        allowed:
-        - name: team-allowed
-          body:
-            apiVersion: v1
-            kind: ConfigMap
-            metadata:
-              name: cs-9
-            data:
-              team: e2e-w8
-        denied:
-        - name: danger-forbidden
-          body:
-            apiVersion: v1
-            kind: ConfigMap
-            metadata:
-              name: cs-8
-            data:
-              danger: '1'
+    run:
+      request:
+        user: e2e-w8
+        groups:
+        - writers
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
+              };
+          - id: policy1
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+              };
+          - id: policy2
+            effect: DenyRequest
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              forbid(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''team'' in object.data) : false)
+              ? (object.data[''team''] == ''e2e-w8'') : false) : false) : false) : false) : false) : false) : false)'
+          - id: policy1
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.data) ? (''danger'' in object.data) :
+              false) : false) : false) : false) : false) : false) : false)'
+          - id: policy2
+            effect: DenyRequest
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? ((has(object.data) ? (''danger'' in object.data) :
+              false) ? (object.data[''danger''] == ''1'') : false) : false) : false) : false) : false) : false) : false)'
+      allowed:
+      - name: team-allowed
+        body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cs-9
+          data:
+            team: e2e-w8
+      denied:
+      - name: danger-forbidden
+        body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cs-8
+          data:
+            danger: '1'
 - id: cond-forbid-condition-is-no-opinion-rbac-grant-allows
   title: a forbid condition that is true makes the webhook abstain, so an RBAC role that grants the create allows it
   status:
     pending:
       reason: a forbid that is still a condition is sent with the effect DenyRequest, so the API server denies the create
-        without asking RBAC; the conditions also use hasTag, which is not valid CEL yet (see cond-create-configmap-data)
+        without asking RBAC
       run:
         request:
           user: e2e-w10
