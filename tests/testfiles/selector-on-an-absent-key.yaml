@@ -1,0 +1,48 @@
+schema: e2e.cedarschema
+cases:
+- id: scheduledwatch-cannot-watch-the-pods-without-a-node-name
+  title: scheduledwatch cannot watch with spec.nodeName= (In the empty value), as a field selector reads a field that is not
+    set as the empty string, so this selects the pods without a node name, which the policy does not permit
+  status:
+    run:
+      request:
+        user: scheduledwatch
+        verb: watch
+        resource:
+          version: v1
+          resource: pods
+          field_selector:
+          - key: spec.nodeName
+            operator: In
+            values:
+            - ''
+          - key: metadata.namespace
+            operator: NotIn
+            values:
+            - supersecret
+      cedar:
+        no_opinion:
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
+- id: scheduledwatch-cannot-watch-the-pods-not-on-node-2
+  title: scheduledwatch cannot watch with spec.nodeName!=node-2 (NotIn without the empty value), as that also selects the
+    pods without a node name, which the policy does not permit
+  status:
+    run:
+      request:
+        user: scheduledwatch
+        verb: watch
+        resource:
+          version: v1
+          resource: pods
+          field_selector:
+          - key: spec.nodeName
+            operator: NotIn
+            values:
+            - node-2
+          - key: metadata.namespace
+            operator: NotIn
+            values:
+            - supersecret
+      cedar:
+        no_opinion:
+          reason: 'action watch: the selectors also select objects that the policies do not allow'

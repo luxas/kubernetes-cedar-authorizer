@@ -209,7 +209,9 @@ fn field_selector_to_expr(
         .strip_prefix(".")
         .unwrap_or(field_selector.key.as_str());
 
-    let (field_exists, field) = match key.strip_prefix("metadata.") {
+    // `can_be_unset`: whether an object can lack the field. metadata.name is always set, and metadata.namespace is
+    // set for a namespaced resource; there the requirement keeps its expression.
+    let (field_exists, field, can_be_unset) = match key.strip_prefix("metadata.") {
         Some("name") => {
             // Note: If resource.name does not exist in unknown_jsonpaths_to_uid, it means that the variable is not used in is_authorized.
             // If that is the case, then there is no need to restrict the variable's scope in object_selected, as whatever the variable
@@ -218,6 +220,7 @@ fn field_selector_to_expr(
                 ast::Expr::val(true),
                 ast::Expr::val(unknown_jsonpaths_to_uid.get("resource.name")?.clone())
                     .get_attr("value"),
+                false,
             )
         }
         // TODO: Is the handling of namespace/cluster-scoped resources here correct?
@@ -225,6 +228,7 @@ fn field_selector_to_expr(
             ast::Expr::val(namespace_scoped),
             ast::Expr::val(unknown_jsonpaths_to_uid.get("resource.namespace")?.clone())
                 .get_attr("value"),
+            !namespace_scoped,
         ),
         // TODO: Do we need to support other metadata fields?
         // For now, ignoring the requirement here is sound, because objectSelected becomes wider than if this was implemented.
@@ -256,8 +260,15 @@ fn field_selector_to_expr(
                 field = field.get_attr(field_part);
             }
 
-            (field_exists, field)
+            (field_exists, field, true)
         }
+    };
+
+    // A field selector reads a field that is not set as the empty string (the API server compares the values of
+    // `ToSelectableFields`, where an unset field is ""). So an object without the field is selected by `In` if
+    // the empty string is one of the values, and by `NotIn` if it is not.
+    let selects_unset = |values: &std::collections::HashSet<String>| {
+        can_be_unset && values.iter().any(|value| value.is_empty())
     };
 
     match &field_selector.op {
@@ -274,14 +285,32 @@ fn field_selector_to_expr(
             // TODO: We might want to optimize this when values.len() == 1 to use == or !=
             let specified_set =
                 ast::Expr::set(values.iter().sorted().map(|v| ast::Expr::val(v.as_str())));
-            // object has spec.nodeName && ["node1", "node2"].contains(object.spec.nodeName)
-            Some(field_exists.and(specified_set.contains(field)))
+            if selects_unset(values) {
+                // if object has spec.nodeName then ["", "node1"].contains(object.spec.nodeName) else true
+                Some(ast::Expr::ite(
+                    field_exists,
+                    specified_set.contains(field),
+                    ast::Expr::val(true),
+                ))
+            } else {
+                // object has spec.nodeName && ["node1", "node2"].contains(object.spec.nodeName)
+                Some(field_exists.and(specified_set.contains(field)))
+            }
         }
         k8s_authorizer::SelectorPredicate::NotIn(values) => {
             let specified_set =
                 ast::Expr::set(values.iter().sorted().map(|v| ast::Expr::val(v.as_str())));
-            // object has spec.nodeName && !["node1", "node2"].contains(object.spec.nodeName)
-            Some(field_exists.and(specified_set.contains(field).not()))
+            if !can_be_unset || selects_unset(values) {
+                // object has spec.nodeName && !["node1", "node2"].contains(object.spec.nodeName)
+                Some(field_exists.and(specified_set.contains(field).not()))
+            } else {
+                // if object has spec.nodeName then !["node1", "node2"].contains(object.spec.nodeName) else true
+                Some(ast::Expr::ite(
+                    field_exists,
+                    specified_set.contains(field).not(),
+                    ast::Expr::val(true),
+                ))
+            }
         }
     }
 }
@@ -298,12 +327,17 @@ fn apply_label_selectors_to_expr(
             {
                 let metadata_entity = ast::Expr::val(metadata.clone());
 
+                // An object without labels has no label at all: NotIn and DoesNotExist select it, so the guard is
+                // part of each requirement, not of the whole selection.
                 let labels_guard = metadata_entity.clone().has_attr("labels");
-                object_selected_expr = object_selected_expr.and(labels_guard);
 
                 let labels_entity = metadata_entity.get_attr("labels");
                 for label_selector in label_selectors {
-                    let label_expr = label_selector_to_expr(label_selector, labels_entity.clone());
+                    let label_expr = label_selector_to_expr(
+                        label_selector,
+                        labels_entity.clone(),
+                        labels_guard.clone(),
+                    );
                     object_selected_expr = object_selected_expr.and(label_expr);
                 }
             }
@@ -315,10 +349,13 @@ fn apply_label_selectors_to_expr(
 fn label_selector_to_expr(
     label_selector: &k8s_authorizer::Selector,
     labels_entity: ast::Expr<()>,
+    labels_guard: ast::Expr<()>,
 ) -> ast::Expr<()> {
-    let label_exists = labels_entity
-        .clone()
-        .has_tag(ast::Expr::val(label_selector.key.to_smolstr()));
+    let label_exists = labels_guard.and(
+        labels_entity
+            .clone()
+            .has_tag(ast::Expr::val(label_selector.key.to_smolstr())),
+    );
     match &label_selector.op {
         k8s_authorizer::SelectorPredicate::Exists => {
             // labels_entity.hasTag(key)
@@ -342,13 +379,16 @@ fn label_selector_to_expr(
         k8s_authorizer::SelectorPredicate::NotIn(values) => {
             let specified_set =
                 ast::Expr::set(values.iter().sorted().map(|v| ast::Expr::val(v.as_str())));
-            // labels_entity.hasTag(key) && !["node1", "node2"].contains(labels_entity.getTag(key))
-            label_exists.and(
+            // Kubernetes notin also selects an object without the label:
+            // if labels_entity.hasTag(key) then !["node1", "node2"].contains(labels_entity.getTag(key)) else true
+            ast::Expr::ite(
+                label_exists,
                 specified_set
                     .contains(
                         labels_entity.get_tag(ast::Expr::val(label_selector.key.to_smolstr())),
                     )
                     .not(),
+                ast::Expr::val(true),
             )
         }
     }
@@ -474,6 +514,72 @@ mod test {
                 Some(r#"((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) && (["node1", "node2"].contains((core::V1Node::"foo"["spec"])["nodeName"]))"#.to_string()),
             ),
             (
+                "spec.nodeName with NotIn also selects an object without the field",
+                k8s_authorizer::Selector{
+                    key: "spec.nodeName".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::NotIn(HashSet::from(["node1".to_string()])),
+                },
+                HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Exact("v1".to_string()),
+                true,
+                Some(r#"if ((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) then (!(["node1"].contains((core::V1Node::"foo"["spec"])["nodeName"]))) else true"#.to_string()),
+            ),
+            (
+                "spec.nodeName with In and the empty value also selects an object without the field",
+                k8s_authorizer::Selector{
+                    key: "spec.nodeName".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::In(HashSet::from(["".to_string()])),
+                },
+                HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Exact("v1".to_string()),
+                true,
+                Some(r#"if ((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) then ([""].contains((core::V1Node::"foo"["spec"])["nodeName"])) else true"#.to_string()),
+            ),
+            (
+                "spec.nodeName with NotIn and the empty value selects only objects that have the field",
+                k8s_authorizer::Selector{
+                    key: "spec.nodeName".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::NotIn(HashSet::from(["".to_string()])),
+                },
+                HashMap::from([("resource.stored.v1".to_string(), r#"core::V1Node::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Exact("v1".to_string()),
+                true,
+                Some(r#"((core::V1Node::"foo" has "spec") && ((core::V1Node::"foo"["spec"]) has "nodeName")) && (!([""].contains((core::V1Node::"foo"["spec"])["nodeName"])))"#.to_string()),
+            ),
+            (
+                "metadata.namespace with NotIn selects every object of a cluster-scoped resource",
+                k8s_authorizer::Selector{
+                    key: "metadata.namespace".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::NotIn(HashSet::from(["ns1".to_string()])),
+                },
+                HashMap::from([("resource.namespace".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Any,
+                false,
+                Some(r#"if false then (!(["ns1"].contains(meta::UnknownString::"foo"["value"]))) else true"#.to_string()),
+            ),
+            (
+                "metadata.namespace with NotIn keeps its expression for a namespaced resource",
+                k8s_authorizer::Selector{
+                    key: "metadata.namespace".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::NotIn(HashSet::from(["ns1".to_string()])),
+                },
+                HashMap::from([("resource.namespace".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Any,
+                true,
+                Some(r#"true && (!(["ns1"].contains(meta::UnknownString::"foo"["value"])))"#.to_string()),
+            ),
+            (
+                "metadata.name with In and the empty value keeps its expression: the name is always set",
+                k8s_authorizer::Selector{
+                    key: "metadata.name".to_string(),
+                    op: k8s_authorizer::SelectorPredicate::In(HashSet::from(["".to_string()])),
+                },
+                HashMap::from([("resource.name".to_string(), r#"meta::UnknownString::"foo""#.parse().unwrap())]),
+                StarWildcardStringSelector::Any,
+                true,
+                Some(r#"true && ([""].contains(meta::UnknownString::"foo"["value"]))"#.to_string()),
+            ),
+            (
                 "Simple spec.nodeName case, with In predicate, but unknown apiVersion",
                 k8s_authorizer::Selector{
                     key: ".spec.nodeName".to_string(),
@@ -539,10 +645,10 @@ mod test {
                     "resource.stored.metadata".to_string(),
                     r#"meta::V1ObjectMeta::"foo""#.parse().unwrap(),
                 )]),
-                r#"(true && (meta::V1ObjectMeta::"foo" has "labels")) && (((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo")) && (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))))"#,
+                r#"true && (((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo"))) && (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))))"#,
             ),
             (
-                "One In and one NotIn predicate; metadata has labels not duplicated",
+                "One In and one NotIn predicate: NotIn also selects an object without the label",
                 vec![
                     k8s_authorizer::Selector {
                         key: "foo".to_string(),
@@ -563,20 +669,7 @@ mod test {
                     "resource.stored.metadata".to_string(),
                     r#"meta::V1ObjectMeta::"foo""#.parse().unwrap(),
                 )]),
-                r#"(
-                    (
-                     true && 
-                     (meta::V1ObjectMeta::"foo" has "labels")
-                    ) && 
-                    (
-                     ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo")) && 
-                     (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))
-                    )
-                   )
-                  ) && 
-                  (((meta::V1ObjectMeta::"foo"["labels"]).hasTag("bar")) && 
-                  (!(["quux", "qux"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("bar")))))
-                 "#,
+                r#"(true && (((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("foo"))) && (["bar", "baz"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("foo"))))) && (if ((meta::V1ObjectMeta::"foo" has "labels") && ((meta::V1ObjectMeta::"foo"["labels"]).hasTag("bar"))) then (!(["quux", "qux"].contains((meta::V1ObjectMeta::"foo"["labels"]).getTag("bar")))) else true)"#,
             ),
         ];
         for (test_name, label_selectors, unknown_jsonpaths_to_uid, expected_expr) in tests {
