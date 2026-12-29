@@ -368,10 +368,12 @@ cases:
           name: rbac-fc2
       cel:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy3")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy3")])'
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy3")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy3")])'
       on_kind:
         allow:
           reason: 'RBAC: allowed by RoleBinding "rbac-fc2/e2e-ns" of Role "rbac-fc2"
