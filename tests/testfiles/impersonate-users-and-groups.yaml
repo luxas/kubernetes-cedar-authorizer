@@ -1,4 +1,4 @@
-schema: simple.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: oidc-front-proxy-group-members-can-impersonate-users-with-th
   title: 'oidc-front-proxy group members can impersonate users with the oidc: prefix'

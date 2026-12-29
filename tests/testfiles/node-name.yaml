@@ -1,4 +1,4 @@
-schema: simple.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: a-node-can-only-get-its-own-node-object
   title: a node can only get its own node object
