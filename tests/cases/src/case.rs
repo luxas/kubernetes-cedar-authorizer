@@ -30,6 +30,9 @@ use crate::sar::Decision;
 struct CaseFile {
     /// The schema of the policies, a path relative to the case file.
     schema: PathBuf,
+    /// Why the kind suite does not run the file; absent: it runs. Never empty.
+    #[serde(default, deserialize_with = "some_non_empty")]
+    kind_e2e_skipped: Option<String>,
     cases: Vec<Case>,
 }
 
@@ -65,6 +68,10 @@ fn non_empty<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
         return Err(serde::de::Error::custom("an empty string"));
     }
     Ok(s)
+}
+
+fn some_non_empty<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    non_empty(d).map(Some)
 }
 
 /// What a case runs and expects, in the order of the file: the request, what it must get, and the bodies it is
@@ -465,6 +472,8 @@ pub struct PolicySet {
     pub name: String,
     pub policy_file: PathBuf,
     pub schema_file: PathBuf,
+    /// Why the kind suite does not run the file (`kind_e2e_skipped`); `None`: it runs.
+    pub kind_e2e_skipped: Option<String>,
     pub cases: Vec<Case>,
 }
 
@@ -520,6 +529,7 @@ pub fn load_files(paths: &[PathBuf]) -> Result<Vec<PolicySet>, String> {
             name: path.file_stem().unwrap().to_string_lossy().into_owned(),
             policy_file,
             schema_file,
+            kind_e2e_skipped: file.kind_e2e_skipped,
             cases: file.cases,
         });
     }
@@ -607,6 +617,35 @@ mod tests {
             err.ends_with("case c: the verb \"*\" cannot be performed"),
             "{err}"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_skipped_on_kind_has_a_reason() {
+        let dir = std::env::temp_dir().join(format!("testcases-skip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.cedar"), "").unwrap();
+        std::fs::write(dir.join("s.cedarschema"), "").unwrap();
+        let load = |top: &str| {
+            let text = format!(
+                "schema: s.cedarschema\n{top}cases:\n- id: c\n  title: t\n  status:\n    run:\n      \
+                 request: {{user: u, verb: get, resource: {{version: v1, resource: pods}}}}\n      \
+                 cedar: {{allow: {{}}}}\n"
+            );
+            std::fs::write(dir.join("a.yaml"), text).unwrap();
+            load_files(&[dir.join("a.yaml")]).map(|mut s| s.remove(0).kind_e2e_skipped)
+        };
+        assert_eq!(load(""), Ok(None));
+        assert_eq!(
+            load("kind_e2e_skipped: RBAC decides it first\n"),
+            Ok(Some("RBAC decides it first".into()))
+        );
+        for empty in ["''", "' '"] {
+            let err = load(&format!("kind_e2e_skipped: {empty}\n")).unwrap_err();
+            assert!(err.contains("an empty string"), "{err}");
+        }
+        let err = load("kind_e2e: false\n").unwrap_err();
+        assert!(err.contains("unknown field"), "{err}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

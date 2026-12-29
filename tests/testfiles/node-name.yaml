@@ -1,4 +1,5 @@
 schema: e2e.cedarschema
+kind_e2e_skipped: 'the matchConditions of the webhook leave out nodes (system:node:...); Node and RBAC decide them'
 cases:
 - id: a-node-can-only-get-its-own-node-object
   title: a node can only get its own node object
