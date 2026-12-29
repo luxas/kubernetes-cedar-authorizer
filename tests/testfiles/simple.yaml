@@ -111,53 +111,47 @@ cases:
   title: the subresource is part of the request, so a policy on resourceCombined ==
     "pods" does not match a create on pods/status
   status:
-    pending:
-      reason: the core drops the subresource of a SubjectAccessReview and answers
-        this as a create on pods (conditional)
-      run:
-        request:
-          user: system:serviceaccount:foo:bar
-          verb: create
-          group: ''
-          version: v1
-          resource: pods
-          namespace: foo
-          name: ''
-          subresource: status
-        cel:
-          no_opinion: {}
-        cedar:
-          no_opinion: {}
+    run:
+      request:
+        user: system:serviceaccount:foo:bar
+        verb: create
+        group: ''
+        version: v1
+        resource: pods
+        namespace: foo
+        name: ''
+        subresource: status
+      cel:
+        no_opinion: {}
+      cedar:
+        no_opinion: {}
 - id: node-cannot-watch-pods-status-by-a-policy-on-core-pods
   title: a subresource has its own entity type (core::pods_status), so a policy on
     core::pods does not match a watch on pods/status (the same watch on pods is allowed)
   status:
-    pending:
-      reason: the core drops the subresource of a SubjectAccessReview and answers
-        this as a watch on pods (allow)
-      run:
-        request:
-          user: system:node:node-1
-          verb: watch
-          group: ''
-          version: v1
-          resource: pods
-          namespace: ''
-          name: ''
-          subresource: status
-          field_selector:
-          - key: spec.nodeName
-            operator: In
-            values:
-            - node-1
-          - key: metadata.namespace
-            operator: NotIn
-            values:
-            - supersecret
-        cel:
-          no_opinion: {}
-        cedar:
-          no_opinion: {}
+    run:
+      request:
+        user: system:node:node-1
+        verb: watch
+        group: ''
+        version: v1
+        resource: pods
+        namespace: ''
+        name: ''
+        subresource: status
+        field_selector:
+        - key: spec.nodeName
+          operator: In
+          values:
+          - node-1
+        - key: metadata.namespace
+          operator: NotIn
+          values:
+          - supersecret
+      cel:
+        no_opinion: {}
+      cedar:
+        no_opinion: {}
 - id: serviceaccount-cannot-create-pods-in-another-namespace
   title: serviceaccount cannot create pods in another namespace
   status:

@@ -552,11 +552,11 @@ mod tests {
             )
         };
         // (cases, cases that run, pending cases)
-        assert_eq!(count("simple"), (36, 34, 2));
+        assert_eq!(count("simple"), (36, 36, 0));
         assert_eq!(count("conditional"), (10, 10, 0));
         assert_eq!(count("demo"), (15, 15, 0));
-        assert_eq!(count("rbac"), (14, 12, 2));
-        assert_eq!(count("subresource"), (4, 1, 3));
+        assert_eq!(count("rbac"), (14, 14, 0));
+        assert_eq!(count("subresource"), (4, 4, 0));
         assert_eq!(sets.len(), 5);
     }
 
