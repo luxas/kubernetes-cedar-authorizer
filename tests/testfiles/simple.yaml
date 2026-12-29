@@ -69,10 +69,32 @@ cases:
           namespace: supersecret
       cel:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
+- id: admin-any-verb-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright on every verb is NoOpinion, and the reason
+    of the verb * says so
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          namespace: supersecret
+      cel:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'
+      cedar:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'
 - id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
   title: serviceaccount can create pods in its own namespace, if the namespace has
     the label
@@ -198,10 +220,12 @@ cases:
           name: ''
       cel:
         no_opinion:
-          reason: action create denied by policies [PolicyID("policy1")]
+          reason: 'action create: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action create denied by policies [PolicyID("policy1")]
+          reason: 'action create: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
 - id: anonymous-user-can-get-openapi-v2
   title: anonymous user can get openapi v2
   status:
@@ -339,10 +363,12 @@ cases:
           name: ''
       cel:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
 - id: node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is
   title: node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1
     or node-2
@@ -368,10 +394,12 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
 - id: lucas-can-get-pods-in-the-notinstorage-namespace
   title: lucas can get pods in the notinstorage namespace
   status:
@@ -575,10 +603,12 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
 - id: contour-cannot-list-secrets-cluster-wide-if-confidential-sec
   title: contour cannot list secrets cluster-wide, if confidential secrets could match
     the label selector
@@ -609,10 +639,12 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
 - id: contour-cannot-list-secrets-cluster-wide-if-confidential-or
   title: contour cannot list secrets cluster-wide, if confidential or supersecret
     secrets could match the label selector (whole clearancelevel label selector omitted)
@@ -639,10 +671,12 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("conditional_authorization")])'
 - id: oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the
   title: oidc:foo can watch public secrets cluster-wide, except in the supersecret
     namespace
@@ -827,7 +861,9 @@ cases:
           name: ''
       cel:
         no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'

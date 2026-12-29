@@ -456,7 +456,7 @@ mod tests {
             )
         };
         // (cases, cases that run, pending cases)
-        assert_eq!(count("simple"), (36, 34, 2));
+        assert_eq!(count("simple"), (37, 35, 2));
         assert_eq!(count("conditional"), (10, 9, 1));
         assert_eq!(count("demo"), (12, 12, 0));
         assert_eq!(count("rbac"), (14, 12, 2));
