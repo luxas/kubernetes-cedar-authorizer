@@ -13,9 +13,9 @@ cases:
           version: '*'
           resource: '*'
       cel:
-        allow: {}
+        allow: {reason: 'action * allowed by policies [PolicyID("policy0")]'}
       cedar:
-        allow: {}
+        allow: {reason: 'action * allowed by policies [PolicyID("policy0")]'}
 - id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
   title: admin can't do anything on any verb, as they are forbidden to get in the
     supersecret namespace
@@ -30,10 +30,10 @@ cases:
           resource: '*'
       cel:
         no_opinion:
-          reason: no allow policy matched action *
+          reason: 'action *: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       cedar:
         no_opinion:
-          reason: no allow policy matched action *
+          reason: 'action *: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
 - id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
   title: admin can't do anything on the get verb, as they are forbidden to get in
     the supersecret namespace
@@ -48,10 +48,10 @@ cases:
           resource: '*'
       cel:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
 - id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
   title: a forbid that matches outright is NoOpinion (a later authorizer decides),
     and the reason says so
@@ -66,10 +66,32 @@ cases:
           namespace: supersecret
       cel:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
+- id: admin-any-verb-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright on every verb is NoOpinion, and the reason
+    of the verb * says so
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          namespace: supersecret
+      cel:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'
+      cedar:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid
+            policies [PolicyID("policy1")])'
 - id: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
   title: serviceaccount can create pods in its own namespace, if the namespace has
     the label
@@ -187,10 +209,12 @@ cases:
           namespace: supersecret
       cel:
         no_opinion:
-          reason: action create denied by policies [PolicyID("policy1")]
+          reason: 'action create: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
       cedar:
         no_opinion:
-          reason: action create denied by policies [PolicyID("policy1")]
+          reason: 'action create: no allow policy matched, or a forbid policy matched
+            (forbid policies [PolicyID("policy1")])'
 - id: anonymous-user-can-get-openapi-v2
   title: anonymous user can get openapi v2
   status:
@@ -247,10 +271,10 @@ cases:
           path: '*'
       cel:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a non-resource request cannot carry'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a non-resource request cannot carry'
 - id: a-node-can-only-get-its-own-node-object
   title: a node can only get its own node object
   status:
@@ -322,10 +346,10 @@ cases:
           resource: pods
       cel:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is
   title: node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1
     or node-2
@@ -349,10 +373,10 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: lucas-can-get-pods-in-the-notinstorage-namespace
   title: lucas can get pods in the notinstorage namespace
   status:
@@ -387,10 +411,10 @@ cases:
           resource: '*'
       cel:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
 - id: user-should-not-be-able-to-get-resource-foo-across-all-api-g
   title: user should not be able to get resource foo across all API groups when resource.apiGroup='*'
   status:
@@ -405,10 +429,10 @@ cases:
           namespace: foo
       cel:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
 - id: user-should-be-able-to-get-resource-foo-across-all-api-group
   title: user should be able to get resource foo across all API groups when resource.apiGroup
     is omitted
@@ -510,10 +534,10 @@ cases:
               - supersecret
         cel:
           no_opinion:
-            reason: action list denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action list: the selectors also select objects that the policies do not allow'
         cedar:
           no_opinion:
-            reason: action list denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: contour-cannot-list-istio-s-secrets-cluster-wide-if-the-secr
   title: contour cannot list istio's secrets cluster-wide, if the secret has the correct
     labels
@@ -544,10 +568,10 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: contour-cannot-list-secrets-cluster-wide-if-confidential-sec
   title: contour cannot list secrets cluster-wide, if confidential secrets could match
     the label selector
@@ -576,10 +600,10 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: contour-cannot-list-secrets-cluster-wide-if-confidential-or
   title: contour cannot list secrets cluster-wide, if confidential or supersecret
     secrets could match the label selector (whole clearancelevel label selector omitted)
@@ -604,10 +628,10 @@ cases:
             - supersecret
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: oidc-foo-can-watch-public-secrets-cluster-wide-except-in-the
   title: oidc:foo can watch public secrets cluster-wide, except in the supersecret
     namespace
@@ -776,25 +800,6 @@ cases:
                 ) when {
                   true && (true && (true && (((context["impersonatedPrincipal"])["username"]) like "oidc:*")))
                 };
-- id: admin-cannot-do-anything-in-the-supersecret-namespace
-  title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid
-    applies to every action there
-  status:
-    run:
-      request:
-        user: admin
-        verb: '*'
-        resource:
-          group: '*'
-          version: '*'
-          resource: '*'
-          namespace: supersecret
-      cel:
-        no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
-      cedar:
-        no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
 - id: node-agent-cannot-constrained-impersonate-another-node
   title: the node-agent-foo service account cannot constrained impersonate a node that its extra value
     authentication.kubernetes.io/node-name does not name
@@ -849,10 +854,10 @@ cases:
               - supersecret
         cel:
           no_opinion:
-            reason: action list denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action list: the selectors also select objects that the policies do not allow'
         cedar:
           no_opinion:
-            reason: action list denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: node-1-cannot-watch-pods-without-a-node-name
   title: node-1 cannot watch the pods without spec.nodeName (field DoesNotExist), as the policy permits only its
     own pods
@@ -878,10 +883,10 @@ cases:
               - supersecret
         cel:
           no_opinion:
-            reason: action watch denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action watch: the selectors also select objects that the policies do not allow'
         cedar:
           no_opinion:
-            reason: action watch denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: a-malformed-service-account-name-is-an-http-error
   title: a service account user name without a name (system:serviceaccount:foo) is answered with HTTP 500
   status:
