@@ -27,7 +27,8 @@ RUN case "${TARGETARCH}" in \
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
-# The other member of the cargo workspace: cargo needs it to load the workspace, even for a build of one package.
+# The other members of the cargo workspace: cargo needs them to load the workspace, even for a build of one package.
+COPY tests/cases/ tests/cases/
 COPY tests/e2e/ tests/e2e/
 
 # The cache mounts keep downloaded crates between builds. There is none for target/: cargo does not
