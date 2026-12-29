@@ -14,7 +14,8 @@ cases:
           namespace: foo
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource,
+            or selectors cannot carry'
 - id: user-should-be-able-to-get-resource-foo-across-all-api-group
   title: user should be able to get resource foo across all API groups when resource.apiGroup is omitted
   status:

@@ -12,7 +12,8 @@ cases:
           version: '*'
           resource: '*'
       cedar:
-        allow: {}
+        allow:
+          reason: action * allowed by policies [PolicyID("policy0")]
 - id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
   title: admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace
   status:
@@ -26,7 +27,8 @@ cases:
           resource: '*'
       cedar:
         no_opinion:
-          reason: no allow policy matched action *
+          reason: 'action *: the answer depends on conditions, which a request without an exact group, version and resource,
+            or selectors cannot carry'
 - id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
   title: admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace
   status:
@@ -40,7 +42,8 @@ cases:
           resource: '*'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource,
+            or selectors cannot carry'
 - id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
   title: a forbid that matches outright is NoOpinion (a later authorizer decides), and the reason says so
   status:
@@ -54,7 +57,21 @@ cases:
           namespace: supersecret
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'
+- id: admin-any-verb-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright on every verb is NoOpinion, and the reason of the verb * says so
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          namespace: supersecret
+      cedar:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'
 - id: admin-cannot-do-anything-in-the-supersecret-namespace
   title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid applies to every action there
   status:
@@ -69,4 +86,4 @@ cases:
           namespace: supersecret
       cedar:
         no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'

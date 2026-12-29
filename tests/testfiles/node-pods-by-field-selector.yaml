@@ -60,7 +60,7 @@ cases:
           resource: pods
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: node-1-cannot-watch-pods-cluster-wide-when-spec-nodename-is
   title: node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2
   status:
@@ -83,7 +83,7 @@ cases:
             - supersecret
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: node-1-cannot-watch-pods-without-a-node-name
   title: node-1 cannot watch the pods without spec.nodeName (field DoesNotExist), as the policy permits only its own pods
   status:
@@ -108,4 +108,4 @@ cases:
               - supersecret
         cedar:
           no_opinion:
-            reason: action watch denied by policies [PolicyID("conditional_authorization")]
+            reason: 'action watch: the selectors also select objects that the policies do not allow'
