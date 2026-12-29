@@ -1,24 +1,20 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-REGISTRY_NAME = kind-registry
-REGISTRY_HOST = localhost
-REGISTRY_PORT = 5002
-
-IMG ?= ${REGISTRY_HOST}:${REGISTRY_PORT}/kubernetes-cedar-authorizer:latest
+IMG ?= kubernetes-cedar-authorizer:latest
 
 DOCKER ?= docker
 
-KIND_CLUSTER = kubernetes-cedar-authorizer
+KIND_CLUSTER ?= kubernetes-cedar-authorizer
 export KIND_CLUSTER
-# localdev/kind.yaml enables its cgroup v1 settings (see the file) on a host with cgroup v1. Set CGROUP_V1=1 or
-# CGROUP_V1= to override the detection.
-CGROUP_V1 ?= $(shell [ "$$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" = tmpfs ] && echo 1)
 # The kind node image, built from the conditional_authz_4 branch of https://github.com/luxas/kubernetes.
-# localdev/kind.yaml names the same image: keep the two in sync.
 NODE_IMAGE ?= kindest/node:luxas_conditional_authz_4_latest
+export NODE_IMAGE
 # Checkout of that branch, used by `make node-image`
 K8S_SRC ?= ../kubernetes
+
+# The cluster tool (tests/e2e/src/main.rs): `start` and `stop` are the only way to create and delete the kind cluster.
+CLUSTER_TOOL = cargo run --locked --quiet -p e2e --
 
 .PHONY: node-image
 node-image:
@@ -27,19 +23,9 @@ node-image:
 	fi
 	kind build node-image "${K8S_SRC}" --image "${NODE_IMAGE}"
 
-.PHONY: registry
-registry:
-	if [[ "$$(${DOCKER} inspect -f '{{.State.Running}}' "${REGISTRY_NAME}" 2>/dev/null || true)" != 'true' ]]; then \
-		${DOCKER} rm -f "${REGISTRY_NAME}" >/dev/null 2>&1 || true; \
-		${DOCKER} run \
-			-d --restart=always -p "127.0.0.1:${REGISTRY_PORT}:5000" --network bridge --name "${REGISTRY_NAME}" \
-			registry:2; \
-	fi
-
 .PHONY: image-build
-image-build: registry
+image-build:
 	$(DOCKER) build -t ${IMG} .
-	if [[ "${IMG}" == ${REGISTRY_HOST}:${REGISTRY_PORT}/* ]]; then $(DOCKER) push $(IMG); fi
 
 # The config is inline because `openssl req -addext` needs OpenSSL 1.1.1 or newer.
 localdev/mount/certs/server.crt:
@@ -52,30 +38,16 @@ localdev/mount/certs/server.crt:
 .PHONY: certs
 certs: localdev/mount/certs/server.crt
 
-WEBHOOK_POD = kubernetes-cedar-authorizer-${KIND_CLUSTER}-control-plane
-
+# Builds the webhook image, deletes a cluster of the same name, and creates the cluster with the webhook, the
+# policies localdev/mount/e2e.cedar and the schema localdev/mount/e2e.cedarschema. kubectl reaches it through the
+# context kind-${KIND_CLUSTER}.
 .PHONY: kind
-kind: image-build certs
-	@echo "Deleting previous kind cluster"
-	kind delete cluster --name ${KIND_CLUSTER}
-	@echo "Creating kind cluster without the Cedar authorizer during bootstrapping"
-	cp localdev/apiserver-authz-config-without-webhook.yaml localdev/mount/apiserver-authz-config.yaml
-	sed '$(if $(CGROUP_V1),s/^#v1 //,/^#v1 /d)' localdev/kind.yaml | kind create cluster --name ${KIND_CLUSTER} --config -
-	@echo "Creating kubeconfig for the authorizing webhook to communicate with the API server"
-	$(DOCKER) exec -i ${KIND_CLUSTER}-control-plane \
-		/bin/sh -c '/usr/bin/kubeadm kubeconfig user \
-		--org system:authorizers \
-		--client-name system:authorizer:kubernetes-cedar-authorizer \
-		--validity-period 744h > /kubernetes-cedar-authorizer/webhook-kubeconfig.yaml'
-	kubectl apply -f localdev/webhook-rbac.yaml
-	./localdev/kind-with-registry.sh
-	@echo "Waiting for the webhook pod"
-	for i in $$(seq 1 60); do \
-		kubectl -n kube-system get pod ${WEBHOOK_POD} >/dev/null 2>&1 && break; sleep 2; \
-	done
-	kubectl -n kube-system wait --for=condition=Ready pod/${WEBHOOK_POD} --timeout=600s
-	@echo "Enabling the webhook in the API server (the authorization config is reloaded on change)"
-	cp localdev/apiserver-authz-config-with-webhook.yaml localdev/mount/apiserver-authz-config.yaml
+kind: image-build
+	$(CLUSTER_TOOL) start --webhook-image ${IMG}
+
+.PHONY: kind-delete
+kind-delete:
+	$(CLUSTER_TOOL) stop
 
 .PHONY: demo
 demo:
