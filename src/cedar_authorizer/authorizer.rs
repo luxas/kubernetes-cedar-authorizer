@@ -779,7 +779,7 @@ mod test {
         let policies =
             PolicySet::from_str(include_str!("../../tests/testfiles/simple.cedar")).unwrap();
         let (schema, _) = Fragment::from_cedarschema_str(
-            include_str!("../../tests/testfiles/simple.cedarschema"),
+            include_str!("../../tests/testfiles/e2e.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();
@@ -829,14 +829,14 @@ mod test {
     action,
     resource
 ) when {
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162" has "labels") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).hasTag("serviceaccounts-allowed") &&
-(meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162"["labels"]).getTag("serviceaccounts-allowed") == "true"
+(meta::V1ObjectMeta::"1551f6ea-c773-40d7-a904-bbae5233e07e" has "labels") &&
+(meta::V1ObjectMeta::"1551f6ea-c773-40d7-a904-bbae5233e07e"["labels"]).hasTag("serviceaccounts-allowed") &&
+(meta::V1ObjectMeta::"1551f6ea-c773-40d7-a904-bbae5233e07e"["labels"]).getTag("serviceaccounts-allowed") == "true"
 };"#, Arc::new(schema.clone())).unwrap(), HashMap::from([
-    ("resource.name".to_string(), r#"meta::UnknownString::"894be946-2420-41af-9902-c6ccb35583a0""#.parse().unwrap()),
-    ("resource.namespaceMetadata".to_string(), r#"meta::V1ObjectMeta::"f7a2f361-4e45-4f5f-9f73-00a35f8e7162""#.parse().unwrap()),
-    ("resource.request.v1".to_string(), r#"core::V1Pod::"c17f9822-22a6-43ed-b424-69af5729c0c9""#.parse().unwrap()),
-    ("resource.request.metadata".to_string(), r#"meta::V1ObjectMeta::"e992f331-9712-4493-a888-92bc4b7d9a2d""#.parse().unwrap()),
+    ("resource.name".to_string(), r#"meta::UnknownString::"b7b65842-3d3a-48a8-8239-0f48010c1867""#.parse().unwrap()),
+    ("resource.namespaceMetadata".to_string(), r#"meta::V1ObjectMeta::"1551f6ea-c773-40d7-a904-bbae5233e07e""#.parse().unwrap()),
+    ("resource.request.v1".to_string(), r#"core::V1Pod::"2a3bdde0-4231-4c53-8c8b-125a01700f3b""#.parse().unwrap()),
+    ("resource.request.metadata".to_string(), r#"meta::V1ObjectMeta::"4fe2bf1b-1c95-45db-8022-f4956b099cf6""#.parse().unwrap()),
 ]))),
             ("serviceaccount cannot create pods in another namespace",
             AttributesBuilder::resource("system:serviceaccount:foo:bar", Verb::Create,
@@ -1140,5 +1140,262 @@ mod test {
                 resp.decision, resp.reason, resp.errors
             );
         }
+    }
+
+    /// The principal and resource entities and the request that the authorizer builds for `attrs` and `action`,
+    /// validated against the schema as in `is_authorized_for_action`. Returns the type and the attribute names of
+    /// the principal and of the resource.
+    #[cfg(test)]
+    fn built_shape<
+        F: crate::cedar_authorizer::symcc::SolverFactory<C>,
+        C: cedar_policy_symcc::solver::Solver,
+    >(
+        authorizer: &super::CedarKubeAuthorizer<F, C>,
+        attrs: &crate::k8s_authorizer::Attributes,
+        action: &str,
+    ) -> Result<(String, Vec<String>, String, Vec<String>), String> {
+        use crate::k8s_authorizer::RequestType;
+        use crate::schema::core::{K8S_NONRESOURCE_NS, K8S_NS};
+        use cedar_policy_core::ast;
+        use cedar_policy_core::entities::Schema as _;
+        use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
+        use cedar_policy_core::tpe::request::PartialRequest;
+
+        let (ns, action_uid) = match &attrs.request_type {
+            RequestType::Resource(_) => (&*K8S_NS, format!(r#"k8s::Action::"{action}""#)),
+            RequestType::NonResource(_) => (
+                &*K8S_NONRESOURCE_NS,
+                format!(r#"k8s::nonresource::Action::"{action}""#),
+            ),
+        };
+        let schema = authorizer.policies.schema_ref();
+        if !schema
+            .get_namespace(ns)
+            .is_some_and(|n| n.actions.contains_key(action))
+        {
+            return Err(format!("no action {action}"));
+        }
+        let capability = schema.get_action_capabilities(ns, action);
+        let principal = super::CedarKubeAuthorizer::<F, C>::construct_principal(&attrs.user)
+            .map_err(|e| e.to_string())?;
+        let (resource, _) = authorizer
+            .construct_resource(&attrs.request_type, &capability)
+            .map_err(|e| e.to_string())?;
+        let action_uid: ast::EntityUID = action_uid.parse().unwrap();
+        let core_schema = cedar_policy_core::validator::CoreSchema::new(schema.as_ref());
+        let action_entity = PartialEntity {
+            uid: action_uid.clone(),
+            attrs: None,
+            ancestors: Some(
+                core_schema
+                    .action(&action_uid)
+                    .unwrap()
+                    .ancestors()
+                    .cloned()
+                    .collect(),
+            ),
+            tags: None,
+        };
+        let (principal_uid, resource_uid) = (principal.uid().clone(), resource.uid().clone());
+        PartialRequest::new(
+            principal_uid.clone().into(),
+            action_uid.clone(),
+            resource_uid.clone().into(),
+            None,
+            schema.as_ref(),
+        )
+        .map_err(|e| format!("request: {e}"))?;
+        let (principal_entities, _) = principal.into_parts("principal");
+        let (resource_entities, _) = resource.into_parts("resource");
+        let names = |entities: &std::collections::HashMap<ast::EntityUID, PartialEntity>,
+                     uid: &ast::EntityUID| {
+            let mut names: Vec<String> = entities[uid]
+                .attrs
+                .iter()
+                .flatten()
+                .map(|(k, _)| k.to_string())
+                .collect();
+            names.sort();
+            names
+        };
+        let shape = (
+            principal_uid.entity_type().to_string(),
+            names(&principal_entities, &principal_uid),
+            resource_uid.entity_type().to_string(),
+            names(&resource_entities, &resource_uid),
+        );
+        PartialEntities::from_entities(
+            principal_entities
+                .into_iter()
+                .chain(resource_entities)
+                .chain(std::iter::once((action_uid, action_entity))),
+            schema.as_ref(),
+        )
+        .map_err(|e| format!("entities: {e}"))?;
+        Ok(shape)
+    }
+
+    /// demo/e2e.cedarschema states what the authorizer builds: for each kind of principal, namespaced and
+    /// cluster-scoped, typed and untyped resources, non-resource requests, impersonation and constrained
+    /// impersonation, the entities and the request validate against it, with the attributes listed here. A policy
+    /// that uses each attribute aligned with the authorizer validates in strict mode.
+    #[test]
+    fn the_e2e_schema_states_what_the_authorizer_builds() {
+        use crate::k8s_authorizer::test_utils::AttributesBuilder;
+        use crate::k8s_authorizer::{
+            CombinedResource, EmptyWildcardStringSelector as Ns,
+            StarWildcardStringSelector as Star, Verb,
+        };
+        use cedar_policy::{PolicySet, Schema, ValidationMode, Validator};
+        use cedar_policy_core::extensions::Extensions;
+        use cedar_policy_core::validator::json_schema::Fragment;
+        use std::sync::Arc;
+
+        const SCHEMA: &str = include_str!("../../demo/e2e.cedarschema");
+        let (fragment, _) =
+            Fragment::from_cedarschema_str(SCHEMA, Extensions::all_available()).unwrap();
+        let schema = super::kube_invariants::Schema::new(fragment).unwrap();
+        let policies =
+            super::kube_invariants::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
+                .unwrap();
+        let authorizer = super::CedarKubeAuthorizer::new(
+            policies,
+            crate::cedar_authorizer::symcc::LocalSolverFactory,
+        )
+        .unwrap();
+
+        let exact = |s: &str| Star::Exact(s.to_string());
+        let ns = |s: &str| Ns::Exact(s.to_string());
+        let res = |r: &str| CombinedResource::ResourceOnly {
+            resource: r.to_string(),
+        };
+        let sub = |r: &str, s: &str| CombinedResource::ResourceSubresource {
+            resource: r.to_string(),
+            subresource: s.to_string(),
+        };
+        let resource = |user: &str, verb, group: &str, version: Star, r, namespace, name| {
+            AttributesBuilder::resource(user, verb, exact(group), version, r, namespace, name)
+                .build()
+        };
+        let user = "alice";
+        let sa = "system:serviceaccount:e2e-ns:sa";
+        let node = "system:node:node-1";
+        let anonymous = "system:anonymous";
+        let v1 = || exact("v1");
+
+        let principal_attrs = |extra: &[&'static str]| {
+            let mut a = vec!["extra", "groups", "username"];
+            a.extend_from_slice(extra);
+            a.sort();
+            a
+        };
+        let typed = ["apiGroup", "name", "resourceCombined"];
+        let with = |extra: &[&'static str]| {
+            let mut a = typed.to_vec();
+            a.extend_from_slice(extra);
+            a.sort();
+            a
+        };
+        let (u, s, n) = ("k8s::User", "k8s::ServiceAccount", "k8s::Node");
+        let auth = |r: &str| format!("io::k8s::authentication::{r}");
+        #[rustfmt::skip]
+        let cases = vec![
+            ("get", resource(user, Verb::Get, "", Star::Any, res("pods"), ns("e2e-ns"), ns("p")),
+                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace"]))),
+            ("create", resource(sa, Verb::Create, "", v1(), res("pods"), ns("e2e-ns"), Ns::Any),
+                (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), "core::pods".to_string(),
+                 with(&["namespace", "namespaceMetadata", "request"]))),
+            ("update", resource(user, Verb::Update, "", v1(), res("secrets"), ns("e2e-ns"), ns("s")),
+                (u, principal_attrs(&[]), "core::secrets".to_string(),
+                 with(&["namespace", "namespaceMetadata", "request", "stored"]))),
+            ("delete", resource(user, Verb::Delete, "", v1(), res("configmaps"), ns("e2e-ns"), ns("c")),
+                (u, principal_attrs(&[]), "core::configmaps".to_string(), with(&["namespace", "namespaceMetadata", "stored"]))),
+            ("list", resource(user, Verb::List, "", v1(), res("secrets"), Ns::Any, Ns::Any),
+                (u, principal_attrs(&[]), "core::secrets".to_string(), with(&["namespace", "stored"]))),
+            ("get", resource(node, Verb::Get, "", v1(), res("nodes"), Ns::Any, ns("node-1")),
+                (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&[]))),
+            ("update", resource(node, Verb::Update, "", v1(), sub("nodes", "status"), Ns::Any, ns("node-1")),
+                (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&["request", "stored"]))),
+            ("get", resource(anonymous, Verb::Get, "", v1(), res("namespaces"), Ns::Any, ns("e2e-ns")),
+                ("k8s::UnauthenticatedUser", vec![], "core::namespaces".to_string(), with(&[]))),
+            ("create", resource(user, Verb::Create, "apps", v1(), res("deployments"), ns("e2e-ns"), Ns::Any),
+                (u, principal_attrs(&[]), "apps::deployments".to_string(), with(&["namespace", "namespaceMetadata", "request"]))),
+            ("get", resource(user, Verb::Get, "example.com", v1(), res("widgets"), ns("e2e-ns"), ns("w")),
+                (u, principal_attrs(&[]), "k8s::Resource".to_string(), with(&["namespace"]))),
+            ("*", resource(user, Verb::Any, "", v1(), res("pods"), ns("e2e-ns"), ns("p")),
+                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace"]))),
+            ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("users"), Ns::Any, ns("bob")),
+                (u, principal_attrs(&[]), auth("users"), with(&[]))),
+            ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("groups"), Ns::Any, ns("g")),
+                (u, principal_attrs(&[]), auth("groups"), with(&[]))),
+            ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("uids"), Ns::Any, ns("u")),
+                (u, principal_attrs(&[]), auth("uids"), with(&[]))),
+            ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("serviceaccounts"), ns("e2e-ns"), ns("sa")),
+                (u, principal_attrs(&[]), auth("serviceaccounts"), with(&["namespace"]))),
+            ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, sub("userextras", "scopes"), Ns::Any, ns("x")),
+                (u, principal_attrs(&[]), auth("userextras"), with(&[]))),
+            ("constrainedimpersonate", resource(user, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("users"), Ns::Any, ns("bob")),
+                (u, principal_attrs(&[]), auth("users"), with(&[]))),
+            ("constrainedimpersonate", resource(user, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("nodes"), Ns::Any, ns("node-1")),
+                (u, principal_attrs(&[]), auth("nodes"), with(&[]))),
+            ("constrainedimpersonate", resource(sa, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("serviceaccounts"), ns("e2e-ns"), ns("sa")),
+                (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), auth("serviceaccounts"), with(&["namespace"]))),
+            ("get", AttributesBuilder::nonresource(node, Verb::Get, exact("/healthz")).build(),
+                (n, principal_attrs(&["nodeName"]), "k8s::nonresource::NonResourceURL".to_string(), vec!["path"])),
+        ];
+        let mut problems = vec![];
+        for (
+            i,
+            (action, attrs, (principal_type, principal_attrs, resource_type, resource_attrs)),
+        ) in cases.iter().enumerate()
+        {
+            let want = (
+                principal_type.to_string(),
+                principal_attrs
+                    .iter()
+                    .map(|a| a.to_string())
+                    .collect::<Vec<_>>(),
+                resource_type.clone(),
+                resource_attrs
+                    .iter()
+                    .map(|a| a.to_string())
+                    .collect::<Vec<_>>(),
+            );
+            match built_shape(&authorizer, attrs, action) {
+                Ok(got) if got == want => {}
+                got => problems.push(format!(
+                    "case {i} ({action}): expected {want:?}, got {got:?}"
+                )),
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+
+        // The attributes that a policy can use, typed as the authorizer builds them.
+        let policies: PolicySet = r#"
+            permit (principal is k8s::ServiceAccount, action == k8s::Action::"create", resource is core::pods)
+            when {
+                principal.serviceAccountName == "sa" &&
+                principal.serviceAccountNamespace == resource.namespace &&
+                resource has namespaceMetadata && !resource.namespaceMetadata.deleted &&
+                resource.namespaceMetadata has labels && resource.namespaceMetadata.labels.hasTag("a") &&
+                resource has request && resource.request has metadata && resource.request.metadata has uid
+            };
+            permit (principal is k8s::Node, action == k8s::Action::"get", resource is core::nodes)
+            when { principal.nodeName == resource.name };
+            permit (principal, action == k8s::Action::"get", resource is k8s::Resource)
+            when { resource.namespace == "e2e-ns" && resource.apiGroup == "example.com" };
+            permit (principal, action == k8s::Action::"impersonate", resource is io::k8s::authentication::serviceaccounts)
+            when { resource.namespace == "e2e-ns" && resource.resourceCombined == "serviceaccounts" };
+            permit (principal, action == k8s::Action::"impersonate", resource is io::k8s::authentication::userextras)
+            when { resource.name == "x" };
+            permit (principal, action == k8s::Action::"constrainedimpersonate", resource is io::k8s::authentication::nodes)
+            when { context.impersonatedPrincipal.username like "system:node:*" && resource.name == "node-1" };
+        "#
+        .parse()
+        .unwrap();
+        let (schema, _) = Schema::from_cedarschema_str(SCHEMA).unwrap();
+        let result = Validator::new(schema).validate(&policies, ValidationMode::Strict);
+        let errors: Vec<String> = result.validation_errors().map(|e| e.to_string()).collect();
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
     }
 }

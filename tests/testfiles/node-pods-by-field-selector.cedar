@@ -19,4 +19,4 @@ permit (
     action == k8s::Action::"watch",
     resource is core::pods
 )
-when { resource has stored.v1.spec && resource.stored.v1.spec.nodeName == principal.nodeName };
+when { resource has stored.v1.spec.nodeName && resource.stored.v1.spec.nodeName == principal.nodeName };

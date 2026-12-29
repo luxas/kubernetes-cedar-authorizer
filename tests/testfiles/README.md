@@ -2,15 +2,17 @@
 
 The cases of the integration tests (`tests/integration`) and of the kind tests (`tests/e2e`) are the same files,
 read by the package `testcases` in `tests/cases`. `simple.cedar` has no case file: it is the policy set of the unit
-test `test_is_authorized` (with `simple.cedarschema`) and of the HTTP contract tests of `tests/integration`.
+test `test_is_authorized` (with `e2e.cedarschema`) and of the HTTP contract tests of `tests/integration`.
 
 A file `<name>.yaml` runs against the policy set `<name>.cedar` beside it. Each pair shows one feature of the
 authorizer with a few policies, and the cases about them. A file names its schema, a path relative to the file, so
 several files can share one; the schema is required, and the integration tests check that the policies validate
-against it (strict mode).
+against it (strict mode). Every file here names `e2e.cedarschema`, a symbolic link to the schema of the kind
+cluster, `demo/e2e.cedarschema`, so that an editor that validates a policy file against the schema beside it (the
+Cedar extension of VS Code) checks these policies too.
 
 ```yaml
-schema: ../../demo/e2e.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: a-unique-id
   title: what the case shows

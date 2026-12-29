@@ -1,4 +1,4 @@
-schema: simple.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: node-cannot-watch-pods-status-by-a-policy-on-core-pods
   title: a subresource has its own entity type (core::pods_status), so a policy on core::pods does not match a watch on pods/status

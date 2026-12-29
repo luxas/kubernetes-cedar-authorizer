@@ -1,4 +1,4 @@
-schema: ../../demo/e2e.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: subresource-update-pods-status-by-its-policy
   title: a policy on core::pods_status allows update on pods/status (the version of the entity is V1PodStatus)

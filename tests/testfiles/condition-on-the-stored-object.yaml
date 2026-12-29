@@ -1,4 +1,4 @@
-schema: ../../demo/e2e.cedarschema
+schema: e2e.cedarschema
 cases:
 - id: cond-update-stored-type
   title: a writer can update a secret only when the stored secret has type Opaque
