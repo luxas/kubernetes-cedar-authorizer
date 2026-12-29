@@ -76,7 +76,9 @@ pub fn residual_policy_set_to_conditions_chain(
             // Map Cedar effect to Kubernetes condition effect
             let effect = match policy.effect() {
                 ast::Effect::Permit => SubjectAccessReviewConditionEffect::Allow,
-                ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyRequest,
+                // A forbid that is residual is NoOpinion when it matches, not Deny (like a forbid that matches outright):
+                // the authorizers after this one decide.
+                ast::Effect::Forbid => SubjectAccessReviewConditionEffect::DenyNoOpinion,
             };
 
             SubjectAccessReviewCondition {
@@ -121,7 +123,7 @@ impl AuthorizationConditions {
                         SubjectAccessReviewConditionEffect::Allow
                     }
                     AuthorizationCELConditionEffect::Deny => {
-                        SubjectAccessReviewConditionEffect::DenyRequest
+                        SubjectAccessReviewConditionEffect::DenyNoOpinion
                     }
                 },
                 r#type: "k8s.io/authorization-cel".to_string(),
@@ -194,7 +196,7 @@ mod test {
     use super::*;
     use std::sync::Arc;
 
-    /// A residual permit is sent with the effect Allow, a residual forbid with DenyRequest, in both forms.
+    /// A residual permit is sent with the effect Allow, a residual forbid with DenyNoOpinion, in both forms.
     #[test]
     fn residual_effects() {
         use cedar_policy_core::extensions::Extensions;
@@ -227,7 +229,7 @@ mod test {
                 ),
                 (
                     "policy1".to_string(),
-                    SubjectAccessReviewConditionEffect::DenyRequest
+                    SubjectAccessReviewConditionEffect::DenyNoOpinion
                 ),
             ]
         );
@@ -251,7 +253,7 @@ mod test {
                 ("p".to_string(), SubjectAccessReviewConditionEffect::Allow),
                 (
                     "f".to_string(),
-                    SubjectAccessReviewConditionEffect::DenyRequest
+                    SubjectAccessReviewConditionEffect::DenyNoOpinion
                 ),
             ]
         );
