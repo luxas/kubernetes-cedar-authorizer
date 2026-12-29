@@ -122,10 +122,10 @@ cases:
       - outcome: forbidden
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: demo-secret-list-field-selector-allowed
   title: 'README: alice lists secrets with the field selector type=basic-auth'
   status:
@@ -170,10 +170,10 @@ cases:
       - outcome: forbidden
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: demo-secret-watch-field-selector-allowed
   title: alice watches secrets with the field selector type=basic-auth
   status:
@@ -213,10 +213,10 @@ cases:
       - outcome: forbidden
       cel:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action watch denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
 - id: demo-configmap-create
   title: 'README: alice can create a configmap only with her own owner label'
   status:
@@ -323,10 +323,10 @@ cases:
       - outcome: forbidden
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
 - id: demo-configmap-list-other-label-selector-forbidden
   title: alice cannot list configmaps with the label selector owner=bob
   status:
@@ -347,7 +347,7 @@ cases:
       - outcome: forbidden
       cel:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
       cedar:
         no_opinion:
-          reason: action list denied by policies [PolicyID("conditional_authorization")]
+          reason: 'action list: the selectors also select objects that the policies do not allow'
