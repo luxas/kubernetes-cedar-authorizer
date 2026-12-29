@@ -17,6 +17,7 @@ use tokio::process::Command;
 /// Mounted into the node at /kca (host directory); the webhook finds its files here.
 const NODE_DIR: &str = "/kca";
 const MANIFEST: &str = "/etc/kubernetes/manifests/cedar-authorizer-webhook.json";
+const PARKED: &str = "/root/cedar-authorizer-webhook.json";
 
 pub struct Output {
     pub ok: bool,
@@ -247,6 +248,8 @@ pub struct Cluster {
     cfg: Config,
     node: String,
     hostdir: PathBuf,
+    /// The restarts of the webhook by `set_policies`.
+    pub restarts: u32,
 }
 
 impl Cluster {
@@ -255,6 +258,7 @@ impl Cluster {
             node: format!("{}-control-plane", cfg.name),
             hostdir: cfg.workdir.join("kca"),
             cfg,
+            restarts: 0,
         }
     }
 
@@ -376,6 +380,32 @@ impl Cluster {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
         bail!("the webhook did not become ready on https://127.0.0.1:8443/readyz inside the node")
+    }
+
+    /// Loads another policy set: the webhook reads its policies once at start, so it is restarted.
+    pub async fn set_policies(&mut self, policy_file: &Path) -> Result<()> {
+        std::fs::copy(policy_file, self.hostdir.join("policy.cedar"))?;
+        sh(
+            &["docker", "exec", &self.node, "mv", MANIFEST, PARKED],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        let end = Instant::now() + Duration::from_secs(120);
+        while Instant::now() < end && self.node_curl("/readyz", 2).await.is_some() {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        sh(
+            &["docker", "exec", &self.node, "mv", PARKED, MANIFEST],
+            true,
+            600,
+            &[],
+        )
+        .await?;
+        self.wait_webhook(240).await?;
+        self.restarts += 1;
+        Ok(())
     }
 
     pub async fn stop(&self) {
