@@ -5,27 +5,26 @@ cases:
   title: a subresource has its own entity type (core::pods_status), so a policy on core::pods does not match a watch on pods/status
     (the same watch on pods is allowed)
   status:
-    pending:
-      reason: the core drops the subresource of a SubjectAccessReview and answers this as a watch on pods (allow)
-      run:
-        request:
-          user: system:node:node-1
-          verb: watch
-          resource:
-            version: v1
-            resource: pods
-            subresource: status
-            field_selector:
-            - key: spec.nodeName
-              operator: In
-              values:
-              - node-1
-            - key: metadata.namespace
-              operator: NotIn
-              values:
-              - supersecret
-        cedar:
-          no_opinion: {}
+    run:
+      request:
+        user: system:node:node-1
+        verb: watch
+        resource:
+          version: v1
+          resource: pods
+          subresource: status
+          field_selector:
+          - key: spec.nodeName
+            operator: In
+            values:
+            - node-1
+          - key: metadata.namespace
+            operator: NotIn
+            values:
+            - supersecret
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action watch
 - id: node-1-can-watch-its-own-pods-cluster-wide-except-in-the-sup
   title: node-1 can watch its own pods cluster-wide, except in the supersecret namespace
   status:
