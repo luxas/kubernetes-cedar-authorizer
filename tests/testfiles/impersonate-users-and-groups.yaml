@@ -53,8 +53,8 @@ cases:
           reason: no allow policy matched action impersonate
       sar_only: a verb the kind suite cannot perform
 - id: constrainedimpersonate-is-a-verb-the-schema-does-not-declare
-  title: the webhook has no constrained impersonation, so the verb constrainedimpersonate is answered with HTTP 500, as
-    any verb that the schema does not declare
+  title: the webhook has no constrained impersonation, so the verb constrainedimpersonate is NoOpinion, as any verb that
+    the schema does not declare
   status:
     run:
       request:
@@ -67,5 +67,6 @@ cases:
           resource: users
           name: oidc:user-1
       cedar:
-        http_error: verb constrainedimpersonate is not supported
+        no_opinion:
+          reason: 'no allow policy matched action constrainedimpersonate: the schema has no such action'
       sar_only: a verb the kind suite cannot perform
