@@ -1,0 +1,20 @@
+schema: e2e.cedarschema
+cases:
+- id: an-update-of-the-status-of-every-resource-is-not-allowed-by-a-negative-condition
+  title: 'an update of */status (resource *, subresource status) is not allowed by a policy that excludes secrets/status:
+    its resourceCombined is unknown, not the string "*/status"'
+  status:
+    run:
+      request:
+        user: e2e-status-all
+        verb: update
+        resource:
+          version: v1
+          resource: '*'
+          subresource: status
+          namespace: e2e-ns
+          name: x
+      cedar:
+        no_opinion:
+          reason: 'no allow policy matched action update'
+      sar_only: a wildcard request

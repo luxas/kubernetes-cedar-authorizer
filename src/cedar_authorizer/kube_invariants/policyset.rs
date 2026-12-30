@@ -200,6 +200,89 @@ impl PolicySet {
         }
     }
 
+    /// Whether expr reads resource.request or resource.stored (or asks whether they are there). Any attribute
+    /// named request or stored counts, whatever expression it is read from: resource can also be reached through
+    /// an if or a record ({r: resource}.r.request). This over-approximates (a nested record field with that name
+    /// counts too), which fails closed: the caller answers NoOpinion.
+    fn reads_body(expr: &Expr) -> bool {
+        expr.subexpressions().any(|e| match e.expr_kind() {
+            ExprKind::GetAttr { attr, .. } | ExprKind::HasAttr { attr, .. } => {
+                attr == "request" || attr == "stored"
+            }
+            _ => false,
+        })
+    }
+
+    /// expr with each boolean part that reads the request or stored object replaced by true, so that a policy that
+    /// would read them applies whatever they hold.
+    fn without_body(expr: &Expr) -> Expr {
+        if !Self::reads_body(expr) {
+            return expr.clone();
+        }
+        match expr.expr_kind() {
+            ExprKind::And { left, right } => {
+                Expr::and(Self::without_body(left), Self::without_body(right))
+            }
+            ExprKind::Or { left, right } => {
+                Expr::or(Self::without_body(left), Self::without_body(right))
+            }
+            ExprKind::If {
+                test_expr,
+                then_expr,
+                else_expr,
+            } => Expr::ite(
+                Self::without_body(test_expr),
+                Self::without_body(then_expr),
+                Self::without_body(else_expr),
+            ),
+            _ => Expr::val(true),
+        }
+    }
+
+    /// Whether a policy that reads resource.request or resource.stored can apply to this request whatever the
+    /// object holds. The authorizer asks this when it cannot build the object of the request (the connect options
+    /// of a connect subresource are records, not entities): such a policy would otherwise never see the object.
+    /// An evaluation error counts as yes.
+    pub fn reads_an_object_not_built(
+        &self,
+        request: &PartialRequest,
+        entities: &PartialEntities,
+    ) -> bool {
+        // The policies that read the request or stored object, with each part of their condition that reads it
+        // replaced by true. shortcut: built for each such request, which only a connect type with a policy on its
+        // body reaches; keep them in the policy set if that gets frequent.
+        let Ok(body_readers) = ast::PolicySet::try_from_iter(
+            self.policies
+                .policies()
+                .filter(|p| Self::reads_body(&p.condition()))
+                .map(|p| {
+                    ast::Policy::from_when_clause(
+                        p.effect(),
+                        Self::without_body(&p.condition()),
+                        p.id().clone(),
+                        p.loc().cloned(),
+                    )
+                }),
+        ) else {
+            return true;
+        };
+        if body_readers.is_empty() {
+            return false;
+        }
+        match cedar_policy_core::tpe::is_authorized(
+            &body_readers,
+            request,
+            entities,
+            self.schema.as_ref().as_ref(),
+        ) {
+            Ok(res) => {
+                res.false_permits().count() + res.false_forbids().count()
+                    < body_readers.policies().count()
+            }
+            Err(_) => true,
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.policies.is_empty()
     }

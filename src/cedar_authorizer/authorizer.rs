@@ -1,6 +1,6 @@
 use cedar_policy_core::entities::Schema;
 use cedar_policy_core::validator::json_schema::{CommonTypeId, NamespaceDefinition};
-use cedar_policy_core::validator::{json_schema, RawName};
+use cedar_policy_core::validator::{json_schema, RawName, ValidatorSchema};
 use cedar_policy_symcc::solver::Solver;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1 as metav1;
 use kube::core::GroupVersion;
@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use cedar_policy_core::tpe::entities::{PartialEntities, PartialEntity};
 use cedar_policy_core::tpe::request::PartialRequest;
 
-use cedar_policy_core::ast::{self, Annotation, AnyId, Name, UnreservedId};
+use cedar_policy_core::ast::{self, Annotation, AnyId, InternalName, Name, UnreservedId};
 
 use crate::cedar_authorizer::entitybuilder::PartialValue;
 use crate::cedar_authorizer::kube_invariants::{self};
@@ -54,6 +54,16 @@ static API_GROUP_ANNOTATION: LazyLock<AnyId> = LazyLock::new(|| "apiGroup".parse
 // TODO: Disallow usage of "is k8s::Resource", such that we do not need to do authorization requests separately for "untyped" and "typed" variants?
 //   If we make it such that (given you restrict the verb to some resource verb) you MUST keep the policy open to all typed variants, then
 //   we probably have an easier time analyzing as well who has access to some given resource, and we don't need rewrites from untyped -> typed worlds.
+/// The resource entity, whether it is namespace-scoped (None: unknown), the type mismatches of its request and stored
+/// objects by path prefix (see object_type_mismatch), and the object it cannot build, if any (see
+/// reads_an_object_not_built).
+type BuiltResource = (
+    BuiltEntity,
+    Option<bool>,
+    Vec<(&'static str, String)>,
+    Option<&'static str>,
+);
+
 pub struct CedarKubeAuthorizer<F: symcc::SolverFactory<C>, C: Solver> {
     policies: kube_invariants::PolicySet,
     symcc_evaluator: symcc::SymbolicEvaluator<F, C>,
@@ -128,7 +138,13 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
         &self,
         request_type: &RequestType,
         action_capability: &ActionCapability,
-    ) -> Result<(BuiltEntity, Option<bool>), AuthorizerError> {
+        action_entity_uid: &ast::EntityUID,
+    ) -> Result<BuiltResource, AuthorizerError> {
+        // The type mismatch of the request or stored object, if any (see object_type_mismatch).
+        let mut object_mismatch: Vec<(&'static str, String)> = vec![];
+        // The object ("request" or "stored") that the schema declares and the action has, but that cannot be built
+        // (connect options are records), if any (see reads_an_object_not_built).
+        let mut object_not_built: Option<&'static str> = None;
         match request_type {
             RequestType::NonResource(nonresource_attrs) => Ok((
                 EntityBuilder::new()
@@ -142,6 +158,8 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                         },
                     )
                     .build(RESOURCE_NONRESOURCEURL.name.name()),
+                None,
+                vec![],
                 None,
             )),
             RequestType::Resource(resource_attrs) => {
@@ -157,8 +175,13 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                     )
                     .with_attr(
                         "resourceCombined",
+                        // "*" and "*/<subresource>" stand for many resources: their resourceCombined is unknown,
+                        // never the literal string.
                         match resource_attrs.resource {
-                            CombinedResource::Any => PartialValue::Unknown,
+                            CombinedResource::Any
+                            | CombinedResource::AnyResourceSpecificSubresource { .. } => {
+                                PartialValue::Unknown
+                            }
                             _ => PartialValue::Known(
                                 resource_attrs.resource.to_string().to_smolstr(),
                             ),
@@ -172,20 +195,28 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                         },
                     );
 
-                match (&resource_attrs.api_group, &resource_attrs.resource) {
-                    (
-                        StarWildcardStringSelector::Exact(api_group),
-                        CombinedResource::ResourceOnly { resource },
-                    )
-                    | (
-                        StarWildcardStringSelector::Exact(api_group),
-                        CombinedResource::ResourceSubresource { resource, .. },
-                    ) => match self
+                // A subresource has its own entity type in the schema, named resource_subresource
+                // (e.g. core::serviceaccounts_token). find_schema_entity_for_api_group_and_resource
+                // turns the "/" of "resource/subresource" into "_".
+                let typed_resource = match &resource_attrs.resource {
+                    CombinedResource::ResourceOnly { resource } => Some(resource.clone()),
+                    CombinedResource::ResourceSubresource {
+                        resource,
+                        subresource,
+                    } => Some(format!("{resource}/{subresource}")),
+                    _ => None,
+                };
+                match (&resource_attrs.api_group, &typed_resource) {
+                    (StarWildcardStringSelector::Exact(api_group), Some(resource)) => match self
                         .find_schema_entity_for_api_group_and_resource(api_group, resource)
-                    {
+                        // A typed entity the action does not apply to (in the schema, get on pods/log is
+                        // connect, not get) is authorized as the untyped k8s::Resource.
+                        .filter(|(ns_name, _, id, _)| {
+                            self.action_applies_to(action_entity_uid, ns_name, id)
+                        }) {
                         Some((
                             resource_type_namespace_name,
-                            resource_type_namespace,
+                            _,
                             typed_resource_entity_id,
                             resource_type,
                         )) => {
@@ -239,24 +270,45 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                         record.attributes.contains_key("request"),
                                         action_capability.has_request_object(),
                                     ) {
+                                        // Connect options (V1PodExecOptions) are record types, not entity types: the
+                                        // typed entity is built without a request object.
+                                        (true, true)
+                                            if !self.versions_are_entities(
+                                                resource_type_namespace_name,
+                                                record,
+                                                "request",
+                                            ) =>
+                                        {
+                                            object_not_built = Some("request");
+                                        }
                                         (true, true) => {
                                             let kind = get_kind_from_record(resource_type)?;
-                                            let versioned_record = resource_type_namespace.common_types.get(&CommonTypeId::new(format!("Versioned{kind}").parse::<UnreservedId>().unwrap()).unwrap())
-                                            .ok_or_else(|| AuthorizerError::UnexpectedSchemaShape("schema should have common type registered at GVR resource entity".to_string()))?;
-                                            let versioned_record =
-                                                type_to_record(&versioned_record.ty)?;
+                                            let (versioned_ns_name, versioned_record) = self
+                                                .versioned_record(
+                                                    resource_type_namespace_name,
+                                                    record,
+                                                    "request",
+                                                )?;
                                             let specific_version_attr = versioned_record
                                                 .attributes
                                                 .get(api_version.as_str());
+                                            object_mismatch.extend(
+                                                object_type_mismatch(
+                                                    "request",
+                                                    &kind,
+                                                    api_version,
+                                                    specific_version_attr,
+                                                    &versioned_ns_name,
+                                                )
+                                                .map(|m| ("resource.request", m)),
+                                            );
 
                                             resource_builder.add_attr(
                                                 "request",
                                                     RecordBuilderImpl::new()
                                                     // TODO: Use partialvalue here and unknown/unset instead of this Option<Unknown> style
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(
-                                                        format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(
-                                                            resource_type_namespace_name.as_ref()))))
+                                                    .with_attr(api_version.as_str(), version_entity(specific_version_attr, &versioned_ns_name)?)
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     // TODO: Enforce all these invariants early on, instead of here (late).
                                                     // In that case, we can guard against ever starting to consider a faulty schema and
@@ -264,8 +316,9 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                                     .with_attr("kind", Some(kind))
                                                     // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
                                                     .with_attr::<&str, PartialValue<&metav1::ObjectMeta>>("metadata", match specific_version_attr {
-                                                        Some(_) => PartialValue::Unknown,
-                                                        None => PartialValue::Unset,
+                                                        // Connect options (PodExecOptions) have no metadata.
+                                                        Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
+                                                        _ => PartialValue::Unset,
                                                     })
                                                 );
                                         }
@@ -279,27 +332,51 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                         record.attributes.contains_key("stored"),
                                         action_capability.has_stored_object(),
                                     ) {
+                                        // Connect options (V1PodExecOptions) are record types, not entity types: the
+                                        // typed entity is built without a stored object.
+                                        (true, true)
+                                            if !self.versions_are_entities(
+                                                resource_type_namespace_name,
+                                                record,
+                                                "stored",
+                                            ) =>
+                                        {
+                                            object_not_built.get_or_insert("stored");
+                                        }
                                         (true, true) => {
                                             let kind = get_kind_from_record(resource_type)?;
-                                            let versioned_record = resource_type_namespace.common_types.get(&CommonTypeId::new(format!("Versioned{kind}").parse::<UnreservedId>().unwrap()).unwrap())
-                                                    .ok_or_else(|| AuthorizerError::UnexpectedSchemaShape("schema should have common type registered at GVR resource entity".to_string()))?;
-                                            let versioned_record =
-                                                type_to_record(&versioned_record.ty)?;
+                                            let (versioned_ns_name, versioned_record) = self
+                                                .versioned_record(
+                                                    resource_type_namespace_name,
+                                                    record,
+                                                    "stored",
+                                                )?;
                                             let specific_version_attr = versioned_record
                                                 .attributes
                                                 .get(api_version.as_str());
+                                            object_mismatch.extend(
+                                                object_type_mismatch(
+                                                    "stored",
+                                                    &kind,
+                                                    api_version,
+                                                    specific_version_attr,
+                                                    &versioned_ns_name,
+                                                )
+                                                .map(|m| ("resource.stored", m)),
+                                            );
 
                                             resource_builder.add_attr(
                                                 "stored",
                                                 RecordBuilderImpl::new()
                                                     // kind is used here as a reference, before ownership is transferred, thus is vX built before apiVersion and kind fields.
-                                                    .with_attr(api_version.as_str(), specific_version_attr.map(|_| EntityBuilder::build_unknown(format!("{}{}", &crate::util::title_case(api_version), &kind).parse::<Name>().unwrap().qualify_with_name(resource_type_namespace_name.as_ref()))))
+                                                    .with_attr(api_version.as_str(), version_entity(specific_version_attr, &versioned_ns_name)?)
                                                     .with_attr("apiVersion", Some(api_group_version.clone()))
                                                     .with_attr("kind", Some(kind))
                                                     // Only expose the metadata field if there a) the apiVersion is an exact match, and b) the given apiVersion exists in the schema.
                                                     .with_attr::<&str, PartialValue<&metav1::ObjectMeta>>("metadata", match specific_version_attr {
-                                                        Some(_) => PartialValue::Unknown,
-                                                        None => PartialValue::Unset,
+                                                        // Connect options (PodExecOptions) have no metadata.
+                                                        Some(_) if versioned_record.attributes.contains_key("metadata") => PartialValue::Unknown,
+                                                        _ => PartialValue::Unset,
                                                     })
                                                 );
                                         }
@@ -320,6 +397,8 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                                         .qualify_with_name(resource_type_namespace_name.as_ref()),
                                 ),
                                 Some(record.attributes.contains_key("namespace")),
+                                object_mismatch,
+                                object_not_built,
                             ))
                         }
                         // Untyped k8s::Resource case, due to to the resource requested not being in the schema,
@@ -339,7 +418,7 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
         &self,
         resource_builder: EntityBuilder,
         resource_attrs: &ResourceAttributes,
-    ) -> Result<(BuiltEntity, Option<bool>), AuthorizerError> {
+    ) -> Result<BuiltResource, AuthorizerError> {
         Ok((
             resource_builder
                 .with_attr(
@@ -360,7 +439,93 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                 // None here means that we don't know whether the resource is namespace-scoped or cluster-scoped.
                 .build(RESOURCE_RESOURCE.name.name()),
             None,
+            vec![],
+            None,
         ))
+    }
+
+    /// The record type Versioned<Kind> that the attribute attr ("request" or "stored") of a resource entity
+    /// refers to, and the namespace it is in. A subresource can refer to a type in another namespace:
+    /// core::serviceaccounts_token has "request"?: io::k8s::authentication::VersionedTokenRequest.
+    fn versioned_record<'a>(
+        &'a self,
+        resource_ns_name: &Option<Name>,
+        record: &json_schema::RecordType<RawName>,
+        attr: &str,
+    ) -> Result<(Option<Name>, &'a json_schema::RecordType<RawName>), AuthorizerError> {
+        let err = || {
+            AuthorizerError::UnexpectedSchemaShape(format!(
+                "attribute {attr} of a resource entity should refer to a common type Versioned<Kind>"
+            ))
+        };
+        let name = referenced_name(
+            &record.attributes.get(attr).ok_or_else(err)?.ty,
+            resource_ns_name,
+        )
+        .ok_or_else(err)?;
+        let ns_name: Option<Name> = match name.namespace().as_str() {
+            "" => None,
+            ns => Some(ns.parse().map_err(|_| err())?),
+        };
+        let basename = UnreservedId::try_from(name.basename().clone()).map_err(|_| err())?;
+        let common_type = self
+            .policies
+            .schema_ref()
+            .get_fragment()
+            .0
+            .get(&ns_name)
+            .and_then(|ns| ns.common_types.get(&CommonTypeId::new(basename).ok()?))
+            .ok_or_else(err)?;
+        Ok((ns_name, type_to_record(&common_type.ty)?))
+    }
+
+    /// Whether the schema lets the action apply to the resource entity type ns_name::id.
+    fn action_applies_to(
+        &self,
+        action_entity_uid: &ast::EntityUID,
+        ns_name: &Option<Name>,
+        id: &UnreservedId,
+    ) -> bool {
+        let validator_schema: &ValidatorSchema = self.policies.schema_ref().as_ref();
+        let ty = ast::EntityType::from(
+            Name::unqualified_name(id.clone()).qualify_with_name(ns_name.as_ref()),
+        );
+        validator_schema
+            .get_action_id(action_entity_uid)
+            .is_some_and(|a| a.is_applicable_resource_type(&ty))
+    }
+
+    /// Whether each version of the type of the attribute attr ("request" or "stored") of a resource entity is an
+    /// entity type, so that it can be left unknown. It is not for connect options: "v1"?: V1PodExecOptions is a
+    /// record type; then the typed entity is built without that attribute.
+    fn versions_are_entities(
+        &self,
+        ns_name: &Option<Name>,
+        record: &json_schema::RecordType<RawName>,
+        attr: &str,
+    ) -> bool {
+        let Ok((versioned_ns_name, versioned_record)) =
+            self.versioned_record(ns_name, record, attr)
+        else {
+            return false;
+        };
+        versioned_record
+            .attributes
+            .iter()
+            .filter(|(name, _)| !["apiVersion", "kind", "metadata"].contains(&name.as_str()))
+            .all(|(_, version)| {
+                referenced_name(&version.ty, &versioned_ns_name).is_some_and(|name| {
+                    let ns_name: Option<Name> = name.namespace().parse().ok();
+                    UnreservedId::try_from(name.basename().clone()).is_ok_and(|id| {
+                        self.policies
+                            .schema_ref()
+                            .get_fragment()
+                            .0
+                            .get(&ns_name)
+                            .is_some_and(|ns| ns.entity_types.contains_key(&id))
+                    })
+                })
+            })
     }
 
     fn find_schema_entity_for_api_group_and_resource<'a>(
@@ -406,19 +571,18 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
             .schema_ref()
             .get_action_capabilities(cedar_ns_name, action);
         // TODO: Unit-test the construct_principal/resource functions.
-        let principal_entity = Self::construct_principal(&attrs.user)?;
-        let (resource_entity, namespace_scoped) =
-            self.construct_resource(&attrs.request_type, &action_capability)?;
-
-        let principal_entity_uid = principal_entity.uid().clone();
-        let resource_entity_uid = resource_entity.uid().clone();
-
         let action_entity_uid: ast::EntityUID = match &attrs.request_type {
             RequestType::Resource(_) => format!(r#"k8s::Action::"{action}""#).parse()?,
             RequestType::NonResource(_) => {
                 format!(r#"k8s::nonresource::Action::"{action}""#).parse()?
             }
         };
+        let principal_entity = Self::construct_principal(&attrs.user)?;
+        let (resource_entity, namespace_scoped, object_mismatch, object_not_built) =
+            self.construct_resource(&attrs.request_type, &action_capability, &action_entity_uid)?;
+
+        let principal_entity_uid = principal_entity.uid().clone();
+        let resource_entity_uid = resource_entity.uid().clone();
 
         let code_schema =
             cedar_policy_core::validator::CoreSchema::new(self.policies.schema_ref().as_ref());
@@ -461,6 +625,24 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
             self.policies.schema().as_ref().as_ref(),
         )?;
 
+        // A policy that reads an object this request cannot have built (the connect options of pods/exec) would
+        // fold its body condition away and silently never fire: answer NoOpinion instead. A policy that does not
+        // read it keeps its answer. The API server does send the connect options to a conditional authorizer for
+        // create (its conditionalRequestClassifier makes create conditions-aware, and connect admission gets the
+        // options as the object; luxas/kubernetes pkg/controlplane/apiserver/config.go and
+        // staging/src/k8s.io/apiserver/pkg/endpoints/handlers/rest.go).
+        // shortcut: the connect options are records, which the entity builder cannot leave unknown; build them
+        // as a typed body when it can.
+        if let Some(attr) = object_not_built {
+            if self.policies.reads_an_object_not_built(&req, &entities) {
+                return Err(AuthorizerError::ConnectOptionsNotBuilt(format!(
+                    "the policies read the {attr} object of {}, but the authorizer does not build the connect \
+                     options of a connect subresource yet",
+                    resource_entity_uid.entity_type()
+                )));
+            }
+        }
+
         let untyped_resp = self.policies.tpe(&req, &entities)?;
 
         Ok(match untyped_resp.decision()? {
@@ -469,6 +651,21 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
             }
             DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid) => {
                 //println!("conditional decision: {condition}");
+
+                // Fail closed when a condition reads a request or stored object whose type in the schema is not
+                // the object of the request (see object_type_mismatch): the condition would read the wrong shape.
+                if !object_mismatch.is_empty() {
+                    let text = condition.to_string();
+                    let read = object_mismatch.iter().find(|(prefix, _)| {
+                        resource_jsonpaths.iter().any(|(path, uid)| {
+                            path.starts_with(prefix) && text.contains(&uid.to_string())
+                        })
+                    });
+                    if let Some((_, mismatch)) = read {
+                        // is_authorized answers this with NoOpinion and the reason
+                        return Err(AuthorizerError::ObjectTypeMismatch(mismatch.clone()));
+                    }
+                }
 
                 // Conditional Authorization is only supported for resource requests.
                 // Thus, fold any non-resource request residual into NoOpinion.
@@ -631,9 +828,22 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 // TODO: Check the * action first, then others.
                 // Deliberately shadow the action_str and action_schemadef variables so they aren't accidentally used.
                 for (action_str, _) in cedar_ns.actions.iter() {
-                    let resp = self
+                    let resp = match self
                         .is_authorized_for_action(&attrs, action_str.as_str(), cedar_ns_name)
-                        .await?;
+                        .await
+                    {
+                        Err(AuthorizerError::ObjectTypeMismatch(mismatch)) => {
+                            return Ok(Response::no_opinion()
+                                .with_errors(errors)
+                                .with_reason(Reason::object_type_mismatch(action_str, &mismatch)))
+                        }
+                        Err(AuthorizerError::ConnectOptionsNotBuilt(what)) => {
+                            return Ok(Response::no_opinion()
+                                .with_errors(errors)
+                                .with_reason(Reason::connect_options_not_built(action_str, &what)))
+                        }
+                        resp => resp?,
+                    };
                     // TODO: Propagate errors?
 
                     match resp {
@@ -676,10 +886,21 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
             // - Otherwise (only false denies and allows, or none), no opinion.
             // TODO: Maybe we want still to fold here too?
             _ => {
-                match self
+                let resp = match self
                     .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
-                    .await?
+                    .await
                 {
+                    Err(AuthorizerError::ObjectTypeMismatch(mismatch)) => {
+                        return Ok(Response::no_opinion()
+                            .with_reason(Reason::object_type_mismatch(&action_str, &mismatch)))
+                    }
+                    Err(AuthorizerError::ConnectOptionsNotBuilt(what)) => {
+                        return Ok(Response::no_opinion()
+                            .with_reason(Reason::connect_options_not_built(&action_str, &what)))
+                    }
+                    resp => resp?,
+                };
+                match resp {
                     // TODO: Propagate errors
                     DetailedDecision::Allow(permitted_policy_ids) => Ok(Response::allow()
                         .with_reason(Reason::allowed_by_policies(
@@ -707,6 +928,67 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
 }
 
 // TODO: Translate to connect verbs
+
+/// The name a type reference in the schema points to, qualified with the namespace the reference is in.
+fn referenced_name(
+    ty: &json_schema::Type<RawName>,
+    ns_name: &Option<Name>,
+) -> Option<InternalName> {
+    match ty {
+        json_schema::Type::CommonTypeRef { type_name, .. }
+        | json_schema::Type::Type {
+            ty: json_schema::TypeVariant::EntityOrCommon { type_name },
+            ..
+        } => Some(type_name.clone().qualify_with_name(ns_name.as_ref())),
+        _ => None,
+    }
+}
+
+/// The mismatch of the type that a Versioned<Kind> record declares for a version with the object of the
+/// request, if there is one. The object of a resource whose @kind is Pod, in version v1, is a V1Pod; the generated
+/// schema types the status subresource core::pods_status as V1PodStatus instead, although the API server sends a
+/// whole Pod. A condition on such an object would read the wrong shape.
+fn object_type_mismatch(
+    attr: &str,
+    kind: &str,
+    api_version: &str,
+    version_attr: Option<&json_schema::TypeOfAttribute<RawName>>,
+    ns_name: &Option<Name>,
+) -> Option<String> {
+    let name = referenced_name(&version_attr?.ty, ns_name)?;
+    let mut chars = api_version.chars();
+    let expected = format!(
+        "{}{}{kind}",
+        chars.next()?.to_ascii_uppercase(),
+        chars.as_str()
+    );
+    (name.basename().as_ref() as &str != expected).then(|| {
+        format!(
+            "the {attr} object is a {kind} ({expected}), but the schema types version {api_version} as {}",
+            name.basename()
+        )
+    })
+}
+
+/// An unknown entity of the type that a Versioned<Kind> record declares for one version ("v1"?: V1Pod).
+fn version_entity(
+    version_attr: Option<&json_schema::TypeOfAttribute<RawName>>,
+    ns_name: &Option<Name>,
+) -> Result<Option<BuiltEntity>, AuthorizerError> {
+    version_attr
+        .map(|attr| {
+            referenced_name(&attr.ty, ns_name)
+                .and_then(|name| Name::try_from(name).ok())
+                .map(EntityBuilder::build_unknown)
+                .ok_or_else(|| {
+                    AuthorizerError::UnexpectedSchemaShape(format!(
+                        "a version of a Versioned<Kind> type should be an entity type, got {:?}",
+                        attr.ty
+                    ))
+                })
+        })
+        .transpose()
+}
 
 fn entity_to_record(
     entity: &json_schema::EntityType<RawName>,
@@ -793,10 +1075,10 @@ mod test {
         let capability = schema.get_action_capabilities(ns, action);
         let principal = super::CedarKubeAuthorizer::<F, C>::construct_principal(&attrs.user)
             .map_err(|e| e.to_string())?;
-        let (resource, _) = authorizer
-            .construct_resource(&attrs.request_type, &capability)
-            .map_err(|e| e.to_string())?;
         let action_uid: ast::EntityUID = action_uid.parse().unwrap();
+        let (resource, _, _, _) = authorizer
+            .construct_resource(&attrs.request_type, &capability, &action_uid)
+            .map_err(|e| e.to_string())?;
         let core_schema = cedar_policy_core::validator::CoreSchema::new(schema.as_ref());
         let action_entity = PartialEntity {
             uid: action_uid.clone(),
@@ -930,7 +1212,7 @@ mod test {
             ("get", resource(node, Verb::Get, "", v1(), res("nodes"), Ns::Any, ns("node-1")),
                 (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&[]))),
             ("update", resource(node, Verb::Update, "", v1(), sub("nodes", "status"), Ns::Any, ns("node-1")),
-                (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&["request", "stored"]))),
+                (n, principal_attrs(&["nodeName"]), "core::nodes_status".to_string(), with(&["request", "stored"]))),
             ("get", resource(anonymous, Verb::Get, "", v1(), res("namespaces"), Ns::Any, ns("e2e-ns")),
                 ("k8s::UnauthenticatedUser", vec![], "core::namespaces".to_string(), with(&[]))),
             ("create", resource(user, Verb::Create, "apps", v1(), res("deployments"), ns("e2e-ns"), Ns::Any),
@@ -948,7 +1230,7 @@ mod test {
             ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("serviceaccounts"), ns("e2e-ns"), ns("sa")),
                 (u, principal_attrs(&[]), auth("serviceaccounts"), with(&["namespace"]))),
             ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, sub("userextras", "scopes"), Ns::Any, ns("x")),
-                (u, principal_attrs(&[]), auth("userextras"), with(&[]))),
+                (u, principal_attrs(&[]), "k8s::Resource".to_string(), with(&["namespace"]))),
             ("get", AttributesBuilder::nonresource(node, Verb::Get, exact("/healthz")).build(),
                 (n, principal_attrs(&["nodeName"]), "k8s::nonresource::NonResourceURL".to_string(), vec!["path"])),
         ];
@@ -1004,5 +1286,154 @@ mod test {
         let result = Validator::new(schema).validate(&policies, ValidationMode::Strict);
         let errors: Vec<String> = result.validation_errors().map(|e| e.to_string()).collect();
         assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+
+    /// The request and stored objects on a hand-made schema, where the generated one has no such case: a Versioned
+    /// record without metadata, one whose versions are an entity and a record, and request and stored of different
+    /// types.
+    #[test]
+    fn request_and_stored_follow_their_own_versioned_record() {
+        use crate::k8s_authorizer::test_utils::AttributesBuilder;
+        use crate::k8s_authorizer::{
+            CombinedResource, EmptyWildcardStringSelector as Ns,
+            StarWildcardStringSelector as Star, Verb,
+        };
+        use cedar_policy::PolicySet;
+        use cedar_policy_core::extensions::Extensions;
+        use cedar_policy_core::validator::json_schema::Fragment;
+        use std::sync::Arc;
+
+        let mut schema = include_str!("../../demo/e2e.cedarschema").to_string();
+        for (from, to) in [
+            // configmaps: request and stored without metadata
+            (
+                r#""request"?: VersionedConfigMap,"#,
+                r#""request"?: VersionedNoMetadata,"#,
+            ),
+            (
+                "\"stored\"?: VersionedConfigMap\n",
+                "\"stored\"?: VersionedNoMetadata\n",
+            ),
+            // secrets: a request whose versions are an entity and a record, and a stored object of another type
+            (
+                r#""request"?: VersionedSecret,"#,
+                r#""request"?: VersionedEntityAndRecord,"#,
+            ),
+            (
+                "\"stored\"?: VersionedSecret\n",
+                "\"stored\"?: VersionedOtherKind\n",
+            ),
+            (
+                "  type VersionedSecret = {\n",
+                r#"  type VersionedNoMetadata = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "v1"?: V1ConfigMap
+  };
+
+  type VersionedEntityAndRecord = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata"?: meta::V1ObjectMeta,
+    "v1"?: V1Secret,
+    "v2"?: { "x": __cedar::String }
+  };
+
+  type VersionedOtherKind = {
+    "apiVersion": __cedar::String,
+    "kind": __cedar::String,
+    "metadata"?: meta::V1ObjectMeta,
+    "v1"?: V1ConfigMap
+  };
+
+  type VersionedSecret = {
+"#,
+            ),
+        ] {
+            assert_eq!(schema.matches(from).count(), 1, "{from}");
+            schema = schema.replace(from, to);
+        }
+        let (fragment, _) =
+            Fragment::from_cedarschema_str(&schema, Extensions::all_available()).unwrap();
+        let schema = super::kube_invariants::Schema::new(fragment).unwrap();
+        let policies =
+            super::kube_invariants::PolicySet::new(PolicySet::new().as_ref(), Arc::new(schema))
+                .unwrap();
+        let authorizer = super::CedarKubeAuthorizer::new(
+            policies,
+            crate::cedar_authorizer::symcc::LocalSolverFactory,
+        )
+        .unwrap();
+
+        let update = |r: &str| {
+            AttributesBuilder::resource(
+                "alice",
+                Verb::Update,
+                Star::Exact(String::new()),
+                Star::Exact("v1".to_string()),
+                CombinedResource::ResourceOnly {
+                    resource: r.to_string(),
+                },
+                Ns::Exact("e2e-ns".to_string()),
+                Ns::Exact("x".to_string()),
+            )
+            .build()
+        };
+        let principal = vec!["extra", "groups", "username"];
+        let typed = |extra: &[&'static str]| {
+            let mut a = vec![
+                "apiGroup",
+                "name",
+                "namespace",
+                "namespaceMetadata",
+                "resourceCombined",
+            ];
+            a.extend_from_slice(extra);
+            a.sort();
+            a
+        };
+        let strings = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
+        let mismatch = |r: &str| {
+            let schema = authorizer.policies.schema_ref();
+            let capability = schema.get_action_capabilities(&crate::schema::core::K8S_NS, "update");
+            authorizer
+                .construct_resource(
+                    &update(r).request_type,
+                    &capability,
+                    &r#"k8s::Action::"update""#.parse().unwrap(),
+                )
+                .unwrap()
+                .2
+        };
+
+        // Without metadata in the Versioned record, request and stored have none: the entities validate.
+        assert_eq!(
+            built_shape(&authorizer, &update("configmaps"), "update"),
+            Ok((
+                "k8s::User".to_string(),
+                strings(principal.clone()),
+                "core::configmaps".to_string(),
+                strings(typed(&["request", "stored"])),
+            ))
+        );
+        assert_eq!(mismatch("configmaps"), vec![]);
+        // A request whose versions are not all entities is not built; the stored object is, of its own type.
+        assert_eq!(
+            built_shape(&authorizer, &update("secrets"), "update"),
+            Ok((
+                "k8s::User".to_string(),
+                strings(principal),
+                "core::secrets".to_string(),
+                strings(typed(&["stored"])),
+            ))
+        );
+        assert_eq!(
+            mismatch("secrets"),
+            vec![(
+                "resource.stored",
+                "the stored object is a Secret (V1Secret), but the schema types version v1 as V1ConfigMap"
+                    .to_string()
+            )]
+        );
     }
 }
