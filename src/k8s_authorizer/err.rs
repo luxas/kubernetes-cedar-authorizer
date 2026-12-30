@@ -22,10 +22,6 @@ impl From<cedar_policy::PolicySetError> for SymbolicEvaluationError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthorizerError {
-    /// A condition reads a request or stored object that the schema types as another shape than the object of the
-    /// request; is_authorized answers NoOpinion with this reason (see object_type_mismatch).
-    #[error("{0}")]
-    ObjectTypeMismatch(String),
     #[error(transparent)]
     ParseErrors(Box<cedar_policy_core::parser::err::ParseErrors>),
     #[error(transparent)]
