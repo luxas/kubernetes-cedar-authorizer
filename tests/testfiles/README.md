@@ -50,7 +50,7 @@ A `run` has, in this order:
 - `cedar` and `cel`: the decision of the webhook with each `AUTHORIZATION_RESPONSE_TYPE`, one of `allow`, `deny`,
   `no_opinion`, `conditional` and `http_error`, compared for equality. `cel` absent or null is the decision of
   `cedar`; it is stated only where the two differ, which is only when both are conditional. `http_error` is the
-  exact body of an answer HTTP 500 (`{http_error: 'verb gett is not supported'}`); any other answer fails the case.
+  exact body of an answer HTTP 500 (`{http_error: 'invalid field selector requirement: ...'}`); any other answer fails the case.
   An unconditional decision states the exact `reason` and `evaluation_error` of the answer, leaving out an empty one
   (`{no_opinion: {reason: ...}}`). A conditional decision is the exact `conditionsChain`
   (`{conditional: [{conditions: [...]}]}`), compared with the conditions sorted by `id` and the uuids in a Cedar
