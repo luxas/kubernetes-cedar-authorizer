@@ -48,4 +48,4 @@ cases:
           path: '*'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a non-resource request cannot carry'

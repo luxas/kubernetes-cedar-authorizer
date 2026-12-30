@@ -31,5 +31,5 @@ cases:
           resource: pods
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which the verb get cannot carry'
       sar_only: a verb the kind suite cannot perform
