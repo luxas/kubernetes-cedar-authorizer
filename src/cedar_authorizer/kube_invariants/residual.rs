@@ -16,17 +16,41 @@ pub struct PartialResponseNew<'a> {
     pub tpe_response: tpe::response::Response<'a>,
 }
 
-// TODO: Make cloning O(1) using Arc?
-pub enum DetailedDecision {
-    // If the request is denied with this non-empty enum, then at least one deny rule matched
+/// What the policies conclude for one request, before it is known what the request can carry.
+pub enum Outcome {
+    /// A forbid policy is true.
     Deny(Vec<ast::PolicyID>),
-    // If we got to conditional, then either we got a conditional deny policy and at least some true or conditional allow policies.
-    Conditional(super::PolicySet, HashMap<String, EntityUID>),
-    // If we are allowed, then we know that there were no deny policies that were either true or residual that did not fold to false,
-    // AND we had at least one allow policy that was always true.
+    /// No forbid is true or residual (one that does not fold to false), and these permits are true.
     Allow(Vec<ast::PolicyID>),
-    // No allow rule matched
+    /// A forbid is residual, or no permit is true and a permit is residual.
+    Conditional(Box<Conditions>),
+    /// No permit is true or residual.
     NoOpinion,
+}
+
+/// The conditions of an answer: the residual forbids and the policies that are sent.
+pub struct Conditions {
+    /// The forbid policies among `policies`. (The permits, true or residual, would go here when a reason names them.)
+    pub forbids: Vec<ast::PolicyID>,
+    /// The residual forbids, and the true permits (as `when { true }`) or else the residual permits.
+    pub policies: super::PolicySet,
+    pub unknown_jsonpaths_to_uid: HashMap<String, EntityUID>,
+}
+
+impl Conditions {
+    fn new(policies: super::PolicySet) -> Self {
+        let forbids = policies
+            .as_ref()
+            .policies()
+            .filter(|p| p.effect() == ast::Effect::Forbid)
+            .map(|p| p.id().clone())
+            .collect();
+        Self {
+            forbids,
+            policies,
+            unknown_jsonpaths_to_uid: HashMap::new(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -49,9 +73,9 @@ impl<'a> PartialResponseNew<'a> {
     // - If there are any residual allows (that do not fold to false), conditional
     //   At this point, it is known that there are no residual denies.
     // - Otherwise (only false denies and allows, or none), no opinion.
-    pub fn decision(&self) -> Result<DetailedDecision, super::SchemaError> {
+    pub fn decision(&self) -> Result<Outcome, super::SchemaError> {
         if self.tpe_response.satisfied_forbids().count() > 0 {
-            return Ok(DetailedDecision::Deny(
+            return Ok(Outcome::Deny(
                 self.tpe_response.satisfied_forbids().cloned().collect(),
             ));
         }
@@ -74,33 +98,30 @@ impl<'a> PartialResponseNew<'a> {
                         super::PolicySet::new(&allowed_residuals, self.schema.clone())?;
                     let mut residual_policies = non_false_folded_forbid_residuals;
                     residual_policies.merge_policyset(&allowed_residuals, false)?; // TODO: Figure out how to handle policy IDs
-                    Ok(DetailedDecision::Conditional(
+                    Ok(Outcome::Conditional(Box::new(Conditions::new(
                         residual_policies,
-                        HashMap::new(),
-                    ))
+                    ))))
                 }
                 AllowDecision::Conditional(allow_residuals) => {
                     let mut residual_policies = non_false_folded_forbid_residuals;
                     residual_policies.merge_policyset(&allow_residuals, false)?;
-                    Ok(DetailedDecision::Conditional(
+                    Ok(Outcome::Conditional(Box::new(Conditions::new(
                         residual_policies,
-                        HashMap::new(),
-                    ))
+                    ))))
                 }
-                AllowDecision::NoMatch => Ok(DetailedDecision::NoOpinion),
+                AllowDecision::NoMatch => Ok(Outcome::NoOpinion),
             };
         }
 
         // At this point, we know that all deny policies that existed, were false, or did fold to false, so we're good to go
         // for the allow part instead.
         match self.allow_decision()? {
-            AllowDecision::Allow(ids) => Ok(DetailedDecision::Allow(ids)),
+            AllowDecision::Allow(ids) => Ok(Outcome::Allow(ids)),
             // TODO: Should we include here the forbid or permit policies that did fold to false? I guess not, and that is a "feature" for clarity.
-            AllowDecision::Conditional(allow_residuals) => Ok(DetailedDecision::Conditional(
-                allow_residuals,
-                HashMap::new(),
-            )),
-            AllowDecision::NoMatch => Ok(DetailedDecision::NoOpinion),
+            AllowDecision::Conditional(allow_residuals) => Ok(Outcome::Conditional(Box::new(
+                Conditions::new(allow_residuals),
+            ))),
+            AllowDecision::NoMatch => Ok(Outcome::NoOpinion),
         }
     }
 

@@ -16,5 +16,5 @@ cases:
           name: x
       cedar:
         no_opinion:
-          reason: 'no allow policy matched action update'
+          reason: 'action update: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       sar_only: a wildcard request
