@@ -1794,6 +1794,7 @@ dependencies = [
  "axum-server",
  "cedar-policy",
  "cedar-policy-core",
+ "cedar-policy-formatter",
  "cedar-policy-symcc",
  "futures",
  "futures-util",
