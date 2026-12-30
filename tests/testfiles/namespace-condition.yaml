@@ -16,6 +16,7 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy0")]
+      sar_only: a namespace the harness cannot create and delete
 - id: lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op
   title: lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)
   status:
@@ -32,3 +33,4 @@ cases:
         no_opinion:
           reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource,
             or selectors cannot carry'
+      sar_only: a namespace the harness cannot create and delete

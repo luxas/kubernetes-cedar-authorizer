@@ -67,6 +67,11 @@ A `run` has, in this order:
   decision at least one of each; the files fail to load otherwise. After each body, the kind suite deletes the
   objects that its setup steps and its request created, also when the case fails. It finds them by name, so a
   create (a setup step or the request, without a subresource) names its object in `body.metadata.name`.
+- `sar_only` (kind only): why a case has no body, so that on kind only its SubjectAccessReview runs. It is one of
+  `a wildcard request`, `a verb the kind suite cannot perform` (the harness performs get of a named object, list,
+  watch, create, update, patch and delete, and of a subresource only create), `a request the API server rejects`
+  and `a namespace the harness cannot create and delete`. In a file that runs on kind every case, pending ones too,
+  has bodies or `sar_only`, never both; the files fail to load otherwise. Both suites count the live cases with it.
 
 The integration tests post the SubjectAccessReview of every case to the webhook, once with the response type `cedar`
 and once with `cel`.

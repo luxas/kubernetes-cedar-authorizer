@@ -74,8 +74,9 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
   extra values (kube has no setting for them).
 - A pending case is kept out of the run. It is listed in the summary and never counted as passed.
 - The summary line gives the cases that run, the pending cases and the files not run on kind. A run of all the
-  files fails with exit code 2 unless the cases that run, the pending cases and the bodies are the counts in
-  `src/e2e.rs` (`RUNNING_CASES`, `PENDING_CASES`, `BODIES`), so a dropped case or one that turns pending fails it.
+  files fails with exit code 2 unless the cases that run, the pending cases, the bodies and the cases with
+  `sar_only` are the counts in `src/e2e.rs` (`RUNNING_CASES`, `PENDING_CASES`, `BODIES`, `SAR_ONLY_CASES`), so a
+  dropped case or one that turns pending fails it.
 - `--repeat N` runs every live case N times; all runs must pass.
 
 Exit codes: 0 every live case passed, 1 a case failed, 2 setup error (including a live case that did not run, a

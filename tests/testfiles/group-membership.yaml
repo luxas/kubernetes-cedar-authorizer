@@ -161,3 +161,4 @@ cases:
       cedar:
         no_opinion:
           reason: 'no allow policy matched action gett: the schema has no such action'
+      sar_only: a verb the kind suite cannot perform

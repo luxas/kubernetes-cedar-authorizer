@@ -16,6 +16,7 @@ cases:
       cedar:
         allow:
           reason: action impersonate allowed by policies [PolicyID("policy0")]
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-cannot-impersonate-users-with
   title: 'oidc-front-proxy group members cannot impersonate users without the oidc: prefix'
   status:
@@ -32,6 +33,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action impersonate
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-cannot-impersonate-groups-wit
   title: 'oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user
     also has the oidc: prefix'
@@ -49,6 +51,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action impersonate
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-can-constrained-impersonate-u
   title: 'oidc-front-proxy group members can constrained impersonate users with the oidc: prefix'
   status:
@@ -65,6 +68,7 @@ cases:
       cedar:
         allow:
           reason: action constrainedimpersonate allowed by policies [PolicyID("policy0")]
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-cannot-constrained-impersonat
   title: 'oidc-front-proxy group members cannot constrained impersonate users without the oidc: prefix'
   status:
@@ -81,6 +85,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action constrainedimpersonate
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-can-constrained-impersonate-g
   title: 'oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user
     also has the oidc: prefix'
@@ -121,3 +126,4 @@ cases:
               type: k8s.io/authorization-cel
               condition: '(true ? (true ? (true ? (true ? (true ? (true ? context.impersonatedPrincipal.username.startsWith(''oidc:'')
                 : false) : false) : false) : false) : false) : false)'
+        sar_only: a verb the kind suite cannot perform

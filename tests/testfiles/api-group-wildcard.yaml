@@ -16,6 +16,7 @@ cases:
         no_opinion:
           reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource,
             or selectors cannot carry'
+      sar_only: a wildcard request
 - id: user-should-be-able-to-get-resource-foo-across-all-api-group
   title: user should be able to get resource foo across all API groups when resource.apiGroup is omitted
   status:
@@ -31,6 +32,7 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy1")]
+      sar_only: a wildcard request
 - id: omittedconditionok-can-get-foo-in-every-api-group-cluster-wide
   title: a policy without a condition on the API group allows a get of foo in every group, version and namespace
   status:
@@ -45,6 +47,7 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy1")]
+      sar_only: a wildcard request
 - id: omittedconditionok-can-get-foo-in-one-api-group-and-every-version
   title: a policy without a condition on the API group allows a get of foo in the group apps, in every version
   status:
@@ -60,6 +63,7 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy1")]
+      sar_only: a wildcard request
 - id: explicitwildcardshouldfail-cannot-get-foo-in-one-api-group
   title: a condition apiGroup == "*" does not match a request for one group, apps
   status:
@@ -75,3 +79,4 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action get
+      sar_only: a wildcard request

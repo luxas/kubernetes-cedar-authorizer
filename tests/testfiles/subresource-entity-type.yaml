@@ -16,6 +16,7 @@ cases:
       cedar:
         allow:
           reason: action update allowed by policies [PolicyID("policy0")]
+      sar_only: a verb the kind suite cannot perform
 - id: subresource-update-pods-status-by-another-user
   title: the policy on core::pods_status is for one user, so another user gets no opinion on update on pods/status
   status:
@@ -32,3 +33,4 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action update
+      sar_only: a verb the kind suite cannot perform
