@@ -13,6 +13,7 @@ cases:
           resource: '*'
       cedar:
         allow: {}
+      sar_only: a wildcard request
 - id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
   title: admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace
   status:
@@ -27,6 +28,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action *
+      sar_only: a wildcard request
 - id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
   title: admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace
   status:
@@ -41,6 +43,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action get
+      sar_only: a wildcard request
 - id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
   title: a forbid that matches outright is NoOpinion (a later authorizer decides), and the reason says so
   status:
@@ -55,6 +58,7 @@ cases:
       cedar:
         no_opinion:
           reason: action get denied by policies [PolicyID("policy1")]
+      sar_only: a verb the kind suite cannot perform
 - id: admin-cannot-do-anything-in-the-supersecret-namespace
   title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid applies to every action there
   status:
@@ -70,3 +74,4 @@ cases:
       cedar:
         no_opinion:
           reason: action * denied by policies [PolicyID("policy1")]
+      sar_only: a wildcard request

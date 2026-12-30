@@ -92,6 +92,27 @@ pub struct Run {
     pub allowed: Vec<Perform>,
     /// Kind only: the bodies with which the request, sent as the user, is denied (403).
     pub denied: Vec<Perform>,
+    /// Why the case has no body, so that only its SubjectAccessReview runs on kind. In a file that runs on kind a
+    /// case has bodies or this, never both (`load_files`).
+    pub sar_only: Option<SarOnly>,
+}
+
+/// Why a case of a file that runs on kind has no body: one of these phrases.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum SarOnly {
+    /// A wildcard (verb, group, version or resource `*`) cannot be sent as a request.
+    #[serde(rename = "a wildcard request")]
+    Wildcard,
+    /// The kind suite performs get (of a named object), list, watch, create, update, patch and delete, and of a
+    /// subresource only create.
+    #[serde(rename = "a verb the kind suite cannot perform")]
+    Verb,
+    /// The API server answers the request itself with an error that is not about authorization.
+    #[serde(rename = "a request the API server rejects")]
+    Rejected,
+    /// The request needs a namespace other than e2e-ns, which the harness cannot create and delete.
+    #[serde(rename = "a namespace the harness cannot create and delete")]
+    Namespace,
 }
 
 /// The fields of a run as the file has them.
@@ -107,6 +128,7 @@ struct RunFields {
     allowed: Vec<Perform>,
     #[serde(default)]
     denied: Vec<Perform>,
+    sar_only: Option<SarOnly>,
 }
 
 impl From<RunFields> for Run {
@@ -118,6 +140,7 @@ impl From<RunFields> for Run {
             on_kind: f.on_kind,
             allowed: f.allowed,
             denied: f.denied,
+            sar_only: f.sar_only,
         }
     }
 }
@@ -517,6 +540,20 @@ pub fn load_files(paths: &[PathBuf]) -> Result<Vec<PolicySet>, String> {
             };
             run.check()
                 .map_err(|e| format!("{p}: case {}: {e}", c.id))?;
+            // a case of a file that runs on kind runs there with a body, or says why it has none
+            let bodies = run.performs().next().is_some();
+            match (bodies, run.sar_only.is_some()) {
+                (true, true) => {
+                    return Err(format!("{p}: case {}: bodies and sar_only", c.id));
+                }
+                (false, false) if file.kind_e2e_skipped.is_none() => {
+                    return Err(format!(
+                        "{p}: case {}: no body on kind, and no sar_only that says why",
+                        c.id
+                    ));
+                }
+                _ => {}
+            }
         }
         let policy_file = path.with_extension("cedar");
         let schema_file = path.parent().unwrap_or(Path::new(".")).join(&file.schema);
@@ -586,7 +623,8 @@ mod tests {
         let request = "request: {user: u, verb: get, resource: {version: v1, resource: pods}}";
         assert_eq!(
             load(&format!(
-                "    run:\n      {request}\n      cel: {{allow: {{}}}}\n      cedar: {{allow: {{}}}}\n"
+                "    run:\n      {request}\n      cel: {{allow: {{}}}}\n      cedar: {{allow: {{}}}}\n      \
+                 allowed: [{{}}]\n"
             )),
             Ok(())
         );
@@ -630,7 +668,7 @@ mod tests {
             let text = format!(
                 "schema: s.cedarschema\n{top}cases:\n- id: c\n  title: t\n  status:\n    run:\n      \
                  request: {{user: u, verb: get, resource: {{version: v1, resource: pods}}}}\n      \
-                 cedar: {{allow: {{}}}}\n"
+                 cedar: {{allow: {{}}}}\n      allowed: [{{}}]\n"
             );
             std::fs::write(dir.join("a.yaml"), text).unwrap();
             load_files(&[dir.join("a.yaml")]).map(|mut s| s.remove(0).kind_e2e_skipped)
@@ -646,6 +684,55 @@ mod tests {
         }
         let err = load("kind_e2e: false\n").unwrap_err();
         assert!(err.contains("unknown field"), "{err}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_case_on_kind_has_a_body_or_says_why_not() {
+        let dir = std::env::temp_dir().join(format!("testcases-sar-only-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.cedar"), "").unwrap();
+        std::fs::write(dir.join("s.cedarschema"), "").unwrap();
+        let load = |top: &str, run: &str| {
+            let text = format!(
+                "schema: s.cedarschema\n{top}cases:\n- id: c\n  title: t\n  status:\n    run:\n      \
+                 request: {{user: u, verb: get, resource: {{version: v1, resource: pods, name: p}}}}\n      \
+                 cedar: {{allow: {{}}}}\n{run}"
+            );
+            std::fs::write(dir.join("a.yaml"), text).unwrap();
+            load_files(&[dir.join("a.yaml")]).map(|mut s| match &s.remove(0).cases[0].status {
+                Status::Run(r) => r.sar_only,
+                Status::Pending(p) => p.run.sar_only,
+            })
+        };
+        let body = "      allowed: [{}]\n";
+        let wildcard = "      sar_only: a wildcard request\n";
+        assert_eq!(load("", body), Ok(None));
+        assert_eq!(load("", wildcard), Ok(Some(SarOnly::Wildcard)));
+        for (phrase, want) in [
+            ("a verb the kind suite cannot perform", SarOnly::Verb),
+            ("a request the API server rejects", SarOnly::Rejected),
+            (
+                "a namespace the harness cannot create and delete",
+                SarOnly::Namespace,
+            ),
+        ] {
+            assert_eq!(
+                load("", &format!("      sar_only: {phrase}\n")),
+                Ok(Some(want))
+            );
+        }
+        let err = load("", "").unwrap_err();
+        assert!(
+            err.ends_with("case c: no body on kind, and no sar_only that says why"),
+            "{err}"
+        );
+        let err = load("", &format!("{body}{wildcard}")).unwrap_err();
+        assert!(err.ends_with("case c: bodies and sar_only"), "{err}");
+        let err = load("", "      sar_only: some other reason\n").unwrap_err();
+        assert!(err.contains("unknown variant"), "{err}");
+        // a file that does not run on kind needs neither
+        assert_eq!(load("kind_e2e_skipped: RBAC decides it\n", ""), Ok(None));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
