@@ -22,9 +22,6 @@ impl From<cedar_policy::PolicySetError> for SymbolicEvaluationError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthorizerError {
-    #[error("invalid principal '{0}': {1}")]
-    InvalidPrincipal(String, String),
-
     #[error(transparent)]
     ParseErrors(Box<cedar_policy_core::parser::err::ParseErrors>),
     #[error(transparent)]
