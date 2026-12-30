@@ -5,8 +5,8 @@ cases:
     verb * is not unconditionally allowed
   status:
     pending:
-      reason: 'the webhook answers HTTP 500 (resource type `core::configmaps` is not valid for `k8s::Action::"approve"`):
-        the verb * checks every action of the schema, also the ones that do not apply to the resource'
+      reason: 'the webhook answers NoOpinion, "no allow policy matched action approve": the verb * checks every action of
+        the schema, also the ones that do not apply to the resource'
       run:
         request:
           user: star-writer
