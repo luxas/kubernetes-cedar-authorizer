@@ -22,6 +22,28 @@ cases:
       cedar:
         allow:
           reason: action watch allowed by policies [PolicyID("policy0")]
+- id: singleitemwatch-cannot-watch-pod-baz-in-the-foo-namespace
+  title: singleitemwatch cannot watch the pod baz in the foo namespace, as the policy names only the pod bar
+  status:
+    run:
+      request:
+        user: singleitemwatch
+        verb: watch
+        resource:
+          version: '*'
+          resource: pods
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - foo
+          - key: metadata.name
+            operator: In
+            values:
+            - baz
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action watch
 - id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t
   title: singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb
   status:

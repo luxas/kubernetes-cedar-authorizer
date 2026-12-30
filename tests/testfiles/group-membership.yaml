@@ -77,7 +77,11 @@ cases:
         allow:
           reason: action list allowed by policies [PolicyID("policy0")]
       allowed:
-      - {}
+      - setup:
+        - {verb: create, version: v1, resource: configmaps, namespace: e2e-ns, body: {metadata: {name: cm-gm-list}}}
+        expect_items:
+        - cm-gm-list
+        - kube-root-ca.crt
 - id: rbac-group-create-forbidden
   title: a member of cm-readers cannot create a configmap
   status:

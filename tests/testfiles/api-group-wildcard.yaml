@@ -30,3 +30,47 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy1")]
+- id: omittedconditionok-can-get-foo-in-every-api-group-cluster-wide
+  title: a policy without a condition on the API group allows a get of foo in every group, version and namespace
+  status:
+    run:
+      request:
+        user: omittedconditionok
+        verb: get
+        resource:
+          group: '*'
+          version: '*'
+          resource: foo
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
+- id: omittedconditionok-can-get-foo-in-one-api-group-and-every-version
+  title: a policy without a condition on the API group allows a get of foo in the group apps, in every version
+  status:
+    run:
+      request:
+        user: omittedconditionok
+        verb: get
+        resource:
+          group: apps
+          version: '*'
+          resource: foo
+          namespace: foo
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
+- id: explicitwildcardshouldfail-cannot-get-foo-in-one-api-group
+  title: a condition apiGroup == "*" does not match a request for one group, apps
+  status:
+    run:
+      request:
+        user: explicitwildcardshouldfail
+        verb: get
+        resource:
+          group: apps
+          version: '*'
+          resource: foo
+          namespace: foo
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
