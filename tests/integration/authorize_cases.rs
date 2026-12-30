@@ -19,10 +19,10 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
-const RUNNING_CASES: usize = 109;
+const RUNNING_CASES: usize = 111;
 const PENDING_CASES: usize = 4;
 /// Of the cases that run, those with `sar_only`: their SubjectAccessReview has no request on kind.
-const SAR_ONLY_CASES: usize = 42;
+const SAR_ONLY_CASES: usize = 44;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
