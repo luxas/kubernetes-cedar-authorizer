@@ -116,3 +116,26 @@ cases:
           reason: 'action list: the selectors also select objects that the policies do not allow'
       denied:
       - {}
+- id: demo-configmap-list-alice-or-bob-label-selector-forbidden
+  title: alice cannot list configmaps with the label selector owner in (e2e-alice, bob), as it also selects the configmaps
+    of bob
+  status:
+    run:
+      request:
+        user: e2e-alice
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: owner
+            operator: In
+            values:
+            - e2e-alice
+            - bob
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+      denied:
+      - {}
