@@ -1,0 +1,158 @@
+schema: e2e.cedarschema
+cases:
+- id: rbac-group-get-configmap-allowed
+  title: a member of cm-readers can get a configmap
+  status:
+    run:
+      request:
+        groups:
+        - cm-readers
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-a
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+      allowed:
+      - setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-a
+- id: rbac-group-get-secret-forbidden
+  title: a member of cm-readers cannot get a secret
+  status:
+    run:
+      request:
+        groups:
+        - cm-readers
+        verb: get
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+          name: s-r
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+      denied:
+      - {}
+- id: rbac-non-member-get-forbidden
+  title: a user outside cm-readers cannot get a configmap
+  status:
+    run:
+      request:
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-b
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+      denied:
+      - {}
+- id: rbac-group-list-allowed
+  title: a member of cm-readers can list configmaps
+  status:
+    run:
+      request:
+        groups:
+        - cm-readers
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action list allowed by policies [PolicyID("policy0")]
+      allowed:
+      - {}
+- id: rbac-group-create-forbidden
+  title: a member of cm-readers cannot create a configmap
+  status:
+    run:
+      request:
+        groups:
+        - cm-readers
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
+      denied:
+      - body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cm-c
+- id: rbac-delete-group-allowed
+  title: a member of cm-deleters can delete a configmap
+  status:
+    run:
+      request:
+        groups:
+        - cm-deleters
+        verb: delete
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-h
+      cedar:
+        allow:
+          reason: action delete allowed by policies [PolicyID("policy1")]
+      allowed:
+      - setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-h
+- id: rbac-delete-non-member-forbidden
+  title: a user outside cm-deleters cannot delete a configmap
+  status:
+    run:
+      request:
+        verb: delete
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-i
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action delete
+      denied:
+      - {}
+- id: rbac-unknown-verb-is-an-http-error
+  title: a verb that the schema does not have (gett) is answered with HTTP 500
+  status:
+    run:
+      request:
+        groups:
+        - cm-readers
+        verb: gett
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        http_error: verb gett is not supported

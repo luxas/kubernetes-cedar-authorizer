@@ -1,0 +1,142 @@
+schema: e2e.cedarschema
+cases:
+- id: cond-update-stored-type
+  title: a writer can update a secret only when the stored secret has type Opaque
+  status:
+    run:
+      request:
+        groups:
+        - writers
+        verb: update
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+          name: cs-4
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type) ? (oldObject.type == ''Opaque'')
+              : false) : false) : false) : false) : false) : false) : false)'
+      allowed:
+      - name: stored-opaque-allowed
+        setup:
+        - verb: create
+          resource: secrets
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: cs-4
+            type: Opaque
+        body:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: cs-4
+          type: Opaque
+      denied:
+      - name: stored-basic-auth-forbidden
+        setup:
+        - verb: create
+          resource: secrets
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: cs-4
+            type: kubernetes.io/basic-auth
+            stringData:
+              username: u
+        body:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: cs-4
+          type: kubernetes.io/basic-auth
+          stringData:
+            username: u
+- id: cond-delete-stored-type
+  title: a writer can delete a secret only when the stored secret is not of type basic-auth
+  status:
+    run:
+      request:
+        groups:
+        - writers
+        verb: delete
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+          name: cs-6
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy1
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy1
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type) ? !((oldObject.type == ''kubernetes.io/basic-auth''))
+              : false) : false) : false) : false) : false) : false) : false)'
+      allowed:
+      - name: stored-opaque-allowed
+        setup:
+        - verb: create
+          resource: secrets
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: cs-6
+            type: Opaque
+      denied:
+      - name: stored-basic-auth-forbidden
+        setup:
+        - verb: create
+          resource: secrets
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: cs-6
+            type: kubernetes.io/basic-auth
+            stringData:
+              username: u

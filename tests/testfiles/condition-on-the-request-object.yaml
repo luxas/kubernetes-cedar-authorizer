@@ -1,0 +1,74 @@
+schema: e2e.cedarschema
+cases:
+- id: cond-create-secret-type
+  title: a writer can create a secret of type Opaque, and not of another type
+  status:
+    run:
+      request:
+        groups:
+        - writers
+        verb: create
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type) ? (object.type == ''Opaque'') :
+              false) : false) : false) : false) : false) : false) : false)'
+      allowed:
+      - name: opaque-allowed
+        body:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: cs-1
+          type: Opaque
+      denied:
+      - name: basic-auth-forbidden
+        body:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: cs-2
+          type: kubernetes.io/basic-auth
+          stringData:
+            username: u
+- id: cond-create-not-writer-forbidden
+  title: create forbidden for a user outside the writers group
+  status:
+    run:
+      request:
+        verb: create
+        resource:
+          version: v1
+          resource: secrets
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
+      denied:
+      - body:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: cs-3
+          type: Opaque

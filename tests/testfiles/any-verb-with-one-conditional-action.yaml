@@ -1,0 +1,27 @@
+schema: e2e.cedarschema
+cases:
+- id: star-writer-any-verb-on-configmaps-with-one-conditional-action
+  title: star-writer may do every action on configmaps in the namespace star, update only on a condition; a request with the
+    verb * is not unconditionally allowed
+  status:
+    pending:
+      reason: 'the webhook answers HTTP 500 (resource type `core::configmaps` is not valid for `k8s::Action::"approve"`):
+        the verb * checks every action of the schema, also the ones that do not apply to the resource'
+      run:
+        request:
+          user: star-writer
+          verb: '*'
+          resource:
+            version: v1
+            resource: configmaps
+            namespace: star
+        cedar:
+          no_opinion:
+            reason: |-
+              action update is not unconditionally allowed. conditions: 'permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team")))))
+              };'

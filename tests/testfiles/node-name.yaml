@@ -1,0 +1,45 @@
+schema: e2e.cedarschema
+cases:
+- id: a-node-can-only-get-its-own-node-object
+  title: a node can only get its own node object
+  status:
+    run:
+      request:
+        user: system:node:node-1
+        verb: get
+        resource:
+          version: '*'
+          resource: nodes
+          name: node-1
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: a-node-cannot-get-other-nodes
+  title: a node cannot get other nodes
+  status:
+    run:
+      request:
+        user: system:node:node-1
+        verb: get
+        resource:
+          version: '*'
+          resource: nodes
+          name: node-2
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: a-malformed-node-name-is-an-http-error
+  title: a node user name without a name (system:node:) is answered with HTTP 500
+  status:
+    run:
+      request:
+        user: 'system:node:'
+        groups:
+        - system:nodes
+        verb: get
+        resource:
+          version: v1
+          resource: nodes
+          name: node-1
+      cedar:
+        http_error: 'invalid principal ''system:node:'': expected format: ''system:node:<name>'''

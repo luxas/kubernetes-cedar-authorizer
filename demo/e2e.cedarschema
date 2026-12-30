@@ -1,37 +1,42 @@
+// Semi-generated: the output of the schema generator (src/bin/schema_gen.rs, from a kind cluster), aligned by hand
+// with what the authorizer builds today (the principal, resource and request entities in
+// src/cedar_authorizer/authorizer.rs and entitybuilder.rs, and the actions of kube_invariants/schema.rs). The
+// test the_e2e_schema_states_what_the_authorizer_builds in authorizer.rs checks the alignment. The generator and
+// the authorizer are expected to converge later; changes around, for example, namespaces come then, not now.
 @apiGroup("admissionregistration.k8s.io")
 namespace io::k8s::admissionregistration {
   type VersionedMutatingWebhookConfiguration = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1MutatingWebhookConfiguration
   };
 
   type VersionedValidatingAdmissionPolicy = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ValidatingAdmissionPolicy
   };
 
   type VersionedValidatingAdmissionPolicyBinding = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ValidatingAdmissionPolicyBinding
   };
 
   type VersionedValidatingAdmissionPolicyStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ValidatingAdmissionPolicyStatus
   };
 
   type VersionedValidatingWebhookConfiguration = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ValidatingWebhookConfiguration
   };
 
@@ -236,14 +241,14 @@ namespace io::k8s::apiextensions {
   type VersionedCustomResourceDefinition = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CustomResourceDefinition
   };
 
   type VersionedCustomResourceDefinitionStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CustomResourceDefinitionStatus
   };
 
@@ -397,14 +402,14 @@ namespace io::k8s::apiregistration {
   type VersionedAPIService = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1APIService
   };
 
   type VersionedAPIServiceStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1APIServiceStatus
   };
 
@@ -465,63 +470,63 @@ namespace apps {
   type VersionedControllerRevision = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ControllerRevision
   };
 
   type VersionedDaemonSet = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1DaemonSet
   };
 
   type VersionedDaemonSetStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1DaemonSetStatus
   };
 
   type VersionedDeployment = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Deployment
   };
 
   type VersionedDeploymentStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1DeploymentStatus
   };
 
   type VersionedReplicaSet = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ReplicaSet
   };
 
   type VersionedReplicaSetStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ReplicaSetStatus
   };
 
   type VersionedStatefulSet = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1StatefulSet
   };
 
   type VersionedStatefulSetStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1StatefulSetStatus
   };
 
@@ -714,7 +719,8 @@ namespace apps {
   entity controllerrevisions = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedControllerRevision,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedControllerRevision
@@ -724,7 +730,8 @@ namespace apps {
   entity daemonsets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedDaemonSet,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedDaemonSet
@@ -734,7 +741,8 @@ namespace apps {
   entity daemonsets_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedDaemonSetStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedDaemonSetStatus
@@ -744,7 +752,8 @@ namespace apps {
   entity deployments = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedDeployment,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedDeployment
@@ -754,7 +763,8 @@ namespace apps {
   entity deployments_scale = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: autoscaling::VersionedScale,
     "resourceCombined": __cedar::String,
     "stored"?: autoscaling::VersionedScale
@@ -764,7 +774,8 @@ namespace apps {
   entity deployments_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedDeploymentStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedDeploymentStatus
@@ -774,7 +785,8 @@ namespace apps {
   entity replicasets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedReplicaSet,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedReplicaSet
@@ -784,7 +796,8 @@ namespace apps {
   entity replicasets_scale = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: autoscaling::VersionedScale,
     "resourceCombined": __cedar::String,
     "stored"?: autoscaling::VersionedScale
@@ -794,7 +807,8 @@ namespace apps {
   entity replicasets_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedReplicaSetStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedReplicaSetStatus
@@ -804,7 +818,8 @@ namespace apps {
   entity statefulsets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedStatefulSet,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedStatefulSet
@@ -814,7 +829,8 @@ namespace apps {
   entity statefulsets_scale = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: autoscaling::VersionedScale,
     "resourceCombined": __cedar::String,
     "stored"?: autoscaling::VersionedScale
@@ -824,7 +840,8 @@ namespace apps {
   entity statefulsets_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedStatefulSetStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedStatefulSetStatus
@@ -836,21 +853,21 @@ namespace io::k8s::authentication {
   type VersionedSelfSubjectReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1SelfSubjectReview
   };
 
   type VersionedTokenRequest = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1TokenRequest
   };
 
   type VersionedTokenReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1TokenReview
   };
 
@@ -909,7 +926,11 @@ namespace io::k8s::authentication {
     "username"?: __cedar::String
   };
 
-  entity groups;
+  entity groups = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "resourceCombined": __cedar::String
+  };
 
   @kind("SelfSubjectReview")
   entity selfsubjectreviews = {
@@ -920,9 +941,17 @@ namespace io::k8s::authentication {
     "stored"?: VersionedSelfSubjectReview
   };
 
-  entity serviceaccounts = {
+  entity nodes = {
+    "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": __cedar::String
+    "resourceCombined": __cedar::String
+  };
+
+  entity serviceaccounts = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "namespace": __cedar::String,
+    "resourceCombined": __cedar::String
   };
 
   @kind("TokenReview")
@@ -934,14 +963,23 @@ namespace io::k8s::authentication {
     "stored"?: VersionedTokenReview
   };
 
-  entity uids;
-
-  entity userextras = {
-    "key": __cedar::String,
-    "value": __cedar::String
+  entity uids = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "resourceCombined": __cedar::String
   };
 
-  entity users;
+  entity userextras = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "resourceCombined": __cedar::String
+  };
+
+  entity users = {
+    "apiGroup": __cedar::String,
+    "name": __cedar::String,
+    "resourceCombined": __cedar::String
+  };
 }
 
 @apiGroup("authorization.k8s.io")
@@ -949,28 +987,28 @@ namespace io::k8s::authorization {
   type VersionedLocalSubjectAccessReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1LocalSubjectAccessReview
   };
 
   type VersionedSelfSubjectAccessReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1SelfSubjectAccessReview
   };
 
   type VersionedSelfSubjectRulesReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1SelfSubjectRulesReview
   };
 
   type VersionedSubjectAccessReview = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1SubjectAccessReview
   };
 
@@ -1085,7 +1123,8 @@ namespace io::k8s::authorization {
   entity localsubjectaccessreviews = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedLocalSubjectAccessReview,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedLocalSubjectAccessReview
@@ -1124,7 +1163,7 @@ namespace autoscaling {
   type VersionedHorizontalPodAutoscaler = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1HorizontalPodAutoscaler,
     "v2"?: V2HorizontalPodAutoscaler
   };
@@ -1132,7 +1171,7 @@ namespace autoscaling {
   type VersionedHorizontalPodAutoscalerStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1HorizontalPodAutoscalerStatus,
     "v2"?: V2HorizontalPodAutoscalerStatus
   };
@@ -1140,7 +1179,7 @@ namespace autoscaling {
   type VersionedScale = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Scale
   };
 
@@ -1332,7 +1371,8 @@ namespace autoscaling {
   entity horizontalpodautoscalers = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedHorizontalPodAutoscaler,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedHorizontalPodAutoscaler
@@ -1342,7 +1382,8 @@ namespace autoscaling {
   entity horizontalpodautoscalers_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedHorizontalPodAutoscalerStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedHorizontalPodAutoscalerStatus
@@ -1354,28 +1395,28 @@ namespace batch {
   type VersionedCronJob = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CronJob
   };
 
   type VersionedCronJobStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CronJobStatus
   };
 
   type VersionedJob = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Job
   };
 
   type VersionedJobStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1JobStatus
   };
 
@@ -1492,7 +1533,8 @@ namespace batch {
   entity cronjobs = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedCronJob,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedCronJob
@@ -1502,7 +1544,8 @@ namespace batch {
   entity cronjobs_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedCronJobStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedCronJobStatus
@@ -1512,7 +1555,8 @@ namespace batch {
   entity jobs = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedJob,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedJob
@@ -1522,7 +1566,8 @@ namespace batch {
   entity jobs_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedJobStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedJobStatus
@@ -1534,14 +1579,14 @@ namespace io::k8s::certificates {
   type VersionedCertificateSigningRequest = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CertificateSigningRequest
   };
 
   type VersionedCertificateSigningRequestStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CertificateSigningRequestStatus
   };
 
@@ -1608,7 +1653,7 @@ namespace io::k8s::coordination {
   type VersionedLease = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Lease
   };
 
@@ -1630,7 +1675,8 @@ namespace io::k8s::coordination {
   entity leases = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedLease,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedLease
@@ -1688,63 +1734,63 @@ namespace core {
   type VersionedBinding = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Binding
   };
 
   type VersionedComponentStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ComponentStatus
   };
 
   type VersionedConfigMap = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ConfigMap
   };
 
   type VersionedEndpoints = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Endpoints
   };
 
   type VersionedEvent = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Event
   };
 
   type VersionedLimitRange = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1LimitRange
   };
 
   type VersionedNamespace = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Namespace
   };
 
   type VersionedNamespaceStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1NamespaceStatus
   };
 
   type VersionedNode = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Node
   };
 
@@ -1757,42 +1803,42 @@ namespace core {
   type VersionedNodeStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1NodeStatus
   };
 
   type VersionedPersistentVolume = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PersistentVolume
   };
 
   type VersionedPersistentVolumeClaim = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PersistentVolumeClaim
   };
 
   type VersionedPersistentVolumeClaimStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PersistentVolumeClaimStatus
   };
 
   type VersionedPersistentVolumeStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PersistentVolumeStatus
   };
 
   type VersionedPod = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Pod
   };
 
@@ -1829,63 +1875,63 @@ namespace core {
   type VersionedPodStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PodStatus
   };
 
   type VersionedPodTemplate = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PodTemplate
   };
 
   type VersionedReplicationController = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ReplicationController
   };
 
   type VersionedReplicationControllerStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ReplicationControllerStatus
   };
 
   type VersionedResourceQuota = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceQuota
   };
 
   type VersionedResourceQuotaStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceQuotaStatus
   };
 
   type VersionedSecret = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Secret
   };
 
   type VersionedService = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Service
   };
 
   type VersionedServiceAccount = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ServiceAccount
   };
 
@@ -1898,7 +1944,7 @@ namespace core {
   type VersionedServiceStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ServiceStatus
   };
 
@@ -3405,7 +3451,8 @@ namespace core {
   entity bindings = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedBinding,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedBinding
@@ -3424,7 +3471,8 @@ namespace core {
   entity configmaps = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedConfigMap,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedConfigMap
@@ -3434,7 +3482,8 @@ namespace core {
   entity endpoints = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedEndpoints,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedEndpoints
@@ -3444,7 +3493,8 @@ namespace core {
   entity events = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedEvent,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedEvent
@@ -3454,7 +3504,8 @@ namespace core {
   entity limitranges = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedLimitRange,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedLimitRange
@@ -3518,7 +3569,8 @@ namespace core {
   entity persistentvolumeclaims = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPersistentVolumeClaim,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPersistentVolumeClaim
@@ -3528,7 +3580,8 @@ namespace core {
   entity persistentvolumeclaims_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPersistentVolumeClaimStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPersistentVolumeClaimStatus
@@ -3556,7 +3609,8 @@ namespace core {
   entity pods = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPod,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPod
@@ -3566,7 +3620,8 @@ namespace core {
   entity pods_attach = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodAttachOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodAttachOptions
@@ -3576,7 +3631,8 @@ namespace core {
   entity pods_binding = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedBinding,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedBinding
@@ -3586,7 +3642,8 @@ namespace core {
   entity pods_ephemeralcontainers = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPod,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPod
@@ -3596,7 +3653,8 @@ namespace core {
   entity pods_eviction = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: policy::VersionedEviction,
     "resourceCombined": __cedar::String,
     "stored"?: policy::VersionedEviction
@@ -3606,7 +3664,8 @@ namespace core {
   entity pods_exec = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodExecOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodExecOptions
@@ -3616,7 +3675,8 @@ namespace core {
   entity pods_log = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodLogOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodLogOptions
@@ -3626,7 +3686,8 @@ namespace core {
   entity pods_portforward = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodPortForwardOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodPortForwardOptions
@@ -3636,7 +3697,8 @@ namespace core {
   entity pods_proxy = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodProxyOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodProxyOptions
@@ -3646,7 +3708,8 @@ namespace core {
   entity pods_resize = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPod,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPod
@@ -3656,7 +3719,8 @@ namespace core {
   entity pods_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodStatus
@@ -3666,7 +3730,8 @@ namespace core {
   entity podtemplates = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodTemplate,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodTemplate
@@ -3676,7 +3741,8 @@ namespace core {
   entity replicationcontrollers = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedReplicationController,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedReplicationController
@@ -3686,7 +3752,8 @@ namespace core {
   entity replicationcontrollers_scale = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: autoscaling::VersionedScale,
     "resourceCombined": __cedar::String,
     "stored"?: autoscaling::VersionedScale
@@ -3696,7 +3763,8 @@ namespace core {
   entity replicationcontrollers_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedReplicationControllerStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedReplicationControllerStatus
@@ -3706,7 +3774,8 @@ namespace core {
   entity resourcequotas = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedResourceQuota,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedResourceQuota
@@ -3716,7 +3785,8 @@ namespace core {
   entity resourcequotas_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedResourceQuotaStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedResourceQuotaStatus
@@ -3726,7 +3796,8 @@ namespace core {
   entity secrets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedSecret,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedSecret
@@ -3736,7 +3807,8 @@ namespace core {
   entity serviceaccounts = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedServiceAccount,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedServiceAccount
@@ -3746,7 +3818,8 @@ namespace core {
   entity serviceaccounts_token = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: io::k8s::authentication::VersionedTokenRequest,
     "resourceCombined": __cedar::String,
     "stored"?: io::k8s::authentication::VersionedTokenRequest
@@ -3756,7 +3829,8 @@ namespace core {
   entity services = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedService,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedService
@@ -3766,7 +3840,8 @@ namespace core {
   entity services_proxy = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedServiceProxyOptions,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedServiceProxyOptions
@@ -3776,7 +3851,8 @@ namespace core {
   entity services_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedServiceStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedServiceStatus
@@ -3788,7 +3864,7 @@ namespace io::k8s::discovery {
   type VersionedEndpointSlice = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1EndpointSlice
   };
 
@@ -3839,7 +3915,8 @@ namespace io::k8s::discovery {
   entity endpointslices = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedEndpointSlice,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedEndpointSlice
@@ -3851,7 +3928,7 @@ namespace io::k8s::events {
   type VersionedEvent = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Event
   };
 
@@ -3881,7 +3958,8 @@ namespace io::k8s::events {
   entity events = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedEvent,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedEvent
@@ -3893,28 +3971,28 @@ namespace io::k8s::apiserver::flowcontrol {
   type VersionedFlowSchema = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1FlowSchema
   };
 
   type VersionedFlowSchemaStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1FlowSchemaStatus
   };
 
   type VersionedPriorityLevelConfiguration = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PriorityLevelConfiguration
   };
 
   type VersionedPriorityLevelConfigurationStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PriorityLevelConfigurationStatus
   };
 
@@ -4081,7 +4159,7 @@ namespace k8s {
   entity Node = {
     "extra": meta::StringToStringSetMap,
     "groups": Set<__cedar::String>,
-    "name": __cedar::String,
+    "nodeName": __cedar::String,
     "uid"?: __cedar::String,
     "username": __cedar::String
   };
@@ -4089,15 +4167,15 @@ namespace k8s {
   entity Resource = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace"?: k8s::Namespace,
+    "namespace": __cedar::String,
     "resourceCombined": __cedar::String
   };
 
   entity ServiceAccount = {
     "extra": meta::StringToStringSetMap,
     "groups": Set<__cedar::String>,
-    "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "serviceAccountName": __cedar::String,
+    "serviceAccountNamespace": __cedar::String,
     "uid"?: __cedar::String,
     "username": __cedar::String
   };
@@ -4113,7 +4191,7 @@ namespace k8s {
 
   action "*" appliesTo {
     principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
-    resource: [k8s::Resource],
+    resource: [k8s::Resource, core::pods_attach, core::pods_exec, core::pods_log, core::pods_portforward, core::pods_proxy, core::services_proxy, core::nodes_proxy, io::k8s::events::events, io::k8s::certificates::certificatesigningrequests, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, autoscaling::horizontalpodautoscalers, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::scheduling::priorityclasses, io::k8s::apiextensions::customresourcedefinitions, io::k8s::coordination::leases, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, io::k8s::resource::deviceclasses, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, core::bindings, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::pods_binding, core::pods_eviction, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::serviceaccounts_token, core::services, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::apiregistration::apiservices, io::k8s::authentication::selfsubjectreviews, io::k8s::authentication::tokenreviews, batch::cronjobs, batch::jobs, io::k8s::authorization::localsubjectaccessreviews, io::k8s::authorization::selfsubjectaccessreviews, io::k8s::authorization::selfsubjectrulesreviews, io::k8s::authorization::subjectaccessreviews, io::k8s::node::runtimeclasses, policy::poddisruptionbudgets, io::k8s::certificates::certificatesigningrequests_approval, io::k8s::certificates::certificatesigningrequests_status, apps::daemonsets_status, apps::deployments_scale, apps::deployments_status, apps::replicasets_scale, apps::replicasets_status, apps::statefulsets_scale, apps::statefulsets_status, io::k8s::networking::ingresses_status, io::k8s::networking::servicecidrs_status, io::k8s::admissionregistration::validatingadmissionpolicies_status, autoscaling::horizontalpodautoscalers_status, io::k8s::storage::volumeattachments_status, io::k8s::apiextensions::customresourcedefinitions_status, io::k8s::resource::resourceclaims_status, core::componentstatuses, core::namespaces_status, core::nodes_status, core::persistentvolumeclaims_status, core::persistentvolumes_status, core::pods_ephemeralcontainers, core::pods_resize, core::pods_status, core::replicationcontrollers_scale, core::replicationcontrollers_status, core::resourcequotas_status, core::services_status, io::k8s::apiserver::flowcontrol::flowschemas_status, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations_status, io::k8s::apiregistration::apiservices_status, batch::cronjobs_status, batch::jobs_status, policy::poddisruptionbudgets_status, io::k8s::authentication::users, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras, io::k8s::authentication::nodes, core::namespaces_finalize],
     context: {}
   };
 
@@ -4173,8 +4251,23 @@ namespace k8s {
 
   action "impersonate" in [k8s::Action::"*"] appliesTo {
     principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
-    resource: [io::k8s::authentication::users, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
+    resource: [k8s::Resource, io::k8s::authentication::users, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
     context: {}
+  };
+
+  action "constrainedimpersonate" in [k8s::Action::"*"] appliesTo {
+    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
+    resource: [k8s::Resource, io::k8s::authentication::users, io::k8s::authentication::nodes, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
+    context: {
+      "impersonatedPrincipal": {
+        "username": __cedar::String,
+        "groups"?: Set<__cedar::String>,
+        "uid"?: __cedar::String,
+        "extra"?: meta::StringToStringMap
+      },
+      "impersonatedAction": __cedar::String,
+      "impersonatedResource": k8s::Resource
+    }
   };
 
   action "list" in [k8s::Action::"*"] appliesTo {
@@ -4240,7 +4333,7 @@ namespace meta {
   } tags meta::V1Time;
 
   entity UnknownString = {
-    "value"?: __cedar::String
+    "value": __cedar::String
   };
 
   entity V1APIResource = {
@@ -4316,13 +4409,10 @@ namespace meta {
   };
 
   entity V1ObjectMeta = {
-    "annotations": StringToStringMap,
-    "creationTimestamp": __cedar::String,
-    "deletionTimestamp"?: __cedar::String,
-    "finalizers": Set<__cedar::String>,
-    "generateName"?: __cedar::String,
-    "labels": StringToStringMap,
-    "resourceVersion": __cedar::String,
+    "annotations"?: StringToStringMap,
+    "deleted": __cedar::Bool,
+    "finalizers"?: Set<__cedar::String>,
+    "labels"?: StringToStringMap,
     "uid"?: __cedar::String
   };
 
@@ -4378,49 +4468,49 @@ namespace io::k8s::networking {
   type VersionedIPAddress = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1IPAddress
   };
 
   type VersionedIngress = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Ingress
   };
 
   type VersionedIngressClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1IngressClass
   };
 
   type VersionedIngressStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1IngressStatus
   };
 
   type VersionedNetworkPolicy = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1NetworkPolicy
   };
 
   type VersionedServiceCIDR = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ServiceCIDR
   };
 
   type VersionedServiceCIDRStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ServiceCIDRStatus
   };
 
@@ -4587,7 +4677,8 @@ namespace io::k8s::networking {
   entity ingresses = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedIngress,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedIngress
@@ -4597,7 +4688,8 @@ namespace io::k8s::networking {
   entity ingresses_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedIngressStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedIngressStatus
@@ -4616,7 +4708,8 @@ namespace io::k8s::networking {
   entity networkpolicies = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedNetworkPolicy,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedNetworkPolicy
@@ -4646,7 +4739,7 @@ namespace io::k8s::node {
   type VersionedRuntimeClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1RuntimeClass
   };
 
@@ -4734,21 +4827,21 @@ namespace policy {
   type VersionedEviction = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Eviction
   };
 
   type VersionedPodDisruptionBudget = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PodDisruptionBudget
   };
 
   type VersionedPodDisruptionBudgetStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PodDisruptionBudgetStatus
   };
 
@@ -4782,7 +4875,8 @@ namespace policy {
   entity poddisruptionbudgets = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodDisruptionBudget,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodDisruptionBudget
@@ -4792,7 +4886,8 @@ namespace policy {
   entity poddisruptionbudgets_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedPodDisruptionBudgetStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedPodDisruptionBudgetStatus
@@ -4804,28 +4899,28 @@ namespace io::k8s::authorization::rbac {
   type VersionedClusterRole = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ClusterRole
   };
 
   type VersionedClusterRoleBinding = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ClusterRoleBinding
   };
 
   type VersionedRole = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1Role
   };
 
   type VersionedRoleBinding = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1RoleBinding
   };
 
@@ -4895,7 +4990,8 @@ namespace io::k8s::authorization::rbac {
   entity rolebindings = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedRoleBinding,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedRoleBinding
@@ -4905,7 +5001,8 @@ namespace io::k8s::authorization::rbac {
   entity roles = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedRole,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedRole
@@ -4917,35 +5014,35 @@ namespace io::k8s::resource {
   type VersionedDeviceClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1DeviceClass
   };
 
   type VersionedResourceClaim = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceClaim
   };
 
   type VersionedResourceClaimStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceClaimStatus
   };
 
   type VersionedResourceClaimTemplate = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceClaimTemplate
   };
 
   type VersionedResourceSlice = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1ResourceSlice
   };
 
@@ -5214,7 +5311,8 @@ namespace io::k8s::resource {
   entity resourceclaims = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedResourceClaim,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedResourceClaim
@@ -5224,7 +5322,8 @@ namespace io::k8s::resource {
   entity resourceclaims_status = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedResourceClaimStatus,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedResourceClaimStatus
@@ -5234,7 +5333,8 @@ namespace io::k8s::resource {
   entity resourceclaimtemplates = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedResourceClaimTemplate,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedResourceClaimTemplate
@@ -5255,7 +5355,7 @@ namespace io::k8s::scheduling {
   type VersionedPriorityClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1PriorityClass
   };
 
@@ -5281,49 +5381,49 @@ namespace io::k8s::storage {
   type VersionedCSIDriver = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CSIDriver
   };
 
   type VersionedCSINode = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CSINode
   };
 
   type VersionedCSIStorageCapacity = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1CSIStorageCapacity
   };
 
   type VersionedStorageClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1StorageClass
   };
 
   type VersionedVolumeAttachment = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1VolumeAttachment
   };
 
   type VersionedVolumeAttachmentStatus = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1VolumeAttachmentStatus
   };
 
   type VersionedVolumeAttributesClass = {
     "apiVersion": __cedar::String,
     "kind": __cedar::String,
-    "metadata": meta::V1ObjectMeta,
+    "metadata"?: meta::V1ObjectMeta,
     "v1"?: V1VolumeAttributesClass
   };
 
@@ -5441,7 +5541,8 @@ namespace io::k8s::storage {
   entity csistoragecapacities = {
     "apiGroup": __cedar::String,
     "name": __cedar::String,
-    "namespace": k8s::Namespace,
+    "namespace": __cedar::String,
+    "namespaceMetadata"?: meta::V1ObjectMeta,
     "request"?: VersionedCSIStorageCapacity,
     "resourceCombined": __cedar::String,
     "stored"?: VersionedCSIStorageCapacity

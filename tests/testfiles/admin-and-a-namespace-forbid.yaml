@@ -1,0 +1,72 @@
+schema: e2e.cedarschema
+cases:
+- id: superadmin-can-do-anything-on-any-verb
+  title: superadmin can do anything on any verb
+  status:
+    run:
+      request:
+        user: superadmin
+        verb: '*'
+        resource:
+          group: '*'
+          version: '*'
+          resource: '*'
+      cedar:
+        allow: {}
+- id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
+  title: admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          group: '*'
+          version: '*'
+          resource: '*'
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action *
+- id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
+  title: admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace
+  status:
+    run:
+      request:
+        user: admin
+        verb: get
+        resource:
+          group: '*'
+          version: '*'
+          resource: '*'
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright is NoOpinion (a later authorizer decides), and the reason says so
+  status:
+    run:
+      request:
+        user: admin
+        verb: get
+        resource:
+          version: v1
+          resource: pods
+          namespace: supersecret
+      cedar:
+        no_opinion:
+          reason: action get denied by policies [PolicyID("policy1")]
+- id: admin-cannot-do-anything-in-the-supersecret-namespace
+  title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid applies to every action there
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          group: '*'
+          version: '*'
+          resource: '*'
+          namespace: supersecret
+      cedar:
+        no_opinion:
+          reason: action * denied by policies [PolicyID("policy1")]

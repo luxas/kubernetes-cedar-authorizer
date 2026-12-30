@@ -1,0 +1,52 @@
+schema: e2e.cedarschema
+cases:
+- id: rbac-uid-and-extra-get-configmap-allowed
+  title: a user with the uid e2e-uid-1 and the extra value example.org/team e2e can get a configmap; the kind suite impersonates
+    the uid and the extra value
+  status:
+    run:
+      request:
+        uid: e2e-uid-1
+        extra:
+          example.org/team:
+          - e2e
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-x
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+      allowed:
+      - setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-x
+- id: rbac-uid-and-extra-other-uid-forbidden
+  title: the same user and extra value with another uid cannot get the configmap
+  status:
+    run:
+      request:
+        uid: e2e-uid-2
+        extra:
+          example.org/team:
+          - e2e
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-x
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+      denied:
+      - {}

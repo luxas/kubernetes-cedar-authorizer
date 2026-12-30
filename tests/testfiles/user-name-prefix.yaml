@@ -1,0 +1,45 @@
+schema: e2e.cedarschema
+cases:
+- id: rbac-prefix-user-get-allowed
+  title: 'prefix matching: e2e-ci-bot can get a configmap'
+  status:
+    run:
+      request:
+        user: e2e-ci-bot
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-d
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+      allowed:
+      - setup:
+        - verb: create
+          resource: configmaps
+          namespace: e2e-ns
+          version: v1
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-d
+- id: rbac-prefix-other-user-get-forbidden
+  title: 'prefix matching: e2e-dev-bot cannot get a configmap'
+  status:
+    run:
+      request:
+        user: e2e-dev-bot
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-e
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+      denied:
+      - {}

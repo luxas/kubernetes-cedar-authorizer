@@ -1,0 +1,50 @@
+schema: e2e.cedarschema
+cases:
+- id: anonymous-user-can-get-openapi-v2
+  title: anonymous user can get openapi v2
+  status:
+    run:
+      request:
+        user: system:anonymous
+        verb: get
+        non_resource:
+          path: /openapi/v2
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: anonymous-user-can-get-openapi-v3
+  title: anonymous user can get openapi v3
+  status:
+    run:
+      request:
+        user: system:anonymous
+        verb: get
+        non_resource:
+          path: /openapi/v3/apps.json
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: anonymous-user-cannot-get-other-paths
+  title: anonymous user cannot get other paths
+  status:
+    run:
+      request:
+        user: system:anonymous
+        verb: get
+        non_resource:
+          path: /metrics
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: anonymous-user-cannot-get-any-path
+  title: anonymous user cannot get any path
+  status:
+    run:
+      request:
+        user: system:anonymous
+        verb: get
+        non_resource:
+          path: '*'
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get

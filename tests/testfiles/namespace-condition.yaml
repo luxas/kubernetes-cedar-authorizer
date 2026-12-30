@@ -1,0 +1,33 @@
+schema: e2e.cedarschema
+cases:
+- id: lucas-can-get-pods-in-the-notinstorage-namespace
+  title: lucas can get pods in the notinstorage namespace
+  status:
+    run:
+      request:
+        user: lucas
+        groups:
+        - lucas
+        verb: get
+        resource:
+          version: '*'
+          resource: pods
+          namespace: notinstorage
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: lucas-should-not-be-able-to-get-pods-in-all-namespaces-no-op
+  title: lucas should not be able to get pods in all namespaces (no opinion expected, NOT conditional)
+  status:
+    run:
+      request:
+        user: lucas
+        groups:
+        - lucas
+        verb: get
+        resource:
+          version: '*'
+          resource: '*'
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get

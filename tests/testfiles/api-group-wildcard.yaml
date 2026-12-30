@@ -1,0 +1,32 @@
+schema: e2e.cedarschema
+cases:
+- id: user-should-not-be-able-to-get-resource-foo-across-all-api-g
+  title: user should not be able to get resource foo across all API groups when resource.apiGroup='*'
+  status:
+    run:
+      request:
+        user: explicitwildcardshouldfail
+        verb: get
+        resource:
+          group: '*'
+          version: '*'
+          resource: foo
+          namespace: foo
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action get
+- id: user-should-be-able-to-get-resource-foo-across-all-api-group
+  title: user should be able to get resource foo across all API groups when resource.apiGroup is omitted
+  status:
+    run:
+      request:
+        user: omittedconditionok
+        verb: get
+        resource:
+          group: '*'
+          version: '*'
+          resource: foo
+          namespace: foo
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
