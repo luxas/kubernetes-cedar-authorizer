@@ -29,7 +29,7 @@ cases:
 ```
 
 A file with `kind_e2e_skipped: <reason>` does not run on kind, and the kind suite prints the reason, which says why
-it cannot run there; an empty reason fails to load. Six of the files of the cases that came from the old
+it cannot run there; an empty reason fails to load. Five of the files of the cases that came from the old
 unit test `test_is_authorized` have it.
 
 A case has an `id`, a `title` and a `status`: `run`, or `pending` with a `reason` (what the core does instead) and the
