@@ -5,6 +5,7 @@ mod fork;
 pub mod kube_invariants;
 pub mod kubestore;
 pub mod symcc;
+pub mod verdict;
 
 pub use authorizer::CedarKubeAuthorizer;
 pub use fork::LocalSolver;

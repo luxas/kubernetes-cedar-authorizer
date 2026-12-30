@@ -12,7 +12,8 @@ cases:
           version: '*'
           resource: '*'
       cedar:
-        allow: {}
+        allow:
+          reason: 'action * allowed by policies [PolicyID("policy0")]'
       sar_only: a wildcard request
 - id: admin-can-t-do-anything-on-any-verb-as-they-are-forbidden-to
   title: admin can't do anything on any verb, as they are forbidden to get in the supersecret namespace
@@ -27,7 +28,7 @@ cases:
           resource: '*'
       cedar:
         no_opinion:
-          reason: no allow policy matched action *
+          reason: 'action *: a forbid policy matches on conditions (forbid policies [PolicyID("policy1")]), which a request without an exact group, version and resource, or selectors cannot carry'
       sar_only: a wildcard request
 - id: admin-can-t-do-anything-on-the-get-verb-as-they-are-forbidde
   title: admin can't do anything on the get verb, as they are forbidden to get in the supersecret namespace
@@ -42,7 +43,7 @@ cases:
           resource: '*'
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: a forbid policy matches on conditions (forbid policies [PolicyID("policy1")]), which a request without an exact group, version and resource, or selectors cannot carry'
       sar_only: a wildcard request
 - id: admin-get-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
   title: a forbid that matches outright is NoOpinion (a later authorizer decides), and the reason says so
@@ -57,8 +58,23 @@ cases:
           namespace: supersecret
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy1")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'
       sar_only: a verb the kind suite cannot perform
+- id: admin-any-verb-pods-in-supersecret-is-no-opinion-as-a-forbid-matches
+  title: a forbid that matches outright on every verb is NoOpinion, and the reason of the verb * says so
+  status:
+    run:
+      request:
+        user: admin
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          namespace: supersecret
+      cedar:
+        no_opinion:
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'
+      sar_only: a wildcard request
 - id: admin-cannot-do-anything-in-the-supersecret-namespace
   title: admin cannot do anything (verb *) in the supersecret namespace, as a forbid applies to every action there
   status:
@@ -73,5 +89,5 @@ cases:
           namespace: supersecret
       cedar:
         no_opinion:
-          reason: action * denied by policies [PolicyID("policy1")]
+          reason: 'action *: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy1")])'
       sar_only: a wildcard request

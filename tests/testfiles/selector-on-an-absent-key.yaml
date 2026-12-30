@@ -22,7 +22,7 @@ cases:
             - supersecret
       cedar:
         no_opinion:
-          reason: 'action watch denied by policies [PolicyID("conditional_authorization")]'
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
       denied:
       - {}
 - id: scheduledwatch-cannot-watch-the-pods-not-on-node-2
@@ -47,6 +47,6 @@ cases:
             - supersecret
       cedar:
         no_opinion:
-          reason: 'action watch denied by policies [PolicyID("conditional_authorization")]'
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
       denied:
       - {}

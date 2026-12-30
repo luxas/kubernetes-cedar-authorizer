@@ -31,5 +31,5 @@ cases:
           resource: pods
       cedar:
         no_opinion:
-          reason: no allow policy matched action get
+          reason: 'action get: the answer depends on conditions, which a request without an exact group, version and resource, or selectors cannot carry'
       sar_only: a namespace the harness cannot create and delete

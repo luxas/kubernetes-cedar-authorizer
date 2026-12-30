@@ -46,7 +46,7 @@ mod schema;
 
 pub use err::*;
 pub use policyset::PolicySet;
-pub use residual::{DetailedDecision, PartialResponseNew};
+pub use residual::{Conditions, Outcome, PartialResponseNew, Permits};
 pub use schema::ActionCapability;
 pub use schema::Schema;
 
