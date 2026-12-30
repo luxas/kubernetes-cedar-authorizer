@@ -24,11 +24,11 @@ rust-version = "1.89"
 anyhow = "1.0.98"
 axum = {version = "0.8.4", features = ["http2", "macros"]}
 axum-server = { version = "0.7.2", features = ["tls-rustls"]}
-cedar-policy = { git = "https://github.com/luxas/cedar.git", rev = "792e6d246440433f2d2a6a6adeadc910859919fc", features = ["tpe"] }
-cedar-policy-core = { git = "https://github.com/luxas/cedar.git", rev = "792e6d246440433f2d2a6a6adeadc910859919fc", features = ["tpe"] }
-cedar-policy-symcc = { git = "https://github.com/luxas/cedar.git", rev = "792e6d246440433f2d2a6a6adeadc910859919fc" }
+cedar-policy = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee", features = ["tpe"] }
+cedar-policy-core = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee", features = ["tpe"] }
+cedar-policy-symcc = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee" }
 # the formatter of `cedar format`, at the Cedar revision above: the case files' policies are formatted with it
-cedar-policy-formatter = { git = "https://github.com/luxas/cedar.git", rev = "792e6d246440433f2d2a6a6adeadc910859919fc" }
+cedar-policy-formatter = { git = "https://github.com/cedar-policy/cedar.git", rev = "4c2733f1adf55471751048ef3e04a845296520ee" }
 
 futures = "0.3.31"
 http = "1.3.1"

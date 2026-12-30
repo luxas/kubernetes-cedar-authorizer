@@ -42,6 +42,7 @@
 pub mod cel;
 mod conditions;
 mod err;
+mod fork;
 mod input;
 mod policyset;
 mod residual;
@@ -49,6 +50,7 @@ mod resource_types;
 mod schema;
 
 pub use conditions::ConditionFormat;
+pub use fork::construct_exprs_extended_has;
 
 pub use err::*;
 pub use input::{DetailedDecision, Residuals};

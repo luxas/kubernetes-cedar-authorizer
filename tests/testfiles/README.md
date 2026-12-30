@@ -79,4 +79,8 @@ A `run` has, in this order:
   The files fail to load otherwise. Both suites count the live cases with it (`SAR_ONLY_CASES`).
 
 The integration tests post the SubjectAccessReview of every case to the webhook, once with the response type `cedar`
-and once with `cel`.
+and once with `cel`, as a client that handles conditional decisions (`spec.authorizationOptions`).
+
+`rerecorded/` keeps condition texts as they were before a PR re-recorded them (`before-cedar-4.16.yaml`: before the
+move to cedar-policy/cedar@4c2733f, whose printer writes the same policy differently). The integration test
+`condition_texts_agree` checks that each old text and the text its case records now are the same policy.

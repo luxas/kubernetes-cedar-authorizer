@@ -33,3 +33,5 @@ cedar-policy = { workspace = true }
 k8s-openapi = { workspace = true, features = ["v1_33"] }
 reqwest = { workspace = true }
 testcases = { workspace = true }
+# reads tests/testfiles/rerecorded
+serde-saphyr = { version = "2", default-features = false, features = ["deserialize"] }

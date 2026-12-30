@@ -7,7 +7,7 @@ use smol_str::SmolStr;
 // The code is Apache-2.0 licensed by the Cedar contributors.
 // Hopefully, one would be able to make this function public in the future,
 // to avoid the copy here.
-pub(crate) fn construct_exprs_extended_has<Build: ExprBuilder>(
+pub fn construct_exprs_extended_has<Build: ExprBuilder>(
     t: Build::Expr,
     attrs: &NonEmpty<SmolStr>,
     loc: Option<&Loc>,

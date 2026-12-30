@@ -244,6 +244,7 @@ fn process(
                     namespace.entity_types.insert(
                         openapi_type.cedar_type_name.type_name.clone(),
                         EntityType {
+                            external: false,
                             kind: EntityTypeKind::Standard(StandardEntityType {
                                 member_of_types: Vec::new(),
                                 shape: AttributesOrContext(ty),
