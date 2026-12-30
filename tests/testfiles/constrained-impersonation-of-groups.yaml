@@ -1,0 +1,40 @@
+schema: e2e.cedarschema
+kind_e2e_skipped: 'the API server does not know context.impersonatedPrincipal, so it cannot compile the CEL condition of this case'
+cases:
+- id: oidc-front-proxy-group-members-can-constrained-impersonate-g
+  title: 'oidc-front-proxy group members can constrained impersonate groups with the oidc: prefix, when the impersonated user
+    also has the oidc: prefix'
+  status:
+    run:
+      request:
+        user: anything
+        groups:
+        - oidc-front-proxy
+        verb: constrainedimpersonate
+        resource:
+          group: authentication.k8s.io
+          version: '*'
+          resource: groups
+          name: oidc:group-1
+      cedar:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: cedarpolicy.com/authorization-cedar
+            condition: |-
+              permit(
+                principal,
+                action,
+                resource
+              ) when {
+                true && (true && (true && (((context["impersonatedPrincipal"])["username"]) like "oidc:*")))
+              };
+      cel:
+        conditional:
+        - conditions:
+          - id: policy0
+            effect: Allow
+            type: k8s.io/authorization-cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? context.impersonatedPrincipal.username.startsWith(''oidc:'')
+              : false) : false) : false) : false) : false) : false)'

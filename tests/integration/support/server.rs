@@ -16,7 +16,7 @@ const SCHEMA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/testfiles/e2e.cedarschema"
 );
-const SIMPLE_POLICIES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles/simple.cedar");
+const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -27,9 +27,11 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts the binary with the policies and schema of `tests/testfiles/simple`, plus `extra_env`.
-    pub fn start(extra_env: &[(&str, &str)]) -> Server {
-        Server::start_with(Path::new(SCHEMA), Path::new(SIMPLE_POLICIES), extra_env)
+    /// Starts the binary with the policy set `tests/testfiles/<set>.cedar` and the schema of the case files, plus
+    /// `extra_env`.
+    pub fn start(set: &str, extra_env: &[(&str, &str)]) -> Server {
+        let policies = Path::new(TESTFILES).join(format!("{set}.cedar"));
+        Server::start_with(Path::new(SCHEMA), &policies, extra_env)
     }
 
     /// Starts the binary with a schema and a policy file, plus `extra_env`.

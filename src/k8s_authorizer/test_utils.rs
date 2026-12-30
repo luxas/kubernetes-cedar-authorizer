@@ -86,11 +86,6 @@ impl AttributesBuilder {
         }
     }
 
-    pub fn with_group(mut self, group: &str) -> Self {
-        self.attrs.user.groups.insert(group.to_string());
-        self
-    }
-
     pub fn build(self) -> Attributes {
         self.attrs
     }
