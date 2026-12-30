@@ -19,8 +19,8 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
-const RUNNING_CASES: usize = 71;
-const PENDING_CASES: usize = 12;
+const RUNNING_CASES: usize = 77;
+const PENDING_CASES: usize = 7;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]

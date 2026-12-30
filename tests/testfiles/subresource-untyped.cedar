@@ -10,7 +10,7 @@ permit(
 ) when {
     principal.username == "e2e-create-user" &&
     resource.apiGroup == "" &&
-    ["pods", "pods/status", "pods/foo"].contains(resource.resourceCombined) &&
+    ["pods/status", "pods/foo"].contains(resource.resourceCombined) &&
     resource has namespace && resource.namespace == "e2e-ns" &&
     resource has name && resource.name == "p"
 };
