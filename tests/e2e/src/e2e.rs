@@ -386,6 +386,7 @@ mod tests {
                 "node-name",
                 "node-pods-by-field-selector",
                 "non-resource-paths",
+                "principal-types",
                 "secret-labels-by-label-selector",
                 "serviceaccount-namespace",
             ]

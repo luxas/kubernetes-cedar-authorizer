@@ -7,6 +7,8 @@ cases:
     run:
       request:
         user: system:node:node-1
+        groups:
+        - system:nodes
         verb: get
         resource:
           version: '*'
@@ -21,6 +23,8 @@ cases:
     run:
       request:
         user: system:node:node-1
+        groups:
+        - system:nodes
         verb: get
         resource:
           version: '*'
@@ -29,8 +33,9 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action get
-- id: a-malformed-node-name-is-an-http-error
-  title: a node user name without a name (system:node:) is answered with HTTP 500
+- id: an-empty-node-name-is-no-longer-an-http-error
+  title: a node user name without a name (system:node:) gets an answer, no longer HTTP 500 (principal-types tells a
+    user from a node)
   status:
     run:
       request:
@@ -43,4 +48,5 @@ cases:
           resource: nodes
           name: node-1
       cedar:
-        http_error: 'invalid principal ''system:node:'': expected format: ''system:node:<name>'''
+        no_opinion:
+          reason: no allow policy matched action get
