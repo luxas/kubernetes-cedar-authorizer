@@ -725,8 +725,10 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
                 ))
             })?;
 
+        // A verb the schema has no action for: no policy can allow it, so NoOpinion, as RBAC answers a verb that
+        // no rule names (the authorizers after this one decide, and the API server answers 403).
         if !cedar_ns.actions.contains_key(action_str.as_str()) {
-            return Err(AuthorizerError::UnsupportedVerb(action_str));
+            return Ok(Response::no_opinion().with_reason(Reason::unknown_verb(&action_str)));
         }
 
         match attrs.verb {

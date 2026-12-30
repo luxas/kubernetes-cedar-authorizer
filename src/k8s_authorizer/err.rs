@@ -22,8 +22,6 @@ impl From<cedar_policy::PolicySetError> for SymbolicEvaluationError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthorizerError {
-    #[error("verb {0} is not supported")]
-    UnsupportedVerb(String),
     #[error("invalid principal '{0}': {1}")]
     InvalidPrincipal(String, String),
 

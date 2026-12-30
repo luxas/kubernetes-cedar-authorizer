@@ -146,8 +146,8 @@ cases:
           reason: no allow policy matched action delete
       denied:
       - {}
-- id: rbac-unknown-verb-is-an-http-error
-  title: a verb that the schema does not have (gett) is answered with HTTP 500
+- id: rbac-unknown-verb-is-no-opinion
+  title: a verb that the schema does not have (gett) is NoOpinion, as RBAC answers a verb that no rule names
   status:
     run:
       request:
@@ -159,5 +159,6 @@ cases:
           resource: configmaps
           namespace: e2e-ns
       cedar:
-        http_error: verb gett is not supported
+        no_opinion:
+          reason: 'no allow policy matched action gett: the schema has no such action'
       sar_only: a verb the kind suite cannot perform
