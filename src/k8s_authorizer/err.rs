@@ -26,8 +26,6 @@ pub enum AuthorizerError {
     /// request; is_authorized answers NoOpinion with this reason (see object_type_mismatch).
     #[error("{0}")]
     ObjectTypeMismatch(String),
-    #[error("verb {0} is not supported")]
-    UnsupportedVerb(String),
     #[error("invalid principal '{0}': {1}")]
     InvalidPrincipal(String, String),
 
