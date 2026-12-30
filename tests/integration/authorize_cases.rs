@@ -19,8 +19,10 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
-const RUNNING_CASES: usize = 78;
+const RUNNING_CASES: usize = 79;
 const PENDING_CASES: usize = 9;
+/// Of the cases that run, those with `sar_only`: their SubjectAccessReview has no request on kind.
+const SAR_ONLY_CASES: usize = 23;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
@@ -68,10 +70,11 @@ fn check(server: &server::Server, run: &Run, response_type: ResponseType) -> Opt
     }
 }
 
-/// Runs every case of every file and returns how many ran, and how many are pending.
-fn run(response_type: ResponseType) -> (usize, usize) {
+/// Runs every case of every file and returns how many ran, how many are pending, and how many of those that ran
+/// have `sar_only`.
+fn run(response_type: ResponseType) -> (usize, usize, usize) {
     let mut failures = vec![];
-    let (mut ran, mut pending) = (0, 0);
+    let (mut ran, mut pending, mut sar_only) = (0, 0, 0);
     for set in sets() {
         pending += set.pending().count();
         let server = server::Server::start_with(
@@ -81,6 +84,7 @@ fn run(response_type: ResponseType) -> (usize, usize) {
         );
         for (case, run) in set.runnable() {
             ran += 1;
+            sar_only += usize::from(run.sar_only.is_some());
             if let Some(problem) = check(&server, run, response_type) {
                 // the user too: a case without one gets a random user
                 failures.push(format!(
@@ -95,23 +99,29 @@ fn run(response_type: ResponseType) -> (usize, usize) {
         "failed cases:\n{}",
         failures.join("\n")
     );
-    (ran, pending)
+    (ran, pending, sar_only)
 }
 
 #[test]
 fn cases_with_the_default_response_type() {
     cvc5::require_cvc5();
-    let (ran, pending) = run(ResponseType::Cedar);
-    println!("cases run (cedar): {ran}, pending: {pending}");
-    assert_eq!((ran, pending), (RUNNING_CASES, PENDING_CASES));
+    let (ran, pending, sar_only) = run(ResponseType::Cedar);
+    println!("cases run (cedar): {ran}, pending: {pending}, sar_only: {sar_only}");
+    assert_eq!(
+        (ran, pending, sar_only),
+        (RUNNING_CASES, PENDING_CASES, SAR_ONLY_CASES)
+    );
 }
 
 #[test]
 fn cases_with_the_cel_response_type() {
     cvc5::require_cvc5();
-    let (ran, pending) = run(ResponseType::Cel);
-    println!("cases run (cel): {ran}, pending: {pending}");
-    assert_eq!((ran, pending), (RUNNING_CASES, PENDING_CASES));
+    let (ran, pending, sar_only) = run(ResponseType::Cel);
+    println!("cases run (cel): {ran}, pending: {pending}, sar_only: {sar_only}");
+    assert_eq!(
+        (ran, pending, sar_only),
+        (RUNNING_CASES, PENDING_CASES, SAR_ONLY_CASES)
+    );
 }
 
 /// The policies of every case file validate against the schema it names, so that a typo in a policy fails here

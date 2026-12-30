@@ -16,6 +16,7 @@ cases:
       cedar:
         allow:
           reason: action create allowed by policies [PolicyID("policy0")]
+      sar_only: a request the API server rejects
 - id: subresource-connect-pods-exec-is-an-untyped-resource
   title: a connect on pods/exec has versions that are record types, not entity types, and is authorized
   status:
@@ -34,3 +35,4 @@ cases:
             subresource: exec
         cedar:
           allow: {}
+        sar_only: a verb the kind suite cannot perform
