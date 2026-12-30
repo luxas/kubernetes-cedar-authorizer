@@ -17,8 +17,10 @@ use testcases::sar::{self, Decision};
 
 const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
-/// The number of cases that run in the files (a pending case runs in no suite). A dropped case fails the tests.
+/// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
+/// case, or one that turns pending, fails the tests.
 const RUNNING_CASES: usize = 65;
+const PENDING_CASES: usize = 17;
 
 /// The value of `AUTHORIZATION_RESPONSE_TYPE`.
 #[derive(Clone, Copy)]
@@ -66,11 +68,12 @@ fn check(server: &server::Server, run: &Run, response_type: ResponseType) -> Opt
     }
 }
 
-/// Runs every case of every file and returns how many ran.
-fn run(response_type: ResponseType) -> usize {
+/// Runs every case of every file and returns how many ran, and how many are pending.
+fn run(response_type: ResponseType) -> (usize, usize) {
     let mut failures = vec![];
-    let mut ran = 0;
+    let (mut ran, mut pending) = (0, 0);
     for set in sets() {
+        pending += set.pending().count();
         let server = server::Server::start_with(
             &set.schema_file,
             &set.policy_file,
@@ -92,23 +95,23 @@ fn run(response_type: ResponseType) -> usize {
         "failed cases:\n{}",
         failures.join("\n")
     );
-    ran
+    (ran, pending)
 }
 
 #[test]
 fn cases_with_the_default_response_type() {
     cvc5::require_cvc5();
-    let ran = run(ResponseType::Cedar);
-    println!("cases run (cedar): {ran}");
-    assert_eq!(ran, RUNNING_CASES);
+    let (ran, pending) = run(ResponseType::Cedar);
+    println!("cases run (cedar): {ran}, pending: {pending}");
+    assert_eq!((ran, pending), (RUNNING_CASES, PENDING_CASES));
 }
 
 #[test]
 fn cases_with_the_cel_response_type() {
     cvc5::require_cvc5();
-    let ran = run(ResponseType::Cel);
-    println!("cases run (cel): {ran}");
-    assert_eq!(ran, RUNNING_CASES);
+    let (ran, pending) = run(ResponseType::Cel);
+    println!("cases run (cel): {ran}, pending: {pending}");
+    assert_eq!((ran, pending), (RUNNING_CASES, PENDING_CASES));
 }
 
 /// The policies of every case file validate against the schema it names, so that a typo in a policy fails here
