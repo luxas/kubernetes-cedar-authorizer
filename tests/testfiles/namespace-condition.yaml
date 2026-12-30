@@ -10,7 +10,7 @@ cases:
         - lucas
         verb: get
         resource:
-          version: '*'
+          version: v1
           resource: pods
           namespace: notinstorage
       cedar:
@@ -26,8 +26,8 @@ cases:
         - lucas
         verb: get
         resource:
-          version: '*'
-          resource: '*'
+          version: v1
+          resource: pods
       cedar:
         no_opinion:
           reason: no allow policy matched action get
