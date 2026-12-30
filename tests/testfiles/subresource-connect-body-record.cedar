@@ -13,7 +13,7 @@ forbid (
 )
 when
 {
-  {r:resource}.r has request &&
-  {r:resource}.r.request has v1 &&
-  {r:resource}.r.request.v1.command.contains("sh")
+  { r: resource }.r has request &&
+  { r: resource }.r.request has v1 &&
+  { r: resource }.r.request.v1.command.contains("sh")
 };

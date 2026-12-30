@@ -25,7 +25,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
               };
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
@@ -36,7 +36,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w8"))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w8"))))
               };
           - id: kubernetes.cedarpolicy.com/policy1
             type: cedarpolicy.com/authorization-cedar
@@ -46,7 +46,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
               };
       cel:
         conditional:
@@ -114,7 +114,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
               };
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
@@ -125,7 +125,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("team")) == "e2e-w10"))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w10"))))
               };
           - id: kubernetes.cedarpolicy.com/policy1
             type: cedarpolicy.com/authorization-cedar
@@ -135,7 +135,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger")))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
               };
       cel:
         conditional:
@@ -222,7 +222,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("danger"))) && (((core::V1ConfigMap::"<uuid1>"["data"]).getTag("danger")) == "1"))))
+                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
               };
           allow:
           - id: kubernetes.cedarpolicy.com/policy3
