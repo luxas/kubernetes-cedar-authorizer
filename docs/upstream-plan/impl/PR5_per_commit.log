@@ -1,0 +1,53 @@
+=== mutant: Deny answered as NoOpinion (the earlier fold)
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+AssertionError
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+bcfc88f stable passed 159 failed 0 ignored 0 warnings 0
+bcfc88f 1.89.0 passed 159 failed 0 ignored 0 warnings 0
+bcfc88f check-test-targets exit 0
+bcfc88f fmt diffs 0
+2ad22a9 stable passed 158 failed 0 ignored 0 warnings 0
+2ad22a9 1.89.0 passed 158 failed 0 ignored 0 warnings 0
+2ad22a9 check-test-targets exit 0
+2ad22a9 fmt diffs 0
+done
+=== mutant: Deny answered as NoOpinion (the earlier fold)
+test the_case_table ... FAILED
+"serviceaccount-cannot-create-pods-in-the-supersecret-namespa": expected "deny", got no_opinion
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+test every_subject_access_review_field_reaches_the_principal_and_the_resource ... FAILED
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test a_map_the_api_server_would_refuse_is_folded_not_sent ... FAILED
+test unconditional_decisions_have_the_status_shape_of_their_type ... FAILED
+test a_conditional_decision_goes_only_to_a_client_that_handles_all_five_types ... FAILED
+test an_oversized_residual_is_denied_through_authorize ... FAILED
+test a_panic_in_the_evaluation_fails_closed_on_both_endpoints ... FAILED
+test result: FAILED. 11 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+9c3febe stable passed 158 failed 0 ignored 0 warnings 0
+9c3febe 1.89.0 passed 158 failed 0 ignored 0 warnings 0
+kubernetes_to_concrete: 2 tests
+extra_closed_record: 1 tests
+kubernetes_builder_name_and_schema: 2 tests
+reference_vectors: 3 tests
+kubernetes_builder: 6 tests
+kubernetes_shapes: 5 tests
+differential: 1 tests
+kubernetes_builder_details: 19 tests
+model_decoding: 3 tests
+kca_core: 39 tests
+fail_closed: 16 tests
+kubernetes_principal_version_verbs: 7 tests
+kubernetes_builder_absent_attributes: 3 tests
+kca_schema: 8 tests
+kubernetes_cedar_authorizer: 8 tests
+http_contract: 4 tests
+symcc_smoke: 1 tests
+mapping: 7 tests
+annotations: 4 tests
+read_pins: 2 tests
+authorize_cases: 1 tests
+service: 16 tests
+fmt diffs 0
+done

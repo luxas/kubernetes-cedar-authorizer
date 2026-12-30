@@ -1,0 +1,74 @@
+=== M1 no closed-record fix
+error: 2 targets failed:
+error: test failed, to rerun pass `-p kca-core --test extra_closed_record`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+test a_declared_extra_key_the_user_lacks_is_absent_at_authorization_time
+test username_uid_and_extra_are_principal_attributes_in_both_phases
+(failed tests: 2)
+=== M2 markers only when extra is empty
+error: 1 target failed:
+error: test failed, to rerun pass `-p kca-core --test extra_closed_record`
+test a_declared_extra_key_the_user_lacks_is_absent_at_authorization_time
+(failed tests: 1)
+=== M3 markers also in the concrete path
+error: 2 targets failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_to_concrete`
+test a_version_the_schema_does_not_have_cannot_be_built
+test the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object
+test the_object_is_shown_to_policies_under_the_version_of_the_request_kind
+test the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource
+(failed tests: 4)
+=== M4 deletecollection stored-name branch removed
+error: 1 target failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+test the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object
+test the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource
+(failed tests: 2)
+=== M5 empty requestKind version does not fail closed
+error: 2 targets failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_to_concrete`
+test an_empty_request_kind_version_cannot_be_built
+test an_empty_request_kind_version_fails_closed
+(failed tests: 2)
+=== M6 extra dropped
+error: 3 targets failed:
+error: test failed, to rerun pass `-p kca-core --test extra_closed_record`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_to_concrete`
+test a_declared_extra_key_the_user_lacks_is_absent_at_authorization_time
+test a_version_the_schema_does_not_have_cannot_be_built
+test the_name_of_an_object_of_a_deletecollection_is_the_name_of_the_stored_object
+test the_object_is_shown_to_policies_under_the_version_of_the_request_kind
+test the_stored_name_is_taken_only_for_a_delete_without_name_on_no_subresource
+test username_uid_and_extra_are_principal_attributes_in_both_phases
+(failed tests: 6)
+=== M7 uid dropped
+error: 1 target failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+test username_uid_and_extra_are_principal_attributes_in_both_phases
+(failed tests: 1)
+=== M8 groups dropped
+error: 2 targets failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_builder`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_shapes`
+test every_shape_is_consistent_and_decides_as_expected_and_as_full
+test service_account_and_node_principals_carry_groups_and_names
+(failed tests: 2)
+=== M9 builder error not failing closed (an unknown version is dropped, not an error)
+error: 1 target failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_to_concrete`
+test a_version_the_schema_does_not_have_cannot_be_built
+test an_empty_request_kind_version_cannot_be_built
+(failed tests: 2)
+=== M10 missing version: object put under the first version
+error: 2 targets failed:
+error: test failed, to rerun pass `-p kca-core --test kubernetes_principal_version_verbs`
+error: test failed, to rerun pass `-p kca-core --test kubernetes_to_concrete`
+test a_version_the_schema_does_not_have_cannot_be_built
+test a_version_the_schema_does_not_have_fails_closed
+test an_empty_request_kind_version_cannot_be_built
+test an_empty_request_kind_version_fails_closed
+(failed tests: 4)
+done

@@ -1,0 +1,15 @@
+sat
+(
+(define-fun t0 () E3 (E3 ""))
+(define-fun f0 ((_arg_1 E3)) R2 (R2 (as none (Option R1)) ((as some (Option R0)) R0)))
+)
+sat
+(
+(define-fun t0 () E3 (E3 ""))
+(define-fun f0 ((_arg_1 E3)) R2 (R2 (as none (Option R1)) ((as some (Option R0)) R0)))
+)
+sat
+(
+(define-fun t0 () E3 (E3 ""))
+(define-fun f0 ((_arg_1 E3)) R2 (R2 ((as some (Option R0)) (R0 "")) (as none (Option R1))))
+)

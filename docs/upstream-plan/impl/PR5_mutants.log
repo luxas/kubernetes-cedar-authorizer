@@ -1,0 +1,51 @@
+=== W1 conditions route accepts any apiVersion and kind
+test what_is_no_review_is_a_400_and_echoes_nothing
+(failed tests: 1; build errors: 0
+=== W2 an undecodable decision is answered Allow
+(failed tests: 0; build errors: 0
+=== W3 the conditions route always answers Allow
+test a_namespace_create_gets_its_namespace_from_the_admission_request
+test a_panic_in_the_evaluation_fails_closed_on_both_endpoints
+test a_principal_left_open_at_authorization_is_rebuilt_from_the_user_info
+test an_answer_the_api_server_would_refuse_is_never_given
+test an_empty_namespace_at_authorization_is_read_from_the_admission_request
+test conditions_are_evaluated_on_the_object_and_the_uid_is_copied
+test every_admission_request_field_reaches_the_entities
+test the_api_groups_of_the_admission_request_reach_the_entities
+(failed tests: 8; build errors: 0
+=== W4 the fold is removed (conditions to every client)
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+AssertionError: ('crates/webhook/src/service.rs', 'let aware = AuthorizationOptions::supports_conditional_authorization(&review.spec.authorization_options);')
+(failed tests: 0; build errors: 0
+=== W5 a panic is answered Allow
+test a_panic_in_the_evaluation_fails_closed_on_both_endpoints
+(failed tests: 1; build errors: 0
+=== W6 the SubjectAccessReview route accepts any apiVersion and kind
+test what_is_no_review_is_a_400_and_echoes_nothing
+(failed tests: 1; build errors: 0
+=== W7 a @resource without @apiGroup is accepted (group empty)
+test a_resource_in_a_namespace_without_api_group_stops_the_start
+(failed tests: 1; build errors: 0
+=== W8 duplicate resources accepted
+test two_entity_types_for_one_resource_stop_the_start
+(failed tests: 1; build errors: 0
+=== W9 policies not validated against the schema
+test a_policy_that_does_not_fit_the_schema_stops_the_start_and_is_named
+(failed tests: 1; build errors: 0
+=== W10 @id ignored
+test policy_ids_are_the_id_annotation_or_the_position
+(failed tests: 1; build errors: 0
+done
+=== W2 an undecodable decision is answered Allow
+test a_decision_that_cannot_be_read_is_answered_deny
+(failed tests: 1; build errors: 0
+=== W4 the fold is removed (conditions to every client)
+test a_conditional_decision_goes_only_to_a_client_that_handles_all_five_types
+test every_subject_access_review_field_reaches_the_principal_and_the_resource
+(failed tests: 2; build errors: 0
+done
+=== mutant: Deny answered as NoOpinion (the earlier fold)
+test the_case_table ... FAILED
+"serviceaccount-cannot-create-pods-in-the-supersecret-namespa": expected "deny", got no_opinion
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
