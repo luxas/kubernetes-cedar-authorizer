@@ -1,0 +1,127 @@
+schema: e2e.cedarschema
+kind_e2e_skipped: 'the matchConditions of the webhook leave out the system: users of these cases (nodes and service accounts outside e2e-ns); Node and RBAC decide them'
+cases:
+- id: a-node-with-the-group-system-nodes-is-a-node
+  title: a user system:node:node-1 in the group system:nodes is the node node-1
+  status:
+    run:
+      request:
+        user: 'system:node:node-1'
+        groups:
+        - system:nodes
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
+- id: a-node-name-without-the-group-system-nodes-is-a-user
+  title: a user system:node:node-1 without the group system:nodes is a user, not a node (NodeIdentity)
+  status:
+    run:
+      request:
+        user: 'system:node:node-1'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: an-empty-node-name-is-a-user
+  title: 'a user system:node: (no node name) in the group system:nodes is a user, not a node'
+  status:
+    run:
+      request:
+        user: 'system:node:'
+        groups:
+        - system:nodes
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: a-service-account-name-is-a-service-account
+  title: system:serviceaccount:foo:bar is the service account bar in the namespace foo
+  status:
+    run:
+      request:
+        user: 'system:serviceaccount:foo:bar'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy1")]
+- id: a-service-account-name-with-too-few-parts-is-a-user
+  title: system:serviceaccount:foo (no name) is a user, which RBAC matches by its string
+  status:
+    run:
+      request:
+        user: 'system:serviceaccount:foo'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: a-service-account-name-with-too-many-parts-is-a-user
+  title: system:serviceaccount:foo:bar:baz is a user, not a service account
+  status:
+    run:
+      request:
+        user: 'system:serviceaccount:foo:bar:baz'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: a-service-account-name-with-an-empty-part-is-a-user
+  title: system:serviceaccount::bar (an empty namespace) is a user, not a service account
+  status:
+    run:
+      request:
+        user: 'system:serviceaccount::bar'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]
+- id: a-service-account-name-with-an-empty-name-is-a-user
+  title: 'system:serviceaccount:foo: (an empty name) is a user, not a service account'
+  status:
+    run:
+      request:
+        user: 'system:serviceaccount:foo:'
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: foo
+          name: c
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy2")]

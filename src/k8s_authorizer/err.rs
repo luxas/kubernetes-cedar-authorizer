@@ -26,9 +26,6 @@ pub enum AuthorizerError {
     /// request; is_authorized answers NoOpinion with this reason (see object_type_mismatch).
     #[error("{0}")]
     ObjectTypeMismatch(String),
-    #[error("invalid principal '{0}': {1}")]
-    InvalidPrincipal(String, String),
-
     #[error(transparent)]
     ParseErrors(Box<cedar_policy_core::parser::err::ParseErrors>),
     #[error(transparent)]

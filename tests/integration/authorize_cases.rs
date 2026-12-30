@@ -19,7 +19,7 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testfiles");
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
-const RUNNING_CASES: usize = 89;
+const RUNNING_CASES: usize = 97;
 const PENDING_CASES: usize = 4;
 /// Of the cases that run, those with `sar_only`: their SubjectAccessReview has no request on kind.
 const SAR_ONLY_CASES: usize = 30;
@@ -182,25 +182,28 @@ fn the_policy_files_are_formatted() {
 #[test]
 fn an_http_error_is_checked_both_ways() {
     cvc5::require_cvc5();
-    let server = server::Server::start("non-resource-paths", &[]);
-    let run = |user: &str, want: serde_json::Value| -> Run {
+    let server = server::Server::start("name-condition", &[]);
+    // a field selector on metadata.name that differs from the name of the request is answered with HTTP 500
+    let run = |selected: &str, want: serde_json::Value| -> Run {
         serde_json::from_value(serde_json::json!({
-            "request": {"user": user, "verb": "get", "non_resource": {"path": "/openapi/v2"}},
+            "request": {"user": "someone", "verb": "watch", "resource": {
+                "version": "v1", "resource": "pods", "namespace": "foo", "name": "bar",
+                "field_selector": [{"key": "metadata.name", "operator": "In", "values": [selected]}],
+            }},
             "cedar": want,
         }))
         .unwrap()
     };
-    let bad = "system:serviceaccount:foo";
-    let error = serde_json::json!({"http_error": format!(
-        "invalid principal '{bad}': expected format: 'system:serviceaccount:<namespace>:<name>'"
-    )});
+    let error = serde_json::json!({"http_error": "invalid field selector requirement: if metadata.name is specified \
+        both on the SubjectAccessReview spec (bar) and in the field selector (other), they must match"});
     let decision =
-        serde_json::json!({"no_opinion": {"reason": "no allow policy matched action get"}});
+        serde_json::json!({"no_opinion": {"reason": "no allow policy matched action watch"}});
     for t in [ResponseType::Cedar, ResponseType::Cel] {
-        assert_eq!(check(&server, &run(bad, error.clone()), t), None);
+        assert_eq!(check(&server, &run("other", error.clone()), t), None);
         let other = serde_json::json!({"http_error": "another body"});
-        assert!(check(&server, &run(bad, other), t).is_some());
-        assert!(check(&server, &run(bad, decision.clone()), t).is_some());
-        assert!(check(&server, &run("someone", error.clone()), t).is_some());
+        assert!(check(&server, &run("other", other), t).is_some());
+        assert!(check(&server, &run("other", decision.clone()), t).is_some());
+        assert!(check(&server, &run("bar", error.clone()), t).is_some());
+        assert_eq!(check(&server, &run("bar", decision.clone()), t), None);
     }
 }
