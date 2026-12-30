@@ -1,0 +1,73 @@
+schema: e2e.cedarschema
+cases:
+- id: a-forbid-on-the-request-object-of-pods-status-is-no-opinion
+  title: a forbid on the request object of pods/status would read the phase of a V1PodStatus, but the API server sends a
+    Pod, so the webhook answers NoOpinion and names the mismatch instead of a condition on object.phase
+  status:
+    run:
+      request:
+        user: e2e-status-phase
+        verb: update
+        resource:
+          version: v1
+          resource: pods
+          subresource: status
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action update: the conditions read an object that the schema types wrongly (the request object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
+      sar_only: a verb the kind suite cannot perform
+- id: a-permit-on-the-request-object-of-pods-status-is-no-opinion
+  title: a permit on the request object of pods/status is NoOpinion for the same reason
+  status:
+    run:
+      request:
+        user: e2e-status-reader
+        verb: update
+        resource:
+          version: v1
+          resource: pods
+          subresource: status
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action update: the conditions read an object that the schema types wrongly (the request object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
+      sar_only: a verb the kind suite cannot perform
+- id: a-forbid-on-only-the-stored-object-of-pods-status-is-no-opinion
+  title: 'a forbid that reads only the stored object of pods/status is NoOpinion and names the mismatch of the stored
+    object'
+  status:
+    run:
+      request:
+        user: e2e-status-stored
+        verb: 'update'
+        resource:
+          version: v1
+          resource: pods
+          subresource: status
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action update: the conditions read an object that the schema types wrongly (the stored object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
+      sar_only: a verb the kind suite cannot perform
+- id: any-verb-on-pods-status-under-that-forbid-is-no-opinion
+  title: 'verb * on pods/status under the forbid on the stored object is NoOpinion: patch, the first action that reads
+    it, names the mismatch'
+  status:
+    run:
+      request:
+        user: e2e-status-stored
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          subresource: status
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action patch: the conditions read an object that the schema types wrongly (the stored object is a Pod (V1Pod), but the schema types version v1 as V1PodStatus)'
+      sar_only: a wildcard request
