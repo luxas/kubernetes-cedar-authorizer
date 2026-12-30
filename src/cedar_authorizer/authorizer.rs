@@ -92,30 +92,30 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
 
         let mut principal_type = PRINCIPAL_USER.name.name();
 
-        if let Some(sa_nsname_str) = user.name.strip_prefix("system:serviceaccount:") {
-            let parts: Vec<&str> = sa_nsname_str.split(':').collect();
-            if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
-                return Err(AuthorizerError::InvalidPrincipal(
-                    user.name.clone(),
-                    "expected format: 'system:serviceaccount:<namespace>:<name>'".to_string(),
-                ));
-            }
+        // As Kubernetes reads a user name: a service account is system:serviceaccount:<namespace>:<name> with both
+        // parts non-empty, and a node is system:node:<name> with a non-empty name and the group system:nodes
+        // (NodeIdentity, pkg/auth/nodeidentifier). Any other name, including a malformed one with either prefix, is
+        // a plain user, which RBAC matches by its string and other policies may still allow.
+        let service_account = user
+            .name
+            .strip_prefix("system:serviceaccount:")
+            .and_then(|rest| rest.split_once(':'))
+            .filter(|(ns, name)| !ns.is_empty() && !name.is_empty() && !name.contains(':'));
+        let node_name = user
+            .name
+            .strip_prefix("system:node:")
+            .filter(|name| !name.is_empty() && user.groups.iter().any(|g| g == "system:nodes"));
 
-            entity_builder.add_attr("serviceAccountNamespace", parts[0]);
-            entity_builder.add_attr("serviceAccountName", parts[1]);
+        if let Some((sa_namespace, sa_name)) = service_account {
+            entity_builder.add_attr("serviceAccountNamespace", sa_namespace);
+            entity_builder.add_attr("serviceAccountName", sa_name);
 
             /*if let Some(node_name) = user.extra.get(SERVICEACCOUNT_NODE_NAME_USERINFO_EXTRA_KEY) {
                 entity_builder.add_attr("nodeName", node_name);
             }*/
 
             principal_type = PRINCIPAL_SERVICEACCOUNT.name.name();
-        } else if let Some(nodename) = user.name.strip_prefix("system:node:") {
-            if nodename.is_empty() {
-                return Err(AuthorizerError::InvalidPrincipal(
-                    user.name.clone(),
-                    "expected format: 'system:node:<name>'".to_string(),
-                ));
-            }
+        } else if let Some(nodename) = node_name {
             principal_type = PRINCIPAL_NODE.name.name();
             // TODO: Add some validation here
             entity_builder.add_attr("nodeName", nodename);
@@ -1058,7 +1058,7 @@ mod test {
                     CombinedResource::ResourceOnly { resource: "nodes".to_string() },
                     EmptyWildcardStringSelector::Any,
                     EmptyWildcardStringSelector::Exact("node-1".to_string()))
-                .build(), Response::allow()),
+                .with_group("system:nodes").build(), Response::allow()),
             ("a node cannot get other nodes",
             AttributesBuilder::resource("system:node:node-1", Verb::Get,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1066,7 +1066,7 @@ mod test {
                     CombinedResource::ResourceOnly { resource: "nodes".to_string() },
                     EmptyWildcardStringSelector::Any,
                     EmptyWildcardStringSelector::Exact("node-2".to_string()))
-                .build(), Response::no_opinion()),
+                .with_group("system:nodes").build(), Response::no_opinion()),
             ("node-1 can watch its own pods cluster-wide, except in the supersecret namespace",
             AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1079,7 +1079,7 @@ mod test {
                         Selector::in_values("spec.nodeName", vec!["node-1".to_string()]),
                         Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
                     ]))
-                .build(), Response::allow()),
+                .with_group("system:nodes").build(), Response::allow()),
             ("node-1 cannot watch all pods cluster-wide",
             AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1089,7 +1089,7 @@ mod test {
                     EmptyWildcardStringSelector::Any,
                     None,
                     None)
-                    .build(), Response::no_opinion()),
+                    .with_group("system:nodes").build(), Response::no_opinion()),
             ("node-1 cannot watch pods cluster-wide when spec.nodeName is either node-1 or node-2",
             AttributesBuilder::resource_and_selectors("system:node:node-1", Verb::Watch,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1102,7 +1102,7 @@ mod test {
                         Selector::in_values("spec.nodeName", vec!["node-1".to_string(), "node-2".to_string()]),
                         Selector::not_in_values("metadata.namespace", vec!["supersecret".to_string()]),
                     ]))
-                .build(), Response::no_opinion()),
+                .with_group("system:nodes").build(), Response::no_opinion()),
             ("lucas can get pods in the notinstorage namespace",
             AttributesBuilder::resource("lucas", Verb::Get,
                     StarWildcardStringSelector::Exact("".to_string()),
@@ -1470,9 +1470,16 @@ mod test {
             resource: r.to_string(),
             subresource: s.to_string(),
         };
+        // a node carries the group system:nodes, as a real node does (NodeIdentity)
         let resource = |user: &str, verb, group: &str, version: Star, r, namespace, name| {
-            AttributesBuilder::resource(user, verb, exact(group), version, r, namespace, name)
-                .build()
+            let a =
+                AttributesBuilder::resource(user, verb, exact(group), version, r, namespace, name);
+            if user.starts_with("system:node:") {
+                a.with_group("system:nodes")
+            } else {
+                a
+            }
+            .build()
         };
         let user = "alice";
         let sa = "system:serviceaccount:e2e-ns:sa";
@@ -1537,7 +1544,7 @@ mod test {
                 (u, principal_attrs(&[]), auth("nodes"), with(&[]))),
             ("constrainedimpersonate", resource(sa, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("serviceaccounts"), ns("e2e-ns"), ns("sa")),
                 (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), auth("serviceaccounts"), with(&["namespace"]))),
-            ("get", AttributesBuilder::nonresource(node, Verb::Get, exact("/healthz")).build(),
+            ("get", AttributesBuilder::nonresource(node, Verb::Get, exact("/healthz")).with_group("system:nodes").build(),
                 (n, principal_attrs(&["nodeName"]), "k8s::nonresource::NonResourceURL".to_string(), vec!["path"])),
         ];
         let mut problems = vec![];

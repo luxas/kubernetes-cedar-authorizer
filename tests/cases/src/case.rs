@@ -568,7 +568,7 @@ mod tests {
         let running: usize = sets.iter().map(|s| s.runnable().count()).sum();
         let pending: usize = sets.iter().map(|s| s.pending().count()).sum();
         // (policy sets, cases, cases that run, pending cases)
-        assert_eq!((sets.len(), cases, running, pending), (26, 92, 87, 5));
+        assert_eq!((sets.len(), cases, running, pending), (27, 99, 94, 5));
     }
 
     #[test]
