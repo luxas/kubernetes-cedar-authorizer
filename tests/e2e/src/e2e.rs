@@ -26,11 +26,11 @@ const NAMESPACE: &str = "e2e-ns";
 
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
-const RUNNING_CASES: usize = 60;
-const PENDING_CASES: usize = 4;
-const BODIES: usize = 47;
+const RUNNING_CASES: usize = 98;
+const PENDING_CASES: usize = 1;
+const BODIES: usize = 48;
 /// Of the cases that run on kind, those with `sar_only` (no body: only their SubjectAccessReview).
-const SAR_ONLY_CASES: usize = 23;
+const SAR_ONLY_CASES: usize = 60;
 
 #[derive(Args)]
 pub struct E2eArgs {
@@ -370,8 +370,20 @@ mod tests {
                 "secret-type-in-the-body-and-in-a-field-selector",
                 "selector-on-an-absent-key",
                 "serviceaccount-token-subresource",
+                "subresource-connect-body-attach-proxy",
+                "subresource-connect-body-eq-false",
+                "subresource-connect-body-if-test",
+                "subresource-connect-body-if",
+                "subresource-connect-body-nested-if",
+                "subresource-connect-body-not",
+                "subresource-connect-body-other-type",
+                "subresource-connect-body-record",
+                "subresource-connect-body",
+                "subresource-connect-forbid",
                 "subresource-entity-type",
+                "subresource-status-object-type",
                 "subresource-untyped",
+                "subresource-wildcard",
                 "uid-and-extra",
                 "user-name-prefix",
             ]

@@ -3,22 +3,20 @@ cases:
 - id: subresource-update-pods-status-by-its-policy
   title: a policy on core::pods_status allows update on pods/status (the version of the entity is V1PodStatus)
   status:
-    pending:
-      reason: the core drops the subresource of a SubjectAccessReview and answers this as an update on pods, which the policy
-        on core::pods_status does not match (no opinion)
-      run:
-        request:
-          user: e2e-status-updater
-          verb: update
-          resource:
-            version: v1
-            resource: pods
-            namespace: e2e-ns
-            name: p
-            subresource: status
-        cedar:
-          allow: {}
-        sar_only: a verb the kind suite cannot perform
+    run:
+      request:
+        user: e2e-status-updater
+        verb: update
+        resource:
+          version: v1
+          resource: pods
+          namespace: e2e-ns
+          name: p
+          subresource: status
+      cedar:
+        allow:
+          reason: action update allowed by policies [PolicyID("policy0")]
+      sar_only: a verb the kind suite cannot perform
 - id: subresource-update-pods-status-by-another-user
   title: the policy on core::pods_status is for one user, so another user gets no opinion on update on pods/status
   status:
