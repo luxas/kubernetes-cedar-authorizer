@@ -1142,6 +1142,9 @@ TODO: Conditional authorization vs compound authorization
 
 ## Going beyond Kubernetes RBAC: Constraining Impersonation
 
+Not supported by this webhook any more: it has no verb `constrainedimpersonate` (a SubjectAccessReview with it is
+answered with HTTP 500), and plain `impersonate` is decided like any other verb. The ideas were:
+
 - Only impersonating a group when a given username is impersonated
 - Only being able to perform some requests during impersonation
 
