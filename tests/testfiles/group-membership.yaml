@@ -160,3 +160,4 @@ cases:
           namespace: e2e-ns
       cedar:
         http_error: verb gett is not supported
+      sar_only: a verb the kind suite cannot perform
