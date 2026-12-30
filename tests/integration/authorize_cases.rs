@@ -138,7 +138,7 @@ fn the_policies_validate_against_their_schemas() {
 #[test]
 fn an_http_error_is_checked_both_ways() {
     cvc5::require_cvc5();
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("name-condition", &[]);
     // a field selector on metadata.name that differs from the name of the request is answered with HTTP 500
     let run = |selected: &str, want: serde_json::Value| -> Run {
         serde_json::from_value(serde_json::json!({
