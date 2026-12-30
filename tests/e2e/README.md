@@ -56,9 +56,9 @@ Needs docker, kind v0.33.0 and a Rust toolchain.
 - The cases are shared with the integration tests and sit with the policies in `tests/testfiles/` (see its README
   for the format). The cluster's schema is `demo/e2e.cedarschema`; the files that name it (through the link
   `tests/testfiles/e2e.cedarschema`) run, each against the policy set `<name>.cedar` beside it. The webhook reads its
-  policies once at start, so it is restarted once per set (19 sets). A file with `kind_e2e_skipped: <reason>` (6 of the 12
-  sets of the cases that came from the unit test `test_is_authorized`, written for no particular cluster) or another
-  schema runs only in the integration tests; the harness lists it with the reason and does not run it.
+  policies once at start, so it is restarted once per set (19 sets). A file with `kind_e2e_skipped: <reason>` (7 sets of
+  the cases that came from the old unit test `test_is_authorized`, written for no particular cluster or using a context
+  the API server does not know) or another schema runs only in the integration tests; the harness lists it with the reason and does not run it.
 - Every case sends its SubjectAccessReview to the API server and must get the case's decision (`cel`), or `on_kind`
   where an authorizer behind the webhook (RBAC) decides. A conditional decision is checked in a
   SelfSubjectAccessReview as the user, because only that shows `conditionsChain`. A case with bodies runs once
@@ -97,7 +97,7 @@ deletion leaves).
   forbid policy did. The generated policies and requests would run against the same checks as the cases.
 - Generate documentation and example guides from `tests/testfiles`, so that every example policy shown has a case
   that runs.
-- Run the other 6 sets of the cases of `test_is_authorized` on kind: they are written for no particular cluster, and
+- Run the other 6 sets of the cases of the old unit test `test_is_authorized` on kind: they are written for no particular cluster, and
   on kind the Node authorizer, RBAC and the `matchConditions` of the webhook decide their users, so they have
   `kind_e2e_skipped`.
 - Handle the `AuthorizationConditionsReview` of the API server in the webhook, so that the kind tests can run with

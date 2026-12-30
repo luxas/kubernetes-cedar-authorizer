@@ -1,8 +1,8 @@
 # Test cases
 
 The cases of the integration tests (`tests/integration`) and of the kind tests (`tests/e2e`) are the same files,
-read by the package `testcases` in `tests/cases`. `simple.cedar` has no case file: it is the policy set of the unit
-test `test_is_authorized` (with `e2e.cedarschema`) and of the HTTP contract tests of `tests/integration`.
+read by the package `testcases` in `tests/cases`. The HTTP contract tests of `tests/integration` start the server
+with one of these policy sets too.
 
 A file `<name>.yaml` runs against the policy set `<name>.cedar` beside it. Each pair shows one feature of the
 authorizer with a few policies, and the cases about them. A file names its schema, a path relative to the file, so
@@ -29,8 +29,8 @@ cases:
 ```
 
 A file with `kind_e2e_skipped: <reason>` does not run on kind, and the kind suite prints the reason, which says why
-it cannot run there; an empty reason fails to load. Six of the files of the cases that came from the unit
-test `test_is_authorized` have it.
+it cannot run there; an empty reason fails to load. Seven of the files of the cases that came from the old
+unit test `test_is_authorized` have it.
 
 A case has an `id`, a `title` and a `status`: `run`, or `pending` with a `reason` (what the core does instead) and the
 `run` the case will do once it is live. A pending case runs in no suite.
