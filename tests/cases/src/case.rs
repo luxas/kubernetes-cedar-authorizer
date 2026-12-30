@@ -568,7 +568,7 @@ mod tests {
         let running: usize = sets.iter().map(|s| s.runnable().count()).sum();
         let pending: usize = sets.iter().map(|s| s.pending().count()).sum();
         // (policy sets, cases, cases that run, pending cases)
-        assert_eq!((sets.len(), cases, running, pending), (26, 82, 71, 11));
+        assert_eq!((sets.len(), cases, running, pending), (24, 79, 69, 10));
     }
 
     #[test]
@@ -876,11 +876,11 @@ mod tests {
             );
         }
         let r = run(&format!(
-            "request: {{user: u, verb: constrainedimpersonate, resource: {{version: v1, resource: users}}}}\n{ALLOW}"
+            "request: {{user: u, verb: frobnicate, resource: {{version: v1, resource: users}}}}\n{ALLOW}"
         ))
         .unwrap();
         let attrs = r.request.spec().resource_attributes.unwrap();
-        assert_eq!(attrs.verb.as_deref(), Some("constrainedimpersonate"));
+        assert_eq!(attrs.verb.as_deref(), Some("frobnicate"));
         let r = run(&format!(
             "request: {{user: u, verb: '*', resource: {{version: v1, resource: pods}}}}\n{ALLOW}"
         ))

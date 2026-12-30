@@ -851,8 +851,8 @@ mod test {
     }
 
     /// demo/e2e.cedarschema states what the authorizer builds: for each kind of principal, namespaced and
-    /// cluster-scoped, typed and untyped resources, non-resource requests, impersonation and constrained
-    /// impersonation, the entities and the request validate against it, with the attributes listed here. A policy
+    /// cluster-scoped, typed and untyped resources, non-resource requests and impersonation, the entities and the
+    /// request validate against it, with the attributes listed here. A policy
     /// that uses each attribute aligned with the authorizer validates in strict mode.
     #[test]
     fn the_e2e_schema_states_what_the_authorizer_builds() {
@@ -949,12 +949,6 @@ mod test {
                 (u, principal_attrs(&[]), auth("serviceaccounts"), with(&["namespace"]))),
             ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, sub("userextras", "scopes"), Ns::Any, ns("x")),
                 (u, principal_attrs(&[]), auth("userextras"), with(&[]))),
-            ("constrainedimpersonate", resource(user, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("users"), Ns::Any, ns("bob")),
-                (u, principal_attrs(&[]), auth("users"), with(&[]))),
-            ("constrainedimpersonate", resource(user, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("nodes"), Ns::Any, ns("node-1")),
-                (u, principal_attrs(&[]), auth("nodes"), with(&[]))),
-            ("constrainedimpersonate", resource(sa, Verb::ConstrainedImpersonate, "authentication.k8s.io", Star::Any, res("serviceaccounts"), ns("e2e-ns"), ns("sa")),
-                (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), auth("serviceaccounts"), with(&["namespace"]))),
             ("get", AttributesBuilder::nonresource(node, Verb::Get, exact("/healthz")).build(),
                 (n, principal_attrs(&["nodeName"]), "k8s::nonresource::NonResourceURL".to_string(), vec!["path"])),
         ];
@@ -1003,8 +997,6 @@ mod test {
             when { resource.namespace == "e2e-ns" && resource.resourceCombined == "serviceaccounts" };
             permit (principal, action == k8s::Action::"impersonate", resource is io::k8s::authentication::userextras)
             when { resource.name == "x" };
-            permit (principal, action == k8s::Action::"constrainedimpersonate", resource is io::k8s::authentication::nodes)
-            when { context.impersonatedPrincipal.username like "system:node:*" && resource.name == "node-1" };
         "#
         .parse()
         .unwrap();
