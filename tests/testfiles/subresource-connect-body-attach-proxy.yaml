@@ -1,0 +1,101 @@
+schema: e2e.cedarschema
+cases:
+- id: pods-attach-under-attach-proxy-body-read-is-no-opinion-for-connect
+  title: 'connect on pods/attach under a forbid with a negated if test on the request object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: 'connect'
+        resource:
+          version: v1
+          resource: pods
+          subresource: attach
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::pods_attach, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-attach-under-attach-proxy-body-read-is-no-opinion-for-create
+  title: 'create on pods/attach under a forbid with a negated if test on the request object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: 'create'
+        resource:
+          version: v1
+          resource: pods
+          subresource: attach
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action create: the policies read the request object of core::pods_attach, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-attach-under-attach-proxy-body-read-is-no-opinion-for-any-verb
+  title: 'any verb on pods/attach under a forbid with a negated if test on the request object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          subresource: attach
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::pods_attach, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a wildcard request
+- id: nodes-proxy-under-attach-proxy-body-read-is-no-opinion-for-connect
+  title: 'connect on nodes/proxy under a forbid with an if test that reads only the stored object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: 'connect'
+        resource:
+          version: v1
+          resource: nodes
+          subresource: proxy
+          name: node-1
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::nodes_proxy, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: nodes-proxy-under-attach-proxy-body-read-is-no-opinion-for-create
+  title: 'create on nodes/proxy under a forbid with an if test that reads only the stored object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: 'create'
+        resource:
+          version: v1
+          resource: nodes
+          subresource: proxy
+          name: node-1
+      cedar:
+        no_opinion:
+          reason: 'action create: the policies read the request object of core::nodes_proxy, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: nodes-proxy-under-attach-proxy-body-read-is-no-opinion-for-any-verb
+  title: 'any verb on nodes/proxy under a forbid with an if test that reads only the stored object is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-attach-proxy
+        verb: '*'
+        resource:
+          version: v1
+          resource: nodes
+          subresource: proxy
+          name: node-1
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::nodes_proxy, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a wildcard request

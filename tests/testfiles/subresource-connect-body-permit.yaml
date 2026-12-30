@@ -1,0 +1,104 @@
+schema: e2e.cedarschema
+cases:
+- id: pods-exec-under-permit-not-body-read-is-no-opinion-for-connect
+  title: 'connect on pods/exec under a permit on !(resource has request) is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-not
+        verb: 'connect'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-exec-under-permit-not-body-read-is-no-opinion-for-create
+  title: 'create on pods/exec under a permit on !(resource has request) is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-not
+        verb: 'create'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action create: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-exec-under-permit-not-body-read-is-no-opinion-for-any-verb
+  title: 'any verb on pods/exec under a permit on !(resource has request) is NoOpinion (the permit is on pods_exec only, so approve, the first action, has none)'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-not
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'no allow policy matched action approve'
+      sar_only: a wildcard request
+- id: pods-exec-under-permit-if-body-read-is-no-opinion-for-connect
+  title: 'connect on pods/exec under a permit whose if test reads the body is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-if
+        verb: 'connect'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-exec-under-permit-if-body-read-is-no-opinion-for-create
+  title: 'create on pods/exec under a permit whose if test reads the body is NoOpinion'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-if
+        verb: 'create'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action create: the policies read the request object of core::pods_exec, but the authorizer does not build the connect options of a connect subresource yet'
+      sar_only: a verb the kind suite cannot perform
+- id: pods-exec-under-permit-if-body-read-is-no-opinion-for-any-verb
+  title: 'any verb on pods/exec under a permit whose if test reads the body is NoOpinion (the permit is on pods_exec only, so approve, the first action, has none)'
+  status:
+    run:
+      request:
+        user: e2e-body-permit-if
+        verb: '*'
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'no allow policy matched action approve'
+      sar_only: a wildcard request
