@@ -52,6 +52,10 @@ impl Reason {
     pub fn denied_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
         format!("action {action} denied by policies {policy_ids:?}").into()
     }
+    /// The schema has no action for the verb, so no policy can allow it.
+    pub fn unknown_verb(action: &str) -> Self {
+        format!("no allow policy matched action {action}: the schema has no such action").into()
+    }
     pub fn no_allow_policy_match(action: &str) -> Self {
         format!("no allow policy matched action {action}").into()
     }

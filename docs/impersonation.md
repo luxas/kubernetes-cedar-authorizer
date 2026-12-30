@@ -3,7 +3,7 @@
 > **Not supported by this webhook.** This is the design note that preceded the Kubernetes
 > [Constrained Impersonation KEP](https://github.com/kubernetes/enhancements/tree/master/keps/sig-auth/5284-constrained-impersonation).
 > The webhook no longer has the verb `constrainedimpersonate` nor the context `impersonatedPrincipal` described
-> below: a SubjectAccessReview with that verb is answered with HTTP 500, as any verb its schema does not declare.
+> below: a SubjectAccessReview with that verb gets NoOpinion, as any verb its schema does not declare.
 > Plain `impersonate` is supported.
 
 ## Background
