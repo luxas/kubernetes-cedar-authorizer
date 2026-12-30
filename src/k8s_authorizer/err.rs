@@ -30,9 +30,6 @@ pub enum AuthorizerError {
     /// options of a connect subresource); is_authorized answers NoOpinion with this reason.
     #[error("{0}")]
     ConnectOptionsNotBuilt(String),
-    #[error("invalid principal '{0}': {1}")]
-    InvalidPrincipal(String, String),
-
     #[error(transparent)]
     ParseErrors(Box<cedar_policy_core::parser::err::ParseErrors>),
     #[error(transparent)]
