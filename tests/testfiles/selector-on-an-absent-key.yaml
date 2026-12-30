@@ -23,6 +23,8 @@ cases:
       cedar:
         no_opinion:
           reason: 'action watch denied by policies [PolicyID("conditional_authorization")]'
+      denied:
+      - {}
 - id: scheduledwatch-cannot-watch-the-pods-not-on-node-2
   title: scheduledwatch cannot watch with spec.nodeName!=node-2 (NotIn without the empty value), as that also selects the
     pods without a node name, which the policy does not permit
@@ -46,3 +48,30 @@ cases:
       cedar:
         no_opinion:
           reason: 'action watch denied by policies [PolicyID("conditional_authorization")]'
+      denied:
+      - {}
+- id: scheduledwatch-can-watch-the-pods-on-node-2
+  title: scheduledwatch can watch with spec.nodeName=node-2, as every pod it selects has a node name; the allowed body sends
+    the same field selector as the denied bodies above (spec.nodeName=node-2,metadata.namespace!=supersecret)
+  status:
+    run:
+      request:
+        user: scheduledwatch
+        verb: watch
+        resource:
+          version: v1
+          resource: pods
+          field_selector:
+          - key: spec.nodeName
+            operator: In
+            values:
+            - node-2
+          - key: metadata.namespace
+            operator: NotIn
+            values:
+            - supersecret
+      cedar:
+        allow:
+          reason: action watch allowed by policies [PolicyID("conditional_authorization")]
+      allowed:
+      - {}

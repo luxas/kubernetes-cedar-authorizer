@@ -16,6 +16,7 @@ cases:
       cedar:
         allow:
           reason: action impersonate allowed by policies [PolicyID("policy0")]
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-cannot-impersonate-users-with
   title: 'oidc-front-proxy group members cannot impersonate users without the oidc: prefix'
   status:
@@ -32,6 +33,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action impersonate
+      sar_only: a verb the kind suite cannot perform
 - id: oidc-front-proxy-group-members-cannot-impersonate-groups-wit
   title: 'oidc-front-proxy group members cannot impersonate groups with the oidc: prefix, as it is not known whether the user
     also has the oidc: prefix'
@@ -49,6 +51,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action impersonate
+      sar_only: a verb the kind suite cannot perform
 - id: constrainedimpersonate-is-a-verb-the-schema-does-not-declare
   title: the webhook has no constrained impersonation, so the verb constrainedimpersonate is answered with HTTP 500, as
     any verb that the schema does not declare
@@ -65,3 +68,4 @@ cases:
           name: oidc:user-1
       cedar:
         http_error: verb constrainedimpersonate is not supported
+      sar_only: a verb the kind suite cannot perform

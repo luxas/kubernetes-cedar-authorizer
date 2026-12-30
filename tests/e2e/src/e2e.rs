@@ -26,9 +26,11 @@ const NAMESPACE: &str = "e2e-ns";
 
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
-const RUNNING_CASES: usize = 59;
+const RUNNING_CASES: usize = 60;
 const PENDING_CASES: usize = 4;
-const BODIES: usize = 44;
+const BODIES: usize = 47;
+/// Of the cases that run on kind, those with `sar_only` (no body: only their SubjectAccessReview).
+const SAR_ONLY_CASES: usize = 23;
 
 #[derive(Args)]
 pub struct E2eArgs {
@@ -75,7 +77,7 @@ pub async fn run(args: E2eArgs) -> Result<u8> {
         .context("demo/e2e.cedarschema (run from the root of the repository)")?;
     let all = load_files(&paths).map_err(anyhow::Error::msg)?;
     let (sets, other_schema) = kind_sets(all, &schema);
-    let (live, _, performed) = counts(&sets);
+    let (live, _, performed, sar_only) = counts(&sets);
     // a case runs once with each body, or once when it has none
     let runs: usize = sets
         .iter()
@@ -84,7 +86,7 @@ pub async fn run(args: E2eArgs) -> Result<u8> {
         .sum();
     let pending: Vec<_> = sets.iter().flat_map(|s| s.pending()).collect();
     println!(
-        "{} cases in {} policy sets: {live} live ({runs} runs, {performed} performed requests), {} pending; {} files not run on kind",
+        "{} cases in {} policy sets: {live} live ({runs} runs, {performed} performed requests, {sar_only} with sar_only), {} pending; {} files not run on kind",
         sets.iter().map(|s| s.cases.len()).sum::<usize>(),
         sets.len(),
         pending.len(),
@@ -104,10 +106,10 @@ pub async fn run(args: E2eArgs) -> Result<u8> {
     for (c, p) in &pending {
         println!("  pending {}: {}", c.id, p.reason);
     }
-    let want = (RUNNING_CASES, PENDING_CASES, BODIES);
+    let want = (RUNNING_CASES, PENDING_CASES, BODIES, SAR_ONLY_CASES);
     if args.cases.is_empty() && counts(&sets) != want {
         anyhow::bail!(
-            "(cases that run, pending cases, bodies) on kind are {:?}, not {want:?}: update the counts in tests/e2e/src/e2e.rs",
+            "(cases that run, pending cases, bodies, sar_only cases) on kind are {:?}, not {want:?}: update the counts in tests/e2e/src/e2e.rs",
             counts(&sets)
         );
     }
@@ -192,8 +194,8 @@ fn kind_sets(all: Vec<PolicySet>, schema: &Path) -> (Vec<PolicySet>, Vec<PolicyS
     })
 }
 
-/// The cases that run, the pending cases and the bodies of the cases that run.
-fn counts(sets: &[PolicySet]) -> (usize, usize, usize) {
+/// The cases that run, the pending cases, the bodies of the cases that run, and those of them with `sar_only`.
+fn counts(sets: &[PolicySet]) -> (usize, usize, usize, usize) {
     let running = sets.iter().map(|s| s.runnable().count()).sum();
     let pending = sets.iter().map(|s| s.pending().count()).sum();
     let bodies = sets
@@ -201,7 +203,12 @@ fn counts(sets: &[PolicySet]) -> (usize, usize, usize) {
         .flat_map(|s| s.runnable())
         .map(|(_, r)| r.performs().count())
         .sum();
-    (running, pending, bodies)
+    let sar_only = sets
+        .iter()
+        .flat_map(|s| s.runnable())
+        .filter(|(_, r)| r.sar_only.is_some())
+        .count();
+    (running, pending, bodies, sar_only)
 }
 
 /// The lists (a step `list`) of every kind of object that a setup step or a performed request creates, in its
@@ -380,7 +387,10 @@ mod tests {
             ]
         );
         assert!(others.iter().all(|s| s.kind_e2e_skipped.is_some()));
-        assert_eq!(counts(&sets), (RUNNING_CASES, PENDING_CASES, BODIES));
+        assert_eq!(
+            counts(&sets),
+            (RUNNING_CASES, PENDING_CASES, BODIES, SAR_ONLY_CASES)
+        );
     }
 
     #[test]
