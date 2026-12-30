@@ -62,5 +62,7 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 uuid = { version = "1.17.0", features = ["v4"] }
 
 [dev-dependencies]
+# the formatter of `cedar format`, at the Cedar revision above: the case files' policies are formatted with it
+cedar-policy-formatter = { git = "https://github.com/luxas/cedar.git", rev = "792e6d246440433f2d2a6a6adeadc910859919fc" }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-manual-roots"] }
 testcases = { workspace = true }

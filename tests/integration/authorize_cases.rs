@@ -134,6 +134,26 @@ fn the_policies_validate_against_their_schemas() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// Every policy file of the case files is formatted as `cedar format` (cedar-policy-cli at the Cedar revision of
+/// Cargo.toml, default line width 80 and indentation 2) writes it: `cedar format -w tests/testfiles/<name>.cedar`.
+#[test]
+fn the_policy_files_are_formatted() {
+    let config = cedar_policy_formatter::Config::default();
+    let mut unformatted = vec![];
+    for set in sets() {
+        let text = std::fs::read_to_string(&set.policy_file).unwrap();
+        let formatted = cedar_policy_formatter::policies_str_to_pretty(&text, &config)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", set.policy_file.display()));
+        if formatted != text {
+            unformatted.push(set.policy_file.display().to_string());
+        }
+    }
+    assert!(
+        unformatted.is_empty(),
+        "not formatted (run cedar format -w on them): {unformatted:?}"
+    );
+}
+
 /// A case that expects HTTP 500 fails on any other answer, and a case that expects a decision fails on HTTP 500.
 #[test]
 fn an_http_error_is_checked_both_ways() {
