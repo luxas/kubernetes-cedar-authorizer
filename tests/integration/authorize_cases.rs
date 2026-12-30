@@ -138,7 +138,7 @@ fn the_policies_validate_against_their_schemas() {
 #[test]
 fn an_http_error_is_checked_both_ways() {
     cvc5::require_cvc5();
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("non-resource-paths", &[]);
     let run = |user: &str, want: serde_json::Value| -> Run {
         serde_json::from_value(serde_json::json!({
             "request": {"user": user, "verb": "get", "non_resource": {"path": "/openapi/v2"}},
