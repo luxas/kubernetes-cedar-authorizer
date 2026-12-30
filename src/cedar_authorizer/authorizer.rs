@@ -15,10 +15,11 @@ use cedar_policy_core::ast::{self, Annotation, AnyId, InternalName, Name, Unrese
 
 use crate::cedar_authorizer::entitybuilder::PartialValue;
 use crate::cedar_authorizer::kube_invariants::{self};
-use crate::cedar_authorizer::kube_invariants::{ActionCapability, DetailedDecision};
+use crate::cedar_authorizer::kube_invariants::{ActionCapability, Outcome};
 use crate::cedar_authorizer::symcc;
+use crate::cedar_authorizer::verdict::{respond, AllowCause, NoOpinionCause, Unsupported, Verdict};
 use crate::k8s_authorizer::{
-    Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer, Reason,
+    Attributes, AuthorizerError, EmptyWildcardStringSelector, KubernetesAuthorizer,
     ResourceAttributes, Response, Verb,
 };
 use crate::k8s_authorizer::{CombinedResource, RequestType};
@@ -560,12 +561,13 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
     }
 
     // INVARIANT: verb is validated to exist in the schema already.
+    /// The verdict for one action.
     async fn is_authorized_for_action(
         &self,
         attrs: &Attributes,
         action: &str,
         cedar_ns_name: &Option<Name>,
-    ) -> Result<DetailedDecision, AuthorizerError> {
+    ) -> Result<Verdict, AuthorizerError> {
         let action_capability = self
             .policies
             .schema_ref()
@@ -635,35 +637,36 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
         // as a typed body when it can.
         if let Some(attr) = object_not_built {
             if self.policies.reads_an_object_not_built(&req, &entities) {
-                return Err(AuthorizerError::ConnectOptionsNotBuilt(format!(
+                return Ok(Verdict::NoOpinion(NoOpinionCause::ConnectOptionsNotBuilt(format!(
                     "the policies read the {attr} object of {}, but the authorizer does not build the connect \
                      options of a connect subresource yet",
                     resource_entity_uid.entity_type()
-                )));
+                ))));
             }
         }
 
         let untyped_resp = self.policies.tpe(&req, &entities)?;
 
         Ok(match untyped_resp.decision()? {
-            DetailedDecision::Allow(permitted_policy_ids) => {
-                DetailedDecision::Allow(permitted_policy_ids)
+            Outcome::Allow(permitted_policy_ids) => {
+                Verdict::Allow(AllowCause::Permits(permitted_policy_ids))
             }
-            DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid) => {
-                //println!("conditional decision: {condition}");
+            Outcome::Conditional(mut conditions) => {
+                //println!("conditional decision: {}", conditions.policies);
 
                 // Fail closed when a condition reads a request or stored object whose type in the schema is not
                 // the object of the request (see object_type_mismatch): the condition would read the wrong shape.
                 if !object_mismatch.is_empty() {
-                    let text = condition.to_string();
+                    let text = conditions.policies.to_string();
                     let read = object_mismatch.iter().find(|(prefix, _)| {
                         resource_jsonpaths.iter().any(|(path, uid)| {
                             path.starts_with(prefix) && text.contains(&uid.to_string())
                         })
                     });
                     if let Some((_, mismatch)) = read {
-                        // is_authorized answers this with NoOpinion and the reason
-                        return Err(AuthorizerError::ObjectTypeMismatch(mismatch.clone()));
+                        return Ok(Verdict::NoOpinion(NoOpinionCause::ObjectTypeMismatch(
+                            mismatch.clone(),
+                        )));
                     }
                 }
 
@@ -671,21 +674,27 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                 // Thus, fold any non-resource request residual into NoOpinion.
                 let resource_attrs = match &attrs.request_type {
                     RequestType::Resource(resource_attrs) => resource_attrs,
-                    RequestType::NonResource(_) => return Ok(DetailedDecision::NoOpinion),
+                    RequestType::NonResource(_) => {
+                        return Ok(Verdict::NoOpinion(NoOpinionCause::ConditionsUnsupported {
+                            why: Unsupported::NonResourceRequest,
+                            conditions,
+                        }))
+                    }
                 };
 
                 // Union all the unknown jsonpaths.
-                let unknown_jsonpaths_to_uid = unknown_jsonpaths_to_uid
-                    .into_iter()
-                    .chain(principal_jsonpaths)
-                    .chain(resource_jsonpaths)
-                    .collect();
+                conditions.unknown_jsonpaths_to_uid =
+                    std::mem::take(&mut conditions.unknown_jsonpaths_to_uid)
+                        .into_iter()
+                        .chain(principal_jsonpaths)
+                        .chain(resource_jsonpaths)
+                        .collect();
 
                 // For conditional authorization to be supported, apiGroup, apiVersion, and resource must be exact matches.
                 // TODO: Should label selector authorization be allowed, even though we don't know the resource type?
                 // https://github.com/upbound/kubernetes-cedar-authorizer/issues/34
                 if action_capability.supports_conditional_decision(resource_attrs) {
-                    DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
+                    Verdict::Conditional(conditions)
                 } else if action_capability.supports_selectors(resource_attrs) {
                     let reqenv = cedar_policy::RequestEnv::new(
                         principal_entity_uid.entity_type().clone().into(),
@@ -714,18 +723,16 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                         .selector_conditions_are_authorized(
                             attrs,
                             &reqenv,
-                            condition,
-                            unknown_jsonpaths_to_uid,
+                            conditions.policies,
+                            conditions.unknown_jsonpaths_to_uid,
                             &resource_attrs.api_version,
                             namespace_scoped.unwrap_or(true),
                         )
                         .await?
                     {
-                        // TODO: Fill in these, although we don't know exactly which allow policy fired.
-                        // I guess we need an enum of e.g. "All" and "Some"
-                        true => DetailedDecision::Allow(Vec::from([ast::PolicyID::from_string(
-                            "conditional_authorization",
-                        )])),
+                        // Which allow policies allow the objects is not known: the reason says that every selected
+                        // object is allowed.
+                        true => Verdict::Allow(AllowCause::EverySelectedObject),
                         // TODO: Fill in these, although we don't know exactly which deny policy fired; or if it was due to no matching allow rules.
                         // We would need to split SymCC execution into two parts through the following equalities:
                         // objectSelected(o) => isAuthorized(o)
@@ -758,23 +765,32 @@ impl<F: symcc::SolverFactory<C>, C: Solver> CedarKubeAuthorizer<F, C> {
                             //
                             // TODO: Add an end to end test for this.
                             /*if let Some((condition, unknown_jsonpaths_to_uid)) = conditional_response_contents_if_not_authorized {
-                                DetailedDecision::Conditional(condition, unknown_jsonpaths_to_uid)
+                                Verdict::Conditional(conditions)
                             } else*/
                             {
-                                DetailedDecision::Deny(Vec::from([ast::PolicyID::from_string(
-                                    "conditional_authorization",
-                                )]))
+                                // NoOpinion, as a forbid is: no policy id is known, so none is named
+                                Verdict::NoOpinion(NoOpinionCause::NotEverySelectedObject)
                             }
                         }
                     }
                 } else {
-                    DetailedDecision::NoOpinion
+                    // An exact group and resource gets here only when the action has no object to put conditions
+                    // on (get, impersonate, a custom verb); else the request is not exact enough.
+                    let why = if resource_attrs.is_typed_resource()
+                        && !action_capability.has_request_object()
+                        && !action_capability.has_stored_object()
+                    {
+                        Unsupported::ActionCannotCarryConditions
+                    } else {
+                        Unsupported::InexactResource
+                    };
+                    Verdict::NoOpinion(NoOpinionCause::ConditionsUnsupported { why, conditions })
                 }
             }
-            DetailedDecision::Deny(forbidden_policy_ids) => {
-                DetailedDecision::Deny(forbidden_policy_ids)
+            Outcome::Deny(forbidden_policy_ids) => {
+                Verdict::NoOpinion(NoOpinionCause::Forbidden(forbidden_policy_ids))
             }
-            DetailedDecision::NoOpinion => DetailedDecision::NoOpinion,
+            Outcome::NoOpinion => Verdict::NoOpinion(NoOpinionCause::NoPermit),
         })
     }
 }
@@ -819,59 +835,30 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
         // A verb the schema has no action for: no policy can allow it, so NoOpinion, as RBAC answers a verb that
         // no rule names (the authorizers after this one decide, and the API server answers 403).
         if !cedar_ns.actions.contains_key(action_str.as_str()) {
-            return Ok(Response::no_opinion().with_reason(Reason::unknown_verb(&action_str)));
+            return Ok(respond(
+                &action_str,
+                Verdict::NoOpinion(NoOpinionCause::UnknownAction),
+            ));
         }
 
         match attrs.verb {
             // If the action is Any, verify that all actions are unconditionally allowed.
             Verb::Any => {
-                let errors = Vec::new();
-                let mut allowed_ids = HashSet::new();
                 // TODO: Check the * action first, then others.
-                // Deliberately shadow the action_str and action_schemadef variables so they aren't accidentally used.
+                // Deliberately shadow the action_str variable so it isn't accidentally used.
+                // The actions after the first that is not allowed are not checked (an error there does not count).
+                let mut verdicts = Vec::new();
                 for (action_str, _) in cedar_ns.actions.iter() {
-                    let resp = match self
+                    let verdict = self
                         .is_authorized_for_action(&attrs, action_str.as_str(), cedar_ns_name)
-                        .await
-                    {
-                        Err(AuthorizerError::ObjectTypeMismatch(mismatch)) => {
-                            return Ok(Response::no_opinion()
-                                .with_errors(errors)
-                                .with_reason(Reason::object_type_mismatch(action_str, &mismatch)))
-                        }
-                        Err(AuthorizerError::ConnectOptionsNotBuilt(what)) => {
-                            return Ok(Response::no_opinion()
-                                .with_errors(errors)
-                                .with_reason(Reason::connect_options_not_built(action_str, &what)))
-                        }
-                        resp => resp?,
-                    };
-                    // TODO: Propagate errors?
-
-                    match resp {
-                        DetailedDecision::Allow(permitted_policy_ids) => {
-                            allowed_ids.extend(permitted_policy_ids.into_iter())
-                        }
-                        DetailedDecision::Conditional(conditions, _) => {
-                            return Ok(Response::no_opinion().with_errors(errors).with_reason(
-                                Reason::not_unconditionally_allowed(action_str, &conditions),
-                            ))
-                        }
-                        DetailedDecision::Deny(forbidden_policy_ids) => {
-                            return Ok(Response::no_opinion().with_errors(errors).with_reason(
-                                Reason::denied_by_policies(action_str, &forbidden_policy_ids),
-                            ))
-                        }
-                        // TODO: Add as reason that a specific action is not unconditionally allowed.
-                        DetailedDecision::NoOpinion => {
-                            return Ok(Response::no_opinion()
-                                .with_errors(errors)
-                                .with_reason(Reason::no_allow_policy_match(action_str)))
-                        }
+                        .await?;
+                    let allowed = matches!(verdict, Verdict::Allow(_));
+                    verdicts.push((action_str.to_string(), verdict));
+                    if !allowed {
+                        break;
                     }
                 }
-                // TODO: Add all policies that allowed the action as reason?
-                Ok(Response::allow().with_errors(errors))
+                Ok(respond("*", Verdict::all_of(verdicts)))
             }
             // Semantics:
             // - If there are any true denies, deny.
@@ -887,44 +874,11 @@ impl<F: symcc::SolverFactory<C> + Send + Sync, C: Solver + Send + Sync> Kubernet
             //   At this point, it is known that there are no residual denies.
             // - Otherwise (only false denies and allows, or none), no opinion.
             // TODO: Maybe we want still to fold here too?
-            _ => {
-                let resp = match self
-                    .is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
-                    .await
-                {
-                    Err(AuthorizerError::ObjectTypeMismatch(mismatch)) => {
-                        return Ok(Response::no_opinion()
-                            .with_reason(Reason::object_type_mismatch(&action_str, &mismatch)))
-                    }
-                    Err(AuthorizerError::ConnectOptionsNotBuilt(what)) => {
-                        return Ok(Response::no_opinion()
-                            .with_reason(Reason::connect_options_not_built(&action_str, &what)))
-                    }
-                    resp => resp?,
-                };
-                match resp {
-                    // TODO: Propagate errors
-                    DetailedDecision::Allow(permitted_policy_ids) => Ok(Response::allow()
-                        .with_reason(Reason::allowed_by_policies(
-                            &action_str,
-                            &permitted_policy_ids,
-                        ))),
-                    DetailedDecision::Deny(forbidden_policy_ids) => Ok(Response::no_opinion()
-                        .with_reason(Reason::denied_by_policies(
-                            &action_str,
-                            &forbidden_policy_ids,
-                        ))),
-                    DetailedDecision::Conditional(
-                        conditional_policies,
-                        unknown_jsonpaths_to_uid,
-                    ) => Ok(Response::conditional(
-                        conditional_policies,
-                        unknown_jsonpaths_to_uid,
-                    )),
-                    DetailedDecision::NoOpinion => Ok(Response::no_opinion()
-                        .with_reason(Reason::no_allow_policy_match(&action_str))),
-                }
-            }
+            _ => Ok(respond(
+                &action_str,
+                self.is_authorized_for_action(&attrs, &action_str, cedar_ns_name)
+                    .await?,
+            )),
         }
     }
 }

@@ -26,3 +26,26 @@ cases:
                 true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team")))))
               };'
         sar_only: a wildcard request
+- id: star-updater-any-verb-on-configmaps-names-the-conditional-update
+  title: star-updater may do every action, and update configmaps only on a condition; the verb * on configmaps is not
+    unconditionally allowed, and the reason names the action update
+  status:
+    run:
+      request:
+        user: star-updater
+        verb: '*'
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: star
+      cedar:
+        no_opinion:
+          reason: |-
+            action update is not unconditionally allowed. conditions: 'permit(
+              principal,
+              action,
+              resource
+            ) when {
+              true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has "data") && ((core::V1ConfigMap::"<uuid1>"["data"]).hasTag("team")))))
+            };'
+      sar_only: a wildcard request
