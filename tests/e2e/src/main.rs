@@ -1,11 +1,15 @@
-//! Starts and stops the kind cluster whose API server asks the Cedar webhook (`make kind`, `make kind-delete`).
+//! Starts and stops the kind cluster whose API server asks the Cedar webhook (`make kind`, `make kind-delete`), and
+//! runs the end-to-end cases against such a cluster (`make e2e`).
 //!
 //! The relative paths of the options, and their defaults, are relative to the current directory: run it from the root
 //! of the repository.
 //!
-//! Exit codes: 0 done, 2 error.
+//! Exit codes: 0 done (for `e2e`: every live case passed), 1 a live case failed, 2 error.
 
+mod api;
+mod cases;
 mod cluster;
+mod e2e;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -14,7 +18,10 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(about = "Starts and stops the kind cluster whose API server asks the Cedar webhook.")]
+#[command(
+    about = "Starts and stops the kind cluster whose API server asks the Cedar webhook, and runs the \
+                   end-to-end cases against it."
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -27,6 +34,8 @@ enum Command {
     Start(StartArgs),
     /// Deletes the cluster
     Stop(ClusterArgs),
+    /// Starts a cluster of its own, runs the cases of tests/testfiles against it, and deletes it
+    E2e(e2e::E2eArgs),
 }
 
 #[derive(Args)]
@@ -129,5 +138,6 @@ async fn run(command: Command) -> Result<u8> {
             cluster::stop(&args.name, &kubeconfig(&args.workdir, &args.name)).await;
             Ok(0)
         }
+        Command::E2e(args) => e2e::run(args).await,
     }
 }
