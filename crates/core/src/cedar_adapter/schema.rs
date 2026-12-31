@@ -163,8 +163,11 @@ impl Schema {
         &self.schema
     }
 
-    /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did, so that partial
-    /// evaluation leaves the same residuals and the CEL writer sees `has` of one attribute only.
+    /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did. It is needed: the
+    /// check that a policy reads the request object of a connect subresource, and the check of a read of an unknown
+    /// entity (`input.rs`), have no `ExtHasAttr` arm. Without it, a forbid on `resource has request.v1 && ...`
+    /// beside a permit gives Allow on 12 connect cases of the case files (subresource-connect-body-not, -or, -if-test
+    /// and -nested-if), where they are NoOpinion.
     pub(super) fn desugar_extended_has(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
             ExprKind::And { left, right } => Expr::and(

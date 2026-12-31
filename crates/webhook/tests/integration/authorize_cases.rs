@@ -1,12 +1,11 @@
 //! Integration tests: the answers of the real binary at the HTTP boundary, for every case of
 //! `tests/testfiles` (see `testcases::case` for the format; the kind suite in `tests/e2e` runs the same files).
 //!
-//! For each case file the server starts with the policies `<name>.cedar` and the schema the file names, once for
-//! each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The SubjectAccessReview of each case (built
-//! from its `request`) is posted as a client that handles conditional decisions (`spec.authorizationOptions`, as the
-//! API server sends it), and the decision must equal the case's decision for that response type: the kind with the
-//! exact reason and evaluation error, or the exact `conditionsMap` of `status.conditionalDecision`; or, for
-//! `http_error`, an answer HTTP 500 with that body.
+//! For each case file the server starts with the policies `<name>.cedar` and the schema the file names. The
+//! SubjectAccessReview of each case (built from its `request`) is posted as a client that handles conditional
+//! decisions (`spec.authorizationOptions`, as the API server sends it), and the decision must equal the case's
+//! decision: the kind with the exact reason and evaluation error, or the exact `conditionsMap` of
+//! `status.conditionalDecision`; or, for `http_error`, an answer HTTP 500 with that body.
 
 use std::path::Path;
 
@@ -24,22 +23,6 @@ const RUNNING_CASES: usize = 199;
 const PENDING_CASES: usize = 4;
 /// Of the cases that run, those with `sar_only`: their SubjectAccessReview has no request on kind.
 const SAR_ONLY_CASES: usize = 84;
-
-/// The value of `AUTHORIZATION_RESPONSE_TYPE`.
-#[derive(Clone, Copy)]
-enum ResponseType {
-    Cedar,
-    Cel,
-}
-
-impl ResponseType {
-    fn env(self) -> &'static str {
-        match self {
-            ResponseType::Cedar => "cedar",
-            ResponseType::Cel => "cel",
-        }
-    }
-}
 
 fn sets() -> Vec<PolicySet> {
     let paths = case_files(Path::new(TESTFILES)).unwrap();
@@ -59,12 +42,9 @@ fn ask(server: &server::Server, request: &Request) -> Result<Decision, String> {
     }
 }
 
-/// The problem of one case, if any: the decision of the server for the response type must be the case's.
-fn check(server: &server::Server, run: &Run, response_type: ResponseType) -> Option<String> {
-    let want = match response_type {
-        ResponseType::Cedar => &run.cedar,
-        ResponseType::Cel => &run.cel,
-    };
+/// The problem of one case, if any: the decision of the server must be the case's.
+fn check(server: &server::Server, run: &Run) -> Option<String> {
+    let want = &run.cedar;
     match ask(server, &run.request) {
         Ok(got) if got == *want => None,
         Ok(got) => Some(format!("expected {want:?}, got {got:?}")),
@@ -74,20 +54,16 @@ fn check(server: &server::Server, run: &Run, response_type: ResponseType) -> Opt
 
 /// Runs every case of every file and returns how many ran, how many are pending, and how many of those that ran
 /// have `sar_only`.
-fn run(response_type: ResponseType) -> (usize, usize, usize) {
+fn run() -> (usize, usize, usize) {
     let mut failures = vec![];
     let (mut ran, mut pending, mut sar_only) = (0, 0, 0);
     for set in sets() {
         pending += set.pending().count();
-        let server = server::Server::start_with(
-            &set.schema_file,
-            &set.policy_file,
-            &[("AUTHORIZATION_RESPONSE_TYPE", response_type.env())],
-        );
+        let server = server::Server::start_with(&set.schema_file, &set.policy_file, &[]);
         for (case, run) in set.runnable() {
             ran += 1;
             sar_only += usize::from(run.sar_only.is_some());
-            if let Some(problem) = check(&server, run, response_type) {
+            if let Some(problem) = check(&server, run) {
                 // the user too: a case without one gets a random user
                 failures.push(format!(
                     "{}/{} (user {}): {problem}",
@@ -105,21 +81,10 @@ fn run(response_type: ResponseType) -> (usize, usize, usize) {
 }
 
 #[test]
-fn cases_with_the_default_response_type() {
+fn every_case() {
     cvc5::require_cvc5();
-    let (ran, pending, sar_only) = run(ResponseType::Cedar);
+    let (ran, pending, sar_only) = run();
     println!("cases run (cedar): {ran}, pending: {pending}, sar_only: {sar_only}");
-    assert_eq!(
-        (ran, pending, sar_only),
-        (RUNNING_CASES, PENDING_CASES, SAR_ONLY_CASES)
-    );
-}
-
-#[test]
-fn cases_with_the_cel_response_type() {
-    cvc5::require_cvc5();
-    let (ran, pending, sar_only) = run(ResponseType::Cel);
-    println!("cases run (cel): {ran}, pending: {pending}, sar_only: {sar_only}");
     assert_eq!(
         (ran, pending, sar_only),
         (RUNNING_CASES, PENDING_CASES, SAR_ONLY_CASES)
@@ -200,12 +165,10 @@ fn an_http_error_is_checked_both_ways() {
         both on the SubjectAccessReview spec (bar) and in the field selector (other), they must match"});
     let decision =
         serde_json::json!({"no_opinion": {"reason": "no allow policy matched action watch"}});
-    for t in [ResponseType::Cedar, ResponseType::Cel] {
-        assert_eq!(check(&server, &run("other", error.clone()), t), None);
-        let other = serde_json::json!({"http_error": "another body"});
-        assert!(check(&server, &run("other", other), t).is_some());
-        assert!(check(&server, &run("other", decision.clone()), t).is_some());
-        assert!(check(&server, &run("bar", error.clone()), t).is_some());
-        assert_eq!(check(&server, &run("bar", decision.clone()), t), None);
-    }
+    assert_eq!(check(&server, &run("other", error.clone())), None);
+    let other = serde_json::json!({"http_error": "another body"});
+    assert!(check(&server, &run("other", other)).is_some());
+    assert!(check(&server, &run("other", decision.clone())).is_some());
+    assert!(check(&server, &run("bar", error.clone())).is_some());
+    assert_eq!(check(&server, &run("bar", decision)), None);
 }

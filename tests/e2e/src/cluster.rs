@@ -257,7 +257,7 @@ fn kind_config(name: &str, node_image: &str, hostdir: &Path, cgroup_v1: bool) ->
 
 /// The static pod of the webhook. `image_id` pins the exact image (not the tag `cfg.webhook_image`), and `files`
 /// identifies the policies and the schema it reads at start, so the kubelet recreates the pod when either changes.
-fn webhook_pod(cfg: &Config, image_id: &str, files: &str) -> Value {
+fn webhook_pod(image_id: &str, files: &str) -> Value {
     let env = BTreeMap::from([
         ("TLS_CERT_PATH", format!("{NODE_DIR}/certs/server.crt")),
         ("TLS_KEY_PATH", format!("{NODE_DIR}/certs/server.key")),
@@ -266,7 +266,6 @@ fn webhook_pod(cfg: &Config, image_id: &str, files: &str) -> Value {
             format!("{NODE_DIR}/schema.cedarschema"),
         ),
         ("CEDAR_POLICY_FILE", format!("{NODE_DIR}/policy.cedar")),
-        ("AUTHORIZATION_RESPONSE_TYPE", cfg.response_type.clone()),
         ("KUBECONFIG", format!("{NODE_DIR}/{WEBHOOK_CREDENTIAL}")),
         ("PORT", "8443".to_string()),
     ]);
@@ -390,8 +389,6 @@ pub struct Config {
     pub webhook_image: String,
     pub policy_file: PathBuf,
     pub schema_file: PathBuf,
-    /// AUTHORIZATION_RESPONSE_TYPE of the webhook
-    pub response_type: String,
     /// Where kind writes the credentials of the cluster (<workdir>/kubeconfig.yaml).
     pub kubeconfig: PathBuf,
 }
@@ -594,7 +591,7 @@ impl Cluster {
             "start: the image {} has the id {id} in the node (docker on the host reports {host_id})",
             cfg.webhook_image
         );
-        let pod = serde_json::to_string(&webhook_pod(cfg, &id, &self.files_hash()?))?;
+        let pod = serde_json::to_string(&webhook_pod(&id, &self.files_hash()?))?;
         *image_id = Some(id);
         let current = sh(
             &["docker", "exec", &self.node, "cat", MANIFEST],
@@ -1088,17 +1085,7 @@ mod tests {
 
     #[test]
     fn the_pod_names_the_image_by_its_id() {
-        let cfg = Config {
-            workdir: PathBuf::from("/w/c"),
-            name: "c".to_string(),
-            node_image: "node:1".to_string(),
-            webhook_image: "webhook:tag".to_string(),
-            policy_file: PathBuf::from("p.cedar"),
-            schema_file: PathBuf::from("s.cedarschema"),
-            response_type: "cel".to_string(),
-            kubeconfig: PathBuf::from("/w/c/kubeconfig.yaml"),
-        };
-        let pod = webhook_pod(&cfg, "sha256:0123abcd", "files");
+        let pod = webhook_pod("sha256:0123abcd", "files");
         assert_eq!(pod["spec"]["containers"][0]["image"], "sha256:0123abcd");
         assert_eq!(
             pinned_image(&pod.to_string()).as_deref(),

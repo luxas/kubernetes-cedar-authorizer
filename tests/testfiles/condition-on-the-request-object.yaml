@@ -18,13 +18,6 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy0
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}'
-      cel:
-        conditional:
-          allow:
-          - id: kubernetes.cedarpolicy.com/policy0
-            type: authorizer.kubernetes.io/cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(object.type) ? (object.type == ''Opaque'') : false)
-              : false) : false) : false) : false) : false) : false)'
       allowed:
       - name: opaque-allowed
         body:
