@@ -19,7 +19,8 @@ use itertools::Itertools;
 /// PolicySet is a newtype wrapping Cedar's ast::PolicySet, but adding three important invariants:
 /// 1. Deny policies must never error, i.e. arithmetic and extension function calls cannot be used.
 /// 2. Using "is k8s::Resource" in a policy is disallowed, as it would fail to match typed resources like "core::pods".
-/// 3. Only static policies are allowed for now, i.e. policies that do not contain any slots.
+/// 3. Only static policies are allowed for now, i.e. policies that do not contain any slots. A template is refused,
+///    linked or not.
 ///
 /// In addition, this policy set rewrites policies to be compatible with Typed Partial Evaluation, for use-cases where
 /// some attributes are unknown, but some are known, using the rewrite documented in:
@@ -33,6 +34,12 @@ pub struct PolicySet {
 
 impl PolicySet {
     pub fn new(policies: &ast::PolicySet, schema: Arc<super::Schema>) -> Result<Self, SchemaError> {
+        // INVARIANT: Make sure that there are no templates. `policies()` yields only linked policies, so an
+        // unlinked template would otherwise load and never apply (a forbid template would not forbid). A linked
+        // policy keeps its template in the same set, so this also refuses every policy with slots.
+        if let Some(template) = policies.templates().map(|t| t.id()).min() {
+            return Err(SchemaError::PolicyIsNotStatic(template.clone()));
+        }
         for p in policies.policies() {
             // INVARIANT: Make sure that no deny policies could error.
             if p.effect() == ast::Effect::Forbid && Self::expr_could_error(&p.condition()) {
@@ -44,11 +51,6 @@ impl PolicySet {
             // INVARIANT: Make sure that no policies (regardless of effect) contain "is k8s::Resource".
             if Self::expr_has_in_k8s_resource(&p.condition()) {
                 return Err(SchemaError::IsK8sResourceDisallowed(p.id().clone()));
-            }
-
-            // INVARIANT: Make sure that no policies contain slots.
-            if !p.is_static() {
-                return Err(SchemaError::PolicyIsNotStatic(p.id().clone()));
             }
 
             // INVARIANT: Make sure that there are no 'resource.<attr> like "*"' expressions.
@@ -72,9 +74,12 @@ impl PolicySet {
         })
     }
 
-    pub fn from_str(s: &str, schema: Arc<super::Schema>) -> Result<Self, anyhow::Error> {
-        let policies: cedar_policy::PolicySet = s.parse()?;
-        Ok(Self::new(policies.as_ref(), schema)?)
+    /// Parses the policies in Cedar syntax, and refuses them as [`PolicySet::new`] does.
+    pub fn from_str(s: &str, schema: Arc<super::Schema>) -> Result<Self, SchemaError> {
+        let policies: cedar_policy::PolicySet = s
+            .parse()
+            .map_err(|e: cedar_policy::ParseErrors| SchemaError::Parse(e.to_string()))?;
+        Self::new(policies.as_ref(), schema)
     }
 
     pub fn schema(&self) -> Arc<super::Schema> {
@@ -421,19 +426,25 @@ mod test {
     }
 
     #[cfg(test)]
-    fn load(policies: &str) -> Result<super::PolicySet, super::SchemaError> {
+    fn load_set(
+        policies: &cedar_policy::PolicySet,
+    ) -> Result<super::PolicySet, super::SchemaError> {
         use cedar_policy_core::extensions::Extensions;
         use cedar_policy_core::validator::json_schema::Fragment;
         use std::sync::Arc;
 
         let (fragment, _warnings) = Fragment::from_cedarschema_str(
-            include_str!("../../../../../demo/e2e.cedarschema"),
+            include_str!("../../../../demo/e2e.cedarschema"),
             Extensions::all_available(),
         )
         .unwrap();
         let schema = Arc::new(super::super::Schema::new(fragment).unwrap());
-        let policies: cedar_policy::PolicySet = policies.parse().unwrap();
         super::PolicySet::new(policies.as_ref(), schema)
+    }
+
+    #[cfg(test)]
+    fn load(policies: &str) -> Result<super::PolicySet, super::SchemaError> {
+        load_set(&policies.parse().unwrap())
     }
 
     /// A forbid that errors when it is evaluated would not apply, so a forbid that could error is refused when
@@ -457,6 +468,50 @@ mod test {
         assert!(
             load(r#"forbid(principal, action, resource) when { principal has username };"#).is_ok()
         );
+    }
+
+    /// A template is refused: unlinked, it would never apply.
+    #[test]
+    fn a_template_is_refused() {
+        use super::SchemaError;
+
+        for template in [
+            r#"permit(principal == ?principal, action, resource);"#,
+            r#"forbid(principal, action, resource in ?resource);
+            permit(principal, action, resource);"#,
+        ] {
+            assert!(
+                matches!(load(template), Err(SchemaError::PolicyIsNotStatic(_))),
+                "{template}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_linked_template_is_refused() {
+        use super::SchemaError;
+        use cedar_policy::{EntityUid, PolicyId, SlotId, Template};
+        use std::collections::HashMap;
+
+        let mut policies = cedar_policy::PolicySet::new();
+        let template = Template::parse(
+            Some(PolicyId::new("template")),
+            r#"forbid(principal == ?principal, action, resource);"#,
+        )
+        .unwrap();
+        policies.add_template(template).unwrap();
+        let user: EntityUid = r#"k8s::User::"alice""#.parse().unwrap();
+        policies
+            .link(
+                PolicyId::new("template"),
+                PolicyId::new("linked"),
+                HashMap::from([(SlotId::principal(), user)]),
+            )
+            .unwrap();
+        assert!(matches!(
+            load_set(&policies),
+            Err(SchemaError::PolicyIsNotStatic(_))
+        ));
     }
 
     #[test]
