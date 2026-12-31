@@ -11,7 +11,7 @@ use crate::cedar_authorizer::kube_invariants;
 use super::attributes::{Attributes, ResourceAttributes, UserInfo, Verb};
 use super::err::AuthorizerError;
 use super::selectors::Selector;
-use cedar_policy_core::ast::{self, EntityUID};
+use cedar_policy_core::ast::EntityUID;
 
 pub trait KubernetesAuthorizer: Sync {
     /// Determines whether the request is authorized.
@@ -45,34 +45,6 @@ pub struct Reason(Option<String>);
 impl Reason {
     pub fn unexpected_error() -> Self {
         "Got unexpected error".to_string().into()
-    }
-    pub fn allowed_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
-        format!("action {action} allowed by policies {policy_ids:?}").into()
-    }
-    pub fn denied_by_policies(action: &str, policy_ids: &Vec<ast::PolicyID>) -> Self {
-        format!("action {action} denied by policies {policy_ids:?}").into()
-    }
-    /// A condition reads a request or stored object that the schema types as another shape than the object of
-    /// the request, so it cannot be sent.
-    pub fn object_type_mismatch(action: &str, mismatch: &str) -> Self {
-        format!("action {action}: the conditions read an object that the schema types wrongly ({mismatch})").into()
-    }
-    /// A policy that can apply reads a request or stored object that is not built for this request.
-    pub fn connect_options_not_built(action: &str, what: &str) -> Self {
-        format!("action {action}: {what}").into()
-    }
-    /// The schema has no action for the verb, so no policy can allow it.
-    pub fn unknown_verb(action: &str) -> Self {
-        format!("no allow policy matched action {action}: the schema has no such action").into()
-    }
-    pub fn no_allow_policy_match(action: &str) -> Self {
-        format!("no allow policy matched action {action}").into()
-    }
-    pub fn not_unconditionally_allowed(
-        action: &str,
-        conditions: &kube_invariants::PolicySet,
-    ) -> Self {
-        format!("action {action} is not unconditionally allowed. conditions: '{conditions}'").into()
     }
     pub fn with_cause(self, cause: Reason) -> Self {
         match (&self.0, &cause.0) {

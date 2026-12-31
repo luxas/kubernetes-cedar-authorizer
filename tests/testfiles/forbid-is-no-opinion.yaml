@@ -14,7 +14,7 @@ cases:
           name: cm-f
       cedar:
         no_opinion:
-          reason: action get denied by policies [PolicyID("policy0")]
+          reason: 'action get: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy0")])'
       on_kind:
         allow:
           reason: 'RBAC: allowed by RoleBinding "rbac-fc2/e2e-ns" of Role "rbac-fc2" to User "e2e-denied"'
