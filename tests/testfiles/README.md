@@ -66,7 +66,15 @@ A `run` has, in this order:
   `cedar`): allow has only allowed bodies, deny, no opinion and an HTTP error only denied ones, and a conditional
   decision at least one of each; the files fail to load otherwise. After each body, the kind suite deletes the
   objects that its setup steps and its request created, also when the case fails. It finds them by name, so a
-  create (a setup step or the request, without a subresource) names its object in `body.metadata.name`.
+  create (a setup step or the request, without a subresource) names its object in `body.metadata.name`. A field
+  selector of a performed request is sent as `key=value` (`In`) or `key!=value` (`NotIn`), with one value: the only
+  forms a field selector has.
+- `sar_only` (kind only): why a case has no body, so that on kind only its SubjectAccessReview runs. It is one of
+  `a wildcard request`, `a verb the kind suite cannot perform` (the harness performs get of a named object, list,
+  watch, create, update, patch and delete, and of a subresource only create), `a request the API server rejects`
+  and `a namespace the harness cannot create and delete`. In a file that runs on kind every case, pending ones too,
+  has bodies or `sar_only`, never both; a file with `kind_e2e_skipped` gives its reason once and has no `sar_only`.
+  The files fail to load otherwise. Both suites count the live cases with it (`SAR_ONLY_CASES`).
 
 The integration tests post the SubjectAccessReview of every case to the webhook, once with the response type `cedar`
 and once with `cel`.

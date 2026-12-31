@@ -22,6 +22,7 @@ cases:
       cedar:
         allow:
           reason: action watch allowed by policies [PolicyID("policy0")]
+      sar_only: a wildcard request
 - id: singleitemwatch-cannot-watch-pod-baz-in-the-foo-namespace
   title: singleitemwatch cannot watch the pod baz in the foo namespace, as the policy names only the pod bar
   status:
@@ -44,6 +45,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action watch
+      sar_only: a wildcard request
 - id: singleitemwatch-cannot-get-pod-bar-in-the-foo-namespace-as-t
   title: singleitemwatch cannot get pod bar in the foo namespace, as the authorization was only for the watch verb
   status:
@@ -66,6 +68,7 @@ cases:
       cedar:
         no_opinion:
           reason: no allow policy matched action get
+      sar_only: a wildcard request
 - id: a-field-selector-name-that-conflicts-with-the-name-is-an-http-error
   title: a field selector on metadata.name that differs from the name of the request is answered with HTTP 500
   status:
@@ -86,3 +89,4 @@ cases:
       cedar:
         http_error: 'invalid field selector requirement: if metadata.name is specified both on the SubjectAccessReview spec
           (other) and in the field selector (bar), they must match'
+      sar_only: a request the API server rejects
