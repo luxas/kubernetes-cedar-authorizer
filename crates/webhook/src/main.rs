@@ -26,6 +26,7 @@ use opentelemetry_sdk::trace::SdkTracerProvider;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter, Registry};
 
 mod conditions_review;
+mod namespaces;
 
 #[tokio::main]
 async fn main() {
@@ -137,13 +138,20 @@ async fn run() -> Result<(), SetupError> {
         condition_format,
     ));
 
+    let namespaces = Arc::new(
+        namespaces::Namespaces::from_env()
+            .await
+            .map_err(SetupError::Unknown)?,
+    );
+
     // Create our application router
     let app = Router::new()
-        .route("/authorize", post(authorize_handler))
         .route(
             "/conditionsreview",
             post(conditions_review::conditions_review_handler),
         )
+        .with_state((authorizer.clone(), namespaces))
+        .route("/authorize", post(authorize_handler))
         .route(
             // TODO: Add readyz endpoint to say that the initial schema, policies, etc. are loaded
             "/healthz",
