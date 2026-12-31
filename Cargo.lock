@@ -1831,6 +1831,7 @@ dependencies = [
  "nonempty",
  "serde",
  "serde_json",
+ "sha2",
  "smol_str",
  "thiserror 2.0.16",
  "tokio",
