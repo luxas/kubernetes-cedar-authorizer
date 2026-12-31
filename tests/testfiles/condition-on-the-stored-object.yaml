@@ -15,9 +15,8 @@ cases:
           name: cs-4
       cedar:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               permit(
@@ -29,12 +28,11 @@ cases:
               };
       cel:
         conditional:
-        - conditions:
-          - id: policy0
-            effect: Allow
-            type: k8s.io/authorization-cel
-            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type) ? (oldObject.type == ''Opaque'')
-              : false) : false) : false) : false) : false) : false) : false)'
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy0
+            type: authorizer.kubernetes.io/cel
+            condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type) ? (oldObject.type == ''Opaque'') :
+              false) : false) : false) : false) : false) : false) : false)'
       allowed:
       - name: stored-opaque-allowed
         setup:
@@ -92,9 +90,8 @@ cases:
           name: cs-6
       cedar:
         conditional:
-        - conditions:
-          - id: policy1
-            effect: Allow
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy1
             type: cedarpolicy.com/authorization-cedar
             condition: |-
               permit(
@@ -106,10 +103,9 @@ cases:
               };
       cel:
         conditional:
-        - conditions:
-          - id: policy1
-            effect: Allow
-            type: k8s.io/authorization-cel
+          allow:
+          - id: kubernetes.cedarpolicy.com/policy1
+            type: authorizer.kubernetes.io/cel
             condition: '(true ? (true ? (true ? (true ? (true ? (true ? (has(oldObject.type) ? !((oldObject.type == ''kubernetes.io/basic-auth''))
               : false) : false) : false) : false) : false) : false) : false)'
       allowed:

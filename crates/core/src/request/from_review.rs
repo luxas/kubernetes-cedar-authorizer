@@ -125,6 +125,7 @@ mod tests {
 
     fn review(resource_attributes: ReviewResourceAttributes) -> SubjectAccessReview {
         SubjectAccessReview {
+            authorization_options: None,
             metadata: Default::default(),
             spec: SubjectAccessReviewSpec {
                 user: Some("alice".into()),

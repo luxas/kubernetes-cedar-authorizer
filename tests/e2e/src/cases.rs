@@ -5,9 +5,11 @@
 //! 1. The admin runs the `setup` steps of the body.
 //! 2. The SubjectAccessReview of the request goes to the API server (create `subjectaccessreviews` as the admin).
 //!    Its decision must be the case's decision for the response type of the webhook, or `on_kind`, where an
-//!    authorizer behind the webhook (RBAC) decides. A conditional decision does not show in a SubjectAccessReview
-//!    (the API server of `conditional_authz_4` fills `conditionsChain` only in a SelfSubjectAccessReview), so a
-//!    conditional case also sends a SelfSubjectAccessReview as the user, and its chain must be the case's.
+//!    authorizer behind the webhook (RBAC) decides. That review does not say it handles conditional decisions, so a
+//!    conditional decision shows as no opinion (the decision the conditions fail closed to). A conditional case also
+//!    sends the review as a client that handles them (`spec.authorizationOptions`): the `ConditionsMap` of the
+//!    webhook (authorizer `cedar`) in its `status.conditionalDecision` must be the case's. Where RBAC allows after
+//!    the webhook (`on_kind` allow), every outcome is Allow, and so is the answer.
 //! 3. With a body, the request goes to the API server as the user with the body, and the real outcome (2xx for
 //!    `allowed`, 403 for `denied`, and the message and items where stated) must be the body's, which shows that the
 //!    SubjectAccessReview agrees with the request.
@@ -24,9 +26,8 @@
 use std::future::Future;
 
 use anyhow::{bail, Context, Result};
-use nonempty::NonEmpty;
 use testcases::case::{Outcome, Perform, Run, Step, Verb};
-use testcases::sar::{ConditionSet, Decision};
+use testcases::sar::Decision;
 
 use crate::api::{send, Api, Reply};
 
@@ -155,18 +156,35 @@ async fn steps(
     if let Some(p) = review_problem(want_review, &got) {
         problems.push(p);
     }
-    if let Decision::Conditional(chain) = want {
-        // An authorizer after the webhook that allows adds its own set, which is unconditionally allowed.
-        let mut want_chain: NonEmpty<ConditionSet> = chain.clone();
+    if let Decision::Conditional(want_map) = want {
+        let own = a.conditional_review(&spec).await?;
         if matches!(run.on_kind, Some(Decision::Allow(_))) {
-            want_chain.push(ConditionSet::Allowed);
-        }
-        let want_own = Decision::Conditional(want_chain);
-        let own = a.self_review(&spec).await?;
-        if own != want_own {
-            problems.push(format!(
-                "SelfSubjectAccessReview: expected {want_own:?}, got {own:?}"
-            ));
+            // observed on v1.38.0: when RBAC allows after the webhook, every outcome of the union is Allow (the
+            // conditions of the webhook can only allow or have no opinion), and the API server answers Allow.
+            if !matches!(own.decision, Decision::Allow(_)) {
+                problems.push(format!(
+                    "SubjectAccessReview with authorizationOptions: expected allow (RBAC allows after the conditions), got {:?}: {:?}",
+                    own.decision, own.conditional_decision
+                ));
+            }
+        } else {
+            let leaves = own
+                .conditional_decision
+                .as_ref()
+                .map(|decision| decision.leaves())
+                .unwrap_or_default();
+            let got_map = leaves
+                .iter()
+                .find(|(name, leaf)| {
+                    name == "cedar" || (name.is_empty() && leaf.r#type == "ConditionsMap")
+                })
+                .map(|(_, leaf)| leaf.conditions_map());
+            if !matches!(&got_map, Some(Ok(Some(m))) if m == want_map) {
+                problems.push(format!(
+                    "SubjectAccessReview with authorizationOptions: expected the conditions {want_map:?}, got {:?}",
+                    own.conditional_decision
+                ));
+            }
         }
     }
 
@@ -186,12 +204,23 @@ async fn steps(
     Ok(())
 }
 
+/// The name of the webhook in the authorization configuration of the cluster (`cluster.rs`).
+const WEBHOOK_AUTHORIZER: &str = "cedar";
+
 /// The problem of the decision `got` of the API server's SubjectAccessReview, if it is not `want`.
 fn review_problem(want: &Decision, got: &Decision) -> Option<String> {
     let ok = match (want, got) {
-        // observed on conditional_authz_4: a conditional decision of the webhook shows in a SubjectAccessReview as
-        // no opinion
+        // a conditional decision of the webhook shows in a SubjectAccessReview of a client that does not handle
+        // conditions as the decision it fails closed to: no opinion, as the webhook writes no Deny condition
         (Decision::Conditional(_), Decision::NoOpinion(_)) => true,
+        // the API server puts the name of the authorizer before the reason of one that has no opinion
+        (Decision::NoOpinion(w), Decision::NoOpinion(g)) => {
+            w.evaluation_error == g.evaluation_error
+                && g.reason
+                    == w.reason
+                        .as_ref()
+                        .map(|r| format!("{WEBHOOK_AUTHORIZER}: {r}"))
+        }
         (Decision::HttpError(body), Decision::Deny(d)) => d
             .evaluation_error
             .as_deref()
@@ -375,6 +404,20 @@ mod tests {
     }
 
     #[test]
+    fn a_no_opinion_has_the_name_of_the_webhook_before_its_reason() {
+        let want = decision(
+            serde_json::json!({"no_opinion": {"reason": "no allow policy matched action get"}}),
+        );
+        let got = |r: &str| decision(serde_json::json!({"no_opinion": {"reason": r}}));
+        assert_eq!(
+            review_problem(&want, &got("cedar: no allow policy matched action get")),
+            None
+        );
+        assert!(review_problem(&want, &got("no allow policy matched action get")).is_some());
+        assert!(review_problem(&want, &got("cedar: another reason")).is_some());
+    }
+
+    #[test]
     fn an_http_error_is_a_denial_with_the_body() {
         let want = decision(serde_json::json!({"http_error": "verb gett is not supported"}));
         let deny = |e: &str| decision(serde_json::json!({"deny": {"evaluation_error": e}}));
@@ -390,7 +433,9 @@ mod tests {
         let allow = decision(serde_json::json!({"allow": {}}));
         assert_eq!(review_problem(&allow, &allow), None);
         assert!(review_problem(&allow, &decision(serde_json::json!({"no_opinion": {}}))).is_some());
-        let conditional = decision(serde_json::json!({"conditional": [{"allowed": true}]}));
+        let conditional = decision(
+            serde_json::json!({"conditional": {"allow": [{"id": "a", "type": "t", "condition": "c"}]}}),
+        );
         assert_eq!(
             review_problem(
                 &conditional,
@@ -409,7 +454,7 @@ mod tests {
         for want in [
             serde_json::json!({"allow": {}}),
             serde_json::json!({"no_opinion": {}}),
-            serde_json::json!({"conditional": [{"allowed": true}]}),
+            serde_json::json!({"conditional": {"allow": [{"id": "a", "type": "t", "condition": "c"}]}}),
         ] {
             assert!(
                 review_problem(&decision(want.clone()), &got).is_some(),

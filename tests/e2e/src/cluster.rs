@@ -1,8 +1,9 @@
 //! The kind cluster: certificates, configuration, kind, and the webhook as a static pod.
 //!
-//! The cluster runs a Kubernetes node image built from the conditional_authz_4 branch of
-//! https://github.com/luxas/kubernetes (`make node-image`). The webhook runs as a static pod and answers
-//! the API server's SubjectAccessReviews on https://127.0.0.1:8443/authorize.
+//! The cluster runs the kind node image of Kubernetes v1.38.0, built from the release tarball (make
+//! node-image, `demo/versions.env`). The webhook runs as a static pod and answers the API server's
+//! SubjectAccessReviews on https://127.0.0.1:8443/authorize and its AuthorizationConditionsReviews on
+//! https://127.0.0.1:8443/conditionsreview.
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hasher};
@@ -107,6 +108,13 @@ fn webhook_kubeconfig() -> Value {
                     "certificate-authority": format!("{NODE_DIR}/certs/ca.crt"),
                 },
             },
+            {
+                "name": "conditions",
+                "cluster": {
+                    "server": "https://127.0.0.1:8443/conditionsreview",
+                    "certificate-authority": format!("{NODE_DIR}/certs/ca.crt"),
+                },
+            },
         ],
         "users": [
             {
@@ -122,6 +130,13 @@ fn webhook_kubeconfig() -> Value {
                     "user": "apiserver",
                 },
             },
+            {
+                "name": "conditions",
+                "context": {
+                    "cluster": "conditions",
+                    "user": "apiserver",
+                },
+            },
         ],
         "current-context": "default",
     })
@@ -134,7 +149,8 @@ const WEBHOOK_USERS: &str = "(!request.user.startsWith('system:') && !('kubeadm:
     && !('system:masters' in request.groups)) || request.user.startsWith('system:serviceaccount:e2e-ns:')";
 
 /// The Cedar webhook sits between Node and RBAC. failurePolicy Deny makes an unreachable webhook fail closed for
-/// the users it is asked about.
+/// the users it is asked about. `conditionsReview` sends AuthorizationConditionsReviews to the second context of the
+/// kubeconfig; the API server asks the webhook for conditional decisions only when it is set.
 fn authorization_configuration() -> Value {
     json!({
         "apiVersion": "apiserver.config.k8s.io/v1",
@@ -154,6 +170,10 @@ fn authorization_configuration() -> Value {
                     "failurePolicy": "Deny",
                     "authorizedTTL": "1ms",
                     "unauthorizedTTL": "1ms",
+                    "conditionsReview": {
+                        "version": "v1alpha1",
+                        "kubeConfigContextName": "conditions",
+                    },
                     "connectionInfo": {
                         "type": "KubeConfigFile",
                         "kubeConfigFile": format!("{NODE_DIR}/webhook-kubeconfig.json"),
@@ -210,9 +230,8 @@ fn kind_config(name: &str, node_image: &str, hostdir: &Path, cgroup_v1: bool) ->
         "kind": "Cluster",
         "apiVersion": "kind.x-k8s.io/v1alpha4",
         "name": name,
+        // AuthorizeNodeWithSelectors and AuthorizeWithSelectors are GA in this version and have no gate any more.
         "featureGates": {
-            "AuthorizeNodeWithSelectors": true,
-            "AuthorizeWithSelectors": true,
             "ConditionalAuthorization": true,
         },
         "nodes": [

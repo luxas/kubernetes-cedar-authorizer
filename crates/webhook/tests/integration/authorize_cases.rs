@@ -3,9 +3,10 @@
 //!
 //! For each case file the server starts with the policies `<name>.cedar` and the schema the file names, once for
 //! each value of `AUTHORIZATION_RESPONSE_TYPE` (`cedar` is the default). The SubjectAccessReview of each case (built
-//! from its `request`) is posted, and the decision must equal the case's decision for that response type: the kind
-//! with the exact reason and evaluation error, or the exact `conditionsChain`; or, for `http_error`, an answer
-//! HTTP 500 with that body.
+//! from its `request`) is posted as a client that handles conditional decisions (`spec.authorizationOptions`, as the
+//! API server sends it), and the decision must equal the case's decision for that response type: the kind with the
+//! exact reason and evaluation error, or the exact `conditionsMap` of `status.conditionalDecision`; or, for
+//! `http_error`, an answer HTTP 500 with that body.
 
 use std::path::Path;
 
@@ -45,10 +46,11 @@ fn sets() -> Vec<PolicySet> {
     load_files(&paths).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// Posts the SubjectAccessReview of the request and parses the decision: an answer HTTP 500 is `HttpError` with
+/// Posts the SubjectAccessReview of the request, as a client that handles conditional decisions, and parses the
+/// decision: an answer HTTP 500 is `HttpError` with
 /// its body.
 fn ask(server: &server::Server, request: &Request) -> Result<Decision, String> {
-    let review = sar::request(request.spec());
+    let review = sar::conditional_request(request.spec());
     let (code, body) = server.post("/authorize", &serde_json::to_string(&review).unwrap());
     match code {
         200 => Ok(Decision::decode_review(&body)?.1),
