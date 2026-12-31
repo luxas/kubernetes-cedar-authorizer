@@ -307,3 +307,95 @@ cases:
           - id: kubernetes.cedarpolicy.com/policy10
             type: kubernetes.cedarpolicy.com/residual-policy
             condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-by-label-in-v1-from-allow
+  title: a forbid on stored.v1.data keeps a permit on the labels from allowing a list in v1
+  status:
+    run:
+      request:
+        user: e2e-version-lister-danger
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: team
+            operator: Exists
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-by-label-in-any-version-from-allow
+  title: the same in any version (*), as the objects may be returned in v1 and the forbid applies there
+  status:
+    run:
+      request:
+        user: e2e-version-lister-danger
+        verb: list
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: team
+            operator: Exists
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-in-v1-from-allow
+  title: a forbid on stored.v1.data keeps a permit without a condition from allowing a list in v1
+  status:
+    run:
+      request:
+        user: e2e-version-reader-danger
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: versions-a-forbid-on-a-typed-field-keeps-a-list-in-any-version-from-allow
+  title: the same in any version (*)
+  status:
+    run:
+      request:
+        user: e2e-version-reader-danger
+        verb: list
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: versions-a-forbid-on-the-stored-object-keeps-a-get-from-allow
+  title: a forbid on stored.v1.data keeps a permit from allowing a get, which reads the stored object
+  status:
+    run:
+      request:
+        user: e2e-version-getter-danger
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        no_opinion:
+          reason: 'action get: the selectors also select objects that the policies do not allow'
+- id: versions-a-get-without-a-forbid-on-the-stored-object-is-allowed
+  title: the same permit without the forbid allows the get
+  status:
+    run:
+      request:
+        user: e2e-version-getter
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-1
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy15")]

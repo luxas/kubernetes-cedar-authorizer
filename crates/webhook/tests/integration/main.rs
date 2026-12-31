@@ -7,4 +7,5 @@ mod condition_texts_agree;
 mod conditions_review_cases;
 mod http_contract;
 mod namespace_lookup;
+mod selector_limits;
 mod support;
