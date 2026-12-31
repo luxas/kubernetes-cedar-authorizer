@@ -54,7 +54,7 @@ cases:
             - e2e-someone-else
       cedar:
         no_opinion:
-          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+          reason: no allow policy matched action deletecollection
       sar_only: a verb the kind suite cannot perform
 - id: selectors-deletecollection-with-the-owner-selector-in-any-version-allowed
   title: in version *, as in v1, deletecollection with a label selector that selects only the user's own configmaps is

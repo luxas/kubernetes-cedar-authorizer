@@ -3,7 +3,7 @@
 //! [`kca_core::selector::SelectorCheck`] with Cedar's symbolic compiler and a pool of cvc5 processes.
 //!
 //! - `selection`: the objects of a read, as a Cedar expression.
-//! - `oracle`: the two questions about them, asked of the solver with a timeout.
+//! - `oracle`: the questions about them, asked of the solver with a timeout.
 //! - `check`: the open read of the engine as those questions.
 
 mod check;
@@ -15,7 +15,9 @@ pub mod cvc5;
 
 pub use check::SelectorChecker;
 pub use oracle::{
-    PoolConfig, PoolSource, Question, SolverSource, SymccOracle, DISCARDED_SOLVER_LIFETIME,
-    QUERY_TIMEOUT, SOLVER_SLOTS,
+    PoolConfig, PoolSource, Question, SolverSource, SymccOracle, QUERY_TIMEOUT, SOLVER_SLOTS,
 };
-pub use selection::{selection, MAX_REQUIREMENT_VALUES, MAX_SELECTOR_REQUIREMENTS};
+pub use selection::{
+    selection, MAX_FIELD_REQUIREMENTS, MAX_LABEL_REQUIREMENTS, MAX_REQUIREMENT_VALUES,
+    MAX_TOTAL_VALUES,
+};

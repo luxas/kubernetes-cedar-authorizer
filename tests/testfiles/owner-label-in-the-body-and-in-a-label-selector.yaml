@@ -96,7 +96,7 @@ cases:
             - bob
       cedar:
         no_opinion:
-          reason: 'action list: the selectors also select objects that the policies do not allow'
+          reason: no allow policy matched action list
       denied:
       - {}
 - id: demo-configmap-list-alice-or-bob-label-selector-forbidden
