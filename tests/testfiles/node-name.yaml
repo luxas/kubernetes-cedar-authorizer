@@ -17,6 +17,23 @@ cases:
       cedar:
         allow:
           reason: action get allowed by policies [PolicyID("policy0")]
+- id: a-node-can-get-its-own-node-object-when-a-namespace-is-set
+  title: a namespace in the request for a cluster-scoped resource is ignored
+  status:
+    run:
+      request:
+        user: system:node:node-1
+        groups:
+        - system:nodes
+        verb: get
+        resource:
+          version: '*'
+          resource: nodes
+          namespace: some-namespace
+          name: node-1
+      cedar:
+        allow:
+          reason: action get allowed by policies [PolicyID("policy0")]
 - id: a-node-cannot-get-other-nodes
   title: a node cannot get other nodes
   status:

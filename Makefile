@@ -52,6 +52,11 @@ e2e:
 	$(DOCKER) build -t ${E2E_IMG} .
 	$(CLUSTER_TOOL) e2e --webhook-image ${E2E_IMG} $(E2E_ARGS)
 
+# Compares the answers of this tree with those of another commit: make parity BASE=<commit> (see tests/parity/README.md).
+.PHONY: parity
+parity:
+	./tests/parity/run.sh $(BASE)
+
 .PHONY: reviewable
 reviewable:
 	cargo fmt
@@ -60,7 +65,7 @@ reviewable:
 # Fails if a test target lists no tests. The bin targets hold no tests by design. Needs jq.
 .PHONY: check-test-targets
 check-test-targets:
-	@cargo test --locked --all-targets --no-run --message-format=json 2>/dev/null \
+	@cargo test --workspace --locked --all-targets --no-run --message-format=json 2>/dev/null \
 		| jq -r 'select(.reason=="compiler-artifact" and .profile.test==true and .executable!=null) | [.target.name,.executable] | @tsv' \
 		| while IFS=$$'\t' read -r name exe; do \
 			case "$$name" in kubernetes-cedar-authorizer|schema_gen) continue;; esac; \

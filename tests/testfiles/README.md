@@ -1,8 +1,8 @@
 # Test cases
 
-The cases of the integration tests (`tests/integration`) and of the kind tests (`tests/e2e`) are the same files,
-read by the package `testcases` in `tests/cases`. The HTTP contract tests of `tests/integration` start the server
-with one of these policy sets too.
+The cases of the integration tests (`crates/webhook/tests/integration`) and of the kind tests (`tests/e2e`) are the
+same files, read by the package `testcases` in `tests/cases`. The HTTP contract tests of
+`crates/webhook/tests/integration` start the server with one of these policy sets too.
 
 A file `<name>.yaml` runs against the policy set `<name>.cedar` beside it. Each pair shows one feature of the
 authorizer with a few policies, and the cases about them. A file names its schema, a path relative to the file, so
