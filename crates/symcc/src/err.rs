@@ -7,6 +7,8 @@ pub enum SymbolicEvaluationError {
     #[error(transparent)]
     PolicySetError(Box<cedar_policy::PolicySetError>),
     #[error(transparent)]
+    ResidualPolicySetError(#[from] cedar_policy_core::ast::PolicySetError),
+    #[error(transparent)]
     SolverFactoryError(#[from] crate::check::SolverFactoryError),
 }
 

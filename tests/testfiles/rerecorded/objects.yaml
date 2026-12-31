@@ -1,0 +1,99 @@
+# The objects of the conditional cases, for the test condition_texts_agree: each condition of a case is evaluated
+# on each object with its text before the conditions named the request's paths (before-request-paths.yaml, where
+# the object is the entity <uuid1>) and with its text now (where the object is resource.<path>); the results must
+# be the same. Written by script from the case files: the bodies of the request, the object a setup step creates
+# (stored), or for the service account case a Namespace with the label, one without and one without labels.
+- file: condition-on-the-object-after-a-patch
+  case: cond-update-configmap-request-object
+  path: request.v1
+  objects:
+  - data:
+      team: e2e-w11
+  - data:
+      team: other
+- file: condition-on-the-object-after-a-patch
+  case: cond-patch-configmap-request-object
+  path: request.v1
+  objects:
+  - data:
+      team: e2e-w12
+  - data:
+      team: other
+- file: condition-on-the-request-object
+  case: cond-create-secret-type
+  path: request.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+    stringData:
+      username: u
+- file: condition-on-the-stored-object
+  case: cond-update-stored-type
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+    stringData:
+      username: u
+- file: condition-on-the-stored-object
+  case: cond-delete-stored-type
+  path: stored.v1
+  objects:
+  - type: Opaque
+  - type: kubernetes.io/basic-auth
+    stringData:
+      username: u
+- file: forbid-condition
+  case: cond-create-configmap-data
+  path: request.v1
+  objects:
+  - data:
+      team: e2e-w8
+  - data:
+      danger: '0'
+  - data:
+      danger: '1'
+- file: forbid-condition
+  case: cond-forbid-condition-is-no-opinion-rbac-grant-allows
+  path: request.v1
+  objects:
+  - data:
+      danger: '1'
+- file: forbid-condition
+  case: cond-permit-that-is-true-beside-a-forbid-allowed
+  path: request.v1
+  objects:
+  - data:
+      safe: '1'
+  - data:
+      danger: '1'
+- file: owner-label-in-the-body-and-in-a-label-selector
+  case: demo-configmap-create
+  path: request.metadata
+  objects:
+  - name: cm-own
+    labels:
+      owner: e2e-alice
+  - name: cm-bobs
+    labels:
+      owner: bob
+  - name: cm-nolabel
+- file: secret-type-in-the-body-and-in-a-field-selector
+  case: demo-secret-create
+  path: request.v1
+  objects:
+  - type: kubernetes.io/basic-auth
+    stringData:
+      username: u
+  - type: Opaque
+- file: serviceaccount-namespace
+  case: serviceaccount-can-create-pods-in-its-own-namespace-if-the-n
+  path: namespaceMetadata
+  objects:
+  - name: foo
+    labels:
+      serviceaccounts-allowed: 'true'
+  - name: foo
+    labels:
+      serviceaccounts-allowed: 'false'
+  - name: foo

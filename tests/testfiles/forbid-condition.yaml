@@ -18,36 +18,15 @@ cases:
         conditional:
           no_opinion:
           - id: kubernetes.cedarpolicy.com/policy2
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              forbid(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}'
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w8"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w8"}}}}}}}}}}}}]}'
           - id: kubernetes.cedarpolicy.com/policy1
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}'
       cel:
         conditional:
           no_opinion:
@@ -107,36 +86,15 @@ cases:
         conditional:
           no_opinion:
           - id: kubernetes.cedarpolicy.com/policy2
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              forbid(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}'
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w10"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w10"}}}}}}}}}}}}]}'
           - id: kubernetes.cedarpolicy.com/policy1
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}}}}}}}}}]}'
       cel:
         conditional:
           no_opinion:
@@ -215,26 +173,12 @@ cases:
         conditional:
           no_opinion:
           - id: kubernetes.cedarpolicy.com/policy2
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              forbid(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("danger") && (core::V1ConfigMap::"<uuid1>".data.getTag("danger") == "1"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"forbid","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"danger"}}},"right":{"Value":"1"}}}}}}}}}}}}]}'
           allow:
           - id: kubernetes.cedarpolicy.com/policy3
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"Value":true}}]}'
       cel:
         conditional:
           no_opinion:

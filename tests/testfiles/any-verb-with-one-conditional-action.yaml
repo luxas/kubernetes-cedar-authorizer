@@ -46,6 +46,6 @@ cases:
               action,
               resource
             ) when {
-              true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team"))))
+              true && (true && (true && ((resource.stored.v1 has data) && resource.stored.v1.data.hasTag("team"))))
             };'
       sar_only: a wildcard request

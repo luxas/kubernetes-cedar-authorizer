@@ -1,0 +1,46 @@
+schema: generated.cedarschema
+kind_e2e_skipped: 'its schema is the generated one, in which the namespace is an entity, not the schema of the kind cluster'
+cases:
+- id: a-permit-on-the-namespace-in-another-does-not-allow
+  title: a permit on resource.namespace in another namespace does not allow a create in e2e-ns, as e2e-ns is in no other
+    namespace
+  status:
+    run:
+      request:
+        user: e2e-namespace-in
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: no allow policy matched action create
+- id: a-forbid-on-the-namespace-in-another-does-not-apply
+  title: a forbid on resource.namespace in kube-system does not apply to a create in e2e-ns, so the broad permit allows
+  status:
+    run:
+      request:
+        user: e2e-namespace-in-forbidden
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: action create allowed by policies [PolicyID("policy1")]
+- id: a-forbid-on-the-namespace-in-itself-applies
+  title: a forbid on resource.namespace in kube-system applies to a create in kube-system, as a namespace is in itself
+  status:
+    run:
+      request:
+        user: e2e-namespace-in-forbidden
+        verb: create
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: kube-system
+      cedar:
+        no_opinion:
+          reason: 'action create: no allow policy matched, or a forbid policy matched (forbid policies [PolicyID("policy2")])'
