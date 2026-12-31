@@ -296,6 +296,43 @@ when { resource has request.v1.immutable && resource.request.v1.immutable };"#,
     assert_eq!(body, "Unexpected residual form");
 }
 
+/// A forbid whose body is a bare Bool attribute of the Namespace's metadata makes a read HTTP 500 too: a read has
+/// the metadata of the Namespace as an unknown, and the engine cannot read that residual. This fails closed.
+#[test]
+fn a_forbid_on_a_bool_attribute_of_the_namespace_metadata_makes_a_read_a_500() {
+    cvc5::require_cvc5();
+    let policies =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("forbid-on-a-namespace-bool.cedar");
+    std::fs::write(
+        &policies,
+        r#"permit(principal is k8s::User, action, resource is core::configmaps)
+when { principal.username == "e2e-reader" };
+forbid(principal is k8s::User, action, resource is core::configmaps)
+when { resource has namespaceMetadata && resource.namespaceMetadata.deleted };"#,
+    )
+    .unwrap();
+    let server = server::Server::start_with(std::path::Path::new(server::SCHEMA), &policies, &[]);
+    for (verb, name) in [("get", Some("c")), ("list", None)] {
+        let (code, body) = post_conditional_review(
+            &server,
+            SubjectAccessReviewSpec {
+                user: Some("e2e-reader".into()),
+                resource_attributes: Some(ResourceAttributes {
+                    verb: Some(verb.into()),
+                    version: Some("v1".into()),
+                    resource: Some("configmaps".into()),
+                    namespace: Some("default".into()),
+                    name: name.map(Into::into),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+        assert_eq!(code, 500, "{verb}: {body}");
+        assert_eq!(body, "Unexpected residual form", "{verb}");
+    }
+}
+
 /// A residual permit whose value is true when its unknowns are ignored is still a condition, not an allow: only
 /// a permit that partial evaluation satisfied allows outright.
 #[test]

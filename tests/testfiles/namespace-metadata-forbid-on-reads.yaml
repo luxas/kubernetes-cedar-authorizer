@@ -1,0 +1,138 @@
+schema: e2e.cedarschema
+cases:
+- id: nsmeta-forbid-list-in-a-namespace
+  title: a forbid on the labels of the Namespace makes a list in one namespace NoOpinion, although a permit allows it
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+      denied:
+      - {}
+- id: nsmeta-forbid-list-in-all-namespaces
+  title: a forbid on the labels of the Namespace makes a list in all namespaces NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+      denied:
+      - {}
+- id: nsmeta-forbid-watch-in-a-namespace
+  title: a forbid on the labels of the Namespace makes a watch NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: watch
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action watch: the selectors also select objects that the policies do not allow'
+      denied:
+      - {}
+- id: nsmeta-forbid-deletecollection-in-a-namespace
+  title: a forbid on the labels of the Namespace makes a deletecollection NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: deletecollection
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
+      sar_only: a verb the kind suite cannot perform
+- id: nsmeta-forbid-list-in-any-version
+  title: in version *, as in v1, a forbid on the labels of the Namespace makes a list NoOpinion
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: list
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+      sar_only: a wildcard request
+- id: nsmeta-forbid-get-a-named-object
+  title: a forbid on the labels of the Namespace makes a get NoOpinion, as a get cannot carry conditions
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-reader
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-nsmeta
+      cedar:
+        no_opinion:
+          reason: 'action get: the selectors also select objects that the policies do not allow'
+      denied:
+      - {}
+- id: nsmeta-no-forbid-list-in-a-namespace-allowed
+  title: the same permit without a forbid that matches the user allows the list
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-free
+        verb: list
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+      cedar:
+        allow:
+          reason: 'action list allowed by policies [PolicyID("policy0")]'
+      allowed:
+      - {}
+- id: nsmeta-no-forbid-get-a-named-object-allowed
+  title: the same permit without a forbid that matches the user allows the get
+  status:
+    run:
+      request:
+        user: e2e-nsmeta-free
+        verb: get
+        resource:
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          name: cm-nsmeta
+      cedar:
+        allow:
+          reason: 'action get allowed by policies [PolicyID("policy0")]'
+      allowed:
+      - setup:
+        - verb: create
+          version: v1
+          resource: configmaps
+          namespace: e2e-ns
+          body:
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cm-nsmeta
