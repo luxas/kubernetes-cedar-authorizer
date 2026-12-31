@@ -8,7 +8,10 @@ use kca_core::{
     cedar_authorizer,
     k8s_authorizer::{AuthorizerError, SubjectAccessReview},
 };
-use kubernetes_cedar_authorizer::solver::{LocalSolver, LocalSolverFactory};
+use kca_symcc::{
+    solver::{LocalSolver, LocalSolverFactory},
+    SelectorChecker,
+};
 
 use axum_server::tls_rustls::RustlsConfig;
 // use k8s_openapi::api::authorization::v1::{SubjectAccessReview, SubjectAccessReviewStatus};
@@ -126,10 +129,11 @@ async fn run() -> Result<(), SetupError> {
         _ => ConditionFormat::Cedar,
     };
 
-    let authorizer = Arc::new(
-        cedar_authorizer::CedarKubeAuthorizer::new(policies, LocalSolverFactory, condition_format)
-            .map_err(SetupError::todo)?,
-    );
+    let authorizer = Arc::new(cedar_authorizer::CedarKubeAuthorizer::new(
+        policies,
+        SelectorChecker::new(LocalSolverFactory),
+        condition_format,
+    ));
 
     // Create our application router
     let app = Router::new()
@@ -178,7 +182,8 @@ impl SetupError {
     }
 }
 
-type CedarKubeAuthorizer = cedar_authorizer::CedarKubeAuthorizer<LocalSolverFactory, LocalSolver>;
+type CedarKubeAuthorizer =
+    cedar_authorizer::CedarKubeAuthorizer<SelectorChecker<LocalSolverFactory, LocalSolver>>;
 
 /// A request the authorizer could not evaluate: HTTP 500, with the error as the body.
 #[derive(Debug, thiserror::Error)]

@@ -6,6 +6,7 @@ members = [
     "crates/core",
     "crates/k8s-apiserver-authz",
     "crates/schema",
+    "crates/symcc",
     "crates/webhook",
     "tests/cases",
     "tests/e2e",

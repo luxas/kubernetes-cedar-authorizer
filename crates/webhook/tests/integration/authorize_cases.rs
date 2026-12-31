@@ -11,7 +11,7 @@ use std::path::Path;
 
 use crate::support::server;
 use cedar_policy::{PolicySet as CedarPolicySet, Schema, ValidationMode, Validator};
-use kubernetes_cedar_authorizer::cvc5;
+use kca_symcc::cvc5;
 use testcases::case::{case_files, load_files, PolicySet, Request, Run};
 use testcases::sar::{self, Decision};
 
@@ -19,7 +19,7 @@ const TESTFILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/testfi
 
 /// The number of cases that run in the files, and of the pending cases (a pending case runs in no suite). A dropped
 /// case, or one that turns pending, fails the tests.
-const RUNNING_CASES: usize = 143;
+const RUNNING_CASES: usize = 145;
 const PENDING_CASES: usize = 4;
 /// Of the cases that run, those with `sar_only`: their SubjectAccessReview has no request on kind.
 const SAR_ONLY_CASES: usize = 74;

@@ -1,0 +1,43 @@
+schema: e2e.cedarschema
+kind_e2e_skipped: 'a field requirement of the API server takes one value: it drops metadata.namespace In (a, b) from the SubjectAccessReview as a parse error, so the webhook gets no selector there'
+cases:
+- id: a-list-of-an-unknown-type-in-two-namespaces-is-no-opinion
+  title: a list of widgets with metadata.namespace in (a, b) is not allowed, as the widgets of b are selected too; the
+    scope of the unknown type is read as namespaced, not as cluster-wide
+  status:
+    run:
+      request:
+        user: e2e-widget-lister
+        verb: list
+        resource:
+          group: widgets.example.com
+          version: v1
+          resource: widgets
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - a
+            - b
+      cedar:
+        no_opinion:
+          reason: 'action list: the selectors also select objects that the policies do not allow'
+- id: a-list-of-an-unknown-type-in-its-namespace-is-allowed
+  title: a list of widgets with metadata.namespace in (a) is allowed, as the namespace a is read from the field selector
+  status:
+    run:
+      request:
+        user: e2e-widget-lister
+        verb: list
+        resource:
+          group: widgets.example.com
+          version: v1
+          resource: widgets
+          field_selector:
+          - key: metadata.namespace
+            operator: In
+            values:
+            - a
+      cedar:
+        allow:
+          reason: action list allowed by policies [PolicyID("policy0")]

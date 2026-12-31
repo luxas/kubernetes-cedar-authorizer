@@ -400,6 +400,7 @@ mod tests {
                 "principal-types",
                 "secret-labels-by-label-selector",
                 "serviceaccount-namespace",
+                "unknown-type-list-by-namespace",
             ]
         );
         assert!(others.iter().all(|s| s.kind_e2e_skipped.is_some()));
