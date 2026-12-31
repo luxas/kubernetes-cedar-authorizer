@@ -333,6 +333,10 @@ credential of its environment. A write whose conditions read neither the
 Namespace nor the namespace entity is evaluated without a lookup, also on a type
 that declares `namespaceMetadata`, so it needs no credential.
 
+A read (get, list, watch, deletecollection) is not given the Namespace: a forbid
+that reads `resource.namespaceMetadata` makes the read NoOpinion, in every
+namespace, never Allow past it.
+
 ## Layout
 
 - `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the SubjectAccessReview types.

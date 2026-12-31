@@ -229,6 +229,20 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
             resource.set("namespace", namespace);
         }
 
+        // The metadata of the Namespace is unknown in every request on a type that declares it, in any version: a
+        // forbid that reads it stays open, so it applies. A write gets conditions on it, which a conditions review
+        // fills from the looked-up Namespace (see evaluate_conditions). A read is not given the Namespace: a forbid
+        // on it makes the read NoOpinion, never Allow. Left absent, `resource has namespaceMetadata` would be false
+        // and such a forbid would never apply to a read.
+        // shortcut: a read under such a forbid is NoOpinion in every namespace; look up the Namespace of a read in one
+        // namespace when the answer may depend on mutable state.
+        if has_namespace_metadata {
+            resource.set(
+                "namespaceMetadata",
+                Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
+            );
+        }
+
         // The type mismatch of the request or stored object, by path prefix (see object_type_mismatch).
         let mut object_mismatch: Vec<(&'static str, String)> = vec![];
         // The object ("request" or "stored") that the schema declares and the action has, but that cannot be built
@@ -243,25 +257,6 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
                     }
                     StarWildcardStringSelector::Any => api_version.clone(),
                 };
-
-                // TODO: For now, we only populate the namespace metadata if conditional authorization is supported, in other words,
-                // only when VAP is enabled. If decisions were computed directly based on namespace metadata (e.g. unconditional allow or deny),
-                // then authorization would become state-dependent, and return varying results for the same SAR, depending on mutable etcd state.
-                // In practice, the Node authorizer is state-dependent, but that is a specialized use-case, and we need to be careful to expose such things
-                // to the policy author in a way that could be confusing. The general idea would be that authorization is stateless, and must return cacheable
-                // responses, but then the enforcement point (e.g. the API server) is able to allow/deny individual requests based on data in etcd.
-                // In the future, one could consider adding the ability to operate on namespace metadata for list, watch, deletecollection verbs as well,
-                // those cannot be supported before the API server is able to enforce conditions for such requests.
-                // It might also be unintuitive that the precondition on namespace metadata existing, is that the API version is an exact match.
-                // Given these specific circumstances when this field is available, it is hard to say whether it is more confusing than helpful.
-                if has_namespace_metadata
-                    && action_capability.supports_conditional_decision(resource_attrs)
-                {
-                    resource.set(
-                        "namespaceMetadata",
-                        Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
-                    );
-                }
 
                 // For verbs that do not carry request data, make "resource has request" return false. If the type
                 // does not have a request, ok, don't add anything.
@@ -306,16 +301,8 @@ impl<S: SelectorCheck> CedarKubeAuthorizer<S> {
             // metadata of a read's object is beside the versions and the same in each: it still narrows what the read
             // selects. The guards of an exact version hold for each declared version: connect options are not built,
             // and a version whose type is not the object of the request is a mismatch when a condition reads it.
-            // namespaceMetadata is set as in an exact version.
+            // namespaceMetadata is set as in an exact version (above).
             StarWildcardStringSelector::Any => {
-                if has_namespace_metadata
-                    && action_capability.supports_conditional_decision(resource_attrs)
-                {
-                    resource.set(
-                        "namespaceMetadata",
-                        Attr::UnknownEntity(ENTITY_OBJECTMETA.to_string()),
-                    );
-                }
                 if let (Some(request), true) = (&request, action_capability.has_request_object()) {
                     if !request.versions_are_entities {
                         object_not_built = Some("request");
@@ -1173,7 +1160,7 @@ mod builder_tests {
         );
     }
 
-    /// A get is a read: it has the stored object, as a list has.
+    /// A get is a read: it has the stored object, as a list has, and the metadata of the Namespace.
     #[test]
     fn a_get_and_a_list_have_the_stored_object() {
         let (get, _) = build(
@@ -1189,6 +1176,7 @@ mod builder_tests {
                     ("resourceCombined", string("pods")),
                     ("name", string("p1")),
                     ("namespace", string("ns1")),
+                    ("namespaceMetadata", unknown("meta::V1ObjectMeta")),
                     ("stored", pod_object()),
                 ]
             )
@@ -1200,7 +1188,8 @@ mod builder_tests {
         assert_eq!(attrs["namespace"], Attr::UnknownString);
         assert_eq!(attrs["stored"], pod_object());
         assert!(!attrs.contains_key("request"));
-        assert!(!attrs.contains_key("namespaceMetadata"));
+        // A read has the metadata of the Namespace, unknown, so that a forbid on it applies.
+        assert_eq!(attrs["namespaceMetadata"], unknown("meta::V1ObjectMeta"));
     }
 
     /// An update and a patch have the object of the write and the stored object; a delete has the stored object
@@ -1455,7 +1444,7 @@ mod builder_tests {
         let cases = vec![
             // a get is a read: it has the stored object of its name
             ("get", resource(user, Verb::Get, "", Star::Any, res("pods"), ns("e2e-ns"), ns("p")),
-                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace", "stored"]))),
+                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace", "namespaceMetadata", "stored"]))),
             ("create", resource(sa, Verb::Create, "", v1(), res("pods"), ns("e2e-ns"), Ns::Any),
                 (s, principal_attrs(&["serviceAccountName", "serviceAccountNamespace"]), "core::pods".to_string(),
                  with(&["namespace", "namespaceMetadata", "request"]))),
@@ -1465,7 +1454,7 @@ mod builder_tests {
             ("delete", resource(user, Verb::Delete, "", v1(), res("configmaps"), ns("e2e-ns"), ns("c")),
                 (u, principal_attrs(&[]), "core::configmaps".to_string(), with(&["namespace", "namespaceMetadata", "stored"]))),
             ("list", resource(user, Verb::List, "", v1(), res("secrets"), Ns::Any, Ns::Any),
-                (u, principal_attrs(&[]), "core::secrets".to_string(), with(&["namespace", "stored"]))),
+                (u, principal_attrs(&[]), "core::secrets".to_string(), with(&["namespace", "namespaceMetadata", "stored"]))),
             ("get", resource(node, Verb::Get, "", v1(), res("nodes"), Ns::Any, ns("node-1")),
                 (n, principal_attrs(&["nodeName"]), "core::nodes".to_string(), with(&["stored"]))),
             ("update", resource(node, Verb::Update, "", v1(), sub("nodes", "status"), Ns::Any, ns("node-1")),
@@ -1477,7 +1466,7 @@ mod builder_tests {
             ("get", resource(user, Verb::Get, "example.com", v1(), res("widgets"), ns("e2e-ns"), ns("w")),
                 (u, principal_attrs(&[]), "k8s::Resource".to_string(), with(&["namespace"]))),
             ("*", resource(user, Verb::Any, "", v1(), res("pods"), ns("e2e-ns"), ns("p")),
-                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace"]))),
+                (u, principal_attrs(&[]), "core::pods".to_string(), with(&["namespace", "namespaceMetadata"]))),
             ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("users"), Ns::Any, ns("bob")),
                 (u, principal_attrs(&[]), auth("users"), with(&[]))),
             ("impersonate", resource(user, Verb::Impersonate, "authentication.k8s.io", Star::Any, res("groups"), Ns::Any, ns("g")),
