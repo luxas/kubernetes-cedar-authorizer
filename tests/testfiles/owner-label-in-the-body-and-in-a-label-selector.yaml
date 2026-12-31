@@ -22,7 +22,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && (((meta::V1ObjectMeta::"<uuid1>" has "labels") && ((meta::V1ObjectMeta::"<uuid1>"["labels"]).hasTag("owner"))) && (((meta::V1ObjectMeta::"<uuid1>"["labels"]).getTag("owner")) == "e2e-alice"))))
+                true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
               };
       cel:
         conditional:

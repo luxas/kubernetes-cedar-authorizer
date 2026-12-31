@@ -305,6 +305,11 @@ impl Schema {
             ExprKind::HasAttr { expr, attr } => {
                 Expr::has_attr(self.rewrite_expr(expr), attr.clone())
             }
+            ExprKind::ExtHasAttr { expr, attrs } => super::fork::construct_exprs_extended_has::<
+                cedar_policy_core::ast::ExprBuilder<()>,
+            >(
+                self.rewrite_expr(expr), attrs, None
+            ),
 
             ExprKind::If {
                 test_expr,

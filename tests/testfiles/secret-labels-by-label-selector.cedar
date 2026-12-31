@@ -28,8 +28,7 @@ when
    resource.stored
      .metadata
      .labels
-     .getTag
-     (
+     .getTag(
        "allowed-ingress"
      ) == principal.serviceAccountName) &&
   // Clearance labelselector must be present
@@ -37,8 +36,7 @@ when
   resource.stored
     .metadata
     .labels
-    .hasTag
-    (
+    .hasTag(
       "clearancelevel"
     )
 }

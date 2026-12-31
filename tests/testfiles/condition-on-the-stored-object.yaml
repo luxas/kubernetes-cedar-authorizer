@@ -24,7 +24,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && ((core::V1Secret::"<uuid1>"["type"]) == "Opaque"))))
+                true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
               };
       cel:
         conditional:
@@ -99,7 +99,7 @@ cases:
                 action,
                 resource
               ) when {
-                true && (true && (true && ((core::V1Secret::"<uuid1>" has "type") && (!((core::V1Secret::"<uuid1>"["type"]) == "kubernetes.io/basic-auth")))))
+                true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (!(core::V1Secret::"<uuid1>".type == "kubernetes.io/basic-auth")))))
               };
       cel:
         conditional:

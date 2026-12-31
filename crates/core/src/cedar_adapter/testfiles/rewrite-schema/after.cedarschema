@@ -1,18 +1,18 @@
 namespace core {
   entity B = {
-    "bar": meta::UnknownString,
-    "foo": meta::UnknownString
+    bar: meta::UnknownString,
+    foo: meta::UnknownString
   };
 
   entity C = {
-    "baz": __cedar::String,
-    "foo": meta::UnknownString
+    baz: __cedar::String,
+    foo: meta::UnknownString
   };
 }
 
 namespace k8s {
   entity A = {
-    "foo": meta::UnknownString
+    foo: meta::UnknownString
   };
 
   action "create" appliesTo {
@@ -24,6 +24,6 @@ namespace k8s {
 
 namespace meta {
   entity UnknownString = {
-    "value": __cedar::String
+    value: __cedar::String
   };
 }
