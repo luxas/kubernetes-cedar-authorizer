@@ -333,6 +333,17 @@ credential of its environment. A write whose conditions read neither the
 Namespace nor the namespace entity is evaluated without a lookup, also on a type
 that declares `namespaceMetadata`, so it needs no credential.
 
+A read (get, list, watch, deletecollection) on a type that declares
+`namespaceMetadata` is not given the Namespace: a forbid that reads
+`resource.namespaceMetadata` makes the read NoOpinion, in every namespace, never
+Allow past it. A forbid whose body is a bare Bool of it (such as
+`resource.namespaceMetadata.deleted`) makes such a read HTTP 500 instead, which
+fails closed. A request that falls back to the untyped `k8s::Resource` does not
+see `namespaceMetadata` at all, so such a forbid does not apply to it: a get on
+a connect subresource (pods/log, pods/proxy, services/proxy, pods/exec,
+pods/attach, pods/portforward), group or resource `*`, a custom verb (such as
+escalate or bind), and a resource the schema does not know.
+
 ## Layout
 
 - `crates/k8s-apiserver-authz` (`k8s-apiserver-authz`): what mirrors the authorization interface of the Kubernetes API server: the SubjectAccessReview types.

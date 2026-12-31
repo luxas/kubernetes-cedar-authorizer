@@ -26,11 +26,11 @@ const NAMESPACE: &str = "e2e-ns";
 
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
-const RUNNING_CASES: usize = 126;
+const RUNNING_CASES: usize = 134;
 const PENDING_CASES: usize = 1;
-const BODIES: usize = 52;
+const BODIES: usize = 58;
 /// Of the cases that run on kind, those with `sar_only` (no body: only their SubjectAccessReview).
-const SAR_ONLY_CASES: usize = 86;
+const SAR_ONLY_CASES: usize = 88;
 
 #[derive(Args)]
 pub struct E2eArgs {
@@ -363,6 +363,7 @@ mod tests {
                 "impersonate-users-and-groups",
                 "name-condition",
                 "namespace-condition",
+                "namespace-metadata-forbid-on-reads",
                 "owner-label-in-the-body-and-in-a-label-selector",
                 "secret-type-in-the-body-and-in-a-field-selector",
                 "selector-on-an-absent-key",
