@@ -77,6 +77,14 @@ cases:
             name: cs-9
           data:
             team: e2e-w8
+      - name: danger-0-allowed
+        body:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cs-11
+          data:
+            danger: '0'
       denied:
       - name: danger-forbidden
         body:
