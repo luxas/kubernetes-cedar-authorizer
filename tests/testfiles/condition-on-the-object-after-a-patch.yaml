@@ -19,15 +19,8 @@ cases:
         conditional:
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w11"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w11"}}}}}}}}}}}}]}'
       cel:
         conditional:
           allow:
@@ -96,15 +89,8 @@ cases:
         conditional:
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1ConfigMap::"<uuid1>" has data) && core::V1ConfigMap::"<uuid1>".data.hasTag("team") && (core::V1ConfigMap::"<uuid1>".data.getTag("team") == "e2e-w12"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"data"}},"right":{"Value":"team"}}},"right":{"Value":"e2e-w12"}}}}}}}}}}}}]}'
       cel:
         conditional:
           allow:

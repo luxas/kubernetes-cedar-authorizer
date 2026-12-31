@@ -16,15 +16,8 @@ cases:
         conditional:
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((core::V1Secret::"<uuid1>" has type) && (core::V1Secret::"<uuid1>".type == "Opaque"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"==":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"v1"}},"attr":"type"}},"right":{"Value":"Opaque"}}}}}}}}}}}}]}'
       cel:
         conditional:
           allow:

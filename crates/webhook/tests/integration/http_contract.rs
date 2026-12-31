@@ -228,6 +228,9 @@ when { principal.username == "e2e-writer" &&
     assert_eq!(code, 200, "{body}");
     let (_, decision) = Decision::decode_review(&body).unwrap_or_else(|e| panic!("{e}"));
     assert!(decision.is_conditional(), "{body}");
-    assert!(body.contains(r#"hasTag(\"a\")"#), "{body}");
-    assert!(body.contains(") || true"), "{body}");
+    // The residual keeps the disjunction: `... || true` in Cedar's JSON policy format.
+    assert!(
+        body.contains(r#"{\"||\":{\"left\":"#) && body.contains(r#"\"right\":{\"Value\":true}"#),
+        "{body}"
+    );
 }

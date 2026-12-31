@@ -15,15 +15,8 @@ cases:
         conditional:
           allow:
           - id: kubernetes.cedarpolicy.com/policy0
-            type: cedarpolicy.com/authorization-cedar
-            condition: |-
-              permit(
-                principal,
-                action,
-                resource
-              ) when {
-                true && (true && (true && ((meta::V1ObjectMeta::"<uuid1>" has labels) && meta::V1ObjectMeta::"<uuid1>".labels.hasTag("owner") && (meta::V1ObjectMeta::"<uuid1>".labels.getTag("owner") == "e2e-alice"))))
-              };
+            type: kubernetes.cedarpolicy.com/residual-policy
+            condition: '{"effect":"permit","principal":{"op":"All"},"action":{"op":"All"},"resource":{"op":"All"},"conditions":[{"kind":"when","body":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"Value":true},"right":{"&&":{"left":{"&&":{"left":{"has":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"hasTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}}}},"right":{"==":{"left":{"getTag":{"left":{".":{"left":{".":{"left":{".":{"left":{"Var":"resource"},"attr":"request"}},"attr":"metadata"}},"attr":"labels"}},"right":{"Value":"owner"}}},"right":{"Value":"e2e-alice"}}}}}}}}}}}}]}'
       cel:
         conditional:
           allow:

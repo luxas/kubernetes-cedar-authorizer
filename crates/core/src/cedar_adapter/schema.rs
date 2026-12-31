@@ -1,23 +1,18 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::LazyLock,
-};
+use std::{collections::HashMap, sync::LazyLock};
 
 use cedar_policy_core::{
-    ast::{self, Expr, ExprKind, Var},
-    validator::{json_schema::ApplySpec, RawName, ValidatorSchema},
+    ast::{self, Expr, ExprKind},
+    validator::{RawName, ValidatorSchema},
 };
 
-use cedar_policy_core::ast::{InternalName, Name, UnreservedId};
-use cedar_policy_core::validator::json_schema::{self, EntityTypeKind, Fragment};
+use cedar_policy_core::ast::Name;
+use cedar_policy_core::validator::json_schema::{self, Fragment};
 
 use crate::k8s_authorizer::ResourceAttributes;
 use crate::names;
 
 use super::err::SchemaError;
 
-// What resource attributes should be rewritten from a simple Cedar type (e.g. "string") to
-// an entity type (e.g. "meta::UnknownString"), that can be left unknown during typed partial evaluation.
 /// The namespace of the principals, the actions and the untyped resource.
 pub(super) static K8S_NS: LazyLock<Option<Name>> =
     LazyLock::new(|| Some(names::K8S_NS.parse().expect("a valid Cedar name")));
@@ -29,28 +24,6 @@ pub(super) static K8S_NONRESOURCE_NS: LazyLock<Option<Name>> = LazyLock::new(|| 
             .expect("a valid Cedar name"),
     )
 });
-
-static STATIC_RESOURCE_ATTRIBUTE_REWRITES: LazyLock<HashMap<String, RawName>> =
-    LazyLock::new(|| {
-        HashMap::from([
-            (
-                "apiGroup".to_string(),
-                "meta::UnknownString".parse().unwrap(),
-            ),
-            (
-                "resourceCombined".to_string(),
-                "meta::UnknownString".parse().unwrap(),
-            ),
-            ("name".to_string(), "meta::UnknownString".parse().unwrap()),
-            (
-                "namespace".to_string(),
-                "meta::UnknownString".parse().unwrap(),
-            ),
-        ])
-    });
-
-static STATIC_NONRESOURCE_ATTRIBUTE_REWRITES: LazyLock<HashMap<String, RawName>> =
-    LazyLock::new(|| HashMap::from([("path".to_string(), "meta::UnknownString".parse().unwrap())]));
 
 #[derive(Clone)]
 pub struct Schema {
@@ -84,20 +57,7 @@ impl Schema {
         Self::new(fragment)
     }
 
-    pub fn new(mut schema: Fragment<RawName>) -> Result<Self, SchemaError> {
-        Self::rewrite_schema(
-            &mut schema,
-            K8S_NS.clone(),
-            |apply_spec| &apply_spec.resource_types,
-            &STATIC_RESOURCE_ATTRIBUTE_REWRITES,
-        )?;
-        Self::rewrite_schema(
-            &mut schema,
-            K8S_NONRESOURCE_NS.clone(),
-            |apply_spec| &apply_spec.resource_types,
-            &STATIC_NONRESOURCE_ATTRIBUTE_REWRITES,
-        )?;
-
+    pub fn new(schema: Fragment<RawName>) -> Result<Self, SchemaError> {
         let validator_schema: cedar_policy_core::validator::ValidatorSchema =
             schema.clone().try_into()?;
 
@@ -166,149 +126,57 @@ impl Schema {
             .unwrap_or_default()
     }
 
-    /// The attributes of a resource entity of the kind of request that the rewrite turns into entities: their string
-    /// values are given as `meta::UnknownString` entities.
-    pub(super) fn rewritten_attributes(&self, kind: super::RequestKind) -> HashSet<&'static str> {
-        let rewrites: &'static HashMap<String, RawName> = match kind {
-            super::RequestKind::Resource => &STATIC_RESOURCE_ATTRIBUTE_REWRITES,
-            super::RequestKind::NonResource => &STATIC_NONRESOURCE_ATTRIBUTE_REWRITES,
-        };
-        rewrites.keys().map(String::as_str).collect()
+    /// The entity type an attribute of an entity type is declared as, if it is declared as one entity type (the
+    /// `namespace` of a resource type of the generated schema is `k8s::Namespace`).
+    pub fn attribute_entity_type(&self, entity_type: &str, attribute: &str) -> Option<String> {
+        let entity_type: ast::EntityType = entity_type.parse().ok()?;
+        let validator_schema: &ValidatorSchema = self.as_ref();
+        match validator_schema
+            .get_entity_type(&entity_type)?
+            .attributes()
+            .get_attr(attribute)?
+            .attr_type
+            .as_ref()
+        {
+            cedar_policy_core::validator::types::Type::Entity(
+                cedar_policy_core::validator::types::EntityKind::Entity(lub),
+            ) => lub.get_single_entity().map(|t| t.to_string()),
+            _ => None,
+        }
     }
 
     pub(super) fn get_fragment(&self) -> &Fragment<RawName> {
         &self.schema
     }
 
-    fn rewrite_schema<F: Fn(&ApplySpec<RawName>) -> &Vec<RawName>>(
-        schema: &mut Fragment<RawName>,
-        actions_ns_name: Option<Name>,
-        rewrite_attr_to_entity_fn: F,
-        rewrite_attr_to_entity: &HashMap<String, RawName>,
-    ) -> Result<(), SchemaError> {
-        let actions_ns = schema
-            .0
-            .get(&actions_ns_name)
-            .ok_or(SchemaError::SchemaRewriteError(format!(
-                "Namespace {} not found in schema",
-                actions_ns_name
-                    .as_ref()
-                    .map(|n| n.to_string())
-                    .unwrap_or_default()
-            )))?;
-
-        let type_names: HashSet<InternalName> = actions_ns
-            .actions
-            .values()
-            .flat_map(|action| action.applies_to.iter())
-            .map(rewrite_attr_to_entity_fn)
-            .flat_map(|type_names| type_names.iter())
-            .map(|resource_type| {
-                resource_type
-                    .clone()
-                    .qualify_with_name(actions_ns_name.as_ref())
-            })
-            .collect();
-
-        for type_internalname in type_names {
-            let resource_type_ns = match schema.0.get_mut(&ns_of_internal_name(&type_internalname))
-            {
-                Some(ns) => ns,
-                None => {
-                    return Err(SchemaError::SchemaRewriteError(format!(
-                        "Namespace {} not found in schema",
-                        type_internalname.namespace()
-                    )))
-                }
-            };
-            let id = UnreservedId::try_from(type_internalname.basename().clone()).unwrap();
-            let entity_type = match resource_type_ns.entity_types.get_mut(&id) {
-                Some(resource_type) => resource_type,
-                None => {
-                    return Err(SchemaError::MissingResourceType(
-                        type_internalname.to_string(),
-                    ))
-                }
-            };
-            match &mut entity_type.kind {
-                EntityTypeKind::Standard(json_schema::StandardEntityType {
-                    shape:
-                        json_schema::AttributesOrContext(json_schema::Type::Type {
-                            ty:
-                                json_schema::TypeVariant::Record(json_schema::RecordType {
-                                    attributes, ..
-                                }),
-                            ..
-                        }),
-                    ..
-                }) => {
-                    for (attr_name, new_entity_type_name) in rewrite_attr_to_entity {
-                        if let Some(attr) = attributes.get_mut(attr_name.as_str()) {
-                            *attr = json_schema::TypeOfAttribute {
-                                ty: json_schema::Type::Type {
-                                    ty: json_schema::TypeVariant::Entity {
-                                        name: new_entity_type_name.clone(),
-                                    },
-                                    loc: None,
-                                },
-                                annotations: attr.annotations.clone(),
-                                required: attr.required,
-                            }
-                        }
-                    }
-                }
-                _ => {
-                    return Err(SchemaError::SchemaRewriteError(format!(
-                        "Resource type {type_internalname} is not a standard entity record type as expected"
-                    )))
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// rewrite_expr rewrites an expression to be compatible with Typed Partial Evaluation, for use-cases where
-    /// some attributes are unknown, but some are known, using the rewrite documented in:
-    /// https://github.com/cedar-policy/rfcs/blob/main/text/0095-type-aware-partial-evaluation.md#contingent-authorization-with-entity-based-unknown-values
-    ///
-    /// However, the rewrite is only applied to the special case expression "resource.foo" is rewritten to "resource.foo.value", when
-    /// "foo" is in the substitutions set.
-    #[allow(clippy::only_used_in_recursion)] // TODO: Should be dependent on the actual rewrites, instead of using a static set.
-    pub(super) fn rewrite_expr(&self, expr: &Expr) -> Expr {
+    /// Desugars every `has a.b` (`ExtHasAttr`) into `has a` steps, as the parser of the fork did, so that partial
+    /// evaluation leaves the same residuals and the CEL writer sees `has` of one attribute only.
+    pub(super) fn desugar_extended_has(&self, expr: &Expr) -> Expr {
         match expr.expr_kind() {
-            ExprKind::And { left, right } => {
-                Expr::and(self.rewrite_expr(left), self.rewrite_expr(right))
-            }
-            ExprKind::BinaryApp { op, arg1, arg2 } => {
-                Expr::binary_app(*op, self.rewrite_expr(arg1), self.rewrite_expr(arg2))
-            }
+            ExprKind::And { left, right } => Expr::and(
+                self.desugar_extended_has(left),
+                self.desugar_extended_has(right),
+            ),
+            ExprKind::BinaryApp { op, arg1, arg2 } => Expr::binary_app(
+                *op,
+                self.desugar_extended_has(arg1),
+                self.desugar_extended_has(arg2),
+            ),
             ExprKind::ExtensionFunctionApp { fn_name, args } => Expr::call_extension_fn(
                 fn_name.clone(),
-                args.iter().map(|a| self.rewrite_expr(a)).collect(),
+                args.iter().map(|a| self.desugar_extended_has(a)).collect(),
             ),
-            // TODO: This could become quite a lot more generic, now it's only for principal and resource attributes.
             ExprKind::GetAttr {
                 expr: get_expr,
                 attr,
-            } => {
-                if matches!(get_expr.expr_kind(), ExprKind::Var(Var::Resource)) {
-                    // TODO: To make this "actually" work, we'd need to know what the type of the resource is/can be here.
-                    if STATIC_RESOURCE_ATTRIBUTE_REWRITES.contains_key(attr.as_str()) {
-                        return Expr::get_attr(expr.clone(), "value".into());
-                    }
-                    if STATIC_NONRESOURCE_ATTRIBUTE_REWRITES.contains_key(attr.as_str()) {
-                        return Expr::get_attr(expr.clone(), "value".into());
-                    }
-                }
-                Expr::get_attr(self.rewrite_expr(get_expr), attr.clone())
-            }
+            } => Expr::get_attr(self.desugar_extended_has(get_expr), attr.clone()),
             ExprKind::HasAttr { expr, attr } => {
-                Expr::has_attr(self.rewrite_expr(expr), attr.clone())
+                Expr::has_attr(self.desugar_extended_has(expr), attr.clone())
             }
             ExprKind::ExtHasAttr { expr, attrs } => super::fork::construct_exprs_extended_has::<
                 cedar_policy_core::ast::ExprBuilder<()>,
             >(
-                self.rewrite_expr(expr), attrs, None
+                self.desugar_extended_has(expr), attrs, None
             ),
 
             ExprKind::If {
@@ -316,37 +184,34 @@ impl Schema {
                 then_expr,
                 else_expr,
             } => Expr::ite(
-                self.rewrite_expr(test_expr),
-                self.rewrite_expr(then_expr),
-                self.rewrite_expr(else_expr),
+                self.desugar_extended_has(test_expr),
+                self.desugar_extended_has(then_expr),
+                self.desugar_extended_has(else_expr),
             ),
             ExprKind::Is { expr, entity_type } => {
-                Expr::is_entity_type(self.rewrite_expr(expr), entity_type.clone())
+                Expr::is_entity_type(self.desugar_extended_has(expr), entity_type.clone())
             }
             ExprKind::Like { expr, pattern } => {
-                Expr::like(self.rewrite_expr(expr), pattern.clone())
+                Expr::like(self.desugar_extended_has(expr), pattern.clone())
             }
-            ExprKind::Or { left, right } => {
-                Expr::or(self.rewrite_expr(left), self.rewrite_expr(right))
-            }
-            ExprKind::Record(attrs) => {
-                Expr::record(attrs.iter().map(|(k, v)| (k.clone(), self.rewrite_expr(v)))).unwrap()
-            }
-            ExprKind::Set(items) => Expr::set(items.iter().map(|e| self.rewrite_expr(e))),
-            ExprKind::UnaryApp { op, arg } => Expr::unary_app(*op, self.rewrite_expr(arg)),
+            ExprKind::Or { left, right } => Expr::or(
+                self.desugar_extended_has(left),
+                self.desugar_extended_has(right),
+            ),
+            ExprKind::Record(attrs) => Expr::record(
+                attrs
+                    .iter()
+                    .map(|(k, v)| (k.clone(), self.desugar_extended_has(v))),
+            )
+            .unwrap(),
+            ExprKind::Set(items) => Expr::set(items.iter().map(|e| self.desugar_extended_has(e))),
+            ExprKind::UnaryApp { op, arg } => Expr::unary_app(*op, self.desugar_extended_has(arg)),
             ExprKind::Var(var) => Expr::var(*var),
             ExprKind::Lit(lit) => Expr::val(lit.clone()),
             ExprKind::Slot(slot_id) => Expr::slot(*slot_id),
             ExprKind::Unknown(unknown) => Expr::unknown(unknown.clone()),
         }
         .with_maybe_source_loc(expr.source_loc().cloned())
-    }
-}
-
-fn ns_of_internal_name(internal_name: &InternalName) -> Option<Name> {
-    match internal_name.namespace().as_str() {
-        "" => None,
-        ns => Some(ns.parse().unwrap()),
     }
 }
 
@@ -440,38 +305,6 @@ impl ActionCapability {
 }
 
 mod test {
-    #[test]
-    fn test_rewrite_schema() {
-        use super::Schema;
-        use super::K8S_NS;
-        use cedar_policy_core::extensions::Extensions;
-        use cedar_policy_core::validator::json_schema::Fragment;
-        use std::collections::HashMap;
-        let (mut schema, _) = Fragment::from_cedarschema_str(
-            include_str!("testfiles/rewrite-schema/before.cedarschema"),
-            Extensions::all_available(),
-        )
-        .unwrap();
-        let rewrite_resource_attr_to_entity = HashMap::from([
-            ("foo".to_string(), "meta::UnknownString".parse().unwrap()),
-            ("bar".to_string(), "meta::UnknownString".parse().unwrap()),
-        ]);
-        Schema::rewrite_schema(
-            &mut schema,
-            K8S_NS.clone(),
-            |apply_spec| &apply_spec.resource_types,
-            &rewrite_resource_attr_to_entity,
-        )
-        .unwrap();
-        let got_schema_str = schema.to_cedarschema().unwrap();
-        println!("{got_schema_str}");
-        // assert the golden file is up to date (regenerate with UPDATE_GOLDEN=1)
-        crate::util::assert_golden(
-            "src/cedar_adapter/testfiles/rewrite-schema/after.cedarschema",
-            &got_schema_str,
-        );
-    }
-
     /// The same schema in the two syntaxes is the same schema.
     #[test]
     fn a_schema_in_json_is_read_as_json() {
@@ -490,67 +323,4 @@ mod test {
         assert!(cedar.get_fragment() == from_json.get_fragment());
         assert!(Schema::parse(&json, SchemaFormat::Cedar).is_err());
     }
-
-    // TODO: Reactivate test.
-    /*#[test]
-    fn test_rewrite_expr() {
-        use super::PolicySet;
-        use cedar_policy_core::ast::Expr;
-        use std::collections::HashMap;
-
-        let expr: Expr<()> = r#"resource.apiGroup == "foo""#.parse().unwrap();
-        assert_eq!(
-            PolicySet::rewrite_expr(&expr, &HashMap::new()).to_string(),
-            r#"(resource["apiGroup"]) == "foo""#
-        );
-
-        let expr: Expr<()> = r#"resource.apiGroup == "foo""#.parse().unwrap();
-        assert_eq!(
-            PolicySet::rewrite_expr(
-                &expr,
-                &HashMap::from([(
-                    "apiGroup".to_string(),
-                    "meta::UnknownString".parse().unwrap()
-                )])
-            )
-            .to_string(),
-            r#"((resource["apiGroup"])["value"]) == "foo""#
-        );
-
-        let expr: Expr<()> = r#"resource.apiGroup == "foo" && [resource.name].contains("bar")"#
-            .parse()
-            .unwrap();
-        assert_eq!(
-            PolicySet::rewrite_expr(
-                &expr,
-                &HashMap::from([
-                    (
-                        "apiGroup".to_string(),
-                        "meta::UnknownString".parse().unwrap()
-                    ),
-                    ("name".to_string(), "meta::UnknownString".parse().unwrap())
-                ])
-            )
-            .to_string(),
-            r#"(((resource["apiGroup"])["value"]) == "foo") && ([(resource["name"])["value"]].contains("bar"))"#
-        );
-
-        let expr: Expr<()> = r#"resource.apiGroup == "foo""#.parse().unwrap();
-        assert!(!has_resource_attribute(&expr, &HashSet::from([])));
-
-        let expr: Expr<()> = r#"principal.apiGroup == "foo""#.parse().unwrap();
-        assert!(!has_resource_attribute(&expr, &HashSet::from(["apiGroup".to_string()])));
-
-        let expr: Expr<()> = r#"resource.apiGroup == "foo""#.parse().unwrap();
-        assert!(has_resource_attribute(&expr, &HashSet::from(["apiGroup".to_string()])));
-
-        let expr: Expr<()> = r#"resource has apiGroup"#.parse().unwrap();
-        assert!(has_resource_attribute(&expr, &HashSet::from(["apiGroup".to_string()])));
-
-        let expr: Expr<()> = r#"resource.apiGroup.foobar"#.parse().unwrap();
-        assert!(has_resource_attribute(&expr, &HashSet::from(["apiGroup".to_string()])));
-
-        let expr: Expr<()> = r#"principal.name == "foo" && resource.apiGroup == "foo""#.parse().unwrap();
-        assert!(has_resource_attribute(&expr, &HashSet::from(["apiGroup".to_string()])));
-    }*/
 }

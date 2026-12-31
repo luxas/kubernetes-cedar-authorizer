@@ -58,6 +58,8 @@ pub enum Unsupported {
     ActionCannotCarryConditions,
     /// The verb `*` is allowed only if every action is allowed unconditionally.
     VerbAny,
+    /// The conditions read an entity of which only the id is known, which nothing can evaluate.
+    UnknownEntity,
 }
 
 impl AllowCause {
@@ -95,6 +97,17 @@ impl NoOpinionCause {
                             "action {action} is not unconditionally allowed. conditions: '{}'",
                             conditions
                         )
+                    }
+                    Unsupported::UnknownEntity => {
+                        let forbids = conditions.forbids();
+                        return match forbids.is_empty() {
+                            true => format!(
+                                "action {action}: the answer depends on conditions on an entity of which only the id is known, which nothing can evaluate"
+                            ),
+                            false => format!(
+                                "action {action}: a forbid policy matches on conditions on an entity of which only the id is known (forbid policies {forbids:?}), which nothing can evaluate"
+                            ),
+                        };
                     }
                 };
                 let forbids = conditions.forbids();
