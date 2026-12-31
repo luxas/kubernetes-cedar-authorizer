@@ -108,7 +108,6 @@ async fn run() -> Result<(), String> {
         kca_symcc::PoolSource::new(kca_symcc::PoolConfig {
             min_solvers,
             max_solvers: kca_symcc::SOLVER_SLOTS,
-            ..Default::default()
         })
     };
     let source = match pool(1).await {
