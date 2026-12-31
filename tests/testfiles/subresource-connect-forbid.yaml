@@ -1,0 +1,20 @@
+schema: e2e.cedarschema
+cases:
+- id: a-forbid-on-core-pods-exec-applies-to-a-connect-on-pods-exec
+  title: a connect on pods/exec is the typed entity core::pods_exec, so a forbid on that type applies, although its
+    versions are record types (connect options) and it has no request object
+  status:
+    run:
+      request:
+        user: e2e-alice-connect
+        verb: connect
+        resource:
+          version: v1
+          resource: pods
+          subresource: exec
+          namespace: e2e-ns
+          name: p
+      cedar:
+        no_opinion:
+          reason: 'action connect denied by policies [PolicyID("policy1")]'
+      sar_only: a verb the kind suite cannot perform
