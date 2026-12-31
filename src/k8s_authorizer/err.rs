@@ -30,8 +30,6 @@ pub enum AuthorizerError {
     /// options of a connect subresource); is_authorized answers NoOpinion with this reason.
     #[error("{0}")]
     ConnectOptionsNotBuilt(String),
-    #[error("verb {0} is not supported")]
-    UnsupportedVerb(String),
     #[error("invalid principal '{0}': {1}")]
     InvalidPrincipal(String, String),
 
