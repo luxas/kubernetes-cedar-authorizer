@@ -9,19 +9,19 @@ use testcases::sar::{self, Decision};
 
 #[test]
 fn healthz_answers_200() {
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("admin-and-a-namespace-forbid", &[]);
     assert_eq!(server.get("/healthz").0, 200);
 }
 
 #[test]
 fn readyz_answers_200() {
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("admin-and-a-namespace-forbid", &[]);
     assert_eq!(server.get("/readyz").0, 200);
 }
 
 #[test]
 fn a_body_that_is_not_json_is_a_bad_request() {
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("admin-and-a-namespace-forbid", &[]);
     let (code, _) = server.post("/authorize", "this is not json");
     // the axum `Json` extractor answers a syntax error with 400
     assert_eq!(code, 400);
@@ -30,7 +30,7 @@ fn a_body_that_is_not_json_is_a_bad_request() {
 #[test]
 fn a_review_gets_a_review_back() {
     cvc5::require_cvc5();
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("admin-and-a-namespace-forbid", &[]);
     let spec = SubjectAccessReviewSpec {
         user: Some("superadmin".into()),
         resource_attributes: Some(ResourceAttributes {
@@ -52,7 +52,7 @@ fn a_review_gets_a_review_back() {
 #[test]
 fn a_conditional_answer_has_a_conditions_chain_array() {
     cvc5::require_cvc5();
-    let server = server::Server::start(&[]);
+    let server = server::Server::start("serviceaccount-namespace", &[]);
     let spec = SubjectAccessReviewSpec {
         user: Some("system:serviceaccount:foo:bar".into()),
         resource_attributes: Some(ResourceAttributes {

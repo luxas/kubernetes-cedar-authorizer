@@ -27,7 +27,7 @@ const NAMESPACE: &str = "e2e-ns";
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
 const RUNNING_CASES: usize = 53;
-const PENDING_CASES: usize = 5;
+const PENDING_CASES: usize = 4;
 const BODIES: usize = 42;
 
 #[derive(Args)]
@@ -371,6 +371,7 @@ mod tests {
         assert_eq!(
             names(&others),
             [
+                "constrained-impersonation-of-groups",
                 "impersonate-a-node",
                 "node-name",
                 "node-pods-by-field-selector",
