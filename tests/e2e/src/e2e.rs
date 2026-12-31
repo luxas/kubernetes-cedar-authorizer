@@ -26,11 +26,11 @@ const NAMESPACE: &str = "e2e-ns";
 
 /// What the kind suite runs of the files in tests/testfiles (`counts`): the cases that run, the pending cases and
 /// the bodies of the cases that run. A dropped case, or one that turns pending, fails a run of all the files.
-const RUNNING_CASES: usize = 113;
+const RUNNING_CASES: usize = 123;
 const PENDING_CASES: usize = 1;
 const BODIES: usize = 50;
 /// Of the cases that run on kind, those with `sar_only` (no body: only their SubjectAccessReview).
-const SAR_ONLY_CASES: usize = 74;
+const SAR_ONLY_CASES: usize = 84;
 
 #[derive(Args)]
 pub struct E2eArgs {
@@ -346,12 +346,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let schema = root.join("demo/e2e.cedarschema").canonicalize().unwrap();
         let all = load_files(&case_files(&root.join("tests/testfiles")).unwrap()).unwrap();
-        // every file names the schema of the kind cluster but `names` and `namespace-in`, on the
-        // generated schema
-        assert!(all
-            .iter()
-            .all(|s| ["names", "namespace-in"].contains(&s.name.as_str())
-                || s.schema_file.canonicalize().unwrap() == schema));
+        // every file names the schema of the kind cluster but `names`, `namespace-in` and `versions`, on
+        // the generated schema
+        assert!(all.iter().all(|s| ["names", "namespace-in", "versions"]
+            .contains(&s.name.as_str())
+            || s.schema_file.canonicalize().unwrap() == schema));
         let (sets, others) = kind_sets(all, &schema);
         let names = |sets: &[PolicySet]| sets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
         assert_eq!(
@@ -359,6 +358,7 @@ mod tests {
             [
                 "admin-and-a-namespace-forbid",
                 "any-verb-with-one-conditional-action",
+                "any-version-objects",
                 "api-group-wildcard",
                 "condition-on-the-object-after-a-patch",
                 "condition-on-the-request-object",
@@ -406,6 +406,7 @@ mod tests {
                 "secret-labels-by-label-selector",
                 "serviceaccount-namespace",
                 "unknown-type-list-by-namespace",
+                "versions",
             ]
         );
         assert!(others.iter().all(|s| s.kind_e2e_skipped.is_some()));

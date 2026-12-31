@@ -56,3 +56,24 @@ cases:
         no_opinion:
           reason: 'action deletecollection: the selectors also select objects that the policies do not allow'
       sar_only: a verb the kind suite cannot perform
+- id: selectors-deletecollection-with-the-owner-selector-in-any-version-allowed
+  title: in version *, as in v1, deletecollection with a label selector that selects only the user's own configmaps is
+    allowed
+  status:
+    run:
+      request:
+        user: e2e-janitor
+        verb: deletecollection
+        resource:
+          version: '*'
+          resource: configmaps
+          namespace: e2e-ns
+          label_selector:
+          - key: owner
+            operator: In
+            values:
+            - e2e-janitor
+      cedar:
+        allow:
+          reason: 'action deletecollection: the policies allow every object that the selectors select'
+      sar_only: a wildcard request
