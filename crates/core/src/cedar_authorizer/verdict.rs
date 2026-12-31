@@ -5,7 +5,8 @@
 use cedar_policy_core::ast::PolicyID;
 
 use super::kube_invariants::Conditions;
-use crate::k8s_authorizer::Response;
+use super::ConditionFormat;
+use crate::k8s_authorizer::{AuthorizerError, Response};
 
 pub enum Verdict {
     Allow(AllowCause),
@@ -149,17 +150,22 @@ impl Verdict {
     }
 }
 
-/// The answer on the wire for the verdict of `action`.
-pub fn respond(action: &str, verdict: Verdict) -> Response {
-    match verdict {
+/// The answer on the wire for the verdict of `action`, with the conditions of a conditional verdict written in
+/// `format`.
+pub fn respond(
+    action: &str,
+    verdict: Verdict,
+    format: ConditionFormat,
+) -> Result<Response, AuthorizerError> {
+    Ok(match verdict {
         Verdict::Allow(cause) => Response::allow().with_reason(cause.reason(action).into()),
         Verdict::NoOpinion(cause) => {
             Response::no_opinion().with_reason(cause.reason(action).into())
         }
-        Verdict::Conditional(conditions) => {
-            Response::conditional(conditions.policies, conditions.unknown_jsonpaths_to_uid)
-        }
-    }
+        Verdict::Conditional(conditions) => Response::conditional(
+            format.write(&conditions.policies, &conditions.unknown_jsonpaths_to_uid)?,
+        ),
+    })
 }
 
 #[cfg(test)]
@@ -203,7 +209,7 @@ mod tests {
     }
 
     fn answer(action: &str, verdict: Verdict) -> (Decision, Reason) {
-        let response = respond(action, verdict);
+        let response = respond(action, verdict, ConditionFormat::Cedar).unwrap();
         (response.decision, response.reason)
     }
 
@@ -346,11 +352,16 @@ mod tests {
         );
         // A conditional verdict is sent as conditions, with no reason. (One policy: a policy set does not keep the
         // order of its policies, and compares by text.)
-        let response = respond("get", Verdict::Conditional(conditions(false)));
-        assert_eq!(
-            response.decision,
-            Decision::Conditional(conditions(false).policies, HashMap::new())
-        );
+        let response = respond(
+            "get",
+            Verdict::Conditional(conditions(false)),
+            ConditionFormat::Cedar,
+        )
+        .unwrap();
+        let written = ConditionFormat::Cedar
+            .write(&conditions(false).policies, &HashMap::new())
+            .unwrap();
+        assert_eq!(response.decision, Decision::Conditional(written));
         assert_eq!(response.reason, Reason::default());
     }
 

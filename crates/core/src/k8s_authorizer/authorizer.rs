@@ -1,11 +1,8 @@
-use std::collections::HashMap;
-use std::fmt::Display;
-
-use crate::cedar_authorizer::kube_invariants;
+use std::fmt::{Debug, Display};
 
 use super::err::AuthorizerError;
-use cedar_policy_core::ast::EntityUID;
-use k8s_apiserver_authz::Attributes;
+use crate::request::Attributes;
+use k8s_apiserver_authz::SubjectAccessReviewCondition;
 
 pub trait KubernetesAuthorizer: Sync {
     /// Determines whether the request is authorized.
@@ -14,16 +11,6 @@ pub trait KubernetesAuthorizer: Sync {
         &self,
         attrs: Attributes,
     ) -> impl std::future::Future<Output = Result<Response, AuthorizerError>> + Send;
-
-    /// Convenience method that converts the Result<Response, AuthorizerError> into a Response.
-    /// If the Result is an unexpected error, NoOpinion is returned, and the errors are added to the Response.
-    /// If the Result is ok, the Response is returned as is.
-    fn is_authorized_response(
-        &self,
-        attrs: Attributes,
-    ) -> impl std::future::Future<Output = Response> + Send {
-        async move { self.is_authorized(attrs).await.into() }
-    }
 }
 
 #[derive(Debug)]
@@ -37,9 +24,6 @@ pub struct Response {
 pub struct Reason(Option<String>);
 
 impl Reason {
-    pub fn unexpected_error() -> Self {
-        "Got unexpected error".to_string().into()
-    }
     pub fn with_cause(self, cause: Reason) -> Self {
         match (&self.0, &cause.0) {
             (Some(reason), Some(cause)) => format!("{reason}: {cause}").into(),
@@ -58,19 +42,6 @@ impl From<String> for Reason {
 impl Display for Reason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0.as_ref().unwrap_or(&"".to_string()))
-    }
-}
-
-impl From<Result<Response, AuthorizerError>> for Response {
-    fn from(value: Result<Response, AuthorizerError>) -> Self {
-        match value {
-            Ok(r) => r,
-            Err(e) => Response {
-                decision: Decision::NoOpinion,
-                reason: Reason::unexpected_error(),
-                errors: vec![e],
-            },
-        }
     }
 }
 
@@ -103,12 +74,9 @@ impl Response {
             errors: errors.into_iter().collect(),
         }
     }
-    pub fn conditional(
-        policies: kube_invariants::PolicySet,
-        unknown_jsonpaths_to_uid: HashMap<String, EntityUID>,
-    ) -> Self {
+    pub fn conditional(conditions: Vec<SubjectAccessReviewCondition>) -> Self {
         Self {
-            decision: Decision::Conditional(policies, unknown_jsonpaths_to_uid),
+            decision: Decision::Conditional(conditions),
             reason: Default::default(),
             errors: Default::default(),
         }
@@ -118,7 +86,9 @@ impl Response {
 #[derive(Debug, PartialEq)]
 pub enum Decision {
     Allow,
-    Conditional(kube_invariants::PolicySet, HashMap<String, EntityUID>),
+    /// The request is allowed if the conditions hold for the object of the request: every condition in the
+    /// form the SubjectAccessReview carries it.
+    Conditional(Vec<SubjectAccessReviewCondition>),
     Deny,
     NoOpinion,
 }
@@ -127,10 +97,10 @@ impl Display for Decision {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Decision::Allow => write!(f, "Decision::Allow"),
-            Decision::Conditional(policies, unknown_jsonpaths_to_uid) => write!(
-                f,
-                r#"Decision::Conditional: {policies} ({unknown_jsonpaths_to_uid:?})"#
-            ),
+            Decision::Conditional(conditions) => {
+                let ids: Vec<&str> = conditions.iter().map(|c| c.id.as_str()).collect();
+                write!(f, "Decision::Conditional: {ids:?}")
+            }
             Decision::Deny => write!(f, "Decision::Deny"),
             Decision::NoOpinion => write!(f, "Decision::NoOpinion"),
         }

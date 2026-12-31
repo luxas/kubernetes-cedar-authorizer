@@ -2,9 +2,7 @@ use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
 use crate::{
     cedar_authorizer::kube_invariants,
-    k8s_authorizer::{
-        self, Attributes, RequestType, StarWildcardStringSelector, SymbolicEvaluationError,
-    },
+    k8s_authorizer::{self, Attributes, RequestType, StarWildcardStringSelector},
 };
 use cedar_policy_core::{ast, expr_builder::ExprBuilder};
 use cedar_policy_symcc::{err::SolverError, solver::Solver, CedarSymCompiler};
@@ -12,7 +10,7 @@ use itertools::Itertools;
 use nonempty::NonEmpty;
 use smol_str::{SmolStr, ToSmolStr};
 
-use super::fork::LocalSolver;
+use super::err::SymbolicEvaluationError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SolverFactoryError {
@@ -33,14 +31,6 @@ pub trait SolverFactory<S: Solver> {
 
     fn new_sym_compiler(&self) -> Result<CedarSymCompiler<S>, SolverFactoryError> {
         Ok(CedarSymCompiler::new(self.new_solver()?)?)
-    }
-}
-
-pub struct LocalSolverFactory;
-
-impl SolverFactory<LocalSolver> for LocalSolverFactory {
-    fn new_solver(&self) -> Result<LocalSolver, SolverFactoryError> {
-        Ok(LocalSolver::cvc5()?)
     }
 }
 

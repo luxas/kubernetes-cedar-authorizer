@@ -1,72 +1,16 @@
-use cedar_policy_core::{expr_builder::ExprBuilder, parser::Loc};
-use nonempty::NonEmpty;
-use smol_str::SmolStr;
+//! The solver process: cvc5, spawned per request that is decided from its selectors.
 
 use cedar_policy_symcc::{
     err::SolverError,
     solver::{Decision, Solver},
     SmtLibScript,
 };
+use kca_core::cedar_authorizer::symcc::{SolverFactory, SolverFactoryError};
 use std::{path::Path, process::Stdio};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter},
     process::{Child, ChildStdin, ChildStdout, Command},
 };
-
-// NOTE: This is a copy of the original function in cedar-policy-core.
-// Filename: cedar/cedar-policy-core/src/parser/cst_to_ast.rs
-// The code is Apache-2.0 licensed by the Cedar contributors.
-// Hopefully, one would be able to make this function public in the future,
-// to avoid the copy here.
-pub(super) fn construct_exprs_extended_has<Build: ExprBuilder>(
-    t: Build::Expr,
-    attrs: &NonEmpty<SmolStr>,
-    loc: Option<&Loc>,
-) -> Build::Expr {
-    let (first, rest) = attrs.split_first();
-    let has_expr = Build::new()
-        .with_maybe_source_loc(loc)
-        .has_attr(t.clone(), first.to_owned());
-    let get_expr = Build::new()
-        .with_maybe_source_loc(loc)
-        .get_attr(t, first.to_owned());
-    // Foldl on the attribute list
-    // It produces the following for `principal has contactInfo.address.zip`
-    //     Expr.and
-    //   (Expr.and
-    //     (Expr.hasAttr (Expr.var .principal) "contactInfo")
-    //     (Expr.hasAttr
-    //       (Expr.getAttr (Expr.var .principal) "contactInfo")
-    //       "address"))
-    //   (Expr.hasAttr
-    //     (Expr.getAttr
-    //       (Expr.getAttr (Expr.var .principal) "contactInfo")
-    //       "address")
-    //     "zip")
-    // This is sound. However, the evaluator has to recur multiple times to the
-    // left-most node to evaluate the existence of the first attribute. The
-    // desugared expression should be the following to avoid the issue above,
-    // Expr.and
-    //   Expr.hasAttr (Expr.var .principal) "contactInfo"
-    //   (Expr.and
-    //      (Expr.hasAttr (Expr.getAttr (Expr.var .principal) "contactInfo")"address")
-    //      (Expr.hasAttr ..., "zip"))
-    rest.iter()
-        .fold((has_expr, get_expr), |(has_expr, get_expr), attr| {
-            (
-                Build::new().with_maybe_source_loc(loc).and(
-                    has_expr,
-                    Build::new()
-                        .with_maybe_source_loc(loc)
-                        .has_attr(get_expr.clone(), attr.to_owned()),
-                ),
-                Build::new()
-                    .with_maybe_source_loc(loc)
-                    .get_attr(get_expr, attr.to_owned()),
-            )
-        })
-        .0
-}
 
 /// Implements `Solver` by launching an SMT solver in a new process and
 /// communicating with it
@@ -185,6 +129,38 @@ impl Drop for LocalSolver {
             tracing::debug!("Dropping solver instance with PID: {}", id);
         } else {
             tracing::debug!("Dropping solver instance (process already terminated)");
+        }
+    }
+}
+
+/// Starts a cvc5 process (`$CVC5`, default `cvc5` on `PATH`) for each solver.
+pub struct LocalSolverFactory;
+
+impl SolverFactory<LocalSolver> for LocalSolverFactory {
+    fn new_solver(&self) -> Result<LocalSolver, SolverFactoryError> {
+        Ok(LocalSolver::cvc5()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cvc5_answers_sat_and_unsat() {
+        crate::cvc5::require_cvc5();
+        for (assertion, expected) in [("true", Decision::Sat), ("false", Decision::Unsat)] {
+            let mut solver = LocalSolver::cvc5().unwrap();
+            solver
+                .smtlib_input()
+                .write_all(format!("(set-logic ALL)\n(assert {assertion})\n").as_bytes())
+                .await
+                .unwrap();
+            assert_eq!(
+                solver.check_sat().await.unwrap(),
+                expected,
+                "(assert {assertion})"
+            );
         }
     }
 }
