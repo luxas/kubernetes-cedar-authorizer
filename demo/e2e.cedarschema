@@ -4255,21 +4255,6 @@ namespace k8s {
     context: {}
   };
 
-  action "constrainedimpersonate" in [k8s::Action::"*"] appliesTo {
-    principal: [k8s::User, k8s::ServiceAccount, k8s::Node],
-    resource: [k8s::Resource, io::k8s::authentication::users, io::k8s::authentication::nodes, io::k8s::authentication::serviceaccounts, io::k8s::authentication::groups, io::k8s::authentication::uids, io::k8s::authentication::userextras],
-    context: {
-      "impersonatedPrincipal": {
-        "username": __cedar::String,
-        "groups"?: Set<__cedar::String>,
-        "uid"?: __cedar::String,
-        "extra"?: meta::StringToStringMap
-      },
-      "impersonatedAction": __cedar::String,
-      "impersonatedResource": k8s::Resource
-    }
-  };
-
   action "list" in [k8s::Action::"*"] appliesTo {
     principal: [k8s::User, k8s::UnauthenticatedUser, k8s::ServiceAccount, k8s::Node],
     resource: [k8s::Resource, io::k8s::events::events, io::k8s::certificates::certificatesigningrequests, apps::controllerrevisions, apps::daemonsets, apps::deployments, apps::replicasets, apps::statefulsets, io::k8s::networking::ingressclasses, io::k8s::networking::ingresses, io::k8s::networking::ipaddresses, io::k8s::networking::networkpolicies, io::k8s::networking::servicecidrs, io::k8s::admissionregistration::mutatingwebhookconfigurations, io::k8s::admissionregistration::validatingadmissionpolicies, io::k8s::admissionregistration::validatingadmissionpolicybindings, io::k8s::admissionregistration::validatingwebhookconfigurations, autoscaling::horizontalpodautoscalers, io::k8s::storage::csidrivers, io::k8s::storage::csinodes, io::k8s::storage::csistoragecapacities, io::k8s::storage::storageclasses, io::k8s::storage::volumeattachments, io::k8s::storage::volumeattributesclasses, io::k8s::discovery::endpointslices, io::k8s::scheduling::priorityclasses, io::k8s::apiextensions::customresourcedefinitions, io::k8s::coordination::leases, io::k8s::authorization::rbac::clusterrolebindings, io::k8s::authorization::rbac::clusterroles, io::k8s::authorization::rbac::rolebindings, io::k8s::authorization::rbac::roles, io::k8s::resource::deviceclasses, io::k8s::resource::resourceclaims, io::k8s::resource::resourceclaimtemplates, io::k8s::resource::resourceslices, core::componentstatuses, core::configmaps, core::endpoints, core::events, core::limitranges, core::namespaces, core::nodes, core::persistentvolumeclaims, core::persistentvolumes, core::pods, core::podtemplates, core::replicationcontrollers, core::resourcequotas, core::secrets, core::serviceaccounts, core::services, io::k8s::apiserver::flowcontrol::flowschemas, io::k8s::apiserver::flowcontrol::prioritylevelconfigurations, io::k8s::apiregistration::apiservices, autoscaling::horizontalpodautoscalers, batch::cronjobs, batch::jobs, io::k8s::node::runtimeclasses, policy::poddisruptionbudgets],
